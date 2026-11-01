@@ -1,0 +1,72 @@
+# CHECKLIST MAESTRO — FRACTURE: REALITY WARFARE
+> Fuente de diseño: `docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx` (versión 1.0).
+> Estado inicial 29/10/2026. Actualización obligatoria junto con `docs/PROGRESO.md`.
+> Estados válidos: Pendiente | En curso | Bloqueado | En revisión | Completado.
+> No marcar una tarea como completada sin ejecutar su verificación y registrar evidencia.
+
+## Resumen
+- Total tareas: 43
+- Completadas: 0
+- Actuales: ninguna
+- Próxima tarea: F0-01.
+- MVP: F0–F4. Campaña total: F5.
+
+## Tabla de tareas
+| ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
+|---|---|---|---|---|---|
+| F0-01 | Leer GDD y confirmar alcance y exclusiones | DIR | — | Pendiente | Sin evidencia; validar: Resumen coherente sin cambios de alcance |
+| F0-02 | Diagnosticar Unity, C#, editor, Git y Photon Fusion | DIR | F0-01 | Pendiente | Sin evidencia; validar: Versiones y dependencias registradas |
+| F0-03 | Confirmar carpeta del proyecto y crear estructura Unity | DIR | F0-02 | Pendiente | Sin evidencia; validar: Proyecto abre sin errores |
+| F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Pendiente | Sin evidencia; validar: Git status y primer commit de configuración |
+| F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Pendiente | Sin evidencia; validar: Escena abre y contiene superficie, pared y objetos |
+| F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | Pendiente | Sin evidencia; validar: Mapa de responsables en PROGRESO.md |
+| F1-01 | Implementar FPS: caminar, mirar, saltar | GMP | F0-05 | Pendiente | Sin evidencia; validar: Movimiento estable y cámara sin errores |
+| F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Pendiente | Sin evidencia; validar: Se resaltan y detectan objetivos válidos |
+| F1-03 | Crear empuje cinético con alcance, fuerza y enfriamiento | GMP | F1-02 | Pendiente | Sin evidencia; validar: Empuja cajas físicas; no atraviesa paredes |
+| F1-04 | Crear gravedad alterada por objeto/zona controlada | GMP | F1-02 | Pendiente | Sin evidencia; validar: Objeto flotante vuelve a estado normal |
+| F1-05 | Controlar capas, masas, límites y reinicio de objetos | GMP | F1-03,F1-04 | Pendiente | Sin evidencia; validar: No queda misión bloqueada por cajas perdidas |
+| F1-06 | Agregar efectos temporales y estado visible de habilidades | UI | F1-03,F1-04 | Pendiente | Sin evidencia; validar: Indicación clara de efecto activo y recarga |
+| F1-07 | Prueba offline de física y controles | QA | F1-01..F1-06 | Pendiente | Sin evidencia; validar: Acta de prueba solo con observaciones verificadas |
+| F2-01 | Crear IA básica de Centinela: patrulla, detecta, persigue | AIA | F0-05 | Pendiente | Sin evidencia; validar: Centinela realiza estados en escena |
+| F2-02 | Implementar neutralización ambiental (caída/colisión) | AIA | F1-05,F2-01 | Pendiente | Sin evidencia; validar: No requiere disparo directo; eventos reproducibles |
+| F2-03 | Diseñar un encuentro con al menos dos soluciones | DES | F2-02 | Pendiente | Sin evidencia; validar: Dos soluciones diferentes probadas sin guion rígido |
+| F2-04 | Crear 2 estabilizadores interactivos y objetivo común | DES | F1-05 | Pendiente | Sin evidencia; validar: Ambos pueden activarse sin bloquearse |
+| F2-05 | Programar victoria, fallo y reinicio desde checkpoint | GMP | F2-03,F2-04 | Pendiente | Sin evidencia; validar: Se completa/reintenta solo, sin callejones sin salida |
+| F2-06 | Integrar escena vertical slice: inicio, combate, objetivo, final | DES | F2-03..F2-05 | Pendiente | Sin evidencia; validar: Misión completa de principio a fin en solitario |
+| F2-07 | Validar recorrido individual y ausencia de softlocks | QA | F2-06 | Pendiente | Sin evidencia; validar: Checklist de pruebas offline completado |
+| F3-01 | Validar e instalar Photon Fusion 2 en versión compatible | NET | F0-02 | Pendiente | Sin evidencia; validar: SDK funciona, sin errores de compilación |
+| F3-02 | Elegir/documentar Host Mode y autoridad de estado | NET | F3-01 | Pendiente | Sin evidencia; validar: Decisión técnica documentada y justificada |
+| F3-03 | Implementar crear/unirse a partida de 2 personas | NET | F3-02 | Pendiente | Sin evidencia; validar: Host y cliente entran a la misma sala |
+| F3-04 | Sincronizar jugadores, posiciones y entrada | NET | F3-03 | Pendiente | Sin evidencia; validar: Ambos ven movimientos sin desincronización grave |
+| F3-05 | Sincronizar empuje, gravedad y cuerpos autorizados | NET | F3-04,F1-05 | Pendiente | Sin evidencia; validar: Ambos observan mismo resultado físico final |
+| F3-06 | Sincronizar IA, objetivos, victoria y reintentos | NET | F3-05,F2-05 | Pendiente | Sin evidencia; validar: Estado común en dos clientes |
+| F3-07 | Probar en dos instancias/equipos y anotar latencia | QA | F3-06 | Pendiente | Sin evidencia; validar: Evidencia real de partida entre 2 clientes |
+| F4-01 | Crear menú simple: individual / cooperativo / salir | UI | F3-03 | Pendiente | Sin evidencia; validar: Botones navegan correctamente |
+| F4-02 | HUD: retícula, habilidad, recarga, objetivo, compañero | UI | F3-06 | Pendiente | Sin evidencia; validar: Datos correctos en 1P y 2P |
+| F4-03 | Añadir materiales, feedback visual y sonidos provisionales | UI | F2-06 | Pendiente | Sin evidencia; validar: Interacciones son legibles sin assets externos obligatorios |
+| F4-04 | Configurar build Windows y escena inicial | DIR | F4-01,F4-02 | Pendiente | Sin evidencia; validar: Ejecutable inicia sin depender del Editor |
+| F4-05 | Auditar errores consola, FPS y asignaciones faltantes | QA | F4-04 | Pendiente | Sin evidencia; validar: Cero errores bloqueantes documentados |
+| F4-06 | Realizar demostración completa 1 jugador y 2 jugadores | QA | F4-05 | Pendiente | Sin evidencia; validar: Acta con evidencias verificables |
+| F4-07 | Cerrar MVP: validar criterios y actualizar 3 documentos | DIR | F4-06 | Pendiente | Sin evidencia; validar: GDD/Checklist/PROGRESO coherentes |
+| F5-01 | Extender a habilidad de alteración de fricción | GMP | F4-07 | Pendiente | Sin evidencia; validar: Fricción y combinaciones probadas |
+| F5-02 | Extender a habilidad de corrientes de viento | GMP | F5-01 | Pendiente | Sin evidencia; validar: Efectos sincronizados en solo/coop |
+| F5-03 | Desarrollar nivel 1: El Experimento | DES | F4-07 | Pendiente | Sin evidencia; validar: Nivel completo con objetivo/cierre |
+| F5-04 | Desarrollar nivel 2: Gravedad Rota | DES | F5-03 | Pendiente | Sin evidencia; validar: Nivel completo y jugable en solitario |
+| F5-05 | Desarrollar nivel 3: Superficies Inestables | DES | F5-01,F5-04 | Pendiente | Sin evidencia; validar: Nivel y sus combinaciones comprobadas |
+| F5-06 | Desarrollar nivel 4: Caos Dimensional | DES | F5-02,F5-05 | Pendiente | Sin evidencia; validar: Nivel con las cuatro habilidades |
+| F5-07 | Desarrollar nivel 5: El Núcleo / NEXUS | DES | F5-06 | Pendiente | Sin evidencia; validar: Jefe vencible en 1P y 2P sin ataques directos |
+| F5-08 | Diseñar Guardián, Anulador, progresión y checkpoints | AIA | F5-03 | Pendiente | Sin evidencia; validar: Conductas y progresión auditadas |
+| F5-09 | Probar campaña final completa 1P y 2P | QA | F5-07,F5-08 | Pendiente | Sin evidencia; validar: 5 niveles completos sin bloqueo |
+
+## Registro de cambios de diseño
+| Fecha | ID GDD / decisión | Motivo | Impacto checklist | Aprobación |
+|---|---|---|---|---|
+| — | — | — | — | — |
+
+## Política de sincronización
+1. Antes de trabajar, leer el GDD, este checklist y `docs/PROGRESO.md`.
+2. Al iniciar tarea: cambiar a `En curso`, añadir agente responsable y fecha en PROGRESO.
+3. Al cerrar tarea: ejecutar prueba, anotar evidencia concreta, cambiar a `Completado` y registrar commit o archivo afectado.
+4. Si el diseño cambia: proponer modificación en `docs/DECISIONES.md`, solicitar aprobación del responsable y luego actualizar GDD y checklist en la misma revisión.
+5. La versión Word del checklist debe reflejar los mismos ID/estados del archivo Markdown. Si no se puede actualizar Word, registrar `DESINCRONIZADO` y no afirmar que ambos están al día.
+6. No crear nuevas funciones fuera del alcance MVP salvo autorización; F5 es el compromiso posterior del GDD, no MVP.

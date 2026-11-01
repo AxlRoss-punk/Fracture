@@ -1,0 +1,53 @@
+# Unity — carpetas generadas (no versionar)
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Proyectos y soluciones autogenerados por Unity / IDE
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Metadatos de builds y crash
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+crashlytics-build.properties
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Photon Fusion: configuración con App ID (se comparte por canal privado, no por Git)
+# Se activa en F3-01 si el SDK guarda el App ID en un asset versionable.
+# /[Aa]ssets/Photon/Fusion/Resources/PhotonAppSettings.asset
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code: configuración local privada
+.claude/settings.local.json
+
+# Documentos temporales de Office
+~$*.docx

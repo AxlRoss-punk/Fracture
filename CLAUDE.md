@@ -1,0 +1,24 @@
+# FRACTURE: Reality Warfare — Instrucciones para Claude Code
+
+## Fuente de verdad
+1. Leer `docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx` (si hace falta, extraer su texto localmente sin modificar el original).
+2. Leer `docs/MVP.md`, `docs/CHECKLIST_MVP.md`, `docs/PROGRESO.md` y `docs/DECISIONES.md`.
+3. El GDD define visión y compromiso de campaña; MVP.md define alcance de prototipo; checklist define tareas verificables; progreso refleja realidad comprobada.
+
+## Alcance innegociable
+FPS 3D PC; «disparas al mundo, no al enemigo»; solo y dos jugadores online; combatir con fuerzas físicas; campaña 5 niveles como meta posterior. MVP: empuje, gravedad, Centinela, 1 misión/escena, HUD, 1–2 jugadores. Sin comprometer 4 jugadores, dificultades triples, nuevos mapas o habilidades hasta terminar MVP.
+
+## Responsabilidades
+Claude principal: dirección, arquitectura, planificación y consolidación. Delegar por especialidad a archivos de `.claude/agents/` disponibles. No suponer que los subagentes colaboran directamente; centralizar decisiones y cambios compartidos. Paralelismo solo entre áreas sin archivos en conflicto. Consultar `docs/RESPONSABLES.md`.
+
+## Colaboración Claude + Codex (D-006, D-009)
+Codex es el segundo agente del proyecto; sus reglas están en `AGENTS.md` y deben mantenerse coherentes con este archivo. Claude coordina, es el único que opera el Unity Editor (UnityMCP), sincroniza los `.docx` e integra ramas (`claude/<ID>-...`, `codex/<ID>-...`). Codex implementa `.cs` de IDs asignados y revisa el código de Claude. Para pedir revisión o delegar desde la terminal: `tools/codex.sh review|write "<instrucción>"`. Registrar en PROGRESO qué agente ejecutó cada tarea. Antes de integrar código de Claude, pedir revisión a Codex; antes de integrar código de Codex, revisarlo y probarlo en Unity.
+
+## Seguridad operativa
+Solo modificar la carpeta raíz de este proyecto y otras ubicaciones expresamente aprobadas. Leer rutas externas de herramientas si son necesarias y autorizadas; jamás inspeccionar documentos privados, correos, credenciales o proyectos ajenos. No borrar carpetas, reformatear, tocar Registro de Windows, desactivar seguridad, instalar software global, exponer puertos ni publicar código sin aprobación. Nunca usar bypass de permisos por defecto. Si Computer Use no está disponible, explicar la prueba manual requerida. No fingir ejecuciones ni builds.
+
+## Ciclo de trabajo
+1) Leer el estado; 2) elegir la siguiente tarea sin dependencias pendientes; 3) asignar agente; 4) marcar En curso; 5) implementar cambio mínimo; 6) probar; 7) registrar evidencia; 8) completar o bloquear; 9) sincronizar checklist `.md` + `.docx` y PROGRESO; 10) commit Git después de pruebas, con mensajes descriptivos. Toda desviación de GDD exige entrada en DECISIONES y aprobación.
+
+## Regla de trabajo
+Al inicio de cada sesión, mostrar: versión GDD, estado del MVP, próxima ID, responsables, bloqueos y evidencia de la última prueba. No iniciar automáticamente tareas fuera de la ruta aprobada.

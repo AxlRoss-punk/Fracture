@@ -1,0 +1,23 @@
+# ÁREAS Y RESPONSABLES
+
+| Agente | Rol | Archivos principal/es | Entrega | No puede hacer |
+|---|---|---|---|---|
+| Coordinador (sesión principal) | Alcance, arquitectura, merges, Git, doc | `CLAUDE.md`, `docs/*`, `ProjectSettings/` | Informe, integración y cambios aprobados | Reescribir GDD unilateralmente |
+| game-design | Campaña, pruebas de creatividad, niveles | `Assets/Scenes/`, `docs/LevelDesign/` | Layout y variantes solo/combinado | Cambiar contrato de red |
+| gameplay-physics | FPS, input, habilidades, Rigidbodies | `Assets/Scripts/Gameplay/`, `Assets/Scripts/Physics/` | Código autónomo verificable | Implementar bypass para red |
+| multiplayer-fusion | Photon, lobby, autoridad, sincronización | `Assets/Scripts/Networking/` | 2 jugadores y pruebas | Cambiar física global arbitrariamente |
+| enemy-ai | Centinela, daño ambiental, objetivos | `Assets/Scripts/AI/`, `Assets/Scripts/Missions/` | Comportamientos y condiciones de misión | Modificar permisos sistema |
+| interface-audio | Menú, HUD, VFX/SFX simples | `Assets/Scripts/UI/`, `Assets/UI/`, `Assets/Audio/` | Interfaz accesible y feedback | Añadir dependencias de pago |
+| qa-integration | Test plan, pruebas, defectos y evidencias | `Assets/Tests/`, `docs/QA/` | Matriz de pruebas/evidencia | Autocertificar tareas no probadas |
+
+Los agentes documentan propuestas de cambio fuera de su área para que el Coordinador haga el merge. Nunca dos agentes editan el mismo archivo a la vez.
+
+## Ejecutores de IA (D-006)
+Los roles anteriores son áreas de trabajo; cada tarea la ejecuta **Claude** (con el subagente del área) o **Codex**, y se registra en la columna Agente de `PROGRESO.md` (p. ej. `Claude/gameplay-physics`, `Codex`).
+
+| Ejecutor | Puede editar | No puede editar | Ramas |
+|---|---|---|---|
+| Claude (coordinador) | Todo el proyecto; exclusivo: Unity Editor, `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | GDD sin aprobación | `claude/<ID>-...` |
+| Codex | `.cs` del área del ID asignado, `Assets/Tests/`, filas propias en `CHECKLIST_MVP.md` y `PROGRESO.md` | Escenas, prefabs, assets, `ProjectSettings/`, `Packages/`, `.docx`, `CLAUDE.md` | `codex/<ID>-...` |
+
+Revisión cruzada: el código de Claude lo revisa Codex (`tools/codex.sh review`) y el de Codex lo revisa y prueba Claude en Unity antes de integrar a `main`.
