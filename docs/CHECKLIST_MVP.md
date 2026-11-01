@@ -6,9 +6,9 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 3
+- Completadas: 4
 - Actuales: ninguna
-- Próxima tarea: F0-04 (F0-05 y F0-06 también disponibles).
+- Próxima tarea: F0-05 (F0-06 en curso por Codex).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -17,7 +17,7 @@
 | F0-01 | Leer GDD y confirmar alcance y exclusiones | DIR | — | Completado | 2026-11-01: `docs/REVISION_ALCANCE.md` (alcance confirmado sin cambios; 5 ambigüedades P-001..P-005 en DECISIONES); revisión cruzada de Codex aplicada |
 | F0-02 | Diagnosticar Unity, C#, editor, Git y Photon Fusion | DIR | F0-01 | Completado | 2026-11-01: `docs/ENTORNO.md` (Unity 6000.5.6f1, .NET 10, Git/LFS, VS Code + extensiones, UnityMCP conectado; Fusion 2.1.3 compatible con Unity 6.5 según notas oficiales; falta App ID de Photon antes de F3-01) |
 | F0-03 | Confirmar carpeta del proyecto y crear estructura Unity | DIR | F0-02 | Completado | 2026-11-01: proyecto URP (Universal 3D) en `D:\RV\Fracture`, Unity 6000.5.6f1; abre sin errores en batch (código 0) y en el Editor (0 errores, 0 advertencias); paquete Unity MCP v10.2.0; carpetas por área. Ver `docs/ENTORNO.md` §5 |
-| F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | En curso | Sin evidencia; validar: Git status y primer commit de configuración |
+| F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Completado | 2026-11-01: `docs/GIT.md` + `tools/setup-git.sh`; Library/Temp/Logs/obj/Build ignorados (`git check-ignore`), 0 archivos de Library en el índice; primer commit de configuración 1b5c949; Smart Merge probado con mezcla real; revisión Codex `ed05ca5..8a9eff9` y re-revisión `8a9eff9..a45105f` sin pendientes |
 | F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Pendiente | Sin evidencia; validar: Escena abre y contiene superficie, pared y objetos |
 | F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | Pendiente | Sin evidencia; validar: Mapa de responsables en PROGRESO.md |
 | F1-01 | Implementar FPS: caminar, correr, mirar, saltar | GMP | F0-05 | Pendiente | Sin evidencia; validar: Movimiento estable y cámara sin errores |
