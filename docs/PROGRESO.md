@@ -3,17 +3,17 @@
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-01  
-**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) proyecto Unity creado (F0-03) y Git configurado (F0-04). Aún no hay jugabilidad.  
-**Siguiente tarea:** F0-05 (F0-06 en curso por Codex)  
+**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) proyecto Unity creado (F0-03) Git configurado (F0-04) y contratos definidos (F0-06). Aún no hay jugabilidad.  
+**Siguiente tarea:** F0-05 (requiere UnityMCP conectado)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01); ninguna propuesta pendiente (P-001 a P-005 resueltas: D-010 a D-014).
 
 ## Resumen de avance
-- MVP (F0–F4): 4 tareas completadas (F0-01 a F0-04).
+- MVP (F0–F4): 5 tareas completadas (F0-01 a F0-04 y F0-06).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver bitácora (F0-01).
 
 ## Sesión actual
-- Tarea activa: F0-06 (Codex, worktree `.worktrees/codex`, rama `codex/F0-06-contratos`)
+- Tarea activa: ninguna (F0-06 cerrada)
 - Responsable: Claude (DIR); revisión cruzada: Codex
 - Archivos modificados: `docs/REVISION_ALCANCE.md`, `docs/DECISIONES.md`, `docs/CHECKLIST_MVP.md`, `docs/CHECKLIST_MVP.docx`, `docs/PROGRESO.md`
 - Pruebas ejecutadas: revisión documental; validación XSD del `.docx` actualizado (PASSED)
@@ -30,6 +30,24 @@
 | 2026-11-01 | F0-03 | Claude | Proyecto Unity 6000.5.6f1 con plantilla Universal 3D (URP) en la raíz del repo; paquete Unity MCP v10.2.0; carpetas por área; contenido tutorial eliminado; UnityMCP pasado a `.mcp.json` | Batch: código 0, 0 errores. Editor con ventana: 0 errores, 0 advertencias. Error de `.urtshader` por ruta larga resuelto regenerando `Library` | Completado | rama `claude/F0-03-proyecto-unity` |
 | 2026-11-01 | D-015 | Claude (revisión: Codex) | Colaboración activa en 4 modos: `AGENTS.md`, `CLAUDE.md`, `RESPONSABLES.md`, `DECISIONES.md`; `tools/codex.sh write` restringido al worktree `.worktrees/codex`; hallazgos de Codex sobre F0-03 anotados en `ENTORNO.md` §5 | Revisión Codex de `main..843fa01` + config F0-03: 10 hallazgos (2 altos). D-015: 5 corregidos en 94d78d8 y re-revisión de `843fa01..94d78d8`: los 5 resueltos, sin hallazgos nuevos. F0-03: `runInBackground` y limpieza de paquetes pendientes (requieren Editor/aprobación); Physics Addon → F3; Smart Merge → F0-04; App ID → F3-01 | Completado | rama `claude/D-015-colaboracion` |
 | 2026-11-01 | F0-04 | Claude (revisión: Codex) | `docs/GIT.md`, `tools/setup-git.sh` (LFS + UnityYAMLMerge `-h -p --force --fallback none`); `.gitignore`/`.gitattributes` ampliados; migración automática de 4 assets de URP/Package Manager versionada | `git check-ignore` de Library/Temp/Logs/obj/Build; 0 archivos de Library en el índice; primer commit de configuración 1b5c949. Mezcla real en clon temporal: ediciones contiguas en `PC_RPAsset.asset` mezcladas solas (exit 0; control sin driver exit 1); mismo valor = conflicto (exit 1) sin colgarse. Revisión Codex `ed05ca5..8a9eff9`: 7 hallazgos (1 alto); re-revisión `8a9eff9..a45105f`: todos resueltos (App ID → F3-01) | Completado | rama `claude/F0-04-git` |
+| 2026-11-01 | F0-06 | Codex (propuesta) + Claude (revisión) | `docs/CONTRATOS.md`: carpetas/responsables F1–F4, assemblies sin ciclos, interfaces (`IManipulable` solo lectura, `IManipulationWorld`, `INeutralizable` por evidencia, `IInteractable`, `IPlayerMotor`…), datos, eventos y autoridad offline/Host Mode; §10 con ajustes C-1 a C-4; mapa de responsables en PROGRESO | Delegación a Codex en worktree (commit b9dca92, hecho por Claude porque el sandbox bloqueó `index.lock`). Revisión de Claude 88b1e8c; revisión de Codex a la revisión: 4 ajustes aceptados con matices, 2 hallazgos medios, Codex cambió su postura en P-006; correcciones e0188ce; re-revisión `88b1e8c..e0188ce`: todo resuelto. Primera re-revisión colgada >10 min y relanzada con límite de 5 min | Completado | ramas `codex/F0-06-contratos`, `claude/F0-06-revision` |
+
+## Mapa de responsables (F0-06)
+Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
+
+| Área (rol) | Carpeta de scripts | Assembly (se crea en) | Tareas MVP |
+|---|---|---|---|
+| Contratos (DIR) | `Assets/Scripts/Gameplay/Contracts/` | `Fracture.Contracts` (F1-01) | Base de F1–F4 |
+| Gameplay (GMP) | `Assets/Scripts/Gameplay/` | `Fracture.Gameplay` (F1-01) | F1-01 a F1-05, F2-05 (derribo/reaparición) |
+| Física (GMP) | `Assets/Scripts/Physics/` | `Fracture.Physics` (F1-01) | F1-02 a F1-05 |
+| Composición offline (DIR + GMP) | `Assets/Scripts/Gameplay/Composition/` | `Fracture.Offline` (F1-01) | Conductor de simulación 1P |
+| IA (AIA) | `Assets/Scripts/AI/` | `Fracture.AI` (F2-01) | F2-01, F2-02 |
+| Misiones (AIA; contenido DES) | `Assets/Scripts/Missions/` | `Fracture.Missions` (F2-04) | F2-04, F2-05 (checkpoint/misión) |
+| Escenas (DES; edita solo Claude) | `Assets/Scenes/` | — | F0-05, F2-03, F2-06 |
+| UI y audio (UI) | `Assets/Scripts/UI/`, `Assets/UI/`, `Assets/Audio/` | `Fracture.UI` (F1-06) | F1-06, F4-01 a F4-03 |
+| Red (NET) | `Assets/Scripts/Networking/` | `Fracture.Networking` (F3-01, único con Fusion) | F3-01 a F3-06 |
+| QA | `Assets/Tests/`, `docs/QA/` | `Fracture.Tests.*` (F1-01 / F3-01) | F1-07, F2-07, F3-07, F4-05, F4-06 |
+| Dirección (DIR = Claude) | `docs/`, `ProjectSettings/`, `Packages/` | — | F0-*, F4-04, F4-07 |
 
 ## Próximo paso operativo
 Reiniciar Claude Code y aprobar el servidor `UnityMCP` de `.mcp.json`; luego F0-04 (revisar Git del proyecto Unity) y F0-05 (escena sandbox). No declarar avances sin evidencia.
