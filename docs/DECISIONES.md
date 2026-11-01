@@ -9,6 +9,7 @@
 - D-007 (2026-11-01, aprobada): plugins de Claude Code a nivel de proyecto: `unity` (skills oficiales de Unity, revisado: solo skills, sin hooks ni MCP), `context7` (documentación actualizada de Photon Fusion 2 / Unity) y `csharp-lsp` (requiere `dotnet tool install --global csharp-ls`, ejecutado por el usuario). Plugin `unity` también instalado en Codex. No se usa la skill `caveman` en ninguna versión.
 - D-008 (2026-11-01, aprobada): repositorio Git con identidad `AxlRoss <axl.univa@gmail.com>`, Git LFS para binarios y UnityYAMLMerge (Smart Merge) para escenas/prefabs; remoto en la cuenta de GitHub `AxlRoss-punk`. Commits sin firmas ni menciones de IA.
 - D-009 (2026-11-01, aprobada): Claude puede invocar a Codex desde la terminal (`tools/codex.sh review|write`) para revisiones cruzadas y delegación de tareas asignadas. Prueba inicial en solo lectura: correcta.
+- D-010 (2026-11-01, confirmada por el usuario; resuelve P-005): el proyecto **no** requiere cascos ni lentes de RV. Basta con un juego 3D jugado con periféricos (teclado y mouse), tal como define el GDD. Sin cambios de alcance, controles ni interfaz.
 
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |
@@ -17,4 +18,4 @@
 | P-002 | 2026-11-01 | El Centinela es objetivo válido de empuje y gravedad, además de poder ser golpeado por objetos lanzados | GDD 4.4 lo permite; da dos soluciones naturales para F2-03 | Requiere alternar NavMesh y física en el Centinela (F2-02) | Pendiente |
 | P-003 | 2026-11-01 | Incluir «correr» en F1-01 (redacción) | GDD 4.2 y MVP.md ya lo incluyen | Ninguno; no cambia alcance | Pendiente |
 | P-004 | 2026-11-01 | Si sale el cliente, el host continúa solo; si sale el host, el cliente vuelve al menú con aviso | MVP pide probar desconexión sin definir resultado | A confirmar en F3-02 según Host Mode | Pendiente |
-| P-005 | 2026-11-01 | Confirmar con el docente que un FPS de PC (no VR) es válido para la materia Realidad Virtual | GDD indica «Materia: Realidad Virtual» pero define teclado y mouse | Si exige VR, cambia controles, UI y red: decidir antes de F1-01 | Pendiente (consulta al docente) |
+| P-005 | 2026-11-01 | Confirmar con el docente que un FPS de PC (no VR) es válido para la materia Realidad Virtual | GDD indica «Materia: Realidad Virtual» pero define teclado y mouse | Si exige VR, cambia controles, UI y red: decidir antes de F1-01 | Sí — resuelta 2026-11-01, ver D-010 |
