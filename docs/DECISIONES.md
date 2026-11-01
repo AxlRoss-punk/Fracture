@@ -19,6 +19,7 @@
 - D-016 (2026-11-01, aprobada por el usuario; resuelve P-007): checkpoint por jugador. Si aún no alcanzó ninguno, reaparece en la posición inicial; se usan poses seguras alternativas para no superponer cuerpos. Propuesta conjunta de Codex y Claude.
 - D-017 (2026-11-01, aprobada por el usuario; resuelve P-008): en coop hay victoria cuando un jugador activo llega a la salida con ambos estabilizadores activos, sin esperar al compañero (evita bloqueos por derribo o desconexión, D-014). Propuesta conjunta de Codex y Claude.
 - D-018 (2026-11-01, aprobada por el usuario; resuelve P-006): un Centinela ya neutralizado **permanece neutralizado** cuando un jugador derribado reaparece; es progreso del jugador, como un estabilizador activado. Solo vuelve a patrulla un Centinela que estaba persiguiendo al derribado (precisa D-011). Propuesta conjunta de Codex y Claude.
+- D-019 (2026-11-01, recomendada por Claude ante la pregunta del usuario; ajusta D-015): Codex revisa antes de `main` el código, la configuración y los documentos de diseño; los registros (checklist `.md`/`.docx`, PROGRESO, DECISIONES) se revisan en lote al cerrar cada fase. Las revisiones corren en segundo plano con límite de 3 minutos; si Codex no responde, el cambio queda marcado para el lote de la fase. Motivo: 3 de 4 revisiones de registros se colgaron 5–10 minutos y bloquearon el trabajo.
 
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |
