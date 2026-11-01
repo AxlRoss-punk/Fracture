@@ -59,6 +59,29 @@
 
 Ningún faltante bloquea F0-03.
 
+## 5. Proyecto Unity creado (F0-03)
+| Dato | Valor |
+|---|---|
+| Carpeta | `D:\RV\Fracture` (raíz del repositorio; ruta corta y solo ASCII) |
+| Editor / plantilla | 6000.5.6f1 · **Universal 3D** (`com.unity.template.urp-blank` 17.1.0) |
+| Render pipeline | URP 17.5.0 (`Assets/Settings/PC_RPAsset` y `Mobile_RPAsset`) |
+| Entrada | Input System 1.20.0, `activeInputHandler: 1` (solo el sistema nuevo) |
+| Paquetes útiles ya incluidos | AI Navigation 2.0.14, Test Framework 1.7.0, uGUI 2.5.0, Multiplayer Center 1.0.1 |
+| Paquete añadido | `com.coplaydev.unity-mcp` fijado en `#v10.2.0` (misma versión que el servidor) |
+| Ajustes | `companyName: AxlRoss`, `productName: FRACTURE`; eliminado el contenido tutorial de la plantilla (`TutorialInfo`, `Readme.asset`) |
+| Carpetas creadas (según `RESPONSABLES.md`) | `Assets/Scripts/{Gameplay,Physics,Networking,AI,Missions,UI}`, `Assets/Tests`, `Assets/UI`, `Assets/Audio` |
+| Servidor UnityMCP | Pasado a ámbito de proyecto (`.mcp.json`): la configuración local no cargaba porque VS Code abre la sesión como `d:\RV\Fracture` |
+
+**Prueba «Proyecto abre sin errores»:**
+1. Apertura en modo batch desde `D:\RV\Fracture`: 59 paquetes registrados, compilación correcta, salida con código 0 y **0 errores** en el log.
+2. Apertura en el Editor con ventana: `Logs/Editor.log` con **0 errores y 0 advertencias**.
+
+**Incidencia resuelta:** al crear el proyecto en una ruta temporal muy larga, los `.urtshader` de URP Core superaron el límite de 260 caracteres de Windows y su importación fallida quedó en la caché `Library` («Host type is not matching any asset type»). Se regeneró `Library` desde la ruta corta y el error desapareció. **Regla:** no abrir ni clonar el proyecto en rutas largas.
+
+**Nota de seguridad:** el log del Editor muestra `Now listening on: http://localhost:80` (componente interno de Unity, antes de cargar scripts del proyecto). Se comprobó con `Get-NetTCPConnection` que no hay ningún proceso escuchando en el puerto 80; además apunta solo a `localhost`.
+
+**Pendiente opcional:** la plantilla incluye paquetes que el MVP no usa (Visual Scripting, Version Control/collab-proxy, integración con Rider). No se tocan por ahora; se pueden retirar en una limpieza aprobada.
+
 ## Fuentes
 - Photon Fusion 2, descarga del SDK: https://doc.photonengine.com/fusion/current/getting-started/sdk-download
 - Photon Fusion 2.1, notas de versión: https://doc.photonengine.com/fusion/current/getting-started/release-notes/release-notes-2-1

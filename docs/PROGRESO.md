@@ -3,17 +3,17 @@
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-01  
-**Estado real:** planificación; alcance confirmado (F0-01) y entorno diagnosticado (F0-02). No se ha creado ni probado el videojuego.  
-**Siguiente tarea:** F0-03 (F0-06 también disponible)  
+**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) y proyecto Unity creado (F0-03). Aún no hay jugabilidad.  
+**Siguiente tarea:** F0-04 (F0-05 y F0-06 también disponibles)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01); ninguna propuesta pendiente (P-001 a P-005 resueltas: D-010 a D-014).
 
 ## Resumen de avance
-- MVP (F0–F4): 2 tareas completadas (F0-01, F0-02).
+- MVP (F0–F4): 3 tareas completadas (F0-01, F0-02, F0-03).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver bitácora (F0-01).
 
 ## Sesión actual
-- Tarea activa: ninguna (F0-02 cerrada)
+- Tarea activa: ninguna (F0-03 cerrada)
 - Responsable: Claude (DIR); revisión cruzada: Codex
 - Archivos modificados: `docs/REVISION_ALCANCE.md`, `docs/DECISIONES.md`, `docs/CHECKLIST_MVP.md`, `docs/CHECKLIST_MVP.docx`, `docs/PROGRESO.md`
 - Pruebas ejecutadas: revisión documental; validación XSD del `.docx` actualizado (PASSED)
@@ -27,6 +27,7 @@
 | 2026-11-01 | F0-01 | Claude (revisión: Codex) | `docs/REVISION_ALCANCE.md`: alcance MVP confirmado sin cambios, exclusiones clasificadas, coherencia entre documentos verificada; 5 ambigüedades registradas como P-001..P-005 | Codex revisó en solo lectura y reportó 5 observaciones (exclusiones demasiado absolutas, balance como opcional, estado restaurado en P-001, estado `.md`/`.docx` durante la tarea, propuestas sin registrar); todas aplicadas | Completado | rama `claude/F0-01-revision-alcance` |
 | 2026-11-01 | P-001 a P-005 | Usuario / Claude | Aprobadas y registradas como D-010 a D-014; F1-01 reformulada para incluir correr (checklist `.md` y `.docx`) | Validación XSD del `.docx` actualizado: PASSED | Completado | main |
 | 2026-11-01 | F0-02 | Claude | `docs/ENTORNO.md`: versiones de Unity, Hub, CLI, licencia, VS Code y extensiones, .NET, csharp-ls, Git/LFS, gh, Python/uv, UnityMCP, Codex y hardware; compatibilidad de Photon Fusion 2.1.3 con Unity 6000.5 | Comandos de versión ejecutados en terminal; `claude mcp get UnityMCP` = Connected; notas de versión oficiales de Photon (build 2159: «Fixed: SDK compilation and compatibility with Unity 6000.5») | Completado | rama `claude/F0-02-diagnostico-entorno` |
+| 2026-11-01 | F0-03 | Claude | Proyecto Unity 6000.5.6f1 con plantilla Universal 3D (URP) en la raíz del repo; paquete Unity MCP v10.2.0; carpetas por área; contenido tutorial eliminado; UnityMCP pasado a `.mcp.json` | Batch: código 0, 0 errores. Editor con ventana: 0 errores, 0 advertencias. Error de `.urtshader` por ruta larga resuelto regenerando `Library` | Completado | rama `claude/F0-03-proyecto-unity` |
 
 ## Próximo paso operativo
-F0-03: crear el proyecto Unity en `D:\RV\Fracture` con URP e instalar el paquete Unity MCP. No declarar avances sin evidencia.
+Reiniciar Claude Code y aprobar el servidor `UnityMCP` de `.mcp.json`; luego F0-04 (revisar Git del proyecto Unity) y F0-05 (escena sandbox). No declarar avances sin evidencia.
