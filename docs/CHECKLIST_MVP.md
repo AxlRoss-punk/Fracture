@@ -6,15 +6,15 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 0
+- Completadas: 1
 - Actuales: ninguna
-- Próxima tarea: F0-01.
+- Próxima tarea: F0-02 (F0-06 también disponible).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
 | ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
 |---|---|---|---|---|---|
-| F0-01 | Leer GDD y confirmar alcance y exclusiones | DIR | — | Pendiente | Sin evidencia; validar: Resumen coherente sin cambios de alcance |
+| F0-01 | Leer GDD y confirmar alcance y exclusiones | DIR | — | Completado | 2026-11-01: `docs/REVISION_ALCANCE.md` (alcance confirmado sin cambios; 5 ambigüedades P-001..P-005 en DECISIONES); revisión cruzada de Codex aplicada |
 | F0-02 | Diagnosticar Unity, C#, editor, Git y Photon Fusion | DIR | F0-01 | Pendiente | Sin evidencia; validar: Versiones y dependencias registradas |
 | F0-03 | Confirmar carpeta del proyecto y crear estructura Unity | DIR | F0-02 | Pendiente | Sin evidencia; validar: Proyecto abre sin errores |
 | F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Pendiente | Sin evidencia; validar: Git status y primer commit de configuración |
