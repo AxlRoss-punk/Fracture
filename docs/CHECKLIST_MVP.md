@@ -20,7 +20,7 @@
 | F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Pendiente | Sin evidencia; validar: Git status y primer commit de configuración |
 | F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Pendiente | Sin evidencia; validar: Escena abre y contiene superficie, pared y objetos |
 | F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | Pendiente | Sin evidencia; validar: Mapa de responsables en PROGRESO.md |
-| F1-01 | Implementar FPS: caminar, mirar, saltar | GMP | F0-05 | Pendiente | Sin evidencia; validar: Movimiento estable y cámara sin errores |
+| F1-01 | Implementar FPS: caminar, correr, mirar, saltar | GMP | F0-05 | Pendiente | Sin evidencia; validar: Movimiento estable y cámara sin errores |
 | F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Pendiente | Sin evidencia; validar: Se resaltan y detectan objetivos válidos |
 | F1-03 | Crear empuje cinético con alcance, fuerza y enfriamiento | GMP | F1-02 | Pendiente | Sin evidencia; validar: Empuja cajas físicas; no atraviesa paredes |
 | F1-04 | Crear gravedad alterada por objeto/zona controlada | GMP | F1-02 | Pendiente | Sin evidencia; validar: Objeto flotante vuelve a estado normal |
