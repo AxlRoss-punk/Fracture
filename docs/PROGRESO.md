@@ -5,7 +5,7 @@
 **Fecha:** 2026-11-01  
 **Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) proyecto Unity creado (F0-03) Git configurado (F0-04) y contratos definidos (F0-06). Aún no hay jugabilidad.  
 **Siguiente tarea:** F0-05 (requiere UnityMCP conectado)  
-**Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01); ninguna propuesta pendiente (P-001 a P-005 resueltas: D-010 a D-014).
+**Bloqueos:** UnityMCP sin conectar (F0-05); falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
 - MVP (F0–F4): 5 tareas completadas (F0-01 a F0-04 y F0-06).
@@ -32,6 +32,7 @@
 | 2026-11-01 | F0-04 | Claude (revisión: Codex) | `docs/GIT.md`, `tools/setup-git.sh` (LFS + UnityYAMLMerge `-h -p --force --fallback none`); `.gitignore`/`.gitattributes` ampliados; migración automática de 4 assets de URP/Package Manager versionada | `git check-ignore` de Library/Temp/Logs/obj/Build; 0 archivos de Library en el índice; primer commit de configuración 1b5c949. Mezcla real en clon temporal: ediciones contiguas en `PC_RPAsset.asset` mezcladas solas (exit 0; control sin driver exit 1); mismo valor = conflicto (exit 1) sin colgarse. Revisión Codex `ed05ca5..8a9eff9`: 7 hallazgos (1 alto); re-revisión `8a9eff9..a45105f`: todos resueltos (App ID → F3-01) | Completado | rama `claude/F0-04-git` |
 | 2026-11-01 | F0-06 | Codex (propuesta) + Claude (revisión) | `docs/CONTRATOS.md`: carpetas/responsables F1–F4, assemblies sin ciclos, interfaces (`IManipulable` solo lectura, `IManipulationWorld`, `INeutralizable` por evidencia, `IInteractable`, `IPlayerMotor`…), datos, eventos y autoridad offline/Host Mode; §10 con ajustes C-1 a C-4; mapa de responsables en PROGRESO | Delegación a Codex en worktree (commit b9dca92, hecho por Claude porque el sandbox bloqueó `index.lock`). Revisión de Claude 88b1e8c; revisión de Codex a la revisión: 4 ajustes aceptados con matices, 2 hallazgos medios, Codex cambió su postura en P-006; correcciones e0188ce; re-revisión `88b1e8c..e0188ce`: todo resuelto. Primera re-revisión colgada >10 min y relanzada con límite de 5 min | Completado | ramas `codex/F0-06-contratos`, `claude/F0-06-revision` |
 | 2026-11-01 | P-007, P-008 | Usuario / Claude | Aprobadas como D-016 (checkpoint por jugador) y D-017 (victoria coop con un jugador en la salida). P-006 sigue pendiente | Revisión de Codex del diff (ver commit) | Completado | rama `claude/D-016-D-017` |
+| 2026-11-01 | P-006 | Usuario / Claude | Aprobada como D-018: el Centinela neutralizado permanece neutralizado al reaparecer un jugador. Ya no quedan propuestas pendientes | Revisión de Codex del diff | Completado | rama `claude/D-018` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
