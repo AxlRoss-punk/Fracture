@@ -19,7 +19,7 @@
 | F0-03 | Confirmar carpeta del proyecto y crear estructura Unity | DIR | F0-02 | Completado | 2026-11-01: proyecto URP (Universal 3D) en `D:\RV\Fracture`, Unity 6000.5.6f1; abre sin errores en batch (código 0) y en el Editor (0 errores, 0 advertencias); paquete Unity MCP v10.2.0; carpetas por área. Ver `docs/ENTORNO.md` §5 |
 | F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Completado | 2026-11-01: `docs/GIT.md` + `tools/setup-git.sh`; Library/Temp/Logs/obj/Build ignorados (`git check-ignore`), 0 archivos de Library en el índice; primer commit de configuración 1b5c949; Smart Merge probado con mezcla real; revisión Codex `ed05ca5..8a9eff9` y re-revisión `8a9eff9..a45105f` sin pendientes |
 | F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Pendiente | Sin evidencia; validar: Escena abre y contiene superficie, pared y objetos |
-| F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | Pendiente | Sin evidencia; validar: Mapa de responsables en PROGRESO.md |
+| F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | En revisión | Sin evidencia; validar: Mapa de responsables en PROGRESO.md |
 | F1-01 | Implementar FPS: caminar, correr, mirar, saltar | GMP | F0-05 | Pendiente | Sin evidencia; validar: Movimiento estable y cámara sin errores |
 | F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Pendiente | Sin evidencia; validar: Se resaltan y detectan objetivos válidos |
 | F1-03 | Crear empuje cinético con alcance, fuerza y enfriamiento | GMP | F1-02 | Pendiente | Sin evidencia; validar: Empuja cajas físicas; no atraviesa paredes |

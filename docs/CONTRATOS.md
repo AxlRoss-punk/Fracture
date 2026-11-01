@@ -343,3 +343,32 @@ No se reabren D-011 a D-014. Estas preguntas concretan sus bordes y las eleccion
 Esta propuesta cubre F1-01 a F4-07 y mantiene fuera F5. La inspección documental de la base no encontró scripts propios de gameplay: son contratos propuestos, no una descripción de una arquitectura existente.
 
 Claude debe revisar el documento, resolver las preguntas de diseño con el usuario cuando bloqueen su tarea y registrar la revisión/estado real de F0-06 en los registros exclusivos. Para implementarlo después: crear `.asmdef` y subcarpetas aprobados, importar scripts con GUID estables, crear assets de datos, configurar capas/Input Actions/NavMesh y conectar escenas/prefabs/eventos. Nada de ello se ha realizado en esta entrega. Estado máximo: **En revisión — No verificado en Unity**.
+
+## 10. Revisión de Claude (2026-11-01)
+
+**Veredicto:** se acepta como contrato base del MVP con los ajustes siguientes. Prevalecen sobre las secciones anteriores cuando haya diferencia.
+
+### 10.1 Se acepta sin cambios
+- Separación motor / captura de entrada / conductor (§4.2, §6.1): es lo que evita reescribir F1 en F3.
+- `IManipulable` solo de lectura y escrituras concentradas en `IManipulationWorld` (§4.2): un único escritor por `Rigidbody`.
+- `INeutralizable` alimentado solo por evidencia física autoritativa; sin vida ni daño (§4.4). Cumple el pilar del GDD.
+- Centinela con alternancia NavMesh ↔ cuerpo dinámico gestionada por AI (§4.4).
+- Gravedad sin acumulación: refrescar vencimiento con el mismo factor (§4.4, §8).
+- División de autoría de Missions (§2, desajuste F2-04/F2-05) y convenciones (§7).
+
+### 10.2 Ajustes de Claude
+| # | Ajuste | Motivo |
+|---|---|---|
+| C-1 | **Implementación por fases.** En F1–F2 se crean solo los tipos que su tarea consume (`PlayerInputFrame`, `SimulationStep`, `AbilityRequest`, `ActionResult`, `EntityId`, interfaces de §4.2, datos de §4.3). La maquinaria exclusiva de red (generaciones de sesión, ventana de deduplicación de `CommandId`, verificación de versión de contenido, registro `PlayerRef`↔`PlayerId`) se implementa en F3; en F1 `CommandId` es un contador simple. | Proyecto académico de dos personas: evitar pagar por adelantado complejidad que solo se valida con dos clientes. Los campos ya existen en los contratos, así que F3 no rompe firmas. |
+| C-2 | **Assemblies incrementales.** F1-01 crea `Fracture.Contracts`, `Fracture.Gameplay`, `Fracture.Physics`, `Fracture.Offline` y `Fracture.Tests.EditMode`/`PlayMode`. `Fracture.AI`, `Fracture.Missions` y `Fracture.UI` se crean con su primera tarea (F2-01, F2-04, F1-06). `Fracture.Networking` y sus pruebas, en F3-01 (como ya indica §3). | Coherente con §8 («frontera de assemblies excesiva»); ningún `.asmdef` vacío. |
+| C-3 | **Envío de habilidades en red: decisión en F3-04/F3-05, no ahora.** Se mantiene la propuesta de RPC fiable (la documentación de Photon recomienda RPC para acciones puntuales porque el input viaja sin garantía de entrega), pero se comparará con botones en el input por tick antes de fijarla. `PlayerInputFrame` ya incluye flancos de uso, así que admite ambas sin cambiar contratos. | Elegir con medición real de latencia y pérdida, no por documentación. |
+| C-4 | **Restauración del Centinela neutralizado: se discrepa de §5/§8** (ver P-006). | Ver tabla de preguntas. |
+
+### 10.3 Preguntas para el usuario (análisis conjunto, D-015 modo 4)
+Registradas en `DECISIONES.md` como P-006 a P-008. Bloquean F2-04/F2-05, no F1.
+
+| ID | Pregunta | Postura de Codex | Postura de Claude |
+|---|---|---|---|
+| P-006 | Al reaparecer un jugador derribado, ¿un Centinela **ya neutralizado** vuelve a patrullar? | Sí: D-011 dice «restaurar la patrulla»; restaurarlo siempre es más simple y predecible. | **No.** La intención de P-001/D-011 era devolver a patrulla a un Centinela que *perseguía* al derribado. Neutralizarlo es progreso del jugador, igual que un estabilizador activado; revivirlo castiga el éxito y, en coop, deshace el logro del compañero. |
+| P-007 | ¿Checkpoint por jugador o compartido? | Por jugador (posición inicial si aún no alcanzó ninguno), con poses seguras alternativas para no superponer cuerpos. | **De acuerdo** con Codex. |
+| P-008 | ¿Cuándo hay victoria en coop? | Cuando **un** jugador activo llega a la salida con ambos estabilizadores activos; no se espera al compañero. | **De acuerdo:** evita bloqueos si el compañero está derribado o se desconecta (D-014). |
