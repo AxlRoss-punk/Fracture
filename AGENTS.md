@@ -20,7 +20,7 @@ FPS 3D para PC (teclado y mouse, **no VR**). «Disparas al mundo, no al enemigo�
 | Archivos | `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | `.cs` del área asignada (`Assets/Scripts/<Área>/`, `Assets/Tests/`) y documentos `.md` nuevos de propuestas asignadas en `docs/` |
 | Revisión | Revisa el código de Codex | Revisa el código de Claude |
 
-Codex **nunca** edita `.unity`, `.prefab`, `.asset`, `.meta` de escenas/prefabs, `ProjectSettings/`, `Packages/` ni archivos `.docx`. Si una tarea lo requiere, lo deja indicado en la bitácora para que Claude lo conecte en el Editor.
+Codex **nunca** edita `.unity`, `.prefab`, `.asset`, `.meta` de escenas/prefabs, `ProjectSettings/`, `Packages/` ni archivos `.docx`. Si una tarea lo requiere, lo indica en su informe final para que Claude lo conecte en el Editor.
 
 ## Modos de colaboración Claude + Codex (D-015)
 1. **Tareas propias en paralelo:** Claude asigna un ID a Codex. Codex trabaja en un *worktree* aparte (`.worktrees/codex`, rama `codex/<ID>-...`) para no chocar con el trabajo de Claude en la carpeta principal.
@@ -28,15 +28,26 @@ Codex **nunca** edita `.unity`, `.prefab`, `.asset`, `.meta` de escenas/prefabs,
 3. **Claude propone, Codex revisa:** todo lo de Claude que vaya a `main` (código, configuración y documentos) pasa antes por una revisión de Codex.
 4. **Análisis conjunto de propuestas:** ante una decisión de diseño, ambos agentes dan su opinión por separado y el usuario ve las dos posturas antes de aprobar.
 
-Al revisar, Codex debe ser crítico: señalar errores, riesgos, alternativas mejores y lo que falte, aunque contradiga a Claude. Cuando Claude delega una tarea desde la terminal, Claude actualiza `CHECKLIST_MVP.md` y `PROGRESO.md`; Codex no los edita desde el *worktree* para evitar conflictos.
+Al revisar, Codex debe ser crítico: señalar errores, riesgos, alternativas mejores y lo que falte, aunque contradiga a Claude.
+
+### Registros: un solo responsable
+**Claude es el único que edita `docs/CHECKLIST_MVP.md`, `CHECKLIST_MVP.docx` y `docs/PROGRESO.md`.** Codex no los modifica nunca; entrega en su respuesta final un informe con: archivos creados/modificados, evidencia, pendientes y qué debe conectar Claude en el Editor. Claude copia ese informe a la bitácora.
+
+### Delegación (la instrucción de Claude es la asignación)
+Toda tarea delegada a Codex incluye: ID, área, dependencias verificadas, commit base, archivos autorizados y criterio de aceptación. Esa instrucción prevalece sobre el estado de los registros, que pueden no estar aún en `main`. Claude crea el worktree antes de delegar: `git worktree add .worktrees/codex -b codex/<ID>-<descripcion> main`. `tools/codex.sh write` solo escribe en ese worktree y en una rama `codex/...`.
+
+### Revisión vinculada al cambio
+Cada revisión de Codex se registra en `PROGRESO.md` con el commit revisado (base y HEAD) y cómo se resolvió cada hallazgo. Si el cambio se modifica después de la revisión, Codex revisa de nuevo el diff añadido antes de integrar a `main`.
+
+### Scripts nuevos y GUID
+Codex crea `.cs` sin abrir Unity, así que sus `.meta` no existen todavía. Claude importa los scripts en el Editor y versiona cada `.cs` **junto con su `.meta`** antes de conectarlo en escenas o prefabs, para que el GUID sea estable en todos los clones.
 
 ## Protocolo de tarea
-1. Confirmar que el ID está asignado a Codex y que sus dependencias están `Completado`.
-2. Crear rama `codex/<ID>-<descripcion-corta>` desde `main` (Claude usa `claude/<ID>-...`).
-3. Marcar el ID como `En curso` en `docs/CHECKLIST_MVP.md` y añadir fila en la bitácora de `docs/PROGRESO.md` (columna Agente: `Codex`).
-4. Implementar el cambio mínimo, respetando la carpeta del área en `docs/RESPONSABLES.md`.
-5. Sin acceso al Editor, el estado máximo es `En revisión` con la nota **«No verificado en Unity»**. Solo Claude/QA marca `Completado` tras una prueba observada.
-6. Indicar en la bitácora qué debe conectar Claude en el Editor (componentes, referencias en el Inspector, capas).
+1. Verificar la instrucción de delegación (ID, dependencias, commit base, archivos autorizados).
+2. Trabajar en el worktree `.worktrees/codex`, rama `codex/<ID>-<descripcion-corta>` creada desde `main` (Claude usa `claude/<ID>-...`).
+3. Implementar el cambio mínimo, respetando la carpeta del área en `docs/RESPONSABLES.md`.
+4. Sin acceso al Editor, el resultado máximo es «En revisión — No verificado en Unity». Solo Claude/QA marca `Completado` tras una prueba observada.
+5. Terminar con el informe final descrito en «Registros: un solo responsable».
 
 ## Reglas de código
 - C# modular y comentado al nivel del código existente; un `MonoBehaviour` por responsabilidad.

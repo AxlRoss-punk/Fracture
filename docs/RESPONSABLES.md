@@ -17,7 +17,7 @@ Los roles anteriores son áreas de trabajo; cada tarea la ejecuta **Claude** (co
 
 | Ejecutor | Puede editar | No puede editar | Ramas |
 |---|---|---|---|
-| Claude (coordinador) | Todo el proyecto; exclusivo: Unity Editor, `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | GDD sin aprobación | `claude/<ID>-...` |
-| Codex | `.cs` del área del ID asignado, `Assets/Tests/`, filas propias en `CHECKLIST_MVP.md` y `PROGRESO.md` | Escenas, prefabs, assets, `ProjectSettings/`, `Packages/`, `.docx`, `CLAUDE.md` | `codex/<ID>-...` |
+| Claude (coordinador) | Todo el proyecto; exclusivo: Unity Editor, `.unity`, `.prefab`, `.asset`, `.meta`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx`, `docs/CHECKLIST_MVP.md`, `docs/PROGRESO.md` | GDD sin aprobación | `claude/<ID>-...` |
+| Codex | `.cs` del área del ID asignado, `Assets/Tests/`, documentos `.md` nuevos de propuestas asignadas en `docs/` (desde `.worktrees/codex`) | Escenas, prefabs, assets, `.meta`, `ProjectSettings/`, `Packages/`, `.docx`, `CLAUDE.md`, `CHECKLIST_MVP` y `PROGRESO` (los actualiza Claude con el informe de Codex) | `codex/<ID>-...` |
 
-Revisión cruzada: el código de Claude lo revisa Codex (`tools/codex.sh review`) y el de Codex lo revisa y prueba Claude en Unity antes de integrar a `main`.
+Revisión cruzada (D-015): todo lo de Claude que entra a `main` (código, configuración y documentos) lo revisa Codex (`tools/codex.sh review`), registrando el commit revisado; el trabajo de Codex lo revisa Claude y, si es código, lo importa y prueba en Unity antes de integrarlo.

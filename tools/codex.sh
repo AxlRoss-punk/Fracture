@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Consulta a Codex (CLI incluido en la extensión de VS Code) en modo no interactivo.
 # Uso:
-#   tools/codex.sh review "<instrucción>" [archivo_salida]   -> solo lectura (revisiones, segundas opiniones)
-#   tools/codex.sh write  "<instrucción>" [archivo_salida]   -> puede escribir en el proyecto (tareas asignadas a Codex)
+#   tools/codex.sh review "<instrucción>" [archivo_salida]
+#       Solo lectura sobre la carpeta principal (revisiones, segundas opiniones).
+#   tools/codex.sh write  "<instrucción>" [archivo_salida]
+#       Escritura SOLO dentro del worktree de Codex (.worktrees/codex) y en una rama codex/<ID>-...
+#       Nunca escribe en la carpeta principal donde trabaja Claude (D-015).
 set -euo pipefail
 
 modo="${1:?modo requerido: review | write}"
@@ -16,14 +19,34 @@ if [[ ! -x "$codex_bin" ]]; then
   exit 1
 fi
 
+raiz="$(cd "$(dirname "$0")/.." && pwd)"
+
 case "$modo" in
-  review) sandbox="read-only" ;;
-  write)  sandbox="workspace-write" ;;
+  review)
+    sandbox="read-only"
+    destino="$raiz"
+    ;;
+  write)
+    sandbox="workspace-write"
+    destino="$raiz/.worktrees/codex"
+    if [[ ! -d "$destino" ]]; then
+      echo "No existe el worktree de Codex. Créalo con: git worktree add .worktrees/codex -b codex/<ID>-<descripcion> main" >&2
+      exit 1
+    fi
+    rama="$(git -C "$destino" branch --show-current)"
+    if [[ "$rama" != codex/* ]]; then
+      echo "El worktree de Codex está en la rama '$rama'; debe ser codex/<ID>-..." >&2
+      exit 1
+    fi
+    if [[ "$(cd "$destino" && pwd -P)" == "$(cd "$raiz" && pwd -P)" ]]; then
+      echo "El destino de escritura coincide con la carpeta principal; operación rechazada." >&2
+      exit 1
+    fi
+    ;;
   *) echo "Modo inválido: $modo (usar review | write)" >&2; exit 1 ;;
 esac
 
-raiz="$(cd "$(dirname "$0")/.." && pwd)"
-args=(exec -s "$sandbox" -C "$raiz")
+args=(exec -s "$sandbox" -C "$destino")
 [[ -n "$salida" ]] && args+=(-o "$salida")
 
 "$codex_bin" "${args[@]}" "Lee AGENTS.md antes de responder. $prompt"

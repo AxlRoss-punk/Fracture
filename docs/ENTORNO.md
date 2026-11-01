@@ -66,7 +66,7 @@ Ningún faltante bloquea F0-03.
 | Editor / plantilla | 6000.5.6f1 · **Universal 3D** (`com.unity.template.urp-blank` 17.1.0) |
 | Render pipeline | URP 17.5.0 (`Assets/Settings/PC_RPAsset` y `Mobile_RPAsset`) |
 | Entrada | Input System 1.20.0, `activeInputHandler: 1` (solo el sistema nuevo) |
-| Paquetes útiles ya incluidos | AI Navigation 2.0.14, Test Framework 1.7.0, uGUI 2.5.0, Multiplayer Center 1.0.1 |
+| Paquetes útiles ya incluidos | AI Navigation 2.0.14, Test Framework 1.7.0, uGUI 2.5.0 |
 | Paquete añadido | `com.coplaydev.unity-mcp` fijado en `#v10.2.0` (misma versión que el servidor) |
 | Ajustes | `companyName: AxlRoss`, `productName: FRACTURE`; eliminado el contenido tutorial de la plantilla (`TutorialInfo`, `Readme.asset`) |
 | Carpetas creadas (según `RESPONSABLES.md`) | `Assets/Scripts/{Gameplay,Physics,Networking,AI,Missions,UI}`, `Assets/Tests`, `Assets/UI`, `Assets/Audio` |
@@ -80,7 +80,13 @@ Ningún faltante bloquea F0-03.
 
 **Nota de seguridad:** el log del Editor muestra `Now listening on: http://localhost:80` (componente interno de Unity, antes de cargar scripts del proyecto). Se comprobó con `Get-NetTCPConnection` que no hay ningún proceso escuchando en el puerto 80; además apunta solo a `localhost`.
 
-**Pendiente opcional:** la plantilla incluye paquetes que el MVP no usa (Visual Scripting, Version Control/collab-proxy, integración con Rider). No se tocan por ahora; se pueden retirar en una limpieza aprobada.
+**Pendiente opcional:** la plantilla incluye paquetes que el MVP no usa (Multiplayer Center, que no aporta nada a Photon; Visual Scripting; Version Control/collab-proxy; Timeline; integración con Rider). Se pueden retirar en una limpieza aprobada, sin tocar los módulos integrados de los que dependen otros paquetes (p. ej. Unity MCP usa Physics 2D).
+
+**Hallazgos de la revisión cruzada de Codex (2026-11-01):**
+- `runInBackground: 0`: en Host Mode, si el host pierde el foco puede detener la simulación compartida. Activarlo desde el Editor (vía UnityMCP) y probar pérdida de foco en una build.
+- Física en red: evaluar en F3-01/F3-05 el **Physics Addon 2.1** de Fusion (`NetworkRigidbody`, `RunnerSimulatePhysics`) con un único responsable de avanzar la física, para no duplicar fuerzas aplicadas en `FixedUpdate`. No cambiar ahora el paso fijo (0,02 s).
+- Smart Merge y Git LFS dependen de configuración local que no viaja con un clon: documentarlo en F0-04.
+- App ID de Photon: la regla de `.gitignore` está comentada; en F3-01 fijar la ruta real y activarla **antes** de introducir el App ID.
 
 ## Fuentes
 - Photon Fusion 2, descarga del SDK: https://doc.photonengine.com/fusion/current/getting-started/sdk-download
