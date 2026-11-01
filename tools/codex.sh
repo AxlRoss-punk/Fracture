@@ -46,6 +46,9 @@ case "$modo" in
   *) echo "Modo inválido: $modo (usar review | write)" >&2; exit 1 ;;
 esac
 
+# Sin paginador: un `git diff` largo abriría `less` y Codex quedaría esperando una tecla.
+export GIT_PAGER=cat PAGER=cat
+
 args=(exec -s "$sandbox" -C "$destino")
 [[ -n "$salida" ]] && args+=(-o "$salida")
 
