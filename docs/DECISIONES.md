@@ -13,3 +13,8 @@
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |
 |---|---|---|---|---|---|
+| P-001 | 2026-11-01 | Fallo = jugador derribado (alcanzado por el Centinela o caída al vacío), sin barra de vida; reaparece en el último checkpoint; se conservan los estabilizadores activados y se restauran objetos de misión perdidos y la patrulla del Centinela; en coop cada jugador reaparece por separado con restauración aplicada por el host | MVP pide fallo/reintento pero no define la condición (F0-01 §5) | Bloquea F2-01 y F2-05 hasta decidir | Pendiente |
+| P-002 | 2026-11-01 | El Centinela es objetivo válido de empuje y gravedad, además de poder ser golpeado por objetos lanzados | GDD 4.4 lo permite; da dos soluciones naturales para F2-03 | Requiere alternar NavMesh y física en el Centinela (F2-02) | Pendiente |
+| P-003 | 2026-11-01 | Incluir «correr» en F1-01 (redacción) | GDD 4.2 y MVP.md ya lo incluyen | Ninguno; no cambia alcance | Pendiente |
+| P-004 | 2026-11-01 | Si sale el cliente, el host continúa solo; si sale el host, el cliente vuelve al menú con aviso | MVP pide probar desconexión sin definir resultado | A confirmar en F3-02 según Host Mode | Pendiente |
+| P-005 | 2026-11-01 | Confirmar con el docente que un FPS de PC (no VR) es válido para la materia Realidad Virtual | GDD indica «Materia: Realidad Virtual» pero define teclado y mouse | Si exige VR, cambia controles, UI y red: decidir antes de F1-01 | Pendiente (consulta al docente) |
