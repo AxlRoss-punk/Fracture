@@ -6,16 +6,16 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 1
+- Completadas: 2
 - Actuales: ninguna
-- Próxima tarea: F0-02 (F0-06 también disponible).
+- Próxima tarea: F0-03 (F0-06 también disponible).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
 | ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
 |---|---|---|---|---|---|
 | F0-01 | Leer GDD y confirmar alcance y exclusiones | DIR | — | Completado | 2026-11-01: `docs/REVISION_ALCANCE.md` (alcance confirmado sin cambios; 5 ambigüedades P-001..P-005 en DECISIONES); revisión cruzada de Codex aplicada |
-| F0-02 | Diagnosticar Unity, C#, editor, Git y Photon Fusion | DIR | F0-01 | Pendiente | Sin evidencia; validar: Versiones y dependencias registradas |
+| F0-02 | Diagnosticar Unity, C#, editor, Git y Photon Fusion | DIR | F0-01 | Completado | 2026-11-01: `docs/ENTORNO.md` (Unity 6000.5.6f1, .NET 10, Git/LFS, VS Code + extensiones, UnityMCP conectado; Fusion 2.1.3 compatible con Unity 6.5 según notas oficiales; falta App ID de Photon antes de F3-01) |
 | F0-03 | Confirmar carpeta del proyecto y crear estructura Unity | DIR | F0-02 | Pendiente | Sin evidencia; validar: Proyecto abre sin errores |
 | F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Pendiente | Sin evidencia; validar: Git status y primer commit de configuración |
 | F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Pendiente | Sin evidencia; validar: Escena abre y contiene superficie, pared y objetos |
