@@ -49,7 +49,10 @@ esac
 # Sin paginador: un `git diff` largo abriría `less` y Codex quedaría esperando una tecla.
 export GIT_PAGER=cat PAGER=cat
 
-args=(exec -s "$sandbox" -C "$destino")
+# El paquete MCP for Unity registra `unityMCP` en ~/.codex/config.toml por su cuenta.
+# Las herramientas MCP no pasan por el sandbox: se desactivan para que Codex no opere
+# el Editor (D-006: solo Claude lo hace).
+args=(exec -s "$sandbox" -C "$destino" -c "mcp_servers.unityMCP.enabled=false")
 [[ -n "$salida" ]] && args+=(-o "$salida")
 
 "$codex_bin" "${args[@]}" "Lee AGENTS.md antes de responder. $prompt"
