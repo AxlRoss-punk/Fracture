@@ -46,6 +46,9 @@ crashlytics-build.properties
 Thumbs.db
 desktop.ini
 
+# Worktrees de agentes (D-015)
+/.worktrees/
+
 # Claude Code: configuración local privada
 .claude/settings.local.json
 

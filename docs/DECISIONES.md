@@ -15,6 +15,7 @@
 - D-013 (2026-11-01, aprobada; P-003): F1-01 incluye correr (redacción alineada con GDD 4.2 y MVP.md).
 - D-014 (2026-11-01, aprobada; P-004): si sale el cliente, el host continúa solo; si sale el host, el cliente vuelve al menú con aviso. Implementación a confirmar en F3-02.
 - Nota: D-011 a D-014 precisan el GDD v1.0 sin contradecirlo (GDD 4.4, 4.6, 9); no requieren editar el GDD.
+- D-015 (2026-11-01, aprobada por el usuario; amplía D-006): colaboración activa Claude + Codex en cuatro modos: tareas propias de Codex en paralelo (worktree `.worktrees/codex`), Codex propone y Claude revisa, Claude propone y Codex revisa todo lo que entra a `main` (código, configuración y documentos), y análisis conjunto de decisiones de diseño con ambas posturas visibles para el usuario.
 
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |

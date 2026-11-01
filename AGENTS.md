@@ -17,10 +17,18 @@ FPS 3D para PC (teclado y mouse, **no VR**). «Disparas al mundo, no al enemigo�
 |---|---|---|
 | Planificación | Asigna IDs del checklist | Toma solo los IDs asignados |
 | Unity Editor | **Exclusivo** (UnityMCP): escenas, prefabs, paquetes, consola, pruebas en Editor | No abre ni modifica el Editor |
-| Archivos | `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | `.cs` del área asignada (`Assets/Scripts/<Área>/`, `Assets/Tests/`) |
+| Archivos | `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | `.cs` del área asignada (`Assets/Scripts/<Área>/`, `Assets/Tests/`) y documentos `.md` nuevos de propuestas asignadas en `docs/` |
 | Revisión | Revisa el código de Codex | Revisa el código de Claude |
 
 Codex **nunca** edita `.unity`, `.prefab`, `.asset`, `.meta` de escenas/prefabs, `ProjectSettings/`, `Packages/` ni archivos `.docx`. Si una tarea lo requiere, lo deja indicado en la bitácora para que Claude lo conecte en el Editor.
+
+## Modos de colaboración Claude + Codex (D-015)
+1. **Tareas propias en paralelo:** Claude asigna un ID a Codex. Codex trabaja en un *worktree* aparte (`.worktrees/codex`, rama `codex/<ID>-...`) para no chocar con el trabajo de Claude en la carpeta principal.
+2. **Codex propone, Claude revisa:** en tareas de diseño o arquitectura, Codex redacta la propuesta (`docs/` o `.cs`) y Claude la revisa, la corrige y la integra.
+3. **Claude propone, Codex revisa:** todo lo de Claude que vaya a `main` (código, configuración y documentos) pasa antes por una revisión de Codex.
+4. **Análisis conjunto de propuestas:** ante una decisión de diseño, ambos agentes dan su opinión por separado y el usuario ve las dos posturas antes de aprobar.
+
+Al revisar, Codex debe ser crítico: señalar errores, riesgos, alternativas mejores y lo que falte, aunque contradiga a Claude. Cuando Claude delega una tarea desde la terminal, Claude actualiza `CHECKLIST_MVP.md` y `PROGRESO.md`; Codex no los edita desde el *worktree* para evitar conflictos.
 
 ## Protocolo de tarea
 1. Confirmar que el ID está asignado a Codex y que sus dependencias están `Completado`.
