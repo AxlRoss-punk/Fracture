@@ -3,17 +3,17 @@
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-01  
-**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) y proyecto Unity creado (F0-03). Aún no hay jugabilidad.  
-**Siguiente tarea:** F0-04 (F0-05 y F0-06 también disponibles)  
+**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) proyecto Unity creado (F0-03) y Git configurado (F0-04). Aún no hay jugabilidad.  
+**Siguiente tarea:** F0-05 (F0-06 en curso por Codex)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01); ninguna propuesta pendiente (P-001 a P-005 resueltas: D-010 a D-014).
 
 ## Resumen de avance
-- MVP (F0–F4): 3 tareas completadas (F0-01, F0-02, F0-03).
+- MVP (F0–F4): 4 tareas completadas (F0-01 a F0-04).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver bitácora (F0-01).
 
 ## Sesión actual
-- Tarea activa: ninguna (F0-03 cerrada)
+- Tarea activa: F0-06 (Codex, worktree `.worktrees/codex`, rama `codex/F0-06-contratos`)
 - Responsable: Claude (DIR); revisión cruzada: Codex
 - Archivos modificados: `docs/REVISION_ALCANCE.md`, `docs/DECISIONES.md`, `docs/CHECKLIST_MVP.md`, `docs/CHECKLIST_MVP.docx`, `docs/PROGRESO.md`
 - Pruebas ejecutadas: revisión documental; validación XSD del `.docx` actualizado (PASSED)
@@ -29,6 +29,7 @@
 | 2026-11-01 | F0-02 | Claude | `docs/ENTORNO.md`: versiones de Unity, Hub, CLI, licencia, VS Code y extensiones, .NET, csharp-ls, Git/LFS, gh, Python/uv, UnityMCP, Codex y hardware; compatibilidad de Photon Fusion 2.1.3 con Unity 6000.5 | Comandos de versión ejecutados en terminal; `claude mcp get UnityMCP` = Connected; notas de versión oficiales de Photon (build 2159: «Fixed: SDK compilation and compatibility with Unity 6000.5») | Completado | rama `claude/F0-02-diagnostico-entorno` |
 | 2026-11-01 | F0-03 | Claude | Proyecto Unity 6000.5.6f1 con plantilla Universal 3D (URP) en la raíz del repo; paquete Unity MCP v10.2.0; carpetas por área; contenido tutorial eliminado; UnityMCP pasado a `.mcp.json` | Batch: código 0, 0 errores. Editor con ventana: 0 errores, 0 advertencias. Error de `.urtshader` por ruta larga resuelto regenerando `Library` | Completado | rama `claude/F0-03-proyecto-unity` |
 | 2026-11-01 | D-015 | Claude (revisión: Codex) | Colaboración activa en 4 modos: `AGENTS.md`, `CLAUDE.md`, `RESPONSABLES.md`, `DECISIONES.md`; `tools/codex.sh write` restringido al worktree `.worktrees/codex`; hallazgos de Codex sobre F0-03 anotados en `ENTORNO.md` §5 | Revisión Codex de `main..843fa01` + config F0-03: 10 hallazgos (2 altos). D-015: 5 corregidos en 94d78d8 y re-revisión de `843fa01..94d78d8`: los 5 resueltos, sin hallazgos nuevos. F0-03: `runInBackground` y limpieza de paquetes pendientes (requieren Editor/aprobación); Physics Addon → F3; Smart Merge → F0-04; App ID → F3-01 | Completado | rama `claude/D-015-colaboracion` |
+| 2026-11-01 | F0-04 | Claude (revisión: Codex) | `docs/GIT.md`, `tools/setup-git.sh` (LFS + UnityYAMLMerge `-h -p --force --fallback none`); `.gitignore`/`.gitattributes` ampliados; migración automática de 4 assets de URP/Package Manager versionada | `git check-ignore` de Library/Temp/Logs/obj/Build; 0 archivos de Library en el índice; primer commit de configuración 1b5c949. Mezcla real en clon temporal: ediciones contiguas en `PC_RPAsset.asset` mezcladas solas (exit 0; control sin driver exit 1); mismo valor = conflicto (exit 1) sin colgarse. Revisión Codex `ed05ca5..8a9eff9`: 7 hallazgos (1 alto); re-revisión `8a9eff9..a45105f`: todos resueltos (App ID → F3-01) | Completado | rama `claude/F0-04-git` |
 
 ## Próximo paso operativo
 Reiniciar Claude Code y aprobar el servidor `UnityMCP` de `.mcp.json`; luego F0-04 (revisar Git del proyecto Unity) y F0-05 (escena sandbox). No declarar avances sin evidencia.
