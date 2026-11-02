@@ -13,6 +13,10 @@ namespace Fracture.Offline
         [SerializeField] private AbilityData _ability;
         [SerializeField] private ManipulableBody[] _initialBodies;
         private ManipulationRegistry _registry;
+        public RaycastManipulationWorld World => _world;
+        public Transform CameraPivot => _cameraPivot;
+        public AbilityData Ability => _ability;
+        public bool IsReady => isActiveAndEnabled && _registry != null;
 
         private void OnEnable()
         {
