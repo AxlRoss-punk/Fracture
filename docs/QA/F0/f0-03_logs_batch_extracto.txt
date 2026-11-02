@@ -1,0 +1,26 @@
+===== f0-03_batch.log (copia en scratchpad, 2026-11-01 05:27)
+-batchmode
+-logFile
+[Package Manager] Registered 59 packages:
+Host type is not matching any asset type at Path Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/RenderingLayerMask/TraceRenderingLayerMask.urtshader.
+Exiting batchmode successfully now!
+Exiting without the bug reporter. Application will terminate with return code 0
+conteo_errores(LogError/LogException/error CS/Host type/compiler errors)=2
+
+===== f0-03_batch2.log (copia en scratchpad, 2026-11-01 05:28)
+-batchmode
+-logFile
+[Package Manager] Registered 59 packages:
+Host type is not matching any asset type at Path Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/RenderingLayerMask/TraceRenderingLayerMask.urtshader.
+Exiting batchmode successfully now!
+Exiting without the bug reporter. Application will terminate with return code 0
+conteo_errores(LogError/LogException/error CS/Host type/compiler errors)=2
+
+===== f0-03_batch3.log (copia en scratchpad, 2026-11-01 05:30)
+-batchmode
+-logFile
+[Package Manager] Registered 59 packages:
+Exiting batchmode successfully now!
+Exiting without the bug reporter. Application will terminate with return code 0
+conteo_errores(LogError/LogException/error CS/Host type/compiler errors)=0
+

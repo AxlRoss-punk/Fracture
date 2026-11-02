@@ -2,21 +2,21 @@
 
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
-**Fecha:** 2026-11-01  
-**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) proyecto Unity creado (F0-03) Git configurado (F0-04) y contratos definidos (F0-06). Aún no hay jugabilidad.  
-**Siguiente tarea:** F0-05 (requiere UnityMCP conectado)  
+**Fecha:** 2026-11-02  
+**Estado real:** fase F0 completa (alcance, entorno, proyecto Unity, Git, escena sandbox y contratos). Aún no hay jugabilidad: no existe código de juego.  
+**Siguiente tarea:** F1-01 (controlador FPS: caminar, correr, mirar, saltar)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
-- MVP (F0–F4): 5 tareas completadas (F0-01 a F0-04 y F0-06).
+- MVP (F0–F4): 6 tareas completadas (fase F0 completa).
 - Campaña ampliada (F5): 0 tareas completadas.
-- Último commit comprobado: ver bitácora (F0-01).
+- Último commit comprobado: ver la columna Commit de la bitácora (cierre de F0 en la rama `claude/F0-05-escena-sandbox`).
 
 ## Sesión actual
-- Tarea activa: ninguna (F0-06 cerrada)
-- Responsable: Claude (DIR); revisión cruzada: Codex
-- Archivos modificados: `docs/REVISION_ALCANCE.md`, `docs/DECISIONES.md`, `docs/CHECKLIST_MVP.md`, `docs/CHECKLIST_MVP.docx`, `docs/PROGRESO.md`
-- Pruebas ejecutadas: revisión documental; validación XSD del `.docx` actualizado (PASSED)
+- Tarea activa: ninguna (fase F0 cerrada; revisión en lote de registros F0 por Codex aplicada)
+- Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
+- Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/`
+- Pruebas ejecutadas: ver bitácora y `docs/QA/F0/EVIDENCIAS.md`
 - Riesgos: Fusion 2.1.3 con Unity 6.5 respaldado por notas oficiales, pero sin probar en el proyecto (se valida en F3-01; alternativa: Unity 6.3 LTS).
 
 ## Bitácora (agregar entradas con fecha y hora)
@@ -28,12 +28,14 @@
 | 2026-11-01 | P-001 a P-005 | Usuario / Claude | Aprobadas y registradas como D-010 a D-014; F1-01 reformulada para incluir correr (checklist `.md` y `.docx`) | Validación XSD del `.docx` actualizado: PASSED | Completado | main |
 | 2026-11-01 | F0-02 | Claude | `docs/ENTORNO.md`: versiones de Unity, Hub, CLI, licencia, VS Code y extensiones, .NET, csharp-ls, Git/LFS, gh, Python/uv, UnityMCP, Codex y hardware; compatibilidad de Photon Fusion 2.1.3 con Unity 6000.5 | Comandos de versión ejecutados en terminal; `claude mcp get UnityMCP` = Connected; notas de versión oficiales de Photon (build 2159: «Fixed: SDK compilation and compatibility with Unity 6000.5») | Completado | rama `claude/F0-02-diagnostico-entorno` |
 | 2026-11-01 | F0-03 | Claude | Proyecto Unity 6000.5.6f1 con plantilla Universal 3D (URP) en la raíz del repo; paquete Unity MCP v10.2.0; carpetas por área; contenido tutorial eliminado; UnityMCP pasado a `.mcp.json` | Batch: código 0, 0 errores. Editor con ventana: 0 errores, 0 advertencias. Error de `.urtshader` por ruta larga resuelto regenerando `Library` | Completado | rama `claude/F0-03-proyecto-unity` |
-| 2026-11-01 | D-015 | Claude (revisión: Codex) | Colaboración activa en 4 modos: `AGENTS.md`, `CLAUDE.md`, `RESPONSABLES.md`, `DECISIONES.md`; `tools/codex.sh write` restringido al worktree `.worktrees/codex`; hallazgos de Codex sobre F0-03 anotados en `ENTORNO.md` §5 | Revisión Codex de `main..843fa01` + config F0-03: 10 hallazgos (2 altos). D-015: 5 corregidos en 94d78d8 y re-revisión de `843fa01..94d78d8`: los 5 resueltos, sin hallazgos nuevos. F0-03: `runInBackground` y limpieza de paquetes pendientes (requieren Editor/aprobación); Physics Addon → F3; Smart Merge → F0-04; App ID → F3-01 | Completado | rama `claude/D-015-colaboracion` |
+| 2026-11-01 | D-015 | Claude (revisión: Codex) | Colaboración activa en 4 modos: `AGENTS.md`, `CLAUDE.md`, `RESPONSABLES.md`, `DECISIONES.md`; `tools/codex.sh write` restringido al worktree `.worktrees/codex`; hallazgos de Codex sobre F0-03 anotados en `ENTORNO.md` §5 | Revisión Codex de `772fae5..843fa01` + config F0-03: 10 hallazgos (2 altos). D-015: 5 corregidos en 94d78d8 y re-revisión de `843fa01..94d78d8`: los 5 resueltos, sin hallazgos nuevos. F0-03: `runInBackground` y limpieza de paquetes pendientes (requieren Editor/aprobación); Physics Addon → F3; Smart Merge → F0-04; App ID → F3-01 | Completado | rama `claude/D-015-colaboracion` |
 | 2026-11-01 | F0-04 | Claude (revisión: Codex) | `docs/GIT.md`, `tools/setup-git.sh` (LFS + UnityYAMLMerge `-h -p --force --fallback none`); `.gitignore`/`.gitattributes` ampliados; migración automática de 4 assets de URP/Package Manager versionada | `git check-ignore` de Library/Temp/Logs/obj/Build; 0 archivos de Library en el índice; primer commit de configuración 1b5c949. Mezcla real en clon temporal: ediciones contiguas en `PC_RPAsset.asset` mezcladas solas (exit 0; control sin driver exit 1); mismo valor = conflicto (exit 1) sin colgarse. Revisión Codex `ed05ca5..8a9eff9`: 7 hallazgos (1 alto); re-revisión `8a9eff9..a45105f`: todos resueltos (App ID → F3-01) | Completado | rama `claude/F0-04-git` |
 | 2026-11-01 | F0-06 | Codex (propuesta) + Claude (revisión) | `docs/CONTRATOS.md`: carpetas/responsables F1–F4, assemblies sin ciclos, interfaces (`IManipulable` solo lectura, `IManipulationWorld`, `INeutralizable` por evidencia, `IInteractable`, `IPlayerMotor`…), datos, eventos y autoridad offline/Host Mode; §10 con ajustes C-1 a C-4; mapa de responsables en PROGRESO | Delegación a Codex en worktree (commit b9dca92, hecho por Claude porque el sandbox bloqueó `index.lock`). Revisión de Claude 88b1e8c; revisión de Codex a la revisión: 4 ajustes aceptados con matices, 2 hallazgos medios, Codex cambió su postura en P-006; correcciones e0188ce; re-revisión `88b1e8c..e0188ce`: todo resuelto. Primera re-revisión colgada >10 min y relanzada con límite de 5 min | Completado | ramas `codex/F0-06-contratos`, `claude/F0-06-revision` |
-| 2026-11-01 | P-007, P-008 | Usuario / Claude | Aprobadas como D-016 (checkpoint por jugador) y D-017 (victoria coop con un jugador en la salida). P-006 sigue pendiente | Revisión de Codex del diff (ver commit) | Completado | rama `claude/D-016-D-017` |
-| 2026-11-01 | P-006 | Usuario / Claude | Aprobada como D-018: el Centinela neutralizado permanece neutralizado al reaparecer un jugador. Ya no quedan propuestas pendientes | Revisión de Codex del diff | Completado | rama `claude/D-018` |
+| 2026-11-01 | P-007, P-008 | Usuario / Claude | Aprobadas como D-016 (checkpoint por jugador) y D-017 (victoria coop con un jugador en la salida). P-006 sigue pendiente | Revisión de Codex `c32b1d1..1fb5085`: sin hallazgos | Completado | rama `claude/D-016-D-017` |
+| 2026-11-01 | P-006 | Usuario / Claude | Aprobada como D-018: el Centinela neutralizado permanece neutralizado al reaparecer un jugador. Ya no quedan propuestas pendientes | Revisión de Codex de `9fbb733..5cd224b` **no completada** (se colgó 5 min); integrada sin revisión previa y cubierta por la revisión en lote de F0 (2026-11-02) | Completado | rama `claude/D-018` |
 | 2026-11-01 | D-019 + configuración | Claude (revisión: Codex) | D-019 (revisión por relevancia; corregida tras 1 hallazgo alto y 1 medio de Codex); retirados 5 paquetes sin uso (54 registrados); `runInBackground: 1` vía UnityMCP; `tools/codex.sh` desactiva `unityMCP` para Codex; Unity Hub corregido (la copia temporal estaba registrada como «Fracture») | Unity con el proyecto correcto: 54 paquetes, 0 errores y 0 advertencias en consola (`read_console` por UnityMCP); Codex confirma que no ve herramientas de Unity; revisiones Codex `f55b71a`, `ca11a5d`, `0765445` sin pendientes | Completado | rama `claude/limpieza-paquetes` |
+| 2026-11-02 | F0-05 | Claude (revisión: Codex) | `Assets/Scenes/Sandbox_Laboratorio.unity` con materiales de prototipo (`Assets/Materials/Prototipo`): suelo 30x30 con foso 6x6 contenido y trigger `Zona_Caida`, paredes, muro de cobertura, Plataforma_Oeste (2 m, con rampa) y Plataforma_Este (3 m), 5 cajas con Rigidbody, cámara, luz, `PuntoAparicion_Jugador_A/B` | UnityMCP: reapertura desde disco con todo el contenido, `ComputePenetration` sin superposiciones, raycast por el foso atraviesa `Zona_Caida` antes del fondo, consola 0 errores/0 advertencias, captura de vista general revisada. Codex `be7678a..b906ff6`: 3 riesgos medios; `b906ff6..f1bd4a6`: 2 resueltos, 1 condicionado. **Condición:** ningún objetivo obligatorio en Plataforma_Este hasta demostrar acceso en solitario (F1-07/F2-03). Corrección propia: la rampa estaba invertida (-19°) y se corrigió antes de la revisión | Completado | rama `claude/F0-05-escena-sandbox` |
+| 2026-11-02 | Cierre F0 (D-019) | Codex (revisión en lote) + Claude | Revisión en lote de registros F0: 4 hallazgos medios y 1 bajo (F0-06 con P-006..P-008 como pendientes; encabezado de PROGRESO desactualizado; revisiones sin hashes fijos y D-018 registrada como revisada sin estarlo; evidencias no conservadas; ENTORNO con pendientes ya resueltos). Corregidos; evidencias en `docs/QA/F0/` | Codex sobre `20c1dd8`: conteos .md/.docx coinciden (43 tareas, 6 completadas), hashes y archivos citados existen, D-001..D-019 registradas | Completado | rama `claude/F0-05-escena-sandbox` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
@@ -53,4 +55,4 @@ Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores seg
 | Dirección (DIR = Claude) | `docs/`, `ProjectSettings/`, `Packages/` | — | F0-*, F4-04, F4-07 |
 
 ## Próximo paso operativo
-Reiniciar Claude Code y aprobar el servidor `UnityMCP` de `.mcp.json`; luego F0-04 (revisar Git del proyecto Unity) y F0-05 (escena sandbox). No declarar avances sin evidencia.
+F1-01: controlador FPS (caminar, correr, mirar, saltar) según `docs/CONTRATOS.md` (separación motor / entrada / conductor). Primer código del proyecto: revisión cruzada de código con Codex. No declarar avances sin evidencia.
