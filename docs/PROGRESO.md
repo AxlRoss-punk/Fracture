@@ -2,13 +2,13 @@
 
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
-**Fecha:** 2026-11-01  
-**Estado real:** planificación; alcance confirmado (F0-01) entorno diagnosticado (F0-02) proyecto Unity creado (F0-03) Git configurado (F0-04) y contratos definidos (F0-06). Aún no hay jugabilidad.  
-**Siguiente tarea:** F0-05 (requiere UnityMCP conectado)  
+**Fecha:** 2026-11-02  
+**Estado real:** fase F0 completa (alcance, entorno, proyecto Unity, Git, escena sandbox y contratos). Aún no hay jugabilidad: no existe código de juego.  
+**Siguiente tarea:** F1-01 (controlador FPS: caminar, correr, mirar, saltar)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
-- MVP (F0–F4): 5 tareas completadas (F0-01 a F0-04 y F0-06).
+- MVP (F0–F4): 6 tareas completadas (fase F0 completa).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver bitácora (F0-01).
 
@@ -34,6 +34,7 @@
 | 2026-11-01 | P-007, P-008 | Usuario / Claude | Aprobadas como D-016 (checkpoint por jugador) y D-017 (victoria coop con un jugador en la salida). P-006 sigue pendiente | Revisión de Codex del diff (ver commit) | Completado | rama `claude/D-016-D-017` |
 | 2026-11-01 | P-006 | Usuario / Claude | Aprobada como D-018: el Centinela neutralizado permanece neutralizado al reaparecer un jugador. Ya no quedan propuestas pendientes | Revisión de Codex del diff | Completado | rama `claude/D-018` |
 | 2026-11-01 | D-019 + configuración | Claude (revisión: Codex) | D-019 (revisión por relevancia; corregida tras 1 hallazgo alto y 1 medio de Codex); retirados 5 paquetes sin uso (54 registrados); `runInBackground: 1` vía UnityMCP; `tools/codex.sh` desactiva `unityMCP` para Codex; Unity Hub corregido (la copia temporal estaba registrada como «Fracture») | Unity con el proyecto correcto: 54 paquetes, 0 errores y 0 advertencias en consola (`read_console` por UnityMCP); Codex confirma que no ve herramientas de Unity; revisiones Codex `f55b71a`, `ca11a5d`, `0765445` sin pendientes | Completado | rama `claude/limpieza-paquetes` |
+| 2026-11-02 | F0-05 | Claude (revisión: Codex) | `Assets/Scenes/Sandbox_Laboratorio.unity` con materiales de prototipo (`Assets/Materials/Prototipo`): suelo 30x30 con foso 6x6 contenido y trigger `Zona_Caida`, paredes, muro de cobertura, Plataforma_Oeste (2 m, con rampa) y Plataforma_Este (3 m), 5 cajas con Rigidbody, cámara, luz, `PuntoAparicion_Jugador_A/B` | UnityMCP: reapertura desde disco con todo el contenido, `ComputePenetration` sin superposiciones, raycast por el foso atraviesa `Zona_Caida` antes del fondo, consola 0 errores/0 advertencias, captura de vista general revisada. Codex `be7678a..b906ff6`: 3 riesgos medios; `b906ff6..f1bd4a6`: 2 resueltos, 1 condicionado. **Condición:** ningún objetivo obligatorio en Plataforma_Este hasta demostrar acceso en solitario (F1-07/F2-03). Corrección propia: la rampa estaba invertida (-19°) y se corrigió antes de la revisión | Completado | rama `claude/F0-05-escena-sandbox` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.

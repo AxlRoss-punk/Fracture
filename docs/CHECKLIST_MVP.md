@@ -6,9 +6,9 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 5
+- Completadas: 6
 - Actuales: ninguna
-- Próxima tarea: F0-05 (requiere UnityMCP conectado).
+- Próxima tarea: F1-01 (fase F0 completa).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -18,7 +18,7 @@
 | F0-02 | Diagnosticar Unity, C#, editor, Git y Photon Fusion | DIR | F0-01 | Completado | 2026-11-01: `docs/ENTORNO.md` (Unity 6000.5.6f1, .NET 10, Git/LFS, VS Code + extensiones, UnityMCP conectado; Fusion 2.1.3 compatible con Unity 6.5 según notas oficiales; falta App ID de Photon antes de F3-01) |
 | F0-03 | Confirmar carpeta del proyecto y crear estructura Unity | DIR | F0-02 | Completado | 2026-11-01: proyecto URP (Universal 3D) en `D:\RV\Fracture`, Unity 6000.5.6f1; abre sin errores en batch (código 0) y en el Editor (0 errores, 0 advertencias); paquete Unity MCP v10.2.0; carpetas por área. Ver `docs/ENTORNO.md` §5 |
 | F0-04 | Configurar repositorio Git e ignorar Library/Temp/Logs | DIR | F0-03 | Completado | 2026-11-01: `docs/GIT.md` + `tools/setup-git.sh`; Library/Temp/Logs/obj/Build ignorados (`git check-ignore`), 0 archivos de Library en el índice; primer commit de configuración 1b5c949; Smart Merge probado con mezcla real; revisión Codex `ed05ca5..8a9eff9` y re-revisión `8a9eff9..a45105f` sin pendientes |
-| F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | En curso | Sin evidencia; validar: Escena abre y contiene superficie, pared y objetos |
+| F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Completado | 2026-11-02: `Assets/Scenes/Sandbox_Laboratorio.unity` reabierta desde disco por UnityMCP: suelo (4 piezas) con foso contenido y `Zona_Caida`, 5 paredes, 2 plataformas + rampa, 5 cajas con Rigidbody, cámara, luz y 2 puntos de aparición; 0 superposiciones, 0 errores; revisión Codex `be7678a..b906ff6` (3 riesgos medios) y `b906ff6..f1bd4a6` (resueltos; acceso a Plataforma_Este pendiente con condición) |
 | F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | Completado | 2026-11-01: propuesta de Codex `docs/CONTRATOS.md` (b9dca92) + revisión de Claude §10 (88b1e8c, e0188ce) + revisión de Codex a la revisión; mapa de responsables en `PROGRESO.md`; P-006 a P-008 pendientes del usuario (bloquean F2-04/F2-05) |
 | F1-01 | Implementar FPS: caminar, correr, mirar, saltar | GMP | F0-05 | Pendiente | Sin evidencia; validar: Movimiento estable y cámara sin errores |
 | F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Pendiente | Sin evidencia; validar: Se resaltan y detectan objetivos válidos |
