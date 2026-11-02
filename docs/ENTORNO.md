@@ -80,10 +80,10 @@ Ningún faltante bloquea F0-03.
 
 **Nota de seguridad:** el log del Editor muestra `Now listening on: http://localhost:80` (componente interno de Unity, antes de cargar scripts del proyecto). Se comprobó con `Get-NetTCPConnection` que no hay ningún proceso escuchando en el puerto 80; además apunta solo a `localhost`.
 
-**Pendiente opcional:** la plantilla incluye paquetes que el MVP no usa (Multiplayer Center, que no aporta nada a Photon; Visual Scripting; Version Control/collab-proxy; Timeline; integración con Rider). Se pueden retirar en una limpieza aprobada, sin tocar los módulos integrados de los que dependen otros paquetes (p. ej. Unity MCP usa Physics 2D).
+**Resuelto (2026-11-01, `0765445`):** retirados Multiplayer Center, Visual Scripting, Version Control, Timeline y Rider (54 paquetes). Texto original del pendiente: la plantilla incluye paquetes que el MVP no usa (Multiplayer Center, que no aporta nada a Photon; Visual Scripting; Version Control/collab-proxy; Timeline; integración con Rider). Se pueden retirar en una limpieza aprobada, sin tocar los módulos integrados de los que dependen otros paquetes (p. ej. Unity MCP usa Physics 2D).
 
 **Hallazgos de la revisión cruzada de Codex (2026-11-01):**
-- `runInBackground: 0`: en Host Mode, si el host pierde el foco puede detener la simulación compartida. Activarlo desde el Editor (vía UnityMCP) y probar pérdida de foco en una build.
+- `runInBackground`: **activado** (`runInBackground: 1`, `0765445`, vía UnityMCP). Queda pendiente probar la pérdida de foco en una build de host y cliente (F3-07).
 - Física en red: evaluar en F3-01/F3-05 el **Physics Addon 2.1** de Fusion (`NetworkRigidbody`, `RunnerSimulatePhysics`) con un único responsable de avanzar la física, para no duplicar fuerzas aplicadas en `FixedUpdate`. No cambiar ahora el paso fijo (0,02 s).
 - Smart Merge y Git LFS dependen de configuración local que no viaja con un clon: documentarlo en F0-04.
 - App ID de Photon: la regla de `.gitignore` está comentada; en F3-01 fijar la ruta real y activarla **antes** de introducir el App ID.
