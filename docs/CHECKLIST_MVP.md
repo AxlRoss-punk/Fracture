@@ -6,9 +6,9 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 7
+- Completadas: 8
 - Actuales: ninguna
-- Próxima tarea: F1-02 (interacción/raycast sobre objetos permitidos).
+- Próxima tarea: F1-03 (empuje cinético).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -21,7 +21,7 @@
 | F0-05 | Crear escena sandbox con primitivas 3D | DES | F0-03 | Completado | 2026-11-02: `Assets/Scenes/Sandbox_Laboratorio.unity` reabierta desde disco por UnityMCP: suelo (4 piezas) con foso contenido y `Zona_Caida`, 5 paredes, 2 plataformas + rampa, 5 cajas con Rigidbody, cámara, luz y 2 puntos de aparición; 0 superposiciones, 0 errores; revisión Codex `be7678a..b906ff6` (3 riesgos medios) y `b906ff6..f1bd4a6` (resueltos; acceso a Plataforma_Este pendiente con condición) |
 | F0-06 | Definir responsables, contratos de scripts y carpetas | DIR | F0-01 | Completado | 2026-11-01: propuesta de Codex `docs/CONTRATOS.md` (b9dca92) + revisión de Claude §10 (88b1e8c, e0188ce) + revisión de Codex a la revisión; mapa de responsables en `PROGRESO.md`; P-006 a P-008 resueltas después como D-016 a D-018 (ya no bloquean) |
 | F1-01 | Implementar FPS: caminar, correr, mirar, saltar | GMP | F0-05 | Completado | 2026-11-02: código de Codex (01e8300) + integración de Claude (00abfe4); 14/14 EditMode; Play: caminar 4,21 m/s, correr 6,10 m/s, salto 1,20 m, rampa y pared correctas, 0 errores; prueba manual del usuario OK. Ver `docs/QA/F1/F1-01_EVIDENCIAS.md` (R-2 pendiente para F3-04) |
-| F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | En curso | Sin evidencia; validar: Se resaltan y detectan objetivos válidos |
+| F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Completado | 2026-11-02: código de Codex (bc56a31) + integración de Claude (f0e90a6); 39/39 EditMode; Play: válido, pared/suelo bloqueados, fuera de alcance, oclusión por muro y resaltado correctos, 0 errores; prueba manual del usuario OK. Ver `docs/QA/F1/F1-02_EVIDENCIAS.md` |
 | F1-03 | Crear empuje cinético con alcance, fuerza y enfriamiento | GMP | F1-02 | Pendiente | Sin evidencia; validar: Empuja cajas físicas; no atraviesa paredes |
 | F1-04 | Crear gravedad alterada por objeto/zona controlada | GMP | F1-02 | Pendiente | Sin evidencia; validar: Objeto flotante vuelve a estado normal |
 | F1-05 | Controlar capas, masas, límites y reinicio de objetos | GMP | F1-03,F1-04 | Pendiente | Sin evidencia; validar: No queda misión bloqueada por cajas perdidas |
