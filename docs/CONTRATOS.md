@@ -23,20 +23,20 @@ Los roles son los de `RESPONSABLES.md`; no asignan automáticamente trabajo a un
 
 | Carpeta | Dueño del área | Responsabilidad propuesta |
 |---|---|---|
-| `Assets/Scripts/Gameplay/` | GMP / gameplay-physics | Entrada, motor FPS, selección y validación de habilidades, estado de jugador |
-| `Assets/Scripts/Gameplay/Contracts/` (propuesta) | DIR; cambios revisados por áreas consumidoras | Interfaces, identificadores, mensajes y snapshots compartidos; sin implementaciones |
-| `Assets/Scripts/Gameplay/Composition/` (propuesta) | DIR, con GMP | Composición y conductor offline; une servicios sin introducir referencias entre áreas |
-| `Assets/Scripts/Physics/` | GMP / gameplay-physics | Cuerpos manipulables, raycast físico, empuje, gravedad local y recuperación de objetos |
-| `Assets/Scripts/AI/` | AIA / enemy-ai | Centinela: navegación, detección, contacto, alternancia de física y neutralización |
-| `Assets/Scripts/Missions/` | AIA / enemy-ai | Estabilizadores, checkpoints y estado compartido de misión; DES define contenido |
-| `Assets/Scripts/Networking/` | NET / multiplayer-fusion | Adaptadores Fusion, sesiones, autoridad, reloj y composición online; sin duplicar reglas |
-| `Assets/Scripts/UI/` | UI / interface-audio | Presentadores, menú, HUD y receptores de feedback/audio |
-| `Assets/UI/`, `Assets/Audio/` | UI; integración exclusiva de Claude | Recursos visuales y sonoros; sin lógica de misión |
+| `Assets/01_Scripts/Gameplay/` | GMP / gameplay-physics | Entrada, motor FPS, selección y validación de habilidades, estado de jugador |
+| `Assets/01_Scripts/Contracts/` (propuesta) | DIR; cambios revisados por áreas consumidoras | Interfaces, identificadores, mensajes y snapshots compartidos; sin implementaciones |
+| `Assets/01_Scripts/Composition/` (propuesta) | DIR, con GMP | Composición y conductor offline; une servicios sin introducir referencias entre áreas |
+| `Assets/01_Scripts/Physics/` | GMP / gameplay-physics | Cuerpos manipulables, raycast físico, empuje, gravedad local y recuperación de objetos |
+| `Assets/01_Scripts/AI/` | AIA / enemy-ai | Centinela: navegación, detección, contacto, alternancia de física y neutralización |
+| `Assets/01_Scripts/Missions/` | AIA / enemy-ai | Estabilizadores, checkpoints y estado compartido de misión; DES define contenido |
+| `Assets/01_Scripts/Networking/` | NET / multiplayer-fusion | Adaptadores Fusion, sesiones, autoridad, reloj y composición online; sin duplicar reglas |
+| `Assets/01_Scripts/UI/` | UI / interface-audio | Presentadores, menú, HUD y receptores de feedback/audio |
+| `Assets/02_Prefabs/UI/`, `Assets/07_Sprites/`, `Assets/05_Audio/` | UI; integración exclusiva de Claude | Recursos visuales y sonoros; sin lógica de misión |
 | `Assets/Tests/` | QA / qa-integration; autor del cambio aporta casos | EditMode, PlayMode y pruebas de integración diferenciadas |
-| `Assets/Scenes/`, `docs/LevelDesign/` | DES / game-design | Encuentro, rutas y soluciones; escenas/prefabs solo Claude |
+| `Assets/00_Scenes/`, `docs/LevelDesign/` | DES / game-design | Encuentro, rutas y soluciones; escenas/prefabs solo Claude |
 | `docs/QA/` | QA | Actas con evidencia observada y commit |
 
-Las subcarpetas propuestas no existen por efecto de este documento. Para futuros assets de datos se propone `Data/` dentro del área propietaria; Claude crea los `.asset`. DIR autoriza los `.asmdef` y su importación: no se incluyen entre los `.cs` delegables por defecto.
+Las subcarpetas propuestas no existen por efecto de este documento. Las instancias `.asset` de datos van en `Assets/_SO/<Área>/` (D-020); sus clases, en `01_Scripts/<Área>/`. Claude crea los `.asset`. DIR autoriza los `.asmdef` y su importación: no se incluyen entre los `.cs` delegables por defecto.
 
 ### Cobertura de F1 a F4
 
@@ -77,19 +77,19 @@ Cada fila conserva el responsable del checklist y distingue colaboradores del du
 
 ## 3. Namespaces y Assembly Definitions
 
-Un namespace raíz por assembly, `Fracture.<Área>`. Contracts se aloja bajo Gameplay para aprovechar la estructura existente, pero **no depende de Gameplay**. Su `.asmdef` hijo lo separa del assembly padre. Lo mismo ocurre con Composition. Ningún contrato expone tipos de Fusion, Input System, NavMeshAgent, UI ni un Rigidbody mutable.
+Un namespace raíz por assembly, `Fracture.<Área>`. Contracts y Composition tienen carpeta propia en `01_Scripts/` (D-020) y su propio `.asmdef`; Contracts **no depende de Gameplay**. Ningún contrato expone tipos de Fusion, Input System, NavMeshAgent, UI ni un Rigidbody mutable.
 
 La tabla enumera **todas las referencias internas directas permitidas**; las no listadas se prohíben. Todos los runtimes pueden usar UnityEngine/System según necesidad. Las referencias externas específicas se indican aparte y se verificarán por nombre real al importar.
 
 | Assembly / namespace | Ubicación del `.asmdef` propuesto | Referencias internas permitidas | Externas específicas |
 |---|---|---|---|
-| `Fracture.Contracts` | Gameplay/Contracts | Ninguna | UnityEngine para tipos geométricos; sin SDKs |
+| `Fracture.Contracts` | 01_Scripts/Contracts | Ninguna | UnityEngine para tipos geométricos; sin SDKs |
 | `Fracture.Gameplay` | Gameplay | Contracts | Unity.InputSystem |
 | `Fracture.Physics` | Physics | Contracts | Módulo Physics de Unity |
 | `Fracture.AI` | AI | Contracts, Physics | Navegación de Unity; Unity.AI.Navigation si usa sus componentes |
 | `Fracture.Missions` | Missions | Contracts | Ninguna adicional |
 | `Fracture.UI` | UI | Contracts | Framework UI elegido por Claude para F1-06/F4; no decide este documento |
-| `Fracture.Offline` / `Fracture.Composition` | Gameplay/Composition | Contracts, Gameplay, Physics, AI, Missions, UI | Ninguna adicional |
+| `Fracture.Offline` / `Fracture.Composition` | 01_Scripts/Composition | Contracts, Gameplay, Physics, AI, Missions, UI | Ninguna adicional |
 | `Fracture.Networking` | Networking | Contracts, Gameplay, Physics, AI, Missions, UI | Assemblies de Fusion y, si se adopta, Physics Addon |
 | `Fracture.Tests.EditMode` | Tests/EditMode | Contracts, Gameplay, Physics, AI, Missions | Unity Test Framework/NUnit; solo Editor/test assemblies |
 | `Fracture.Tests.PlayMode` | Tests/PlayMode | Contracts, Gameplay, Physics, AI, Missions, UI, Offline | Unity Test Framework; solo pruebas |
