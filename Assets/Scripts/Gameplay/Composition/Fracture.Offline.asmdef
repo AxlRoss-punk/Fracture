@@ -1,0 +1,17 @@
+{
+    "name": "Fracture.Offline",
+    "rootNamespace": "Fracture.Offline",
+    "references": [
+        "Fracture.Contracts",
+        "Fracture.Gameplay"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
