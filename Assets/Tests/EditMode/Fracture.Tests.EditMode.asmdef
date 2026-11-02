@@ -4,6 +4,7 @@
     "references": [
         "Fracture.Contracts",
         "Fracture.Gameplay",
+        "Fracture.Physics",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

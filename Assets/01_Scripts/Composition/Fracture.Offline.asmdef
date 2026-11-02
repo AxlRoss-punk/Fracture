@@ -3,7 +3,8 @@
     "rootNamespace": "Fracture.Offline",
     "references": [
         "Fracture.Contracts",
-        "Fracture.Gameplay"
+        "Fracture.Gameplay",
+        "Fracture.Physics"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

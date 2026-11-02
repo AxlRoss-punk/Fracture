@@ -1353,7 +1353,7 @@ GameObject:
   - component: {fileID: 778367358}
   - component: {fileID: 778367357}
   - component: {fileID: 778367356}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Caja_02
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1829,7 +1829,7 @@ GameObject:
   - component: {fileID: 851265753}
   - component: {fileID: 851265752}
   - component: {fileID: 851265751}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Caja_Grande
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2922,7 +2922,7 @@ GameObject:
   - component: {fileID: 1513390095}
   - component: {fileID: 1513390094}
   - component: {fileID: 1513390093}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Caja_04
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3537,7 +3537,7 @@ GameObject:
   - component: {fileID: 1984429959}
   - component: {fileID: 1984429958}
   - component: {fileID: 1984429957}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Caja_01
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3760,7 +3760,7 @@ GameObject:
   - component: {fileID: 2082220121}
   - component: {fileID: 2082220120}
   - component: {fileID: 2082220119}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Caja_03
   m_TagString: Untagged
   m_Icon: {fileID: 0}
