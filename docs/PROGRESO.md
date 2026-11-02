@@ -37,21 +37,22 @@
 | 2026-11-02 | F0-05 | Claude (revisión: Codex) | `Assets/Scenes/Sandbox_Laboratorio.unity` con materiales de prototipo (`Assets/Materials/Prototipo`): suelo 30x30 con foso 6x6 contenido y trigger `Zona_Caida`, paredes, muro de cobertura, Plataforma_Oeste (2 m, con rampa) y Plataforma_Este (3 m), 5 cajas con Rigidbody, cámara, luz, `PuntoAparicion_Jugador_A/B` | UnityMCP: reapertura desde disco con todo el contenido, `ComputePenetration` sin superposiciones, raycast por el foso atraviesa `Zona_Caida` antes del fondo, consola 0 errores/0 advertencias, captura de vista general revisada. Codex `be7678a..b906ff6`: 3 riesgos medios; `b906ff6..f1bd4a6`: 2 resueltos, 1 condicionado. **Condición:** ningún objetivo obligatorio en Plataforma_Este hasta demostrar acceso en solitario (F1-07/F2-03). Corrección propia: la rampa estaba invertida (-19°) y se corrigió antes de la revisión | Completado | rama `claude/F0-05-escena-sandbox` |
 | 2026-11-02 | Cierre F0 (D-019) | Codex (revisión en lote) + Claude | Revisión en lote de registros F0: 4 hallazgos medios y 1 bajo (F0-06 con P-006..P-008 como pendientes; encabezado de PROGRESO desactualizado; revisiones sin hashes fijos y D-018 registrada como revisada sin estarlo; evidencias no conservadas; ENTORNO con pendientes ya resueltos). Corregidos; evidencias en `docs/QA/F0/` | Codex sobre `20c1dd8`: conteos .md/.docx coinciden (43 tareas, 6 completadas), hashes y archivos citados existen, D-001..D-019 registradas | Completado | rama `claude/F0-05-escena-sandbox` |
 | 2026-11-02 | F1-01 | Codex (código) + Claude (integración y pruebas) | Codex: contratos `PlayerInputFrame`, `SimulationStep`, `IPlayerMotor`; `PlayerMovementData`, `PlayerMovementModel`, `FpsMotor`, `PlayerInputReader`, `FpsCameraPresentation`, `OfflineSimulationDriver` y 14 pruebas (01e8300, commit hecho por Claude). Claude: assemblies (e56f147), jugador en escena (c693976), conexión y asset de datos (00abfe4) | 14/14 EditMode; Play con UnityMCP: caminar 4,21 m/1 s, correr 6,10 m/1 s, salto 1,20 m, sin doble salto, rampa a 2,05 m, pared respetada, 0 errores; defecto de referencia vacía encontrado en Play y corregido; prueba manual del usuario: «se siente bien». Revisión de Claude al código: R-1..R-3; revisión de Codex a la integración `76a37a5..00abfe4`: sin hallazgos medios/altos, coincide en R-1 y R-2. Evidencias: `docs/QA/F1/F1-01_EVIDENCIAS.md` | Completado | rama `claude/F1-01-base` |
+| 2026-11-02 | D-020 | Claude (análisis conjunto y revisión: Codex) | `Assets/` reorganizado al estilo ShooterVR (`00_Scenes`, `01_Scripts`, `02_Prefabs`, `03_Materials`, `04_Shaders`, `05_Audio`, `06_Models`, `07_Sprites`, `_SO`, `Tests`, `Settings`) en el commit exclusivo a2e9931 (59 renombres, GUID conservados); rutas actualizadas en AGENTS, subagentes, RESPONSABLES, CONTRATOS y mapa | Unity tras la migración: compila con 0 errores; escena en `00_Scenes` con `_movementData` → `_SO/Gameplay/...` y las 4 `InputActionReference` válidas en `Settings/`; 0 renderers sin material; 14/14 EditMode; Play con los 4 componentes activos y 0 errores ; revisión Codex `7a89ad5..4be6433`: primera llamada excedió 3 min, la segunda sin hallazgos medios/altos; Claude verificó con `git show --name-status` que solo hay renombres, 10 carpetas nuevas y la ruta de SampleScene en EditorBuildSettings | Completado | rama `claude/D-020-carpetas` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
 
 | Área (rol) | Carpeta de scripts | Assembly (se crea en) | Tareas MVP |
 |---|---|---|---|
-| Contratos (DIR) | `Assets/Scripts/Gameplay/Contracts/` | `Fracture.Contracts` (F1-01) | Base de F1–F4 |
-| Gameplay (GMP) | `Assets/Scripts/Gameplay/` | `Fracture.Gameplay` (F1-01) | F1-01 a F1-05, F2-05 (derribo/reaparición) |
-| Física (GMP) | `Assets/Scripts/Physics/` | `Fracture.Physics` (F1-01) | F1-02 a F1-05 |
-| Composición offline (DIR + GMP) | `Assets/Scripts/Gameplay/Composition/` | `Fracture.Offline` (F1-01) | Conductor de simulación 1P |
-| IA (AIA) | `Assets/Scripts/AI/` | `Fracture.AI` (F2-01) | F2-01, F2-02 |
-| Misiones (AIA; contenido DES) | `Assets/Scripts/Missions/` | `Fracture.Missions` (F2-04) | F2-04, F2-05 (checkpoint/misión) |
-| Escenas (DES; edita solo Claude) | `Assets/Scenes/` | — | F0-05, F2-03, F2-06 |
-| UI y audio (UI) | `Assets/Scripts/UI/`, `Assets/UI/`, `Assets/Audio/` | `Fracture.UI` (F1-06) | F1-06, F4-01 a F4-03 |
-| Red (NET) | `Assets/Scripts/Networking/` | `Fracture.Networking` (F3-01, único con Fusion) | F3-01 a F3-06 |
+| Contratos (DIR) | `Assets/01_Scripts/Contracts/` | `Fracture.Contracts` (F1-01) | Base de F1–F4 |
+| Gameplay (GMP) | `Assets/01_Scripts/Gameplay/` | `Fracture.Gameplay` (F1-01) | F1-01 a F1-05, F2-05 (derribo/reaparición) |
+| Física (GMP) | `Assets/01_Scripts/Physics/` | `Fracture.Physics` (F1-01) | F1-02 a F1-05 |
+| Composición offline (DIR + GMP) | `Assets/01_Scripts/Composition/` | `Fracture.Offline` (F1-01) | Conductor de simulación 1P |
+| IA (AIA) | `Assets/01_Scripts/AI/` | `Fracture.AI` (F2-01) | F2-01, F2-02 |
+| Misiones (AIA; contenido DES) | `Assets/01_Scripts/Missions/` | `Fracture.Missions` (F2-04) | F2-04, F2-05 (checkpoint/misión) |
+| Escenas (DES; edita solo Claude) | `Assets/00_Scenes/` (prefabs en `02_Prefabs/`, materiales en `03_Materials/`) | — | F0-05, F2-03, F2-06 |
+| UI y audio (UI) | `Assets/01_Scripts/UI/`, `Assets/02_Prefabs/UI/`, `Assets/07_Sprites/`, `Assets/05_Audio/` | `Fracture.UI` (F1-06) | F1-06, F4-01 a F4-03 |
+| Red (NET) | `Assets/01_Scripts/Networking/` | `Fracture.Networking` (F3-01, único con Fusion) | F3-01 a F3-06 |
 | QA | `Assets/Tests/`, `docs/QA/` | `Fracture.Tests.*` (F1-01 / F3-01) | F1-07, F2-07, F3-07, F4-05, F4-06 |
 | Dirección (DIR = Claude) | `docs/`, `ProjectSettings/`, `Packages/` | — | F0-*, F4-04, F4-07 |
 

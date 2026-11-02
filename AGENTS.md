@@ -17,7 +17,7 @@ FPS 3D para PC (teclado y mouse, **no VR**). «Disparas al mundo, no al enemigo�
 |---|---|---|
 | Planificación | Asigna IDs del checklist | Toma solo los IDs asignados |
 | Unity Editor | **Exclusivo** (UnityMCP): escenas, prefabs, paquetes, consola, pruebas en Editor | No abre ni modifica el Editor |
-| Archivos | `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | `.cs` del área asignada (`Assets/Scripts/<Área>/`, `Assets/Tests/`) y documentos `.md` nuevos de propuestas asignadas en `docs/` |
+| Archivos | `.unity`, `.prefab`, `.asset`, `ProjectSettings/`, `Packages/`, `CLAUDE.md`, `docs/*.docx` | `.cs` del área asignada (`Assets/01_Scripts/<Área>/`, `Assets/Tests/`) y documentos `.md` nuevos de propuestas asignadas en `docs/` |
 | Revisión | Revisa el código de Codex | Revisa el código de Claude |
 
 Codex **nunca** edita `.unity`, `.prefab`, `.asset`, `.meta` de escenas/prefabs, `ProjectSettings/`, `Packages/` ni archivos `.docx`. Si una tarea lo requiere, lo indica en su informe final para que Claude lo conecte en el Editor.
