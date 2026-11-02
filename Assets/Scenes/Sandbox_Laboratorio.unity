@@ -2409,6 +2409,10 @@ GameObject:
   m_Component:
   - component: {fileID: 1088194824}
   - component: {fileID: 1088194823}
+  - component: {fileID: 1088194828}
+  - component: {fileID: 1088194827}
+  - component: {fileID: 1088194826}
+  - component: {fileID: 1088194825}
   m_Layer: 0
   m_Name: Jugador
   m_TagString: Untagged
@@ -2458,6 +2462,64 @@ Transform:
   - {fileID: 717706554}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1088194825
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36b1eb55da571314fa949521d64dbfa4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineSimulationDriver
+  _motorComponent: {fileID: 1088194828}
+  _input: {fileID: 1088194827}
+--- !u!114 &1088194826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d280ad6e6a16a647a8fc5712eded7f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.FpsCameraPresentation
+  _input: {fileID: 1088194827}
+  _cameraPivot: {fileID: 717706554}
+--- !u!114 &1088194827
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 790fa0296d02485408e4a7ae8b129ecd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.PlayerInputReader
+  _movementData: {fileID: 11400000, guid: 259cdec460fddd84688ad3919ec39488, type: 2}
+  _move: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _look: {fileID: -5630151704836100654, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _sprint: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+--- !u!114 &1088194828
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3f2b3d6d522e204082365fd9d2fd7bd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.FpsMotor
+  _movementData: {fileID: 11400000, guid: 259cdec460fddd84688ad3919ec39488, type: 2}
 --- !u!1 &1238008095
 GameObject:
   m_ObjectHideFlags: 0
