@@ -72,6 +72,15 @@ namespace Fracture.Tests.EditMode
             field.SetValue(target, value);
         }
 
+        // En EditMode Unity no ejecuta OnEnable/OnDisable de scripts sin [ExecuteAlways],
+        // y SendMessage dispara la aserción interna 'ShouldRunBehaviour()'; se invoca directo.
+        private static void CallLifecycle(Behaviour target, string method)
+        {
+            MethodInfo info = target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(info, Is.Not.Null, method);
+            info.Invoke(target, null);
+        }
+
         private LocalTargetSelector Selector()
         {
             AbilityData data = ScriptableObject.CreateInstance<AbilityData>();
@@ -317,7 +326,7 @@ namespace Fracture.Tests.EditMode
             SetField(highlighter, "_selector", selector);
             presentation.SetActive(true);
             // Conducir explícitamente el ciclo visual en EditMode, sin entrar en Play.
-            highlighter.SendMessage("OnEnable");
+            CallLifecycle(highlighter, "OnEnable");
             Refresh(selector);
             var observed = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(observed, 0);
@@ -350,7 +359,7 @@ namespace Fracture.Tests.EditMode
             box.AddComponent<ManipulableBody>();
             Refresh(selector);
             highlighter.enabled = false;
-            highlighter.SendMessage("OnDisable");
+            CallLifecycle(highlighter, "OnDisable");
             if (perMaterial)
                 renderer.GetPropertyBlock(observed, 0);
             else

@@ -1115,6 +1115,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
   m_PrefabInstance: {fileID: 523707484}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &523707486 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1880018022359634168, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+  m_PrefabInstance: {fileID: 523707484}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
 --- !u!1001 &538703521
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1177,6 +1188,90 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
   m_PrefabInstance: {fileID: 538703521}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &538703523 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1880018022359634168, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+  m_PrefabInstance: {fileID: 538703521}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
+--- !u!1 &580276734
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 580276737}
+  - component: {fileID: 580276736}
+  - component: {fileID: 580276735}
+  m_Layer: 0
+  m_Name: Sistemas_Offline
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &580276735
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 580276734}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3924f77420931164995d3c0347815db9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineTargetComposition
+  _world: {fileID: 580276736}
+  _selector: {fileID: 1088194829}
+  _cameraPivot: {fileID: 717706554}
+  _ability: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
+  _initialBodies:
+  - {fileID: 523707486}
+  - {fileID: 538703523}
+  - {fileID: 1465974908}
+  - {fileID: 1261176691}
+  - {fileID: 1342049709}
+--- !u!114 &580276736
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 580276734}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 915df9059e4ab694fa300025f42398e8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.RaycastManipulationWorld
+  _solidLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  _targetLayers:
+    serializedVersion: 2
+    m_Bits: 256
+--- !u!4 &580276737
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 580276734}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &683565254
 GameObject:
   m_ObjectHideFlags: 0
@@ -2257,6 +2352,8 @@ GameObject:
   - component: {fileID: 1088194827}
   - component: {fileID: 1088194826}
   - component: {fileID: 1088194825}
+  - component: {fileID: 1088194829}
+  - component: {fileID: 1088194830}
   m_Layer: 0
   m_Name: Jugador
   m_TagString: Untagged
@@ -2364,6 +2461,32 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.FpsMotor
   _movementData: {fileID: 11400000, guid: 259cdec460fddd84688ad3919ec39488, type: 2}
+--- !u!114 &1088194829
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 165a540ddad616e428ad1e9b598f0645, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.LocalTargetSelector
+--- !u!114 &1088194830
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 28493039df54e56488163ca95f320f6b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.TargetHighlighter
+  _selector: {fileID: 1088194829}
+  _highlightColor: {r: 0, g: 1, b: 1, a: 1}
 --- !u!1 &1238008095
 GameObject:
   m_ObjectHideFlags: 0
@@ -2495,6 +2618,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
   m_PrefabInstance: {fileID: 1261176689}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1261176691 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1880018022359634168, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+  m_PrefabInstance: {fileID: 1261176689}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
 --- !u!1 &1269070495
 GameObject:
   m_ObjectHideFlags: 0
@@ -2685,6 +2819,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
   m_PrefabInstance: {fileID: 1342049707}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1342049709 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1880018022359634168, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+  m_PrefabInstance: {fileID: 1342049707}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
 --- !u!1 &1431982415
 GameObject:
   m_ObjectHideFlags: 0
@@ -2971,6 +3116,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
   m_PrefabInstance: {fileID: 1465974906}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1465974908 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1880018022359634168, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+  m_PrefabInstance: {fileID: 1465974906}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
 --- !u!1 &1605148511
 GameObject:
   m_ObjectHideFlags: 0
@@ -3539,3 +3695,4 @@ SceneRoots:
   - {fileID: 357100609}
   - {fileID: 136060839}
   - {fileID: 1088194824}
+  - {fileID: 580276737}
