@@ -1,0 +1,33 @@
+using UnityEngine;
+
+namespace Fracture.Contracts
+{
+    /// <summary>Entrada independiente del dispositivo; orientación absoluta en grados.</summary>
+    public readonly struct PlayerInputFrame
+    {
+        /// <summary>Movimiento local limitado al disco unidad (X lateral, Y frontal).</summary>
+        public Vector2 Move { get; }
+        /// <summary>Orientación horizontal del cuerpo en grados.</summary>
+        public float Yaw { get; }
+        /// <summary>Inclinación local de cámara en grados.</summary>
+        public float Pitch { get; }
+        /// <summary>Carrera mantenida.</summary>
+        public bool SprintHeld { get; }
+        /// <summary>Flanco de salto que se consume en este paso, incluso en el aire.</summary>
+        public bool JumpPressed { get; }
+        /// <summary>Secuencia creciente por lector; cero significa ausencia de flancos.</summary>
+        public ulong JumpSequence { get; }
+
+        /// <summary>Crea un frame; yaw y pitch deben ser finitos.</summary>
+        public PlayerInputFrame(Vector2 move, float yaw, float pitch, bool sprintHeld,
+            bool jumpPressed, ulong jumpSequence)
+        {
+            Move = Vector2.ClampMagnitude(move, 1f);
+            Yaw = yaw;
+            Pitch = pitch;
+            SprintHeld = sprintHeld;
+            JumpPressed = jumpPressed;
+            JumpSequence = jumpSequence;
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+    "name": "Fracture.Gameplay",
+    "rootNamespace": "Fracture.Gameplay",
+    "references": [
+        "Fracture.Contracts",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
