@@ -18,6 +18,27 @@ namespace Fracture.Physics
 
         public void Release() => _registry = null;
 
+        public ManipulationResult Apply(in ValidatedManipulation manipulation)
+        {
+            if (!isActiveAndEnabled || _registry == null || !manipulation.Command.IsValid
+                || !manipulation.Target.IsValid || manipulation.Query.Range <= 0f
+                || manipulation.Query.RequiredCapabilities != ManipulationCapabilities.Push
+                || !PositiveFinite(manipulation.Impulse) || !PositiveFinite(manipulation.MaxSpeed)
+                || !PositiveFinite(manipulation.MaxMass))
+                return new ManipulationResult(ActionReason.Invalid);
+            // La geometría o el registro pueden haber cambiado desde Query; no reutilizar su permiso.
+            TargetQueryResult current = Query(manipulation.Query);
+            if (!current.IsValid)
+                return new ManipulationResult(ManipulationResult.FromQuery(current.Reason));
+            if (current.TargetId != manipulation.Target || !(current.Target is ManipulableBody body)
+                || !body.BelongsTo(_registry))
+                return new ManipulationResult(ActionReason.Invalid);
+            return body.ApplyPush(manipulation);
+        }
+
+        private static bool PositiveFinite(float value)
+            => !float.IsNaN(value) && !float.IsInfinity(value) && value > 0f;
+
         public TargetQueryResult Query(in TargetQuery query)
         {
             if (!isActiveAndEnabled || _registry == null)

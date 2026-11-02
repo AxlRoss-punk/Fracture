@@ -12,8 +12,11 @@ namespace Fracture.Gameplay
         [SerializeField] private InputActionReference _look;
         [SerializeField] private InputActionReference _jump;
         [SerializeField] private InputActionReference _sprint;
+        [SerializeField] private InputActionReference _attack;
         private InputAction _moveAction, _lookAction, _jumpAction, _sprintAction;
         private ulong _producedJumps, _consumedJumps;
+        private InputAction _attackAction;
+        private ulong _producedAbilities, _consumedAbilities;
         private bool _focused;
         private bool _discardLook;
         public Vector2 Orientation { get; private set; }
@@ -27,9 +30,10 @@ namespace Fracture.Gameplay
         {
             if (_movementData == null || !_movementData.IsValid
                 || !Valid(_move, "Move", "Vector2") || !Valid(_look, "Look", "Vector2")
-                || !Valid(_jump, "Jump", "Button") || !Valid(_sprint, "Sprint", "Button"))
+                || !Valid(_jump, "Jump", "Button") || !Valid(_sprint, "Sprint", "Button")
+                || !Valid(_attack, "Attack", "Button"))
             {
-                Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint del mapa Player.", this);
+                Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack del mapa Player.", this);
                 enabled = false;
                 return;
             }
@@ -39,6 +43,9 @@ namespace Fracture.Gameplay
             _jumpAction = Clone(_jump);
             _sprintAction = Clone(_sprint);
             _jumpAction.performed += OnJump;
+            _attackAction = Clone(_attack);
+            _attackAction.performed += OnAttack;
+            _attackAction.Enable();
             _moveAction.Enable();
             _lookAction.Enable();
             _jumpAction.Enable();
@@ -70,6 +77,19 @@ namespace Fracture.Gameplay
                 ++_producedJumps;
         }
 
+        private void OnAttack(InputAction.CallbackContext context)
+        {
+            if (Capturing)
+                ++_producedAbilities;
+        }
+
+        /// <summary>Descarta entrada pendiente sin reutilizar identidades al derribar/reaparecer.</summary>
+        public void DiscardPendingActions()
+        {
+            _consumedJumps = _producedJumps;
+            _consumedAbilities = _producedAbilities;
+        }
+
         private void Update()
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
@@ -80,7 +100,7 @@ namespace Fracture.Gameplay
 
             if (!Capturing)
             {
-                _consumedJumps = _producedJumps;
+                DiscardPendingActions();
                 return;
             }
             if (_discardLook)
@@ -93,26 +113,29 @@ namespace Fracture.Gameplay
                 _lookAction.ReadValue<Vector2>(), _movementData);
         }
 
-        /// <summary>Consume como máximo un flanco pendiente; varias llamadas no repiten el mismo salto.</summary>
+        /// <summary>Consume como máximo un flanco de cada acción; no repite salto ni habilidad.</summary>
         public PlayerInputFrame ConsumeFrame()
         {
             if (!Capturing)
             {
-                _consumedJumps = _producedJumps;
+                DiscardPendingActions();
                 return new PlayerInputFrame(Vector2.zero, Orientation.x, Orientation.y, false, false, _consumedJumps);
             }
             bool jump = _consumedJumps < _producedJumps;
             if (jump)
                 ++_consumedJumps;
+            bool ability = _consumedAbilities < _producedAbilities;
+            if (ability)
+                ++_consumedAbilities;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
-                _sprintAction.IsPressed(), jump, _consumedJumps);
+                _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities);
         }
 
         private void SetCursorCaptured(bool captured)
         {
             Cursor.lockState = captured ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !captured;
-            _consumedJumps = _producedJumps;
+            DiscardPendingActions();
             _discardLook = true;
         }
 
@@ -127,6 +150,10 @@ namespace Fracture.Gameplay
         {
             if (_jumpAction != null)
                 _jumpAction.performed -= OnJump;
+            if (_attackAction != null)
+                _attackAction.performed -= OnAttack;
+            _attackAction?.Dispose();
+            _attackAction = null;
             _moveAction?.Dispose();
             _lookAction?.Dispose();
             _jumpAction?.Dispose();
