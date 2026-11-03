@@ -1,0 +1,15 @@
+# F2-03 — Escena Mision_Laboratorio en Play (Claude, UnityMCP, 2026-11-03), rama claude/F2-03-encuentro (3dae194), antes de D-023.
+# Fase 0: jugador quieto en el inicio 20 s (detección esperada: ninguna). Fase 1: solución del foso con AbilityService.Simulate desde la cámara del jugador.
+
+inicio t=0,06 jugador en (3.00, 0.00, -14.00) (quieto en el inicio), centinela (-7.50, 0.08, -4.60) Patrol
+  llegada P0 t=0,40
+  llegada P1 t=5,42
+  llegada P2 t=9,46
+  llegada P0 t=16,74
+F0 fin: 4 llegadas en 20,0 s con el jugador quieto en el inicio; estado=Patrol
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=1094
+F1 foso t=21,90 [1095] centinela esperando en el borde sur (0.00, 0.08, 2.00); jugador a 3 m al sur: Gravity → Accepted
+  t=22,92 [1146] Push → Accepted hacia el norte (foso)
+  evento StateChanged Previous=Manipulated Current=Neutralized Tick=1395
+  evento Neutralized Cause=Fall Tick=1395
+  fin F1: posición final (0.00, -7.89, 7.61) t=30,04
