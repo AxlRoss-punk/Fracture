@@ -1,0 +1,42 @@
+# F2-02 — Sesión 1 en modo Play (Claude, UnityMCP, 2026-11-03). Rama claude/F2-02-neutralizacion (9012b12). Escena Sandbox_Laboratorio, offline.
+# Habilidades lanzadas con AbilityService.Simulate (servicio de autoridad del jugador) desde la cámara del jugador apuntando al centro del Centinela;
+# jugador teletransportado y ocultado justo después para que el Centinela no lo persiga. Eventos capturados suscribiéndose a StateChanged y Neutralized.
+# [n]/Tick = tick del conductor; t = tiempo de simulación (s). Consola: 0 errores, 0 advertencias.
+# Notas del instrumento: «fin N2 por tiempo» es un aviso duplicado del guion (misma condición evaluada en el frame del cambio de fase).
+# N1 no demuestra contacto (separación mínima 0,05 m): se repite con contacto asegurado en la sesión 2. «Push → Cooldown» = reintento del guion en frames consecutivos, rechazado por recarga.
+# «Impactor=Fracture.Contracts.EntityId» = EntityId por defecto (caída sin impactor; el tipo no sobrescribe ToString).
+
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=1958
+A empuje t=39,18 [1959] centinela en (11.00, 0.08, 12.00): Push → Accepted | cinemático=False agente=False
+  evento StateChanged Previous=Manipulated Current=Search Tick=1991
+  evento StateChanged Previous=Search Current=Patrol Tick=2142
+  fin A empuje: desplazamiento máx 0,16 m, altura máx 0,00 m, cinemático=True agente=True t=42,86
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=2142
+B gravedad t=42,86 [2143] centinela en (11.11, 0.08, 12.12): Gravity → Accepted | cinemático=False agente=False
+  t=42,86 gravedad alterada=True y=0,08
+  t=47,90 gravedad alterada=False y=1,09
+  evento StateChanged Previous=Manipulated Current=Search Tick=2444
+  evento StateChanged Previous=Search Current=Patrol Tick=2595
+  fin B gravedad: desplazamiento máx 0,00 m, altura máx 1,01 m, cinemático=True agente=True t=51,92
+N1 roce lento de caja t=51,92: caja de 10 kg a 2 m/s (momento 20 N·s) hacia el centinela quieto
+  fin N1: separación mínima 0,05 m, estado=Patrol
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=2902
+N2 Centinela contra caja quieta t=58,06: Caja_Grande (60 kg) quieta a 0,6 m detrás; Gravity → Accepted
+  t=58,08 gravedad alterada=True y=0,08
+  t=59,08 Push → Accepted (hacia la caja)
+  t=59,10 Push → Cooldown (hacia la caja)
+  t=59,10 Push → Cooldown (hacia la caja)
+  t=63,10 gravedad alterada=False y=1,00
+  evento StateChanged Previous=Manipulated Current=Search Tick=3203
+  evento StateChanged Previous=Search Current=Patrol Tick=3354
+  fin N2: separación mínima 0,00 m, caja (12.06, 1.00, 1.21), estado=Patrol t=67,10
+  fin N2 por tiempo: estado=Patrol separación mínima 0,00
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=3354
+C caída al foso t=67,10: centinela en (0.00, 0.00, 1.90); Gravity → Accepted
+  t=67,10 gravedad alterada=True y=0,00
+  t=68,12 Push → Accepted
+  t=68,14 Push → Cooldown
+  t=72,14 gravedad alterada=False y=0,98
+  evento StateChanged Previous=Manipulated Current=Neutralized Tick=3655
+  evento Neutralized Cause=Fall Tick=3655 Impactor=Fracture.Contracts.EntityId
+  fin C: posición final (0.00, -7.86, 7.51) cinemático=False agente=False t=75,30

@@ -1,0 +1,33 @@
+# F2-02 — Sesión 2 en modo Play: impactos (Claude, UnityMCP, 2026-11-03). Rama claude/F2-02-neutralizacion (9012b12). Consola: 0 errores, 0 advertencias.
+# Habilidades lanzadas con AbilityService.Simulate desde la cámara del jugador; eventos capturados suscribiéndose a StateChanged y Neutralized.
+# «separación» = distancia horizontal entre centros − radio del Centinela (0,45) − semilado de la caja (0,5): aproximación; negativa = contacto.
+
+## Intento 2a (no concluyente; se conserva)
+Caja_01: 10 kg, EntityId=1
+I1 caja de 10 kg a 3 m/s (30 N·s, bajo el umbral de 40) a 0,15 m del centinela quieto en (-11.00, 0.08, 12.00) t=0,36 [18]
+  fin I1: separación mínima 0,01 m, velocidad máx de la caja hacia él 2,68 m/s, rebote=False, estado=Patrol cinemático=True
+  → No concluyente: la caja estaba apoyada en el suelo; el rozamiento la frena y no se demuestra contacto.
+I2 empuje real a la caja de 10 kg hacia el centinela quieto en (11.00, 0.08, 12.00) (caja a 2 m) t=10,56 [528]: Push → Accepted
+  fin I2: separación mínima 0,17 m, velocidad máx de la caja hacia él 2,03 m/s, estado=Patrol cinemático=True agente=True pos=(10.00, 0.08, 1.00) rot=(0, 189, 0)
+  → No concluyente: la caja no llegó (ver diagnóstico) y el Centinela siguió su patrulla.
+
+## Diagnóstico: empuje a una caja apoyada en el suelo (jugador a 2,5 m, ojos a 1,6 m)
+dir=(0.00, -0.40, 0.92) resultado=Accepted objetivo=1 v inmediata=(0.00, -3.22, 7.32) cinemática=False
+t+0,34 v=(-0.01, -0.01, 0.01) |vh|=0,02 pos=(-5.99, 0.50, -9.98)
+t+0,40 v=(0.00, -0.01, 0.00) |vh|=0,00 pos=(-5.99, 0.50, -9.98)
+t+0,56 v=(0.00, -0.01, 0.00) |vh|=0,00 pos=(-5.99, 0.50, -9.98)
+→ El empuje conserva la componente vertical del apuntado (−3,22 m/s hacia el suelo); el rozamiento del contacto anula la horizontal (7,32 m/s)
+  y la caja se desplaza 0,02 m. El primer muestreo llegó a +0,34 s (latencia del instrumento), así que no se mide en qué paso exacto se detiene.
+  Es el balance pendiente B-1 de F1-03 (se revisa en F2-03).
+
+## Intento 2b (válido)
+I1b caja de 10 kg en el aire (y=1,2) a 3 m/s = 30 N·s hacia el centinela quieto en (-6.00, 0.08, 0.00), separación inicial 0,15 m, t=227,68 [11384]
+  fin I1b: separación mínima -0,03 m; velocidad de la caja hacia él: máx 3,00, mín tras el contacto -0,20 m/s; estado=Patrol
+  → Contacto con rebote y sin neutralización (30 N·s < 40 N·s).
+I2b centinela caminando hacia +x en (-8.99, 0.08, 12.00); caja de 10 kg a 6 m por delante; t=235,10 [11755]: Gravity → Accepted (dir (-0.94, -0.34, 0.00), v caja (0.00, 0.00, 0.00))
+  evento StateChanged  Previous=Patrol Current=Chase Tick=11770
+  t=235,92 [11796] caja en (-2.99, 0.82, 12.00), centinela en (-6.56, 0.08, 11.63) (Chase): Push → Accepted (dir (-0.97, -0.25, 0.00), v caja (-7.74, -1.51, 0.00))
+  evento StateChanged  Previous=Chase Current=Neutralized Tick=11810
+  evento Neutralized  Cause=Impact Tick=11810 Impactor=1
+  fin I2b: separación mínima 0,13 m, velocidad máx de la caja hacia él 7,73 m/s, estado=Neutralized cinemático=False agente=False pos=(-5.90, 0.00, 11.39) rot=(356, 110, 357)
+  → Caja flotando + empuje contra el Centinela en persecución: neutralizado por impacto, impactor Caja_01, un solo evento.
