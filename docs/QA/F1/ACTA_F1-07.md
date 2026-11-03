@@ -4,7 +4,7 @@
 **Base:** `fe96e99`; **HEAD ejecutado:** `af8e3b4` (plan integrado; sin cambios de código respecto de la base). Escena `Assets/00_Scenes/Sandbox_Laboratorio.unity`, modo offline.
 **Entorno:** Unity 6000.5.6f1, calidad «PC», vSync 0, `targetFrameRate` -1, `fixedDeltaTime` 0,02 s, Game View 1280×609; Intel Core i7-14700HX, NVIDIA RTX 5060 Laptop (Direct3D12), 32 GB RAM, Windows 11.
 **Datos efectivos verificados:** empuje 10 m / 0,6 s / 80 N·s / 12 m/s / 80 kg; gravedad 10 m / 1,5 s / 5 s / −0,15 / 0,5 m/s / 100 kg / referencia 25 kg / escala mínima 0,25; volumen x,z [−15, 15], y [−1, 7]; demora de recuperación 1 s.
-**Evidencias:** `docs/QA/F1/evidencias/` (01–12 salidas crudas exportadas de las sesiones; 13 sesión D por tick; 14 reinicios; 15 listado de las 196 pruebas).
+**Evidencias:** `docs/QA/F1/evidencias/` (01–12 salidas crudas exportadas de las sesiones; 13 sesión D por tick; 14 reinicios; 15 listado de las 196 pruebas; 16–17 FPS).
 **Método:** fragmentos de UnityMCP protegidos contra ejecución repetida (marcas en `EditorPrefs`); se confirmaron varias repeticiones del instrumento, siempre ignoradas. Objetos y masas temporales solo en Play; `git status` sin cambios tras todas las sesiones.
 
 ## Resultados
@@ -42,20 +42,20 @@
 | P-29 | A + M | Nuevo Play limpio | **Ev. 14:** primer arranque y **dos reinicios explícitos** tras la sesión D (que dejó efectos, recuperaciones y una caja cinemática): HUD sin mensaje, recargas 0, 0 efectos, caja grande no cinemática. Sin cambios persistentes (`git status`). Usuario: reinicio limpio | Aprobado |
 | P-30 | A | Consola sin errores bloqueantes | **0 errores** en todas las sesiones. 2 advertencias en la sesión D («Setting linear/angular velocity of a kinematic body is not supported») causadas por el instrumento (fijar velocidad a la caja usada como bloqueador cinemático), no por el juego | Aprobado |
 | P-31 | E | 196/196 | **196/196** (ev. 15, listado completo por prueba). El ejecutor falló dos veces al **inicializar** (sin ejecutar pruebas) y en ambos casos se repitió | Aprobado |
-| P-32 | A | FPS medio y mínimo con Game View enfocada | Medición realizada pero **inválida**: el Editor no tenía el foco (precondición incumplida) y el método midió `EditorApplication.update`. Cifras crudas conservadas solo como diagnóstico: 34,1 / 33,3 / 33,0 FPS medios y peor frame ~0,53 s en las tres ventanas, incluida la estática, lo que es coherente con la limitación del Editor sin foco. **Se mide en la build de Windows (F4-05)** | No verificado |
+| P-32 | A | FPS medio y mínimo con Game View enfocada | **Intento 3 válido (ev. 17):** render de cámaras Game (`endContextRendering`), foco exigido en cada frame, 0 reinicios por pérdida de foco, Game View 1280×609, 3 ventanas de 60,00 s. (a) fija: N 28 184, **469,7 FPS medios**, peor frame 12,9 ms (77,4 FPS), p99 2,93 ms. (b) gravedad→empuje cada 3 s: N 26 944, **449,1**, peor 19,0 ms (52,5), p99 3,09 ms. (c) recuperaciones cada 5 s: N 27 315, **455,2**, peor 33,2 ms (30,1), p99 3,07 ms. Los peores frames son picos aislados (el 99 % de los frames dura ≤ 3,1 ms). Medido en el Editor; la build de Windows se mide en F4-05. Intentos inválidos conservados como diagnóstico: 1 midió `EditorApplication.update` sin foco (ev. 11, ~34 FPS); 2 usó el método correcto con foco parcial (ev. 16) | Aprobado |
 
-**Resumen:** 31 aprobados, P-32 pendiente. Ningún fallo reproducible del juego. Los intentos inválidos fueron errores de preparación o del instrumento de Claude, documentados y repetidos.
+**Resumen:** 32/32 aprobados. Ningún fallo reproducible del juego. Los intentos inválidos fueron errores de preparación o del instrumento de Claude, documentados y repetidos.
 
-**Revisión en lote de Codex (D-019) sobre `43755a5`:** detectó aprobaciones sin todas las variantes (P-17 +Z, P-28, P-29), P-22 apoyado en antecedente, falta de precisión en P-16, ausencia de evidencias crudas, P-32 incompleto y encabezado de PROGRESO desactualizado. **El cierre se retiró** y se completó: sesión D por tick, reinicios explícitos y evidencias en `docs/QA/F1/evidencias/` (01–15).
+**Revisión en lote de Codex (D-019) sobre `43755a5`:** detectó aprobaciones sin todas las variantes (P-17 +Z, P-28, P-29), P-22 apoyado en antecedente, falta de precisión en P-16, ausencia de evidencias crudas, P-32 incompleto y encabezado de PROGRESO desactualizado. **El cierre se retiró** y se completó: sesión D por tick, reinicios explícitos y evidencias en `docs/QA/F1/evidencias/` (01–15). P-32 se repitió con el método del plan hasta obtener una medición válida (ev. 16 inválida por foco parcial; ev. 17 válida).
 
 ## Prueba manual del usuario (2026-11-03)
 Guion de 7 pasos (controles, apuntado y empuje, gravedad y combinación, HUD y clics rápidos, recuperación con el origen ocupado, Esc/Alt-Tab, reinicio). Respuesta literal: **«todas las pruebas exitosas»**.
 
 ## Pendientes que no bloquean el cierre de F1
-- **P-32 / rendimiento:** medir en la build de Windows (F4-04/F4-05).
+- **Rendimiento en build:** P-32 midió el Editor; repetir la medición en la build de Windows (F4-04/F4-05).
 - **B-1 / B-2 (balance):** revisar en F2-03 y confirmar en F2-07.
 - **Punto decimal del HUD:** F4-03.
 - **R-2:** el giro del cuerpo debe venir del motor antes de F3-04.
 - MVP criterio 8 (reinicio de objetivo/checkpoint) solo queda cubierto en su parte de objetos; el resto corresponde a F2-05/F2-07.
 
-**Veredicto de F1-07:** pendiente de P-32 (medición de FPS con la vista Game enfocada, o decisión aprobada que la traslade a la build de F4-05).
+**Veredicto de F1-07:** 32/32 casos aprobados con evidencia; pendiente solo de la revisión en lote de Codex (D-019) para cerrar la fase F1.

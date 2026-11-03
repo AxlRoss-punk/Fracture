@@ -1,0 +1,8 @@
+# P-32 intento 2: método correcto (render de cámaras Game) pero foco parcial: inválido según el plan.
+# Arrancó al entrar en Play (Unity informó foco antes del clic del usuario).
+
+Unity 6000.5.6f1 | calidad=PC | vSync=0 | targetFrameRate=-1 | Game View=2560x1308 | GPU=NVIDIA GeForce RTX 5060 Laptop GPU | CPU=Intel(R) Core(TM) i7-14700HX | método: RenderPipelineManager.endContextRendering (solo cámaras Game), reloj realtimeSinceStartup | inicio tras 0 s de espera de foco
+P-32 (a) vista fija, sin acciones: N=28662 duración=60,00 s | FPS medio=477,7 | FPS mínimo (peor frame)=57,2 (17,5 ms) | p99 frame=2,95 ms | frames sin foco=21744
+P-32 (b) gravedad→empuje automáticos cada 3 s (carga sintética): N=27238 duración=60,00 s | FPS medio=454,0 | FPS mínimo (peor frame)=74,4 (13,4 ms) | p99 frame=3,30 ms | frames sin foco=27238
+P-32 (c) pérdidas/recuperaciones automáticas cada 5 s (carga sintética): N=28003 duración=60,00 s | FPS medio=466,7 | FPS mínimo (peor frame)=67,9 (14,7 ms) | p99 frame=3,09 ms | frames sin foco=3511
+acciones sintéticas=52
