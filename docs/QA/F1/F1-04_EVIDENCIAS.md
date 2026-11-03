@@ -20,8 +20,8 @@ Consola: 0 errores. Los fragmentos de prueba se protegieron contra ejecuciones r
 
 **Cambio de formato:** `ProjectSettings/DynamicsManager.asset` re-serializado por Unity (versión 13 → 24) al cambiar y restaurar el modo de simulación en las pruebas. `m_SimulationMode: 0` (automático en FixedUpdate) y gravedad -9,81 sin cambios.
 
-## 3. Prueba manual del usuario
-Pendiente.
+## 3. Prueba manual del usuario (2026-11-02)
+El usuario probó tecla 2 + clic (la caja flota, sube despacio y cae al terminar), la combinación sobre la caja de 60 kg (tecla 2 para flotar y tecla 1 para empujarla: se desliza lejos) y el empuje solo sobre la caja grande (apenas se mueve). Resultado: correcto.
 
 ## 4. Pendientes
 - **B-2 (balance):** valores de `_SO/Gameplay/AbilityData_Gravedad` (ascenso 0,5 m/s, duración 5 s, recarga 1,5 s) a revisar en F2-03/F2-07.

@@ -6,9 +6,9 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 9
+- Completadas: 10
 - Actuales: ninguna
-- Próxima tarea: F1-04 (gravedad alterada por objeto).
+- Próxima tarea: F1-05 (capas, masas, límites y recuperación de objetos).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -23,7 +23,7 @@
 | F1-01 | Implementar FPS: caminar, correr, mirar, saltar | GMP | F0-05 | Completado | 2026-11-02: código de Codex (01e8300) + integración de Claude (00abfe4); 14/14 EditMode; Play: caminar 4,21 m/s, correr 6,10 m/s, salto 1,20 m, rampa y pared correctas, 0 errores; prueba manual del usuario OK. Ver `docs/QA/F1/F1-01_EVIDENCIAS.md` (R-2 pendiente para F3-04) |
 | F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Completado | 2026-11-02: código de Codex (bc56a31) + integración de Claude (f0e90a6); 39/39 EditMode; Play: válido, pared/suelo bloqueados, fuera de alcance, oclusión por muro y resaltado correctos, 0 errores; prueba manual del usuario OK. Ver `docs/QA/F1/F1-02_EVIDENCIAS.md` |
 | F1-03 | Crear empuje cinético con alcance, fuerza y enfriamiento | GMP | F1-02 | Completado | 2026-11-02: código de Codex (9e002ea) + integración de Claude (36ac353); 71/71 EditMode; Play: 8,00/3,20/1,33 m/s para 10/25/60 kg, recarga, duplicados, límite 12 m/s y caja contra pared sin atravesar; prueba manual del usuario OK. Pendiente de balance B-1 (caja de 60 kg). Ver `docs/QA/F1/F1-03_EVIDENCIAS.md` |
-| F1-04 | Crear gravedad alterada por objeto/zona controlada | GMP | F1-02 | En curso | Sin evidencia; validar: Objeto flotante vuelve a estado normal |
+| F1-04 | Crear gravedad alterada por objeto/zona controlada | GMP | F1-02 | Completado | 2026-11-02: código de Codex (54b5f15) + integración y balance de Claude (014a2a1); 101/101 EditMode; Play: flota y al vencer restaura useGravity, amortiguación y vuelve al suelo; caja de 60 kg con gravedad + empuje se desplaza 3,98 m (D-021); prueba manual del usuario OK. Pendientes: B-2 y contención en F1-05. Ver `docs/QA/F1/F1-04_EVIDENCIAS.md` |
 | F1-05 | Controlar capas, masas, límites y reinicio de objetos | GMP | F1-03,F1-04 | Pendiente | Sin evidencia; validar: No queda misión bloqueada por cajas perdidas |
 | F1-06 | Agregar efectos temporales y estado visible de habilidades | UI | F1-03,F1-04 | Pendiente | Sin evidencia; validar: Indicación clara de efecto activo y recarga |
 | F1-07 | Prueba offline de física y controles | QA | F1-01..F1-06 | Pendiente | Sin evidencia; validar: Acta de prueba solo con observaciones verificadas |
