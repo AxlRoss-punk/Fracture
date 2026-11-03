@@ -25,5 +25,5 @@
 
 Consola: 0 errores. Error de diseño propio de la primera prueba del techo (soltada sobre su propio origen, resultado ambiguo) corregido repitiéndola en otra posición.
 
-## 3. Prueba manual del usuario
-Pendiente.
+## 3. Prueba manual del usuario (2026-11-02)
+El usuario empujó cajas al foso (reaparecen en su lugar original) y renovó la gravedad para elevar una caja por encima de 7 m (deja de flotar y cae dentro del laboratorio). Resultado: correcto.

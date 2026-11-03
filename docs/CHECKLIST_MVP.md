@@ -6,9 +6,9 @@
 
 ## Resumen
 - Total tareas: 43
-- Completadas: 10
+- Completadas: 11
 - Actuales: ninguna
-- Próxima tarea: F1-05 (capas, masas, límites y recuperación de objetos).
+- Próxima tarea: F1-06 (estado visible de habilidades: retícula, habilidad activa y recarga).
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -24,7 +24,7 @@
 | F1-02 | Implementar interacción/raycast sobre objetos permitidos | GMP | F1-01 | Completado | 2026-11-02: código de Codex (bc56a31) + integración de Claude (f0e90a6); 39/39 EditMode; Play: válido, pared/suelo bloqueados, fuera de alcance, oclusión por muro y resaltado correctos, 0 errores; prueba manual del usuario OK. Ver `docs/QA/F1/F1-02_EVIDENCIAS.md` |
 | F1-03 | Crear empuje cinético con alcance, fuerza y enfriamiento | GMP | F1-02 | Completado | 2026-11-02: código de Codex (9e002ea) + integración de Claude (36ac353); 71/71 EditMode; Play: 8,00/3,20/1,33 m/s para 10/25/60 kg, recarga, duplicados, límite 12 m/s y caja contra pared sin atravesar; prueba manual del usuario OK. Pendiente de balance B-1 (caja de 60 kg). Ver `docs/QA/F1/F1-03_EVIDENCIAS.md` |
 | F1-04 | Crear gravedad alterada por objeto/zona controlada | GMP | F1-02 | Completado | 2026-11-02: código de Codex (54b5f15) + integración y balance de Claude (014a2a1); 101/101 EditMode; Play: flota y al vencer restaura useGravity, amortiguación y vuelve al suelo; caja de 60 kg con gravedad + empuje se desplaza 3,98 m (D-021); prueba manual del usuario OK. Pendientes: B-2 y contención en F1-05. Ver `docs/QA/F1/F1-04_EVIDENCIAS.md` |
-| F1-05 | Controlar capas, masas, límites y reinicio de objetos | GMP | F1-03,F1-04 | En curso | Sin evidencia; validar: No queda misión bloqueada por cajas perdidas |
+| F1-05 | Controlar capas, masas, límites y reinicio de objetos | GMP | F1-03,F1-04 | Completado | 2026-11-02: código de Codex (27d785b, cb099cb) + integración de Claude (7fe3687, c597ef8); 128/128 EditMode; Play: cajas del foso y de fuera del laboratorio vuelven a su origen, la de 60 kg también; sobre 7 m se cancela la gravedad y cae; prueba manual del usuario OK. Ver `docs/QA/F1/F1-05_EVIDENCIAS.md` |
 | F1-06 | Agregar efectos temporales y estado visible de habilidades | UI | F1-03,F1-04 | Pendiente | Sin evidencia; validar: Indicación clara de efecto activo y recarga |
 | F1-07 | Prueba offline de física y controles | QA | F1-01..F1-06 | Pendiente | Sin evidencia; validar: Acta de prueba solo con observaciones verificadas |
 | F2-01 | Crear IA básica de Centinela: patrulla, detecta, persigue | AIA | F0-05 | Pendiente | Sin evidencia; validar: Centinela realiza estados en escena |
