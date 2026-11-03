@@ -2217,6 +2217,7 @@ MonoBehaviour:
   - {fileID: 1465974908}
   - {fileID: 1261176691}
   - {fileID: 1342049709}
+  - {fileID: 3981803819111612548}
 --- !u!114 &580276736
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5765,11 +5766,30 @@ PrefabInstance:
       propertyPath: '_patrolPoints.Array.data[3]'
       value: 
       objectReference: {fileID: 1169877799}
+    - target: {fileID: 7606124577325641119, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+      propertyPath: _neutralizationZones.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7606124577325641119, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+      propertyPath: '_neutralizationZones.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1238008097}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+--- !u!114 &3981803819111612548 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 864941665331910667, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+  m_PrefabInstance: {fileID: 3981803819111612547}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
