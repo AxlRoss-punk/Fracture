@@ -13,8 +13,15 @@ namespace Fracture.Contracts
         public float MaxSpeed { get; }
         public float MaxMass { get; }
         public ulong Tick { get; }
+        public double Time { get; }
+        public float Duration { get; }
+        public float GravityFactor { get; }
+        public float MaxRiseSpeed { get; }
+        public float AdditionalDamping { get; }
         public ValidatedManipulation(CommandId command, EntityId target, TargetQuery query,
-            Vector3 point, float impulse, float maxSpeed, float maxMass, ulong tick)
+            Vector3 point, float impulse, float maxSpeed, float maxMass, ulong tick,
+            double time = 0, float duration = 0, float gravityFactor = 0,
+            float maxRiseSpeed = 0, float additionalDamping = 0)
         {
             Command = command;
             Target = target;
@@ -24,6 +31,11 @@ namespace Fracture.Contracts
             MaxSpeed = maxSpeed;
             MaxMass = maxMass;
             Tick = tick;
+            Time = time;
+            Duration = duration;
+            GravityFactor = gravityFactor;
+            MaxRiseSpeed = maxRiseSpeed;
+            AdditionalDamping = additionalDamping;
         }
     }
 }

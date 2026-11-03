@@ -16,15 +16,26 @@ namespace Fracture.Physics
         public void Initialize(ManipulationRegistry registry)
             => _registry = registry ?? throw new ArgumentNullException(nameof(registry));
 
-        public void Release() => _registry = null;
+        public void Release()
+        {
+            _registry?.RestoreAll();
+            _registry = null;
+        }
+
+        public void Simulate(in SimulationStep step)
+        {
+            if (isActiveAndEnabled)
+                _registry?.Simulate(step);
+        }
+
+        public void RestoreEffects() => _registry?.RestoreAll();
+        private void OnDisable() => RestoreEffects();
 
         public ManipulationResult Apply(in ValidatedManipulation manipulation)
         {
             if (!isActiveAndEnabled || _registry == null || !manipulation.Command.IsValid
                 || !manipulation.Target.IsValid || manipulation.Query.Range <= 0f
-                || manipulation.Query.RequiredCapabilities != ManipulationCapabilities.Push
-                || !PositiveFinite(manipulation.Impulse) || !PositiveFinite(manipulation.MaxSpeed)
-                || !PositiveFinite(manipulation.MaxMass))
+                || !ValidParameters(manipulation))
                 return new ManipulationResult(ActionReason.Invalid);
             // La geometría o el registro pueden haber cambiado desde Query; no reutilizar su permiso.
             TargetQueryResult current = Query(manipulation.Query);
@@ -33,7 +44,27 @@ namespace Fracture.Physics
             if (current.TargetId != manipulation.Target || !(current.Target is ManipulableBody body)
                 || !body.BelongsTo(_registry))
                 return new ManipulationResult(ActionReason.Invalid);
-            return body.ApplyPush(manipulation);
+            return manipulation.Query.RequiredCapabilities == ManipulationCapabilities.Push
+                ? body.ApplyPush(manipulation) : body.ApplyGravity(manipulation);
+        }
+
+        private static bool ValidParameters(in ValidatedManipulation manipulation)
+        {
+            if (!PositiveFinite(manipulation.MaxMass))
+                return false;
+            switch (manipulation.Query.RequiredCapabilities)
+            {
+                case ManipulationCapabilities.Push:
+                    return PositiveFinite(manipulation.Impulse) && PositiveFinite(manipulation.MaxSpeed);
+                case ManipulationCapabilities.Gravity:
+                    return PositiveFinite(manipulation.Duration) && PositiveFinite(manipulation.MaxRiseSpeed)
+                        && !float.IsNaN(manipulation.GravityFactor) && !float.IsInfinity(manipulation.GravityFactor)
+                        && !float.IsNaN(manipulation.AdditionalDamping)
+                        && !float.IsInfinity(manipulation.AdditionalDamping) && manipulation.AdditionalDamping >= 0
+                        && !double.IsNaN(manipulation.Time) && !double.IsInfinity(manipulation.Time)
+                        && manipulation.Time >= 0;
+                default: return false;
+            }
         }
 
         private static bool PositiveFinite(float value)

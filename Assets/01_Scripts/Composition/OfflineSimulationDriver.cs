@@ -19,28 +19,39 @@ namespace Fracture.Offline
         private void Awake()
         {
             _motor = _motorComponent as IPlayerMotor;
-            if (_motor == null || _input == null || !_targets || _playerId == 0
+            if (_motor == null || _input == null || !_targets || _playerId == 0 || _targets.Input != _input
                 || !_targets.World || !_targets.CameraPivot || !_targets.Ability || !_targets.Ability.IsValid
-                || _targets.Ability.Kind != AbilityKind.Push || _input.transform != _motorComponent.transform
+                || _targets.Ability.Kind != AbilityKind.Push
+                || !_targets.GravityAbility || !_targets.GravityAbility.IsValid
+                || _targets.GravityAbility.Kind != AbilityKind.Gravity || _input.transform != _motorComponent.transform
                 || _targets.CameraPivot.parent != _motorComponent.transform)
             {
-                Debug.LogError("OfflineSimulationDriver requiere motor, entrada, composición de empuje y PlayerId válidos.", this);
+                Debug.LogError("OfflineSimulationDriver requiere motor, entrada, composición de habilidades y PlayerId válidos.", this);
                 enabled = false;
                 return;
             }
-            Abilities = new AbilityService(new PlayerId(_playerId), _targets.World, _targets.Ability);
+            Abilities = new AbilityService(new PlayerId(_playerId), _targets.World,
+                _targets.Ability, _targets.GravityAbility);
         }
 
         private void FixedUpdate()
         {
-            if (!_motorComponent || !_motorComponent.isActiveAndEnabled || !_targets.IsReady
-                || !_input.isActiveAndEnabled)
+            if (Abilities == null || !_targets || !_targets.IsReady)
                 return;
             var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
+            // El mundo sigue avanzando aunque el jugador esté derribado o su entrada desactivada.
+            if (!_motorComponent || !_motorComponent.isActiveAndEnabled || !_input.isActiveAndEnabled)
+            {
+                _targets.World.Simulate(step);
+                ++_tick;
+                _simulationTime += step.DeltaTime;
+                return;
+            }
             PlayerInputFrame input = _input.ConsumeFrame();
             if (!Abilities.IsActive)
             {
                 _input.DiscardPendingActions();
+                _targets.World.Simulate(step);
                 ++_tick;
                 _simulationTime += step.DeltaTime;
                 return;
@@ -52,9 +63,10 @@ namespace Fracture.Offline
             if (input.AbilityPressed)
             {
                 var id = new CommandId(new PlayerId(_playerId), input.AbilitySequence, Abilities.Generation);
-                var request = new AbilityRequest(id, AbilityKind.Push, _targets.CameraPivot.forward);
+                var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
                 Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
             }
+            _targets.World.Simulate(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
         }
@@ -68,6 +80,8 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            if (_targets && _targets.World)
+                _targets.World.RestoreEffects();
             if (_input)
                 _input.DiscardPendingActions();
             Abilities?.SetActive(false);
