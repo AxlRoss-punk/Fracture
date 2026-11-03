@@ -1,0 +1,13 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_B'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-05 Push cara a 9,99 m: consulta=Valid(Caja_03) d=9,990 uso=Accepted recarga_consumida=True
+P-05 Push cara a 10,01 m: consulta=OutOfRange d=10,010 uso=OutOfRange recarga_consumida=False msg='Fuera de alcance'
+P-05 Gravity cara a 9,99 m: consulta=Valid(Caja_03) d=9,990 uso=Accepted recarga_consumida=True
+P-05 Gravity cara a 10,01 m: consulta=OutOfRange d=10,010 uso=OutOfRange recarga_consumida=False msg='Fuera de alcance'
+P-23 recarga: Accepted → Cooldown msg='En recarga'
+P-06 de lado: Valid(Caja_03) d=5,592 | detrás del muro: BlockedByGeometry d=3,773 uso=Blocked v=0,00 | despejado otra vez: Valid(Caja_03) d=5,592
+P-08 seleccionada: Valid(Caja_03) d=5,500 | desactivada: BlockedByGeometry d=8,700 | reactivada: Valid(Caja_03) d=5,500 | temporal delante: Valid(QA_Temporal) d=2,250
+P-01 caminar 1 s: 3,85 m | correr 1 s: 6,10 m | diagonal 1 s: 2,97 m | v_horizontal tras soltar 1 s=0,000
+P-02 salto (con segundo flanco en el aire): altura=1,20 m aterriza=True
+P-08 tras destruir el temporal: BlockedByGeometry temporal_existe=False

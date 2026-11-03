@@ -1,0 +1,9 @@
+# P-29: dos reinicios explícitos de Play tras la sesión D | Unity 6000.5.6f1
+
+arranque: msg='' fillEmpuje=0 fillGravedad=0 efectos_activos=0
+reinicio 1 tras sesión con efectos/recuperaciones: msg='' fillEmpuje=0 fillGravedad=0 efectos=0 Caja_Grande cinemática=False
+reinicio 2 tras sesión con efectos/recuperaciones: msg='' fillEmpuje=0 fillGravedad=0 efectos=0 Caja_Grande cinemática=False
+reinicio 2 tras sesión con efectos/recuperaciones: msg='' fillEmpuje=0 fillGravedad=0 efectos=0 Caja_Grande cinemática=False
+reinicio siguiente: msg='' fillEmpuje=0 fillGravedad=0 efectos=0 Caja_Grande cinemática=False
+reinicio siguiente: msg='' fillEmpuje=0 fillGravedad=0 efectos=0 Caja_Grande cinemática=False
+reinicio siguiente: msg='' fillEmpuje=0 fillGravedad=0 efectos=0 Caja_Grande cinemática=False

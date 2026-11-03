@@ -1,0 +1,9 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_15'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-15 ensayo 1 [solo empuje]: Accepted desplazamiento a 5 s=0,01 m
+P-15 ensayo 2 [gravedad + empuje]: Accepted+Accepted desplazamiento a 5 s=3,89 m
+P-15 ensayo 3 [solo empuje]: Accepted desplazamiento a 5 s=0,01 m
+P-15 ensayo 4 [gravedad + empuje]: Accepted+Accepted desplazamiento a 5 s=3,89 m
+P-15 ensayo 5 [solo empuje]: Accepted desplazamiento a 5 s=0,01 m
+P-15 ensayo 6 [gravedad + empuje]: Accepted+Accepted desplazamiento a 5 s=3,89 m

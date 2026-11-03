@@ -1,0 +1,23 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_A'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-04 caja delante de otra: Valid(Caja_02) d=3,63
+P-04 pared: BlockedByGeometry d=3,01 | uso Push=Blocked msg='Bloqueado'
+P-04 suelo: BlockedByGeometry d=2,02
+P-04 vacío (cielo): NoTarget d=0,00 | uso Push=NoTarget msg='Sin objetivo'
+P-05 Push cara a 9,99 m: Blocked recarga_consumida=False msg='Bloqueado'
+P-05 Push cara a 10,01 m: Blocked recarga_consumida=False msg='Bloqueado'
+P-05 Gravity cara a 9,99 m: Blocked recarga_consumida=False msg='Bloqueado'
+P-05 Gravity cara a 10,01 m: Blocked recarga_consumida=False msg='Bloqueado'
+P-07 rigidbody sin ManipulableBody: BlockedByGeometry d=3,50 | uso Push=Blocked
+P-07 trigger delante de caja: Valid(Caja_03) d=5,50
+P-07 cuerpo solo-Push con Gravity: MissingCapability msg='No se puede manipular' recarga_consumida=False
+P-09 Caja_03 (10 kg): Accepted Δv=8,000 esperado=8,000
+P-09 Caja_04 (25 kg): Accepted Δv=3,200 esperado=3,200
+P-09 Caja_Grande (60 kg): Accepted Δv=1,333 esperado=1,333
+P-10 t0=Accepted | +0,2s=Cooldown (vencimiento sin cambio=True) | duplicado=DuplicateOrObsolete anterior=DuplicateOrObsolete v_tras_rechazos=0,000 | +0,62s=Accepted
+P-10 con 8 m/s iniciales: Accepted v=12,000 (límite 12)
+P-25 ráfaga 20: aceptadas=1 en_recarga=19 v=8,000 (un impulso = 8)
+P-26 Gravity=Accepted | Push +0,1s=Accepted (empuje estaba listo=True) | Gravity +0,5s=Cooldown
+P-23 Push 90 kg: ExcessiveMass msg='Demasiado pesado' | Gravity 120 kg: ExcessiveMass msg='Demasiado pesado'
+P-08 seleccionada: Valid(Caja_Grande) d=5,00 | desactivada: Valid(Caja_Grande) d=5,00 | temporal: Valid(QA_Temporal) d=2,25

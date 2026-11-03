@@ -1,0 +1,8 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_fps'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+Unity 6000.5.6f1 | calidad=PC | vSync=0 | targetFrameRate=-1 | resolución Game View=1280x609 | fixedDeltaTime=0,01999999 | GPU=NVIDIA GeForce RTX 5060 Laptop GPU (Direct3D12) | CPU=Intel(R) Core(TM) i7-14700HX | RAM=32491 MB | Profiler=False
+P-32 (a) vista fija, sin acciones: N=2038 duración=59,72 s | FPS medio=34,1 | FPS mínimo (peor frame)=1,9 (527,2 ms)
+P-32 (b) gravedad→empuje automáticos cada 3 s (carga sintética): N=2014 duración=60,40 s | FPS medio=33,3 | FPS mínimo (peor frame)=1,9 (521,0 ms)
+P-32 (c) pérdidas/recuperaciones automáticas cada 5 s (carga sintética): N=1978 duración=59,97 s | FPS medio=33,0 | FPS mínimo (peor frame)=1,9 (530,4 ms)
+acciones sintéticas=52

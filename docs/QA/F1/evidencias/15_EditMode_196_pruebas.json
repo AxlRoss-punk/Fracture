@@ -1,0 +1,1779 @@
+{
+ "job_id": "b9c50f21361946ee8b5fa613d0c96145",
+ "status": "succeeded",
+ "mode": "EditMode",
+ "summary": {
+  "total": 196,
+  "passed": 196,
+  "failed": 0,
+  "skipped": 0,
+  "durationSeconds": 0.4157866,
+  "resultState": "Passed"
+ },
+ "results": [
+  {
+   "name": "ApplyRejection_DoesNotConsumeCooldown",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.ApplyRejection_DoesNotConsumeCooldown",
+   "state": "Passed",
+   "durationSeconds": 0.0215848,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "BackwardStep_AndDefaultStep_RejectWithoutApplying",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.BackwardStep_AndDefaultStep_RejectWithoutApplying",
+   "state": "Passed",
+   "durationSeconds": 0.0008153,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "CommandIdentity_IncludesPlayerSequenceAndLifeGeneration",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.CommandIdentity_IncludesPlayerSequenceAndLifeGeneration",
+   "state": "Passed",
+   "durationSeconds": 0.0031371,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Cooldown_RejectsBeforeExpiry_AcceptsAtExpiry_RejectDoesNotExtendIt",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.Cooldown_RejectsBeforeExpiry_AcceptsAtExpiry_RejectDoesNotExtendIt",
+   "state": "Passed",
+   "durationSeconds": 0.0004389,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DownAndRespawn_InvalidatePendingCommands_PreserveCooldownAndSequence",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.DownAndRespawn_InvalidatePendingCommands_PreserveCooldownAndSequence",
+   "state": "Passed",
+   "durationSeconds": 0.0005244,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DuplicateOrEarlierSequence_NeverAppliesTwice(5UL)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.DuplicateOrEarlierSequence_NeverAppliesTwice(5UL)",
+   "state": "Passed",
+   "durationSeconds": 0.0004487,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DuplicateOrEarlierSequence_NeverAppliesTwice(4UL)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.DuplicateOrEarlierSequence_NeverAppliesTwice(4UL)",
+   "state": "Passed",
+   "durationSeconds": 0.0001122,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Events_ResolveEveryRequest_StateChangesOnlyOnAcceptanceOrLifecycle",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.Events_ResolveEveryRequest_StateChangesOnlyOnAcceptanceOrLifecycle",
+   "state": "Passed",
+   "durationSeconds": 0.0014789,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ForeignPlayer_CannotConsumeLocalSequence_EqualSequencesAreIndependent",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.ForeignPlayer_CannotConsumeLocalSequence_EqualSequencesAreIndependent",
+   "state": "Passed",
+   "durationSeconds": 0.0005735,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidAim_RejectsWithoutApplyingOrConsumingCooldown",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.InvalidAim_RejectsWithoutApplyingOrConsumingCooldown",
+   "state": "Passed",
+   "durationSeconds": 0.000525,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidBalance_IsRejectedAtConfiguration(\"_cooldown\",-1.0f)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.InvalidBalance_IsRejectedAtConfiguration(\"_cooldown\",-1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0070073,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidBalance_IsRejectedAtConfiguration(\"_impulse\",0.0f)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.InvalidBalance_IsRejectedAtConfiguration(\"_impulse\",0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001428,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidBalance_IsRejectedAtConfiguration(\"_maxSpeed\",float.NaN)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.InvalidBalance_IsRejectedAtConfiguration(\"_maxSpeed\",float.NaN)",
+   "state": "Passed",
+   "durationSeconds": 9.73e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidBalance_IsRejectedAtConfiguration(\"_maxMass\",float.PositiveInfinity)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.InvalidBalance_IsRejectedAtConfiguration(\"_maxMass\",float.PositiveInfinity)",
+   "state": "Passed",
+   "durationSeconds": 9.07e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "QueryRejection_DoesNotConsumeCooldown(BlockedByGeometry,Blocked)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.QueryRejection_DoesNotConsumeCooldown(BlockedByGeometry,Blocked)",
+   "state": "Passed",
+   "durationSeconds": 0.0006855,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "QueryRejection_DoesNotConsumeCooldown(OutOfRange,OutOfRange)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.QueryRejection_DoesNotConsumeCooldown(OutOfRange,OutOfRange)",
+   "state": "Passed",
+   "durationSeconds": 0.0001509,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "QueryRejection_DoesNotConsumeCooldown(MissingCapability,MissingCapability)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.QueryRejection_DoesNotConsumeCooldown(MissingCapability,MissingCapability)",
+   "state": "Passed",
+   "durationSeconds": 0.0001122,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "QueryRejection_DoesNotConsumeCooldown(NoTarget,NoTarget)",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.QueryRejection_DoesNotConsumeCooldown(NoTarget,NoTarget)",
+   "state": "Passed",
+   "durationSeconds": 0.0001085,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RejectedCommand_CannotBecomeValidOnRetry",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.RejectedCommand_CannotBecomeValidOnRetry",
+   "state": "Passed",
+   "durationSeconds": 0.0003299,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "SuggestedTarget_IsNotPermission_UsesAuthoritativeOrigin",
+   "fullName": "Fracture.Tests.EditMode.AbilityServiceTests.SuggestedTarget_IsNotPermission_UsesAuthoritativeOrigin",
+   "state": "Passed",
+   "durationSeconds": 0.0009815,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Expiry_RestoresExactOriginalConfiguration(True)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Expiry_RestoresExactOriginalConfiguration(True)",
+   "state": "Passed",
+   "durationSeconds": 0.0096049,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Expiry_RestoresExactOriginalConfiguration(False)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Expiry_RestoresExactOriginalConfiguration(False)",
+   "state": "Passed",
+   "durationSeconds": 0.0004963,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Gravity_RisesSmoothly_AndNeverExceedsRiseLimit",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Gravity_RisesSmoothly_AndNeverExceedsRiseLimit",
+   "state": "Passed",
+   "durationSeconds": 0.0180634,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "HeavyFloatingBody_PushMovesFreelyAboveFloor_ThenFalls",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.HeavyFloatingBody_PushMovesFreelyAboveFloor_ThenFalls",
+   "state": "Passed",
+   "durationSeconds": 0.0092046,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"component\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"component\")",
+   "state": "Passed",
+   "durationSeconds": 0.0012172,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"object\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"object\")",
+   "state": "Passed",
+   "durationSeconds": 0.0003785,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"destroy\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"destroy\")",
+   "state": "Passed",
+   "durationSeconds": 0.0003308,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"session\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"session\")",
+   "state": "Passed",
+   "durationSeconds": 0.0003391,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"release\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"release\")",
+   "state": "Passed",
+   "durationSeconds": 0.000307,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"world\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"world\")",
+   "state": "Passed",
+   "durationSeconds": 0.0002904,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Interruption_RestoresOriginalState(\"unregister\")",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Interruption_RestoresOriginalState(\"unregister\")",
+   "state": "Passed",
+   "durationSeconds": 0.0002827,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidBody_DoesNotStartEffectOrCooldown(101.0f,False,ExcessiveMass)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.InvalidBody_DoesNotStartEffectOrCooldown(101.0f,False,ExcessiveMass)",
+   "state": "Passed",
+   "durationSeconds": 0.0012947,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidBody_DoesNotStartEffectOrCooldown(60.0f,True,UnavailableBody)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.InvalidBody_DoesNotStartEffectOrCooldown(60.0f,True,UnavailableBody)",
+   "state": "Passed",
+   "durationSeconds": 0.0004107,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "LaterEffect_CapturesNewOriginalState_AfterRestoration",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.LaterEffect_CapturesNewOriginalState_AfterRestoration",
+   "state": "Passed",
+   "durationSeconds": 0.0006348,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(10.0f,25.0f,0.25f,1.0f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(10.0f,25.0f,0.25f,1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0013559,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(25.0f,25.0f,0.25f,1.0f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(25.0f,25.0f,0.25f,1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0003821,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(60.0f,25.0f,0.25f,0.4166667f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(60.0f,25.0f,0.25f,0.4166667f)",
+   "state": "Passed",
+   "durationSeconds": 0.0003307,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(100.0f,25.0f,0.4f,0.4f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(100.0f,25.0f,0.4f,0.4f)",
+   "state": "Passed",
+   "durationSeconds": 0.000339,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(100.0f,10.0f,0.25f,0.25f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(100.0f,10.0f,0.25f,0.25f)",
+   "state": "Passed",
+   "durationSeconds": 0.0003465,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0011548,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,-1.0f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,-1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0003829,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,float.NaN)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,float.NaN)",
+   "state": "Passed",
+   "durationSeconds": 0.0003192,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,float.PositiveInfinity)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,float.PositiveInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0003036,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,float.NegativeInfinity)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(True,float.NegativeInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0003495,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0002963,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,-1.0f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,-1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0003061,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,float.NaN)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,float.NaN)",
+   "state": "Passed",
+   "durationSeconds": 0.0002881,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,float.PositiveInfinity)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,float.PositiveInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0002923,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,float.NegativeInfinity)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,float.NegativeInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0002801,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,1.01f)",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(False,1.01f)",
+   "state": "Passed",
+   "durationSeconds": 0.0002775,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PreparedGravity_RevalidatesOcclusionAtApply",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.PreparedGravity_RevalidatesOcclusionAtApply",
+   "state": "Passed",
+   "durationSeconds": 0.0008639,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reapply_RefreshesExpiry_WithoutAccumulatingDampingOrAcceleration",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.Reapply_RefreshesExpiry_WithoutAccumulatingDampingOrAcceleration",
+   "state": "Passed",
+   "durationSeconds": 0.0007942,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RepeatedOrBackwardTick_DoesNotIntegrateTwice",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.RepeatedOrBackwardTick_DoesNotIntegrateTwice",
+   "state": "Passed",
+   "durationSeconds": 0.0006083,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "UpwardPush_RespectsFloatingRiseLimit_WithoutRemovingHorizontalImpulse",
+   "fullName": "Fracture.Tests.EditMode.AlteredGravityTests.UpwardPush_RespectsFloatingRiseLimit_WithoutRemovingHorizontalImpulse",
+   "state": "Passed",
+   "durationSeconds": 0.0009814,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Ceiling_CancelsGravityWithoutTeleport_ThenFalls",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Ceiling_CancelsGravityWithoutTeleport_ThenFalls",
+   "state": "Passed",
+   "durationSeconds": 0.0044151,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "CeilingPolicy_CanKeepEffectWithoutTeleport",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.CeilingPolicy_CanKeepEffectWithoutTeleport",
+   "state": "Passed",
+   "durationSeconds": 0.0006705,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ConfiguredDelayAndCapabilities_AreReadWithoutChangingAsset",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.ConfiguredDelayAndCapabilities_AreReadWithoutChangingAsset",
+   "state": "Passed",
+   "durationSeconds": 0.0026321,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DuplicateTick_DoesNotRecoverTwice_EvenIfMovedOutsideAgain",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.DuplicateTick_DoesNotRecoverTwice_EvenIfMovedOutsideAgain",
+   "state": "Passed",
+   "durationSeconds": 0.0009235,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "FloorContactAndNearbyNonOverlappingCollider_DoNotBlockRecovery",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.FloorContactAndNearbyNonOverlappingCollider_DoNotBlockRecovery",
+   "state": "Passed",
+   "durationSeconds": 0.0020982,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InsideVolume_DoesNotTouchPoseOrVelocities",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.InsideVolume_DoesNotTouchPoseOrVelocities",
+   "state": "Passed",
+   "durationSeconds": 0.000899,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MissingConfiguration_PreservesF104Behaviour(\"data\")",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.MissingConfiguration_PreservesF104Behaviour(\"data\")",
+   "state": "Passed",
+   "durationSeconds": 0.0008891,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MissingConfiguration_PreservesF104Behaviour(\"volume\")",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.MissingConfiguration_PreservesF104Behaviour(\"volume\")",
+   "state": "Passed",
+   "durationSeconds": 0.0003507,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "NewBoxPenetratingOneCentimetre_PostponesUntilRemoved",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.NewBoxPenetratingOneCentimetre_PostponesUntilRemoved",
+   "state": "Passed",
+   "durationSeconds": 0.0012496,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "OccupiedPose_PostponesAndRetries_AlsoChecksChildCollider(False)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.OccupiedPose_PostponesAndRetries_AlsoChecksChildCollider(False)",
+   "state": "Passed",
+   "durationSeconds": 0.001223,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "OccupiedPose_PostponesAndRetries_AlsoChecksChildCollider(True)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.OccupiedPose_PostponesAndRetries_AlsoChecksChildCollider(True)",
+   "state": "Passed",
+   "durationSeconds": 0.0025317,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "OriginalShallowContact_AllowsRecovery(False)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.OriginalShallowContact_AllowsRecovery(False)",
+   "state": "Passed",
+   "durationSeconds": 0.0010074,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "OriginalShallowContact_AllowsRecovery(True)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.OriginalShallowContact_AllowsRecovery(True)",
+   "state": "Passed",
+   "durationSeconds": 0.0004389,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Outside_RecoversOnlyAfterFullDelay(16.0f,0.0f,0.0f,OutsideSides)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Outside_RecoversOnlyAfterFullDelay(16.0f,0.0f,0.0f,OutsideSides)",
+   "state": "Passed",
+   "durationSeconds": 0.002401,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Outside_RecoversOnlyAfterFullDelay(-16.0f,0.0f,0.0f,OutsideSides)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Outside_RecoversOnlyAfterFullDelay(-16.0f,0.0f,0.0f,OutsideSides)",
+   "state": "Passed",
+   "durationSeconds": 0.0005118,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Outside_RecoversOnlyAfterFullDelay(0.0f,0.0f,16.0f,OutsideSides)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Outside_RecoversOnlyAfterFullDelay(0.0f,0.0f,16.0f,OutsideSides)",
+   "state": "Passed",
+   "durationSeconds": 0.0004355,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Outside_RecoversOnlyAfterFullDelay(0.0f,0.0f,-16.0f,OutsideSides)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Outside_RecoversOnlyAfterFullDelay(0.0f,0.0f,-16.0f,OutsideSides)",
+   "state": "Passed",
+   "durationSeconds": 0.0004131,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Outside_RecoversOnlyAfterFullDelay(0.0f,-2.0f,0.0f,BelowVolume)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Outside_RecoversOnlyAfterFullDelay(0.0f,-2.0f,0.0f,BelowVolume)",
+   "state": "Passed",
+   "durationSeconds": 0.0004038,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ReappliedGravityAboveCeiling_IsCancelledOnNextStep",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.ReappliedGravityAboveCeiling_IsCancelledOnNextStep",
+   "state": "Passed",
+   "durationSeconds": 0.00072,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Recovery_ResetsVelocitiesEffectsAndRotation_PreservesIdentityAndMass",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Recovery_ResetsVelocitiesEffectsAndRotation_PreservesIdentityAndMass",
+   "state": "Passed",
+   "durationSeconds": 0.0012094,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RecoveryEvent_CanUnregisterBodyWithoutInvalidatingStep",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.RecoveryEvent_CanUnregisterBodyWithoutInvalidatingStep",
+   "state": "Passed",
+   "durationSeconds": 0.0017145,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reentry_ResetsDelay",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.Reentry_ResetsDelay",
+   "state": "Passed",
+   "durationSeconds": 0.0007296,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RegisterAgain_DoesNotRecaptureLostPose",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.RegisterAgain_DoesNotRecaptureLostPose",
+   "state": "Passed",
+   "durationSeconds": 0.0006311,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ReplacedOrMovedSupport_DoesNotRetainTolerance(False)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.ReplacedOrMovedSupport_DoesNotRetainTolerance(False)",
+   "state": "Passed",
+   "durationSeconds": 0.0012942,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ReplacedOrMovedSupport_DoesNotRetainTolerance(True)",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.ReplacedOrMovedSupport_DoesNotRetainTolerance(True)",
+   "state": "Passed",
+   "durationSeconds": 0.0004895,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "SimultaneousRecoveries_DoNotOverlapAtSameOriginalPose",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.SimultaneousRecoveries_DoNotOverlapAtSameOriginalPose",
+   "state": "Passed",
+   "durationSeconds": 0.001131,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "TriggersAndOwnColliders_DoNotBlockPose",
+   "fullName": "Fracture.Tests.EditMode.BodyRecoveryTests.TriggersAndOwnColliders_DoNotBlockPose",
+   "state": "Passed",
+   "durationSeconds": 0.0009312,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Body_PublishesActivationRefreshAndRestorationSnapshots",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Body_PublishesActivationRefreshAndRestorationSnapshots",
+   "state": "Passed",
+   "durationSeconds": 0.0017892,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Glow_UsesClockPreservesBaseColorAndTurnsOffImmediatelyOnRestore",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Glow_UsesClockPreservesBaseColorAndTurnsOffImmediatelyOnRestore",
+   "state": "Passed",
+   "durationSeconds": 0.0052605,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Intensity_FollowsRemainingTimeAndRestoration(True,5.0d,1.0f)",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Intensity_FollowsRemainingTimeAndRestoration(True,5.0d,1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0003787,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Intensity_FollowsRemainingTimeAndRestoration(True,7.5d,0.5f)",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Intensity_FollowsRemainingTimeAndRestoration(True,7.5d,0.5f)",
+   "state": "Passed",
+   "durationSeconds": 5.21e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Intensity_FollowsRemainingTimeAndRestoration(True,10.0d,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Intensity_FollowsRemainingTimeAndRestoration(True,10.0d,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 2.94e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Intensity_FollowsRemainingTimeAndRestoration(True,11.0d,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Intensity_FollowsRemainingTimeAndRestoration(True,11.0d,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 2.66e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Intensity_FollowsRemainingTimeAndRestoration(False,5.0d,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.GravityPresentationTests.Intensity_FollowsRemainingTimeAndRestoration(False,5.0d,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 2.5e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Fill_IsRemainingFractionClamped(10.0d,8.0d,2.0f,1.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Fill_IsRemainingFractionClamped(10.0d,8.0d,2.0f,1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0004232,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Fill_IsRemainingFractionClamped(10.0d,9.0d,2.0f,0.5f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Fill_IsRemainingFractionClamped(10.0d,9.0d,2.0f,0.5f)",
+   "state": "Passed",
+   "durationSeconds": 4.61e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Fill_IsRemainingFractionClamped(10.0d,10.0d,2.0f,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Fill_IsRemainingFractionClamped(10.0d,10.0d,2.0f,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 3.02e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Fill_IsRemainingFractionClamped(10.0d,11.0d,2.0f,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Fill_IsRemainingFractionClamped(10.0d,11.0d,2.0f,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 2.79e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Fill_IsRemainingFractionClamped(10.0d,0.0d,2.0f,1.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Fill_IsRemainingFractionClamped(10.0d,0.0d,2.0f,1.0f)",
+   "state": "Passed",
+   "durationSeconds": 3.14e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Fill_IsRemainingFractionClamped(10.0d,9.0d,0.0f,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Fill_IsRemainingFractionClamped(10.0d,9.0d,0.0f,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 2.63e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_FadesOverOnePointTwoSeconds(5.0d,1.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_FadesOverOnePointTwoSeconds(5.0d,1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0002863,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_FadesOverOnePointTwoSeconds(5.6d,0.5f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_FadesOverOnePointTwoSeconds(5.6d,0.5f)",
+   "state": "Passed",
+   "durationSeconds": 3.4e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_FadesOverOnePointTwoSeconds(6.2d,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_FadesOverOnePointTwoSeconds(6.2d,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 4.85e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_FadesOverOnePointTwoSeconds(7.0d,0.0f)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_FadesOverOnePointTwoSeconds(7.0d,0.0f)",
+   "state": "Passed",
+   "durationSeconds": 2.89e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(Cooldown,\"En recarga\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(Cooldown,\"En recarga\")",
+   "state": "Passed",
+   "durationSeconds": 0.0004393,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(OutOfRange,\"Fuera de alcance\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(OutOfRange,\"Fuera de alcance\")",
+   "state": "Passed",
+   "durationSeconds": 8.5e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(Blocked,\"Bloqueado\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(Blocked,\"Bloqueado\")",
+   "state": "Passed",
+   "durationSeconds": 6.27e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(ExcessiveMass,\"Demasiado pesado\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(ExcessiveMass,\"Demasiado pesado\")",
+   "state": "Passed",
+   "durationSeconds": 6.21e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(NoTarget,\"Sin objetivo\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(NoTarget,\"Sin objetivo\")",
+   "state": "Passed",
+   "durationSeconds": 6.21e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(MissingCapability,\"No se puede manipular\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(MissingCapability,\"No se puede manipular\")",
+   "state": "Passed",
+   "durationSeconds": 8.01e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(Invalid,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(Invalid,\"\")",
+   "state": "Passed",
+   "durationSeconds": 6.33e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(Accepted,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(Accepted,\"\")",
+   "state": "Passed",
+   "durationSeconds": 6.16e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(DuplicateOrObsolete,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(DuplicateOrObsolete,\"\")",
+   "state": "Passed",
+   "durationSeconds": 6.28e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(Downed,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(Downed,\"\")",
+   "state": "Passed",
+   "durationSeconds": 5.91e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Message_MapsOnlyRequestedRejections(UnavailableBody,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Message_MapsOnlyRequestedRejections(UnavailableBody,\"\")",
+   "state": "Passed",
+   "durationSeconds": 5.91e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MessageView_IgnoresDuplicatesAndClearsAtExpiry",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.MessageView_IgnoresDuplicatesAndClearsAtExpiry",
+   "state": "Passed",
+   "durationSeconds": 0.0008948,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reticle_OnlyValidReasonIsCyan(Valid,True)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Reticle_OnlyValidReasonIsCyan(Valid,True)",
+   "state": "Passed",
+   "durationSeconds": 0.0005021,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reticle_OnlyValidReasonIsCyan(NoTarget,False)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Reticle_OnlyValidReasonIsCyan(NoTarget,False)",
+   "state": "Passed",
+   "durationSeconds": 8.07e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reticle_OnlyValidReasonIsCyan(BlockedByGeometry,False)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Reticle_OnlyValidReasonIsCyan(BlockedByGeometry,False)",
+   "state": "Passed",
+   "durationSeconds": 0.0001207,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reticle_OnlyValidReasonIsCyan(OutOfRange,False)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Reticle_OnlyValidReasonIsCyan(OutOfRange,False)",
+   "state": "Passed",
+   "durationSeconds": 9.85e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Reticle_OnlyValidReasonIsCyan(MissingCapability,False)",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Reticle_OnlyValidReasonIsCyan(MissingCapability,False)",
+   "state": "Passed",
+   "durationSeconds": 7.33e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Seconds_UsesOneDecimalAndInvariantCulture(0.0d,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Seconds_UsesOneDecimalAndInvariantCulture(0.0d,\"\")",
+   "state": "Passed",
+   "durationSeconds": 0.0019572,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Seconds_UsesOneDecimalAndInvariantCulture(-1.0d,\"\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Seconds_UsesOneDecimalAndInvariantCulture(-1.0d,\"\")",
+   "state": "Passed",
+   "durationSeconds": 6.89e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Seconds_UsesOneDecimalAndInvariantCulture(1.26d,\"1.3\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Seconds_UsesOneDecimalAndInvariantCulture(1.26d,\"1.3\")",
+   "state": "Passed",
+   "durationSeconds": 3.75e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Seconds_UsesOneDecimalAndInvariantCulture(0.04d,\"0.0\")",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Seconds_UsesOneDecimalAndInvariantCulture(0.04d,\"0.0\")",
+   "state": "Passed",
+   "durationSeconds": 2.66e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Slot_AppliesSelectionFillAndRemainingText",
+   "fullName": "Fracture.Tests.EditMode.HudPresentationTests.Slot_AppliesSelectionFillAndRemainingText",
+   "state": "Passed",
+   "durationSeconds": 0.0033292,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DuplicateAndEarlierCommands_DoNotAddSecondRealImpulse",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.DuplicateAndEarlierCommands_DoNotAddSecondRealImpulse",
+   "state": "Passed",
+   "durationSeconds": 0.0021543,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ExcessiveMass_RejectsWithoutCooldown_ThenAcceptsLighterBody",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.ExcessiveMass_RejectsWithoutCooldown_ThenAcceptsLighterBody",
+   "state": "Passed",
+   "durationSeconds": 0.0007041,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Impulse_ChangesVelocityByImpulseOverMass(10.0f)",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.Impulse_ChangesVelocityByImpulseOverMass(10.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0010185,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Impulse_ChangesVelocityByImpulseOverMass(25.0f)",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.Impulse_ChangesVelocityByImpulseOverMass(25.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.00066,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Impulse_ChangesVelocityByImpulseOverMass(60.0f)",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.Impulse_ChangesVelocityByImpulseOverMass(60.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0004045,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "KinematicBody_IsRejectedWithoutWritingVelocity",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.KinematicBody_IsRejectedWithoutWritingVelocity",
+   "state": "Passed",
+   "durationSeconds": 0.000533,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MissingCapability_RejectsAtApply",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.MissingCapability_RejectsAtApply",
+   "state": "Passed",
+   "durationSeconds": 0.0010049,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "PushAgainstWall_CollidesInsteadOfPassingThrough",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.PushAgainstWall_CollidesInsteadOfPassingThrough",
+   "state": "Passed",
+   "durationSeconds": 0.0016699,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ReregisteredTarget_InvalidatesPreparedIdentity",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.ReregisteredTarget_InvalidatesPreparedIdentity",
+   "state": "Passed",
+   "durationSeconds": 0.0006076,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "SpeedLimit_AppliesToFullVelocity_AndTwoPushesBeforePhysics",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.SpeedLimit_AppliesToFullVelocity_AndTwoPushesBeforePhysics",
+   "state": "Passed",
+   "durationSeconds": 0.000924,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "TargetMovesOutOfRangeAfterQuery_RejectsAtApply",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.TargetMovesOutOfRangeAfterQuery_RejectsAtApply",
+   "state": "Passed",
+   "durationSeconds": 0.0006463,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "WallInsertedAfterQuery_BlocksAtApply",
+   "fullName": "Fracture.Tests.EditMode.KineticPushTests.WallInsertedAfterQuery_BlocksAtApply",
+   "state": "Passed",
+   "durationSeconds": 0.000607,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Cooldowns_AreIndependent_AndEmitTheAffectedAbility",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.Cooldowns_AreIndependent_AndEmitTheAffectedAbility",
+   "state": "Passed",
+   "durationSeconds": 0.0018396,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DuplicateCatalogKinds_AreRejected",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.DuplicateCatalogKinds_AreRejected",
+   "state": "Passed",
+   "durationSeconds": 0.0003543,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DuplicateSequence_CannotSwitchAbilityToApplyTwice",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.DuplicateSequence_CannotSwitchAbilityToApplyTwice",
+   "state": "Passed",
+   "durationSeconds": 0.0004721,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Gravity_UsesAuthoritativeCatalog_AndSimulationTime",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.Gravity_UsesAuthoritativeCatalog_AndSimulationTime",
+   "state": "Passed",
+   "durationSeconds": 0.000608,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_duration\",0.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_duration\",0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0005951,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_gravityFactor\",float.NaN)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_gravityFactor\",float.NaN)",
+   "state": "Passed",
+   "durationSeconds": 0.0001599,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_maxRiseSpeed\",0.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_maxRiseSpeed\",0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001618,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_additionalDamping\",-1.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_additionalDamping\",-1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001272,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_referenceMass\",0.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_referenceMass\",0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0002478,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_referenceMass\",-1.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_referenceMass\",-1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001798,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_referenceMass\",float.NaN)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_referenceMass\",float.NaN)",
+   "state": "Passed",
+   "durationSeconds": 0.0001261,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_referenceMass\",float.PositiveInfinity)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_referenceMass\",float.PositiveInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0001146,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_referenceMass\",float.NegativeInfinity)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_referenceMass\",float.NegativeInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0001164,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_minRiseScale\",0.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_minRiseScale\",0.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001156,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_minRiseScale\",-1.0f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_minRiseScale\",-1.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001272,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_minRiseScale\",float.NaN)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_minRiseScale\",float.NaN)",
+   "state": "Passed",
+   "durationSeconds": 0.0001325,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_minRiseScale\",float.PositiveInfinity)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_minRiseScale\",float.PositiveInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0001216,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_minRiseScale\",float.NegativeInfinity)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_minRiseScale\",float.NegativeInfinity)",
+   "state": "Passed",
+   "durationSeconds": 0.0001121,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "InvalidGravityBalance_IsRejected(\"_minRiseScale\",1.01f)",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.InvalidGravityBalance_IsRejected(\"_minRiseScale\",1.01f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001153,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Lifecycle_PublishesBothStates_PreservesCooldowns_RejectsOldGeneration",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.Lifecycle_PublishesBothStates_PreservesCooldowns_RejectsOldGeneration",
+   "state": "Passed",
+   "durationSeconds": 0.0005753,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Push_IgnoresGravityOnlyMassBalance",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.Push_IgnoresGravityOnlyMassBalance",
+   "state": "Passed",
+   "durationSeconds": 0.0003122,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RejectedGravity_DoesNotConsumeEitherCooldown_AndCannotBeRetried",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.RejectedGravity_DoesNotConsumeEitherCooldown_AndCannotBeRetried",
+   "state": "Passed",
+   "durationSeconds": 0.0004241,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Selection_PreviousIsPush_NextIsGravity_WithoutCycling_EmitsOnlyChanges",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.Selection_PreviousIsPush_NextIsGravity_WithoutCycling_EmitsOnlyChanges",
+   "state": "Passed",
+   "durationSeconds": 0.0018785,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Selector_ChangesRangeAndCapabilityWithSelection",
+   "fullName": "Fracture.Tests.EditMode.MultipleAbilitiesTests.Selector_ChangesRangeAndCapabilityWithSelection",
+   "state": "Passed",
+   "durationSeconds": 0.0006514,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "AcceleratesToConfiguredSpeedWithoutDiagonalBoost(False)",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.AcceleratesToConfiguredSpeedWithoutDiagonalBoost(False)",
+   "state": "Passed",
+   "durationSeconds": 0.0010469,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "AcceleratesToConfiguredSpeedWithoutDiagonalBoost(True)",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.AcceleratesToConfiguredSpeedWithoutDiagonalBoost(True)",
+   "state": "Passed",
+   "durationSeconds": 0.0001435,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "AirborneEdgeIsConsumedAndHoldingDoesNotJumpOnLanding",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.AirborneEdgeIsConsumedAndHoldingDoesNotJumpOnLanding",
+   "state": "Passed",
+   "durationSeconds": 0.0005406,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "CeilingStopsAscentAndNextStepFalls",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.CeilingStopsAscentAndNextStepFalls",
+   "state": "Passed",
+   "durationSeconds": 0.0003718,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "GravityIntegratesDisplacementAndGroundStopsFall",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.GravityIntegratesDisplacementAndGroundStopsFall",
+   "state": "Passed",
+   "durationSeconds": 0.0004069,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "JumpLaunchesOnlyOncePerSequenceAndRejectsOlderEdges",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.JumpLaunchesOnlyOncePerSequenceAndRejectsOlderEdges",
+   "state": "Passed",
+   "durationSeconds": 0.0006199,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "JumpReachesConfiguredHeight(0.01f)",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.JumpReachesConfiguredHeight(0.01f)",
+   "state": "Passed",
+   "durationSeconds": 0.0004928,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "JumpReachesConfiguredHeight(0.02f)",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.JumpReachesConfiguredHeight(0.02f)",
+   "state": "Passed",
+   "durationSeconds": 0.0001397,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "LookClampsPitchAndWrapsYaw(100000.0f,-85.0f)",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.LookClampsPitchAndWrapsYaw(100000.0f,-85.0f)",
+   "state": "Passed",
+   "durationSeconds": 0.0004782,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "LookClampsPitchAndWrapsYaw(-100000.0f,85.0f)",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.LookClampsPitchAndWrapsYaw(-100000.0f,85.0f)",
+   "state": "Passed",
+   "durationSeconds": 9.76e-05,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "LookSensitivityDoesNotDependOnRenderFrameCount",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.LookSensitivityDoesNotDependOnRenderFrameCount",
+   "state": "Passed",
+   "durationSeconds": 0.0003467,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "MovementUsesFrameYaw",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.MovementUsesFrameYaw",
+   "state": "Passed",
+   "durationSeconds": 0.0003773,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "NewEdgeDuringAscentCannotDoubleJumpOrWaitForLanding",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.NewEdgeDuringAscentCannotDoubleJumpOrWaitForLanding",
+   "state": "Passed",
+   "durationSeconds": 0.00041,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "SprintReleaseReturnsToWalkAndNoInputStops",
+   "fullName": "Fracture.Tests.EditMode.PlayerMovementModelTests.SprintReleaseReturnsToWalkAndNoInputStops",
+   "state": "Passed",
+   "durationSeconds": 0.000532,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "AbilityAssetRange_IsUsedBySelector",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.AbilityAssetRange_IsUsedBySelector",
+   "state": "Passed",
+   "durationSeconds": 0.0021539,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ColliderOnChild_ResolvesAttachedRigidbody",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.ColliderOnChild_ResolvesAttachedRigidbody",
+   "state": "Passed",
+   "durationSeconds": 0.0021494,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DisabledManipulableBody_IsNotSelected",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.DisabledManipulableBody_IsNotSelected",
+   "state": "Passed",
+   "durationSeconds": 0.0004541,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "DisableSelector_ClearsSelectionOnce",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.DisableSelector_ClearsSelectionOnce",
+   "state": "Passed",
+   "durationSeconds": 0.0007627,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "EmptyRay_ReportsNoTarget",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.EmptyRay_ReportsNoTarget",
+   "state": "Passed",
+   "durationSeconds": 0.0002805,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Highlight_DeselectionPreservesCurrentGravityEmissionAndOriginalBaseColor",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.Highlight_DeselectionPreservesCurrentGravityEmissionAndOriginalBaseColor",
+   "state": "Passed",
+   "durationSeconds": 0.0018021,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Highlight_RestoresExistingMaterialBlockOnDeselectionDestructionAndDisable(False)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.Highlight_RestoresExistingMaterialBlockOnDeselectionDestructionAndDisable(False)",
+   "state": "Passed",
+   "durationSeconds": 0.0025831,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Highlight_RestoresExistingMaterialBlockOnDeselectionDestructionAndDisable(True)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.Highlight_RestoresExistingMaterialBlockOnDeselectionDestructionAndDisable(True)",
+   "state": "Passed",
+   "durationSeconds": 0.0007135,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ManipulableOnUnpermittedLayer_BlocksRatherThanSelects",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.ManipulableOnUnpermittedLayer_BlocksRatherThanSelects",
+   "state": "Passed",
+   "durationSeconds": 0.0007444,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RangeIncludesSurfaceAtExactBoundary",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RangeIncludesSurfaceAtExactBoundary",
+   "state": "Passed",
+   "durationSeconds": 0.0004189,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Registry_AssignsUniqueStableIdsAndNeverReusesRemovedId",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.Registry_AssignsUniqueStableIdsAndNeverReusesRemovedId",
+   "state": "Passed",
+   "durationSeconds": 0.0008546,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "Registry_DisposeInvalidatesBodies",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.Registry_DisposeInvalidatesBodies",
+   "state": "Passed",
+   "durationSeconds": 0.0004614,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(Push,Push,Valid)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(Push,Push,Valid)",
+   "state": "Passed",
+   "durationSeconds": 0.0009633,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(Push,Gravity,MissingCapability)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(Push,Gravity,MissingCapability)",
+   "state": "Passed",
+   "durationSeconds": 0.0003505,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(Gravity,Push,MissingCapability)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(Gravity,Push,MissingCapability)",
+   "state": "Passed",
+   "durationSeconds": 0.0005187,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(Gravity,Gravity,Valid)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(Gravity,Gravity,Valid)",
+   "state": "Passed",
+   "durationSeconds": 0.0003778,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(None,Push,MissingCapability)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(None,Push,MissingCapability)",
+   "state": "Passed",
+   "durationSeconds": 0.0003067,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(Push, Gravity,Push, Gravity,Valid)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(Push, Gravity,Push, Gravity,Valid)",
+   "state": "Passed",
+   "durationSeconds": 0.0003032,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RequiredCapabilities_AreCheckedAsFlags(Push,Push, Gravity,MissingCapability)",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RequiredCapabilities_AreCheckedAsFlags(Push,Push, Gravity,MissingCapability)",
+   "state": "Passed",
+   "durationSeconds": 0.0002869,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "RigidbodyWithoutManipulableBody_BlocksTargetsBehindIt",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.RigidbodyWithoutManipulableBody_BlocksTargetsBehindIt",
+   "state": "Passed",
+   "durationSeconds": 0.0005024,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "SelectionEvent_OnlyChangesForIdentityOrReason_NotHitPoint",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.SelectionEvent_OnlyChangesForIdentityOrReason_NotHitPoint",
+   "state": "Passed",
+   "durationSeconds": 0.0022401,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "SelectionEvent_ReportsReasonChangesWithoutFrameSpam",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.SelectionEvent_ReportsReasonChangesWithoutFrameSpam",
+   "state": "Passed",
+   "durationSeconds": 0.0007726,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "TargetBeyondRange_IsNotSelected",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.TargetBeyondRange_IsNotSelected",
+   "state": "Passed",
+   "durationSeconds": 0.000449,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "TriggersAreIgnored_IndependentlyOfGlobalSetting",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.TriggersAreIgnored_IndependentlyOfGlobalSetting",
+   "state": "Passed",
+   "durationSeconds": 0.0016493,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "ValidTarget_ReportsBodyIdentityAndSurfaceDistance",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.ValidTarget_ReportsBodyIdentityAndSurfaceDistance",
+   "state": "Passed",
+   "durationSeconds": 0.0006199,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  },
+  {
+   "name": "WallInFront_BlocksBodyEvenOnDifferentLayer",
+   "fullName": "Fracture.Tests.EditMode.TargetSelectionTests.WallInFront_BlocksBodyEvenOnDifferentLayer",
+   "state": "Passed",
+   "durationSeconds": 0.0004818,
+   "message": null,
+   "stackTrace": null,
+   "output": ""
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_dbg'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+contactos_iniciales=[Suelo_Sur ]
+t_sim=0,04 y_fisica=1,50 y_visual=1,50 outsideSince=null poseLibre=True
+t_sim=0,78 y_fisica=-1,41 y_visual=-1,33 outsideSince=0,74 poseLibre=True
+t_sim=1,78 y_fisica=0,50 y_visual=0,50 outsideSince=null poseLibre=True
