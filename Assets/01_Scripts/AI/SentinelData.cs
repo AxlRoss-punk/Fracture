@@ -21,6 +21,20 @@ namespace Fracture.AI
         [SerializeField, Min(0.01f)] private float _repathInterval = 0.25f;
         [SerializeField, Tooltip("Configurar las capas que bloquean la visión según el proyecto, excluyendo jugador y Centinela. La máscara vacía (0) es inválida.")]
         private LayerMask _occluderMask = 0;
+        [SerializeField, Min(0.01f)] private float _settleSpeed = 0.3f;
+        [SerializeField, Min(0f)] private float _settleTime = 0.5f;
+        [SerializeField, Min(0.01f)] private float _navMeshSnapDistance = 0.6f;
+        [SerializeField, Min(0.01f)] private float _strandedTime = 10f;
+        [SerializeField, Min(0f)] private float _impactMinSpeed = 1f;
+        [SerializeField, Min(0f)] private float _impactMinMass = 5f;
+        [SerializeField, Min(0.01f)] private float _impactMinMomentum = 40f;
+        public float SettleSpeed => _settleSpeed;
+        public float SettleTime => _settleTime;
+        public float NavMeshSnapDistance => _navMeshSnapDistance;
+        public float StrandedTime => _strandedTime;
+        public float ImpactMinSpeed => _impactMinSpeed;
+        public float ImpactMinMass => _impactMinMass;
+        public float ImpactMinMomentum => _impactMinMomentum;
         public float PatrolSpeed => _patrolSpeed;
         public float ChaseSpeed => _chaseSpeed;
         public float DetectionRange => _detectionRange;
@@ -48,6 +62,13 @@ namespace Fracture.AI
             && Finite(_maxTravelTime) && _maxTravelTime > 0f
             && Finite(_eyeHeight) && _eyeHeight > 0f
             && Finite(_repathInterval) && _repathInterval > 0f
+            && Finite(_settleSpeed) && _settleSpeed > 0f
+            && Finite(_settleTime) && _settleTime >= 0f
+            && Finite(_navMeshSnapDistance) && _navMeshSnapDistance > 0f
+            && Finite(_strandedTime) && _strandedTime > 0f
+            && Finite(_impactMinSpeed) && _impactMinSpeed >= 0f
+            && Finite(_impactMinMass) && _impactMinMass >= 0f
+            && Finite(_impactMinMomentum) && _impactMinMomentum > 0f
             && _occluderMask.value != 0;
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

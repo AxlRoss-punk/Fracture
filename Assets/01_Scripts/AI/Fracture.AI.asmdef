@@ -1,7 +1,7 @@
 {
     "name": "Fracture.AI",
     "rootNamespace": "Fracture.AI",
-    "references": ["Fracture.Contracts"],
+    "references": ["Fracture.Contracts", "Fracture.Physics"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

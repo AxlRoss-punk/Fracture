@@ -12,7 +12,8 @@ namespace Fracture.Tests.EditMode
         private static readonly string[] FloatFields = {
             "_patrolSpeed", "_chaseSpeed", "_detectionRange", "_fieldOfViewDegrees", "_proximityRadius",
             "_detectionDelay", "_loseSightTime", "_searchDuration", "_patrolWaitTime", "_arrivalTolerance",
-            "_eyeHeight", "_repathInterval", "_maxTravelTime"
+            "_eyeHeight", "_repathInterval", "_maxTravelTime", "_settleSpeed", "_settleTime",
+            "_navMeshSnapDistance", "_strandedTime", "_impactMinSpeed", "_impactMinMass", "_impactMinMomentum"
         };
 
         [SetUp]
@@ -36,7 +37,8 @@ namespace Fracture.Tests.EditMode
         public void DefaultsAreValidAndMatchDelegatedBalance()
         {
             Assert.That(_data.IsValid, Is.True);
-            float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f, 15f };
+            float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f, 15f,
+                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f };
             for (int i = 0; i < FloatFields.Length; ++i)
                 Assert.That(typeof(SentinelData).GetField(FloatFields[i], BindingFlags.Instance | BindingFlags.NonPublic)
                     .GetValue(_data), Is.EqualTo(expected[i]), FloatFields[i]);
@@ -88,6 +90,17 @@ namespace Fracture.Tests.EditMode
         [TestCase("_repathInterval", -1f)]
         [TestCase("_maxTravelTime", 0f)]
         [TestCase("_maxTravelTime", -1f)]
+        [TestCase("_settleSpeed", 0f)]
+        [TestCase("_settleSpeed", -1f)]
+        [TestCase("_settleTime", -1f)]
+        [TestCase("_navMeshSnapDistance", 0f)]
+        [TestCase("_navMeshSnapDistance", -1f)]
+        [TestCase("_strandedTime", 0f)]
+        [TestCase("_strandedTime", -1f)]
+        [TestCase("_impactMinSpeed", -1f)]
+        [TestCase("_impactMinMass", -1f)]
+        [TestCase("_impactMinMomentum", 0f)]
+        [TestCase("_impactMinMomentum", -1f)]
         public void InvalidBoundsAreRejected(string field, float value)
         {
             Set(field, value);
@@ -102,6 +115,9 @@ namespace Fracture.Tests.EditMode
         [TestCase("_loseSightTime", 0f)]
         [TestCase("_searchDuration", 0f)]
         [TestCase("_patrolWaitTime", 0f)]
+        [TestCase("_settleTime", 0f)]
+        [TestCase("_impactMinSpeed", 0f)]
+        [TestCase("_impactMinMass", 0f)]
         public void InclusiveBoundsAreValid(string field, float value)
         {
             Set(field, value);

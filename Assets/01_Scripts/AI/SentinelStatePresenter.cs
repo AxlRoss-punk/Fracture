@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Fracture.AI
 {
-    [DisallowMultipleComponent]
+    [DisallowMultipleComponent, DefaultExecutionOrder(200)]
     public sealed class SentinelStatePresenter : MonoBehaviour
     {
         [SerializeField] private SentinelController _controller = null;
@@ -27,16 +27,22 @@ namespace Fracture.AI
 
         private void OnStateChanged(SentinelStateChanged change) => Render(change.Current);
 
+        // El resaltador restaura colores capturados; el visor conserva siempre el estado actual.
+        private void LateUpdate() => Render(_controller.State);
+
         private void Render(SentinelState state)
         {
             if (!_visor) return;
             Color color = state == SentinelState.Chase ? new Color(1f, 0.15f, 0.1f)
                 : state == SentinelState.Search ? new Color(1f, 0.65f, 0.1f)
+                : state == SentinelState.Manipulated ? new Color(0.9f, 0.9f, 0.95f)
+                : state == SentinelState.Neutralized ? new Color(0.08f, 0.08f, 0.08f)
                 : new Color(0.2f, 0.8f, 1f);
             // Conserva las propiedades ajenas y evita instanciar materiales por Centinela.
             _visor.GetPropertyBlock(_properties);
             _properties.SetColor(BaseColor, color);
-            _properties.SetColor(EmissionColor, color * 2f);
+            _properties.SetColor(EmissionColor, state == SentinelState.Neutralized ? Color.black
+                : color * (state == SentinelState.Manipulated ? 1.5f : 2f));
             _visor.SetPropertyBlock(_properties);
         }
 

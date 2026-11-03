@@ -336,6 +336,53 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void ResumeSearchesAtPositionForThreeSecondsThenSelectsNearestPatrolPoint()
+        {
+            Advance(Seen(proximity: true));
+            _brain.ResumeAt(LastSeen);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Search));
+            Assert.That(_brain.Destination, Is.EqualTo(LastSeen));
+            Assert.That(_brain.TargetIndex, Is.EqualTo(-1));
+            Assert.That(_brain.HasDestination, Is.False);
+            Assert.That(_brain.StateChanged, Is.True);
+            Assert.That(_brain.PreviousState, Is.EqualTo(SentinelState.Chase));
+            Advance(Hidden, LastSeen, 149);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Search));
+            Assert.That(_brain.StateChanged, Is.False);
+            Advance(Hidden, LastSeen);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Patrol));
+            Assert.That(_brain.Destination, Is.EqualTo(Second));
+        }
+
+        [Test]
+        public void ResumeFromSearchRestartsWaitWithoutDuplicateBrainTransition()
+        {
+            EnterSearch();
+            Advance(Hidden, LastSeen, 149);
+            _brain.ResumeAt(LastSeen);
+            Assert.That(_brain.StateChanged, Is.False);
+            Advance(Hidden, LastSeen, 149);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Search));
+            Advance(Hidden, LastSeen);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Patrol));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ResumeResetsDetectionAndCanDetectDuringSearch(bool proximity)
+        {
+            Advance(Seen(), count: 14);
+            _brain.ResumeAt(LastSeen);
+            if (!proximity)
+            {
+                Advance(Seen(), LastSeen, 14);
+                Assert.That(_brain.State, Is.EqualTo(SentinelState.Search));
+            }
+            Advance(Seen(proximity: proximity), LastSeen);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Chase));
+        }
+
+        [Test]
         public void ConstructorCapturesPointsAndRejectsMissingConfiguration()
         {
             var points = new[] { First, Second };
