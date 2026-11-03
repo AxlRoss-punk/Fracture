@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Fracture.Contracts;
+using UnityEngine;
+using EntityId = Fracture.Contracts.EntityId;
 
 namespace Fracture.Physics
 {
@@ -14,9 +16,13 @@ namespace Fracture.Physics
         private bool _hasStep;
         private ulong _lastTick;
         private double _lastTime;
+        public event Action<BodyRecovered> BodyRecovered;
 
         /// <summary>Un paso por tick, elegido exclusivamente por el conductor de autoridad.</summary>
         public void Simulate(in SimulationStep step)
+            => Simulate(step, null);
+
+        public void Simulate(in SimulationStep step, Bounds? playableBounds)
         {
             if (_disposed || step.DeltaTime <= 0f
                 || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime)))
@@ -24,9 +30,25 @@ namespace Fracture.Physics
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
-            foreach (ManipulableBody body in _ids.Keys)
-                if (body)
+            // Una baja/alta desde un oyente no invalida la enumeración ni simula una entidad nueva.
+            var bodies = new List<ManipulableBody>(_ids.Keys);
+            var recoveries = new List<BodyRecovered>();
+            if (playableBounds.HasValue)
+                UnityEngine.Physics.SyncTransforms();
+            foreach (ManipulableBody body in bodies)
+            {
+                if (!body || !body.BelongsTo(this))
+                    continue;
+                BodyRecovered recovered = default;
+                bool restored = playableBounds.HasValue
+                    && body.SimulateRecovery(playableBounds.Value, step, out recovered);
+                if (restored)
+                    recoveries.Add(recovered);
+                else
                     body.Simulate(step);
+            }
+            foreach (BodyRecovered recovered in recoveries)
+                BodyRecovered?.Invoke(recovered);
         }
 
         public void RestoreAll()
