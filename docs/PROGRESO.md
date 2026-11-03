@@ -3,12 +3,12 @@
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-02  
-**Estado real:** fase F0 completa; F1-01 y F1-02 completadas: el jugador se mueve y apunta, y las cajas manipulables se detectan y resaltan (probado en Unity y por el usuario).  
-**Siguiente tarea:** F1-03 (empuje cinético con alcance, fuerza y enfriamiento)  
+**Estado real:** fase F0 completa; F1-01 a F1-03 completadas: el jugador se mueve, apunta y empuja cajas con la primera habilidad (probado en Unity y por el usuario).  
+**Siguiente tarea:** F1-04 (gravedad alterada por objeto, con restauración)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
-- MVP (F0–F4): 8 tareas completadas (fase F0, F1-01 y F1-02).
+- MVP (F0–F4): 9 tareas completadas (fase F0 y F1-01 a F1-03).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver la columna Commit de la bitácora (cierre de F0 en la rama `claude/F0-05-escena-sandbox`).
 
@@ -17,7 +17,7 @@
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/`
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F0/EVIDENCIAS.md`
-- Riesgos: R-2 de F1-01 (yaw escrito por la presentación) debe resolverse antes de F3-04; R-1 (interpolación visual) vigilado; Fusion 2.1.3 sin probar en el proyecto (F3-01).
+- Riesgos: R-2 de F1-01 debe cerrarse antes de F3-04 (el conductor ya fija el yaw en el paso desde F1-03); R-1 vigilado; balance B-1 pendiente para F2-03/F2-07; Fusion 2.1.3 sin probar en el proyecto (F3-01).
 
 ## Bitácora (agregar entradas con fecha y hora)
 | Fecha | Tarea ID | Agente | Cambios reales | Pruebas/evidencia | Estado | Commit |
@@ -39,6 +39,7 @@
 | 2026-11-02 | F1-01 | Codex (código) + Claude (integración y pruebas) | Codex: contratos `PlayerInputFrame`, `SimulationStep`, `IPlayerMotor`; `PlayerMovementData`, `PlayerMovementModel`, `FpsMotor`, `PlayerInputReader`, `FpsCameraPresentation`, `OfflineSimulationDriver` y 14 pruebas (01e8300, commit hecho por Claude). Claude: assemblies (e56f147), jugador en escena (c693976), conexión y asset de datos (00abfe4) | 14/14 EditMode; Play con UnityMCP: caminar 4,21 m/1 s, correr 6,10 m/1 s, salto 1,20 m, sin doble salto, rampa a 2,05 m, pared respetada, 0 errores; defecto de referencia vacía encontrado en Play y corregido; prueba manual del usuario: «se siente bien». Revisión de Claude al código: R-1..R-3; revisión de Codex a la integración `76a37a5..00abfe4`: sin hallazgos medios/altos, coincide en R-1 y R-2. Evidencias: `docs/QA/F1/F1-01_EVIDENCIAS.md` | Completado | rama `claude/F1-01-base` |
 | 2026-11-02 | D-020 | Claude (análisis conjunto y revisión: Codex) | `Assets/` reorganizado al estilo ShooterVR (`00_Scenes`, `01_Scripts`, `02_Prefabs`, `03_Materials`, `04_Shaders`, `05_Audio`, `06_Models`, `07_Sprites`, `_SO`, `Tests`, `Settings`) en el commit exclusivo a2e9931 (59 renombres, GUID conservados); rutas actualizadas en AGENTS, subagentes, RESPONSABLES, CONTRATOS y mapa | Unity tras la migración: compila con 0 errores; escena en `00_Scenes` con `_movementData` → `_SO/Gameplay/...` y las 4 `InputActionReference` válidas en `Settings/`; 0 renderers sin material; 14/14 EditMode; Play con los 4 componentes activos y 0 errores ; revisión Codex `7a89ad5..4be6433`: primera llamada excedió 3 min, la segunda sin hallazgos medios/altos; Claude verificó con `git show --name-status` que solo hay renombres, 10 carpetas nuevas y la ruta de SampleScene en EditorBuildSettings | Completado | rama `claude/D-020-carpetas` |
 | 2026-11-02 | F1-02 | Codex (código) + Claude (base, integración y pruebas) | Claude: `Fracture.Physics`, capa Manipulable (4744462), prefab `Caja_Manipulable` (7f32e0c). Codex: contratos `EntityId`, `ManipulationCapabilities`, `IManipulable`, `TargetQuery(Result)`, `IManipulationWorld`; `ManipulableBody`, `ManipulationRegistry`, `RaycastManipulationWorld`; `AbilityData`, `LocalTargetSelector`, `TargetHighlighter`; `OfflineTargetComposition`; 25 pruebas (bc56a31, commit hecho por Claude). Claude: conexión en escena, `AbilityData_Empuje`, arreglo de 2 pruebas (f0e90a6) | 39/39 EditMode; Play: 6 casos correctos (válido, pared, suelo, fuera de alcance, oclusión por muro, resaltado), 0 errores; prueba manual del usuario OK. Revisión de Claude al código: sin hallazgos medios/altos; revisión de Codex `94c59c0..f0e90a6`: sin hallazgos. Defecto propio repetido (`_ability` vacío por cargar el asset antes de abrir la escena) corregido y anotado. Evidencias: `docs/QA/F1/F1-02_EVIDENCIAS.md` | Completado | rama `claude/F1-02-base` |
+| 2026-11-02 | F1-03 | Codex (código) + Claude (base, integración y pruebas) | Codex: `AbilityKind`, `PlayerId`, `CommandId`, `AbilityRequest`, `ActionResult`, `AbilityState`, `ValidatedManipulation`, `ManipulationResult`, `IManipulationWorld.Apply`; `AbilityService`; empuje en `ManipulableBody`/`RaycastManipulationWorld`; conductor con flanco de uso; 32 pruebas (9e002ea, commit de Claude). Claude: CCD en el prefab (2b97531), conexión de `Attack` y `_targets`, valores de `AbilityData_Empuje` (36ac353) | 71/71 EditMode; Play: Δv exacta 8,00/3,20/1,33 m/s, recarga, duplicados, límite 12 m/s, caja a 12 m/s detenida por la pared este (borde 14,73 < 15). Revisión de Claude: sin hallazgos medios/altos (dirección vertical a evaluar); revisión de Codex `822ea0a..36ac353`: sin hallazgos, recomienda conservar la componente vertical. Usuario: funciona; caja de 60 kg casi no se mueve (~0,10 m por empuje) → balance B-1. Evidencias: `docs/QA/F1/F1-03_EVIDENCIAS.md` | Completado | rama `claude/F1-03-base` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
