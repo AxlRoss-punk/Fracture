@@ -1,0 +1,41 @@
+# F2-01 — Sesión automática en modo Play (Claude, UnityMCP, 2026-11-03). Escena Sandbox_Laboratorio, offline, rama claude/F2-01-centinela (611cd29 + conexión de escena).
+# Guion: jugador movido por teletransporte (CharacterController desactivado un instante); [n] = tick del conductor; t = tiempo de simulación (s).
+# Nota del instrumento: «F2 sin volver a patrulla» y «F5 sin detección o sin espera abajo» son falsos avisos del guion
+# (el primero comprobaba la condición de fin en el mismo frame del cambio de fase; el segundo esperaba una parada en Chase
+# que no ocurrió porque el Centinela perdió la vista del jugador al llegar al pie de la plataforma). Consola: 0 errores, 0 advertencias.
+
+inicio t=28,12 estado=Patrol pos=(-10.25, 0.08, 10.20)
+  [1422] t=28,44 →Patrol pos=(-10.6, 0.1, 11.0) dest=(-11.0, 0.0, 12.0)
+  llegada P0 t=29,22 (dist 0,00)
+  llegada P1 t=38,96 (dist 0,00)
+  llegada P2 t=44,32 (dist 0,00)
+  llegada P3 t=51,80 (dist 0,00)
+  llegada P0 t=57,94 (dist 0,00)
+F0 patrulla: llegadas=5 vMax patrulla=2,68
+F1 jugador a 8 m delante t=59,36 [2968]
+  [2984] t=59,68 Patrol→Chase pos=(-8.2, 0.1, 12.0) dest=(-1.0, 0.0, 12.8)
+F1 persecución: vMax=3,80 parado a 0,84 m del jugador t=62,10
+F2 jugador oculto t=62,10
+  [3231] t=64,62 Chase→Search pos=(-1.6, 0.1, 12.8) dest=(-0.8, 0.0, 12.9)
+  [3395] t=67,90 Search→Patrol pos=(-0.8, 0.1, 12.9) dest=(-11.0, 0.0, 12.0)
+F2 vuelta a patrulla t=67,90 (5,80 s tras ocultarse) destino=(-11.0, 0.0, 12.0)
+F2 sin volver a patrulla
+F3 jugador a 2 m detrás t=68,48 [3424]
+  [3425] t=68,50 Patrol→Chase pos=(-2.0, 0.1, 12.8) dest=(-0.2, 0.0, 11.9)
+F3 proximidad: Chase a 0,02 s
+  [3551] t=71,02 Chase→Search pos=(-0.7, 0.1, 12.1) dest=(-0.2, 0.0, 11.9)
+  [3708] t=74,16 Search→Patrol pos=(-0.2, 0.1, 11.9) dest=(-11.0, 0.0, 12.0)
+F4 jugador tras Muro_Cobertura t=74,16
+F4 oclusión: frames en rango y cono=1551, con línea libre=0, estado final=Patrol
+F5 jugador sobre Plataforma_Este t=120,80 pos centinela=(10.4, 0.1, 5.0)
+  [6096] t=121,92 Patrol→Chase pos=(10.1, 0.1, 2.2) dest=(10.0, 3.0, -9.0)
+  [6255] t=125,10 Chase→Search pos=(5.2, 0.1, -5.7) dest=(10.0, 3.0, -9.0)
+  [6469] t=129,38 Search→Patrol pos=(6.0, 0.1, -9.0) dest=(10.0, 0.0, 1.0)
+F5 sin detección o sin espera abajo: estado=Patrol
+
+# Caja quieta sobre un punto de patrulla (NavMeshObstacle con carving)
+Caja_Grande (2 m) quieta sobre P2 t=231,16; centinela en (-6.8, 0.1, 1.9) destino (-11.0, 0.0, 12.0)
+t=236,36 cambia destino (-11.0, 0.0, 12.0)→(11.0, 0.0, 12.0) | estado=Patrol pos=(-11.0, 0.1, 12.0) dist horizontal al destino anterior=0,00
+t=246,10 cambia destino (11.0, 0.0, 12.0)→(10.0, 0.0, 1.0) | estado=Patrol pos=(11.0, 0.1, 12.0) dist horizontal al destino anterior=0,00
+t=253,28 cambia destino (10.0, 0.0, 1.0)→(-6.0, 0.0, 0.0) | estado=Patrol pos=(10.0, 0.1, -0.5) dist horizontal al destino anterior=1,50 | tramo 7,18 s
+caja: (10.00, 1.00, 1.00) v=0,00
