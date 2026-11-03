@@ -150,6 +150,7 @@ Transform:
   m_Children:
   - {fileID: 447186230}
   - {fileID: 746952342}
+  - {fileID: 1998093746}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &143465880
@@ -422,7 +423,7 @@ GameObject:
   - component: {fileID: 316033874}
   - component: {fileID: 316033876}
   - component: {fileID: 316033875}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Camara
   m_TagString: MainCamera
   m_Icon: {fileID: 0}
@@ -1255,7 +1256,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.RaycastManipulationWorld
   _solidLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 4294966779
   _targetLayers:
     serializedVersion: 2
     m_Bits: 256
@@ -1395,7 +1396,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 717706554}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: PivoteCamara
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2356,7 +2357,7 @@ GameObject:
   - component: {fileID: 1088194825}
   - component: {fileID: 1088194829}
   - component: {fileID: 1088194830}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Jugador
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3306,7 +3307,7 @@ GameObject:
   - component: {fileID: 1834874013}
   - component: {fileID: 1834874015}
   - component: {fileID: 1834874014}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Cuerpo
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3609,6 +3610,59 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1930619370}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1998093745
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1998093746}
+  - component: {fileID: 1998093747}
+  m_Layer: 2
+  m_Name: VolumenJugable
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1998093746
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1998093745}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 3, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 136060839}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1998093747
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1998093745}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 30, y: 8, z: 30}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &2036786793
 GameObject:
   m_ObjectHideFlags: 0
