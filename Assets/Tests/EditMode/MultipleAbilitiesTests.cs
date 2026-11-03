@@ -108,6 +108,8 @@ namespace Fracture.Tests.EditMode
         public void Gravity_UsesAuthoritativeCatalog_AndSimulationTime()
         {
             SetField(_gravity, "_range", 7f);
+            SetField(_gravity, "_referenceMass", 30f);
+            SetField(_gravity, "_minRiseScale", 0.4f);
             Assert.That(Use(AbilityKind.Gravity, 1, 3).Accepted, Is.True);
             Assert.That(_world.LastQuery.RequiredCapabilities, Is.EqualTo(ManipulationCapabilities.Gravity));
             Assert.That(_world.LastQuery.Range, Is.EqualTo(7));
@@ -116,6 +118,8 @@ namespace Fracture.Tests.EditMode
             Assert.That(_world.LastApplication.GravityFactor, Is.EqualTo(-0.15f));
             Assert.That(_world.LastApplication.MaxRiseSpeed, Is.EqualTo(1.5f));
             Assert.That(_world.LastApplication.MaxMass, Is.EqualTo(100));
+            Assert.That(_world.LastApplication.ReferenceMass, Is.EqualTo(30f));
+            Assert.That(_world.LastApplication.MinRiseScale, Is.EqualTo(0.4f));
         }
 
         [Test]
@@ -138,6 +142,17 @@ namespace Fracture.Tests.EditMode
         [TestCase("_gravityFactor", float.NaN)]
         [TestCase("_maxRiseSpeed", 0f)]
         [TestCase("_additionalDamping", -1f)]
+        [TestCase("_referenceMass", 0f)]
+        [TestCase("_referenceMass", -1f)]
+        [TestCase("_referenceMass", float.NaN)]
+        [TestCase("_referenceMass", float.PositiveInfinity)]
+        [TestCase("_referenceMass", float.NegativeInfinity)]
+        [TestCase("_minRiseScale", 0f)]
+        [TestCase("_minRiseScale", -1f)]
+        [TestCase("_minRiseScale", float.NaN)]
+        [TestCase("_minRiseScale", float.PositiveInfinity)]
+        [TestCase("_minRiseScale", float.NegativeInfinity)]
+        [TestCase("_minRiseScale", 1.01f)]
         public void InvalidGravityBalance_IsRejected(string field, float value)
         {
             SetField(_gravity, field, value);
@@ -149,6 +164,15 @@ namespace Fracture.Tests.EditMode
         public void DuplicateCatalogKinds_AreRejected()
         {
             Assert.Throws<System.ArgumentException>(() => new AbilityService(new PlayerId(1), _world, _push, _push));
+        }
+
+        [Test]
+        public void Push_IgnoresGravityOnlyMassBalance()
+        {
+            SetField(_push, "_referenceMass", float.NaN);
+            SetField(_push, "_minRiseScale", 0f);
+            Assert.That(_push.IsValid, Is.True);
+            Assert.That(Use(AbilityKind.Push, 1, 0).Accepted, Is.True);
         }
 
         [Test]
