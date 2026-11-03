@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 4055350258000376913}
   - component: {fileID: 1880018022359634168}
   - component: {fileID: 4700003351491276286}
+  - component: {fileID: 8350209896756010231}
   m_Layer: 8
   m_Name: Caja_Manipulable
   m_TagString: Untagged
@@ -172,3 +173,19 @@ MonoBehaviour:
   _clockSource: {fileID: 0}
   _renderers: []
   _emission: {r: 1.5, g: 0, b: 3, a: 1}
+--- !u!208 &8350209896756010231
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3889684192083994447}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 1
+  m_Extents: {x: 0.5, y: 0.5, z: 0.5}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 1
+  m_Center: {x: 0, y: 0, z: 0}
+  m_TimeToStationary: 0.5
