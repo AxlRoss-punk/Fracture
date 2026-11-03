@@ -12,8 +12,9 @@ namespace Fracture.AI
 
         /// <summary>
         /// Velocidad normal que aporta el cuerpo que golpea, sin la del propio Centinela.
-        /// La normal se orienta del impactor al Centinela, así que el signo de su velocidad previa
-        /// distingue choque frontal (resta) de alcance por detrás (suma); cinemático equivale a cero.
+        /// <paramref name="relativeVelocity"/> es la de Unity (`Collision.relativeVelocity`): impactor menos Centinela.
+        /// La normal se orienta del impactor al Centinela: un cierre no positivo es separación y nunca impacto;
+        /// la velocidad previa del Centinela distingue choque frontal (resta) de alcance por detrás (suma).
         /// </summary>
         public static float ImpactorNormalSpeed(Vector3 relativeVelocity, Vector3 contactNormal,
             Vector3 impactorToSentinel, Vector3 sentinelVelocityBeforeContact)
@@ -23,7 +24,9 @@ namespace Fracture.AI
                 return 0f;
             if (Vector3.Dot(normal, impactorToSentinel) < 0f)
                 normal = -normal;
-            float closing = Mathf.Abs(Vector3.Dot(relativeVelocity, normal));
+            float closing = Vector3.Dot(relativeVelocity, normal);
+            if (!Finite(closing) || closing <= 0f)
+                return 0f;
             float speed = closing + Vector3.Dot(sentinelVelocityBeforeContact, normal);
             return Finite(speed) ? Mathf.Max(0f, speed) : 0f;
         }

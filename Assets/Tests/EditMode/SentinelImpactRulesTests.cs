@@ -40,11 +40,13 @@ namespace Fracture.Tests.EditMode
         public void ImpactRequiresEveryInclusiveThreshold(float mass, float speed, bool expected)
             => Assert.That(SentinelImpactRules.IsNeutralizingImpact(mass, speed, _data), Is.EqualTo(expected));
 
-        // Caja en -X que avanza hacia +X; el Centinela está en +X. relativeVelocity = cierre a lo largo de X.
+        // Caja en -X; el Centinela en +X. relativeVelocity como en Unity: caja (otro) menos Centinela (este).
         [TestCase(6f, -2f, 6f, TestName = "Frontal_RestaLaVelocidadPropia")]
         [TestCase(6f, 2f, 6f, TestName = "AlcancePorDetras_SumaLaVelocidadPropia")]
         [TestCase(0f, -1.33f, 0f, TestName = "CentinelaContraCajaQuieta_NoAporta")]
         [TestCase(6f, 0f, 6f, TestName = "CentinelaCinematico_CuentaElCierre")]
+        [TestCase(0f, 0.6f, 0f, TestName = "SeparacionDeCajaQuieta_NoEsImpacto")]
+        [TestCase(1f, 3f, 0f, TestName = "CentinelaSeAlejaMasRapido_NoEsImpacto")]
         public void ImpactorSpeedKeepsVelocitySigns(float boxSpeed, float sentinelSpeed, float expected)
         {
             Vector3 relative = Vector3.right * (boxSpeed - sentinelSpeed);
@@ -67,6 +69,10 @@ namespace Fracture.Tests.EditMode
             // Alcance con el Centinela alejándose a 5 m/s: la caja aporta el cierre más esa velocidad.
             Assert.That(SentinelImpactRules.ImpactorNormalSpeed(Vector3.right * 1f, Vector3.right,
                 Vector3.right, Vector3.right * 5f), Is.EqualTo(6f).Within(1e-4f));
+            // Contraejemplo de la revisión: contacto persistente mientras el Centinela se separa de una caja quieta.
+            foreach (Vector3 normal in new[] { Vector3.right, Vector3.left })
+                Assert.That(SentinelImpactRules.ImpactorNormalSpeed(Vector3.left * 0.6f, normal,
+                    Vector3.right, Vector3.right * 0.6f), Is.EqualTo(0f));
         }
 
         [Test]

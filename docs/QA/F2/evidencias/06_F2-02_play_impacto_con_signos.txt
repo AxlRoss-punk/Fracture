@@ -80,3 +80,10 @@ N2d t=209,26 [10463] centinela en (10.00, 0.08, 1.00); Caja_Grande (60 kg) quiet
   [10552] x centinela 10,612 vx -0,08 | caja x 12,070 vx 0,00 | toca=True Manipulated
   [10553] x centinela 10,611 vx -0,08 | caja x 12,070 vx 0,00 | toca=True Manipulated
   fin N2d: contacto=True, caja de (12.050, 1.000, 1.000) a (12.070, 1.000, 0.995), estado final=Patrol (nunca Neutralized) t=218,30
+
+## Sesión C (Play nuevo) — fórmula final con signo (rechaza cierre ≤ 0; relativeVelocity = otro − este). 383/383 EditMode antes de la sesión.
+I2d t=1,90 [95] centinela caminando hacia +x en (-8.98, 0.08, 12.00); caja de 10 kg a 6 m por delante: Gravity → Accepted
+  t=2,72 [136] caja en (-2.98, 0.83, 12.00), centinela en (-6.58, 0.08, 11.62) (Chase): Push → Accepted v caja (-7.75, -1.50, 0.00)
+  evento Neutralized Cause=Impact Tick=151 Impactor=1
+  fin I2d: velocidad máx de la caja hacia él 7,73 m/s, estado=Neutralized t=3,92
+# → Con el signo conservado, un impacto real sigue neutralizando (si el convenio estuviera invertido, el cierre saldría negativo y se rechazaría).

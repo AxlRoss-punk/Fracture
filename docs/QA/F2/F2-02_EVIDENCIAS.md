@@ -19,7 +19,7 @@
 - `_neutralizationZones` = `Zona_Caida`; el Centinela figura en `_initialBodies` de la composición.
 
 ## 1. Pruebas automáticas (EditMode, UnityMCP, 2026-11-03)
-**376/376** (307 anteriores + 69 nuevas: `ManipulationHostTests`, `SentinelImpactRulesTests`, ampliaciones de `SentinelBrainTests` y `SentinelDataTests`). Lista completa en `evidencias/05_F2-02_EditMode_376.txt`.
+**376/376** al integrar el código de Codex; **383/383** con la corrección final (307 anteriores + 69 nuevas: `ManipulationHostTests`, `SentinelImpactRulesTests`, ampliaciones de `SentinelBrainTests` y `SentinelDataTests`). Lista completa en `evidencias/05_F2-02_EditMode_376.txt`.
 
 ## 2. Prueba en la escena real (modo Play)
 | Caso | Observado | Resultado | Evidencia |
@@ -35,12 +35,15 @@ Consola: 0 errores y 0 advertencias en ambas sesiones. Intentos no concluyentes 
 
 ## 2 bis. Corrección del impacto con signos (tras la revisión de Codex)
 - La primera corrección de Claude (`fdf65eb`) restaba valores absolutos: una caja de 10 kg a 6 m/s que alcanza por detrás a un Centinela que se aleja a 2 m/s contaba 2 m/s (20 N·s) en vez de 6 m/s (60 N·s).
-- Ahora `SentinelImpactRules.ImpactorNormalSpeed` orienta la normal del impactor al Centinela y calcula cierre + velocidad previa del Centinela · normal: frontal 8 − 2 = 6; alcance 4 + 2 = 6; Centinela contra caja quieta 1,33 − 1,33 = 0; cinemático = cierre.
-- **381/381** EditMode (5 casos nuevos: frontal, alcance por detrás, caja quieta, cinemático con las dos orientaciones de la normal; movimiento tangencial y entradas inválidas).
+- La segunda versión usaba `|cierre|` y Codex demostró que convertía una **separación** en impacto (contacto persistente con el Centinela alejándose a 0,6 m/s de una caja quieta de 60 kg → 1,2 m/s, 72 N·s).
+- Versión final: `SentinelImpactRules.ImpactorNormalSpeed` usa el convenio de Unity (`Collision.relativeVelocity` = otro − este, comprobado en el código fuente de `Collision.cs`), orienta la normal del impactor al Centinela, **rechaza cierre ≤ 0** y suma la velocidad previa del Centinela · normal: frontal 8 − 2 = 6; alcance 4 + 2 = 6; Centinela contra caja quieta 1,33 − 1,33 = 0; cinemático = cierre; separación → 0.
+- EditMode: casos frontal, alcance por detrás, caja quieta, cinemático, separación de caja quieta y Centinela que se aleja más rápido, cada uno con las dos orientaciones de la normal; movimiento tangencial y entradas inválidas (recuento en §1 tras la ejecución).
 - Play (`evidencias/06_F2-02_play_impacto_con_signos.txt`):
   - **I2c:** caja flotando + empuje contra el Centinela que camina → `Neutralized` causa Impact, impactor 1.
-  - **N2d:** Centinela flotando y empujado contra `Caja_Grande` quieta → contacto detectado en el tick 10537 (cápsula inflada 2 cm), el Centinela pasa de 1,27 a 0,62 m/s y la caja de 0 a 0,40 m/s en el paso siguiente; **no** se neutraliza y vuelve a patrullar.
+  - **N2d:** Centinela flotando y empujado contra `Caja_Grande` quieta → primer solape detectado en el tick 10537 (cápsula inflada 2 cm; Centinela 1,19 m/s, caja 0,02 m/s) y en el paso siguiente (10538) el Centinela baja a 0,62 m/s y la caja sube a 0,40 m/s; **no** se neutraliza y vuelve a patrullar.
   - N2b y N2c quedan como intentos no concluyentes por el instrumento (medida de separación inadecuada en diagonal y con el Centinela flotando).
+- **I2d** (fórmula final, Play nuevo): caja flotando + empuje → `Neutralized` causa Impact, impactor 1; confirma en contacto real el convenio de signo.
+- **383/383** EditMode con la fórmula final.
 - El alcance por detrás no se reprodujo en Play (requiere un Centinela dinámico alejándose); queda cubierto por las pruebas unitarias de la función.
 
 ## 3. Hallazgo de balance (B-1, F2-03)
