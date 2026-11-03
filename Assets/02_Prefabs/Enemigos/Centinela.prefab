@@ -104,6 +104,8 @@ GameObject:
   - component: {fileID: 8452232658848399359}
   - component: {fileID: 7606124577325641119}
   - component: {fileID: 2009038753983577182}
+  - component: {fileID: 864941665331910667}
+  - component: {fileID: 4091128563280424198}
   m_Layer: 10
   m_Name: Centinela
   m_TagString: Untagged
@@ -235,6 +237,37 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelStatePresenter
   _controller: {fileID: 7606124577325641119}
   _visor: {fileID: 791063209183117597}
+--- !u!114 &864941665331910667
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5249360425215394040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2706fe1eaa1e95344949d62ab5633e83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
+  _capabilities: 3
+  _data: {fileID: 0}
+--- !u!114 &4091128563280424198
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5249360425215394040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5642c104ed37c146bb4f4baab43a5c2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.GravityGlowPresenter
+  _body: {fileID: 864941665331910667}
+  _clockSource: {fileID: 0}
+  _renderers:
+  - {fileID: 5539769597142565763}
+  _emission: {r: 1.5, g: 0, b: 3, a: 1}
 --- !u!1 &5751022121287519446
 GameObject:
   m_ObjectHideFlags: 0

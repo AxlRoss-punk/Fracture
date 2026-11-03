@@ -2234,7 +2234,7 @@ MonoBehaviour:
     m_Bits: 4294966779
   _targetLayers:
     serializedVersion: 2
-    m_Bits: 256
+    m_Bits: 1280
   _playableVolume: {fileID: 1998093747}
 --- !u!4 &580276737
 Transform:
@@ -5737,6 +5737,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4091128563280424198, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+      propertyPath: _clockSource
+      value: 
+      objectReference: {fileID: 1088194825}
     - target: {fileID: 5249360425215394040, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
       propertyPath: m_Name
       value: Centinela
