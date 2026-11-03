@@ -18,10 +18,13 @@ namespace Fracture.Contracts
         public float GravityFactor { get; }
         public float MaxRiseSpeed { get; }
         public float AdditionalDamping { get; }
+        public float ReferenceMass { get; }
+        public float MinRiseScale { get; }
         public ValidatedManipulation(CommandId command, EntityId target, TargetQuery query,
             Vector3 point, float impulse, float maxSpeed, float maxMass, ulong tick,
             double time = 0, float duration = 0, float gravityFactor = 0,
-            float maxRiseSpeed = 0, float additionalDamping = 0)
+            float maxRiseSpeed = 0, float additionalDamping = 0,
+            float referenceMass = 25f, float minRiseScale = 0.25f)
         {
             Command = command;
             Target = target;
@@ -36,6 +39,8 @@ namespace Fracture.Contracts
             GravityFactor = gravityFactor;
             MaxRiseSpeed = maxRiseSpeed;
             AdditionalDamping = additionalDamping;
+            ReferenceMass = referenceMass;
+            MinRiseScale = minRiseScale;
         }
     }
 }

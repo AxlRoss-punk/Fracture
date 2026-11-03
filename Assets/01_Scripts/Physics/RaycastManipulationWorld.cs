@@ -73,6 +73,8 @@ namespace Fracture.Physics
                     return PositiveFinite(manipulation.Impulse) && PositiveFinite(manipulation.MaxSpeed);
                 case ManipulationCapabilities.Gravity:
                     return PositiveFinite(manipulation.Duration) && PositiveFinite(manipulation.MaxRiseSpeed)
+                        && PositiveFinite(manipulation.ReferenceMass)
+                        && PositiveFinite(manipulation.MinRiseScale) && manipulation.MinRiseScale <= 1f
                         && !float.IsNaN(manipulation.GravityFactor) && !float.IsInfinity(manipulation.GravityFactor)
                         && !float.IsNaN(manipulation.AdditionalDamping)
                         && !float.IsInfinity(manipulation.AdditionalDamping) && manipulation.AdditionalDamping >= 0

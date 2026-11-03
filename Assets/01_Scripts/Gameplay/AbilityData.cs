@@ -16,6 +16,8 @@ namespace Fracture.Gameplay
         [SerializeField, Min(0.01f)] private float _duration = 5f;
         [SerializeField] private float _gravityFactor = -0.15f;
         [SerializeField, Min(0.01f)] private float _maxRiseSpeed = 1.5f;
+        [SerializeField, Min(0.01f)] private float _referenceMass = 25f;
+        [SerializeField, Range(0.01f, 1f)] private float _minRiseScale = 0.25f;
         [SerializeField, Min(0f)] private float _additionalDamping = 0.1f;
         public ManipulationCapabilities Capability => _capability;
         public float Range => _range;
@@ -26,6 +28,8 @@ namespace Fracture.Gameplay
         public float Duration => _duration;
         public float GravityFactor => _gravityFactor;
         public float MaxRiseSpeed => _maxRiseSpeed;
+        public float ReferenceMass => _referenceMass;
+        public float MinRiseScale => _minRiseScale;
         public float AdditionalDamping => _additionalDamping;
         public AbilityKind Kind => _capability == ManipulationCapabilities.Push ? AbilityKind.Push
             : _capability == ManipulationCapabilities.Gravity ? AbilityKind.Gravity : AbilityKind.None;
@@ -37,6 +41,8 @@ namespace Fracture.Gameplay
                 ? Finite(_impulse) && _impulse > 0f && Finite(_maxSpeed) && _maxSpeed > 0f
                 : Finite(_duration) && _duration > 0f && Finite(_gravityFactor)
                     && Finite(_maxRiseSpeed) && _maxRiseSpeed > 0f
+                    && Finite(_referenceMass) && _referenceMass > 0f
+                    && Finite(_minRiseScale) && _minRiseScale > 0f && _minRiseScale <= 1f
                     && Finite(_additionalDamping) && _additionalDamping >= 0f);
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

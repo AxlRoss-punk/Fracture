@@ -104,7 +104,8 @@ namespace Fracture.Gameplay
             target = selection.TargetId;
             var manipulation = new ValidatedManipulation(id, target, query, selection.Point,
                 data.Impulse, data.MaxSpeed, data.MaxMass, step.Tick, step.Time,
-                data.Duration, data.GravityFactor, data.MaxRiseSpeed, data.AdditionalDamping);
+                data.Duration, data.GravityFactor, data.MaxRiseSpeed, data.AdditionalDamping,
+                data.ReferenceMass, data.MinRiseScale);
             ManipulationResult applied = _world.Apply(manipulation);
             if (!applied.Accepted)
                 return applied.Reason;
