@@ -58,4 +58,6 @@ Guion de 7 pasos (controles, apuntado y empuje, gravedad y combinación, HUD y c
 - **R-2:** el giro del cuerpo debe venir del motor antes de F3-04.
 - MVP criterio 8 (reinicio de objetivo/checkpoint) solo queda cubierto en su parte de objetos; el resto corresponde a F2-05/F2-07.
 
-**Veredicto de F1-07:** 32/32 casos aprobados con evidencia; pendiente solo de la revisión en lote de Codex (D-019) para cerrar la fase F1.
+**Tercera revisión en lote de Codex sobre `1183716`:** sin hallazgos bloqueantes; recalculó desde el CSV N, duración, FPS medio, peor frame y p99 de cada ventana con cifras idénticas a las del acta.
+
+**Veredicto de F1-07:** **Completado.** 32/32 casos aprobados con evidencia; fase F1 cerrada.
