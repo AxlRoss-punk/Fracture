@@ -14,3 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.AbilityData
   _capability: 1
   _range: 10
+  _cooldown: 0.6
+  _impulse: 80
+  _maxSpeed: 12
+  _maxMass: 80

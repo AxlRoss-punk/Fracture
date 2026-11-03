@@ -17,10 +17,14 @@ namespace Fracture.Contracts
         public bool JumpPressed { get; }
         /// <summary>Secuencia creciente por lector; cero significa ausencia de flancos.</summary>
         public ulong JumpSequence { get; }
+        /// <summary>Flanco de uso consumido por el conductor, sin aplicar física en la captura.</summary>
+        public bool AbilityPressed { get; }
+        /// <summary>Secuencia creciente de uso; se conserva al descartar pendientes.</summary>
+        public ulong AbilitySequence { get; }
 
         /// <summary>Crea un frame; yaw y pitch deben ser finitos.</summary>
         public PlayerInputFrame(Vector2 move, float yaw, float pitch, bool sprintHeld,
-            bool jumpPressed, ulong jumpSequence)
+            bool jumpPressed, ulong jumpSequence, bool abilityPressed = false, ulong abilitySequence = 0)
         {
             Move = Vector2.ClampMagnitude(move, 1f);
             Yaw = yaw;
@@ -28,6 +32,8 @@ namespace Fracture.Contracts
             SprintHeld = sprintHeld;
             JumpPressed = jumpPressed;
             JumpSequence = jumpSequence;
+            AbilityPressed = abilityPressed;
+            AbilitySequence = abilitySequence;
         }
     }
 }

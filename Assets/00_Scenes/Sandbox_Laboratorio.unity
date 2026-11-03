@@ -2417,6 +2417,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineSimulationDriver
   _motorComponent: {fileID: 1088194828}
   _input: {fileID: 1088194827}
+  _targets: {fileID: 580276735}
+  _playerId: 1
 --- !u!114 &1088194826
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2448,6 +2450,7 @@ MonoBehaviour:
   _look: {fileID: -5630151704836100654, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _sprint: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _attack: {fileID: 1903506563957944628, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!114 &1088194828
 MonoBehaviour:
   m_ObjectHideFlags: 0
