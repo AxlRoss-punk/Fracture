@@ -10,6 +10,12 @@ namespace Fracture.Physics
         [SerializeField] private ManipulationCapabilities _capabilities =
             ManipulationCapabilities.Push | ManipulationCapabilities.Gravity;
         private ManipulationRegistry _registry;
+        private Rigidbody _gravityBody;
+        private bool _gravityActive, _originalUseGravity;
+        private float _originalDamping, _gravityFactor, _maxRiseSpeed;
+        private double _gravityExpiresAt;
+        public bool HasGravityEffect => _gravityActive;
+        public double GravityExpiresAt => _gravityExpiresAt;
         public EntityId Id { get; private set; }
         public ManipulationCapabilities Capabilities => _capabilities;
 
@@ -33,18 +39,95 @@ namespace Fracture.Physics
                 || !Finite(velocity.sqrMagnitude))
                 return new ManipulationResult(ActionReason.Invalid);
             body.linearVelocity = Vector3.ClampMagnitude(velocity, manipulation.MaxSpeed);
+            if (_gravityActive)
+                LimitRiseSpeed(body);
             body.WakeUp();
             return new ManipulationResult(ActionReason.Accepted);
         }
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
+        internal ManipulationResult ApplyGravity(in ValidatedManipulation manipulation)
+        {
+            if (!isActiveAndEnabled || !Id.IsValid || Id != manipulation.Target
+                || (Capabilities & ManipulationCapabilities.Gravity) == 0)
+                return new ManipulationResult(ActionReason.MissingCapability);
+            Rigidbody body = GetComponent<Rigidbody>();
+            if (!body || body.isKinematic || !body.gameObject.activeInHierarchy)
+                return new ManipulationResult(ActionReason.UnavailableBody);
+            if (body.mass > manipulation.MaxMass)
+                return new ManipulationResult(ActionReason.ExcessiveMass);
+            if (!_gravityActive)
+            {
+                // El refresco conserva la primera captura, nunca captura la configuración alterada.
+                _gravityBody = body;
+                _originalUseGravity = body.useGravity;
+                _originalDamping = body.linearDamping;
+                _gravityFactor = manipulation.GravityFactor;
+                _maxRiseSpeed = manipulation.MaxRiseSpeed;
+                body.useGravity = false;
+                body.linearDamping = _originalDamping + manipulation.AdditionalDamping;
+                _gravityActive = true;
+            }
+            _gravityExpiresAt = manipulation.Time + manipulation.Duration;
+            LimitRiseSpeed(body);
+            body.WakeUp();
+            return new ManipulationResult(ActionReason.Accepted);
+        }
+
+        internal void Simulate(in SimulationStep step)
+        {
+            if (!_gravityActive)
+                return;
+            if (!isActiveAndEnabled || !_gravityBody || _gravityBody.isKinematic
+                || step.Time >= _gravityExpiresAt)
+            {
+                RestoreGravity();
+                return;
+            }
+            // Integra con el delta del conductor. La masa no cambia la aceleración gravitacional.
+            _gravityBody.linearVelocity += UnityEngine.Physics.gravity * (_gravityFactor * step.DeltaTime);
+            LimitRiseSpeed(_gravityBody);
+            _gravityBody.WakeUp();
+        }
+
+        private void LimitRiseSpeed(Rigidbody body)
+        {
+            Vector3 velocity = body.linearVelocity;
+            velocity.y = Mathf.Min(velocity.y, _maxRiseSpeed);
+            body.linearVelocity = velocity;
+        }
+
+        /// <summary>Cancela el efecto sin rebobinar pose ni impulsos recibidos durante la flotación.</summary>
+        public void RestoreGravity()
+        {
+            if (!_gravityActive)
+                return;
+            if (_gravityBody)
+            {
+                _gravityBody.useGravity = _originalUseGravity;
+                _gravityBody.linearDamping = _originalDamping;
+                if (!_gravityBody.isKinematic)
+                    _gravityBody.WakeUp();
+            }
+            _gravityActive = false;
+            _gravityExpiresAt = 0;
+            _gravityBody = null;
+        }
+
         internal void Bind(ManipulationRegistry registry, EntityId id)
         {
+            if (registry == null)
+                RestoreGravity();
             _registry = registry;
             Id = id;
         }
 
-        private void OnDestroy() => _registry?.Unregister(this);
+        private void OnDisable() => RestoreGravity();
+        private void OnDestroy()
+        {
+            RestoreGravity();
+            _registry?.Unregister(this);
+        }
     }
 }

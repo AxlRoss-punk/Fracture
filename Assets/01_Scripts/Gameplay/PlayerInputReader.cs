@@ -1,3 +1,4 @@
+using System;
 using Fracture.Contracts;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,6 +14,16 @@ namespace Fracture.Gameplay
         [SerializeField] private InputActionReference _jump;
         [SerializeField] private InputActionReference _sprint;
         [SerializeField] private InputActionReference _attack;
+        [SerializeField] private InputActionReference _previous;
+        [SerializeField] private InputActionReference _next;
+        private InputAction _previousAction, _nextAction;
+        private readonly AbilitySelection _selection = new AbilitySelection();
+        public AbilityKind SelectedAbility => _selection.Selected;
+        public event Action<AbilityKind> SelectedAbilityChanged
+        {
+            add => _selection.SelectedAbilityChanged += value;
+            remove => _selection.SelectedAbilityChanged -= value;
+        }
         private InputAction _moveAction, _lookAction, _jumpAction, _sprintAction;
         private ulong _producedJumps, _consumedJumps;
         private InputAction _attackAction;
@@ -31,9 +42,10 @@ namespace Fracture.Gameplay
             if (_movementData == null || !_movementData.IsValid
                 || !Valid(_move, "Move", "Vector2") || !Valid(_look, "Look", "Vector2")
                 || !Valid(_jump, "Jump", "Button") || !Valid(_sprint, "Sprint", "Button")
-                || !Valid(_attack, "Attack", "Button"))
+                || !Valid(_attack, "Attack", "Button")
+                || !Valid(_previous, "Previous", "Button") || !Valid(_next, "Next", "Button"))
             {
-                Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack del mapa Player.", this);
+                Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack/Previous/Next del mapa Player.", this);
                 enabled = false;
                 return;
             }
@@ -45,6 +57,12 @@ namespace Fracture.Gameplay
             _jumpAction.performed += OnJump;
             _attackAction = Clone(_attack);
             _attackAction.performed += OnAttack;
+            _previousAction = Clone(_previous);
+            _nextAction = Clone(_next);
+            _previousAction.performed += OnPrevious;
+            _nextAction.performed += OnNext;
+            _previousAction.Enable();
+            _nextAction.Enable();
             _attackAction.Enable();
             _moveAction.Enable();
             _lookAction.Enable();
@@ -83,6 +101,18 @@ namespace Fracture.Gameplay
                 ++_producedAbilities;
         }
 
+        private void OnPrevious(InputAction.CallbackContext context)
+        {
+            if (Capturing)
+                _selection.SelectPrevious();
+        }
+
+        private void OnNext(InputAction.CallbackContext context)
+        {
+            if (Capturing)
+                _selection.SelectNext();
+        }
+
         /// <summary>Descarta entrada pendiente sin reutilizar identidades al derribar/reaparecer.</summary>
         public void DiscardPendingActions()
         {
@@ -119,7 +149,8 @@ namespace Fracture.Gameplay
             if (!Capturing)
             {
                 DiscardPendingActions();
-                return new PlayerInputFrame(Vector2.zero, Orientation.x, Orientation.y, false, false, _consumedJumps);
+                return new PlayerInputFrame(Vector2.zero, Orientation.x, Orientation.y, false, false,
+                    _consumedJumps, selectedAbility: SelectedAbility);
             }
             bool jump = _consumedJumps < _producedJumps;
             if (jump)
@@ -128,7 +159,7 @@ namespace Fracture.Gameplay
             if (ability)
                 ++_consumedAbilities;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
-                _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities);
+                _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility);
         }
 
         private void SetCursorCaptured(bool captured)
@@ -148,6 +179,13 @@ namespace Fracture.Gameplay
 
         private void OnDisable()
         {
+            if (_previousAction != null)
+                _previousAction.performed -= OnPrevious;
+            if (_nextAction != null)
+                _nextAction.performed -= OnNext;
+            _previousAction?.Dispose();
+            _nextAction?.Dispose();
+            _previousAction = _nextAction = null;
             if (_jumpAction != null)
                 _jumpAction.performed -= OnJump;
             if (_attackAction != null)

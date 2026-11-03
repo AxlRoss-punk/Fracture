@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 using UnityEngine;
 using EntityId = Fracture.Contracts.EntityId;
@@ -9,26 +10,41 @@ namespace Fracture.Gameplay
     public sealed class AbilityService
     {
         private readonly IManipulationWorld _world;
-        private readonly AbilityData _data;
+        private readonly Dictionary<AbilityKind, AbilityData> _data = new Dictionary<AbilityKind, AbilityData>();
+        private readonly Dictionary<AbilityKind, double> _readyAt = new Dictionary<AbilityKind, double>();
+        private readonly AbilityKind _defaultKind;
         private readonly PlayerId _player;
         private ulong _lastSequence;
         private bool _hasStep;
         private ulong _lastTick;
         private double _lastTime;
-        private double _readyAt;
         public ulong Generation { get; private set; } = 1;
         public bool IsActive { get; private set; } = true;
-        public AbilityState State => new AbilityState(_player, _data.Kind, _readyAt, Generation, IsActive);
+        // Compatibilidad con el consumidor de F1-03; UI multihabilidad usa GetState por tipo.
+        public AbilityState State => GetState(_defaultKind);
+        public AbilityState GetState(AbilityKind kind)
+        {
+            if (!_readyAt.TryGetValue(kind, out double readyAt))
+                throw new ArgumentException("Habilidad no configurada.", nameof(kind));
+            return new AbilityState(_player, kind, readyAt, Generation, IsActive);
+        }
         public event Action<ActionResult> AbilityResolved;
         public event Action<AbilityState> AbilityStateChanged;
 
-        public AbilityService(PlayerId player, IManipulationWorld world, AbilityData data)
+        public AbilityService(PlayerId player, IManipulationWorld world, params AbilityData[] data)
         {
-            if (!player.IsValid || world == null || !data || !data.IsValid || data.Kind != AbilityKind.Push)
-                throw new ArgumentException("El servicio requiere jugador, mundo y datos de empuje válidos.");
+            if (!player.IsValid || world == null || data == null || data.Length == 0)
+                throw new ArgumentException("El servicio requiere jugador, mundo y habilidades válidos.");
             _player = player;
             _world = world;
-            _data = data;
+            foreach (AbilityData ability in data)
+            {
+                if (!ability || !ability.IsValid || _data.ContainsKey(ability.Kind))
+                    throw new ArgumentException("Habilidad inválida o repetida.", nameof(data));
+                _data.Add(ability.Kind, ability);
+                _readyAt.Add(ability.Kind, 0);
+            }
+            _defaultKind = data[0].Kind;
         }
 
         /// <summary>Invalida solicitudes de la vida anterior; no borra recarga ni secuencia.</summary>
@@ -38,7 +54,8 @@ namespace Fracture.Gameplay
                 return;
             Generation = checked(Generation + 1);
             IsActive = active;
-            AbilityStateChanged?.Invoke(State);
+            foreach (AbilityKind kind in _data.Keys)
+                AbilityStateChanged?.Invoke(GetState(kind));
         }
 
         /// <summary>Revalidación desde la pose autoritativa, nunca desde la selección visual.</summary>
@@ -69,7 +86,8 @@ namespace Fracture.Gameplay
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
-            if (!_data || !_data.IsValid || _data.Kind != AbilityKind.Push || request.Kind != AbilityKind.Push
+            if (!_data.TryGetValue(request.Kind, out AbilityData data)
+                || !data || !data.IsValid || data.Kind != request.Kind
                 || !ValidVector(origin, false) || !ValidVector(forward, true)
                 || !ValidVector(request.AimDirection, true))
                 return ActionReason.Invalid;
@@ -77,20 +95,21 @@ namespace Fracture.Gameplay
             // F3 definirá el tratamiento del desfase del apuntado con latencia.
             if (Vector3.Dot(forward.normalized, request.AimDirection.normalized) < 0.9999f)
                 return ActionReason.Invalid;
-            if (step.Time < _readyAt)
+            if (step.Time < _readyAt[request.Kind])
                 return ActionReason.Cooldown;
-            var query = new TargetQuery(origin, forward, _data.Range, ManipulationCapabilities.Push);
+            var query = new TargetQuery(origin, forward, data.Range, data.Capability);
             TargetQueryResult selection = _world.Query(query);
             if (!selection.IsValid)
                 return ManipulationResult.FromQuery(selection.Reason);
             target = selection.TargetId;
             var manipulation = new ValidatedManipulation(id, target, query, selection.Point,
-                _data.Impulse, _data.MaxSpeed, _data.MaxMass, step.Tick);
+                data.Impulse, data.MaxSpeed, data.MaxMass, step.Tick, step.Time,
+                data.Duration, data.GravityFactor, data.MaxRiseSpeed, data.AdditionalDamping);
             ManipulationResult applied = _world.Apply(manipulation);
             if (!applied.Accepted)
                 return applied.Reason;
-            _readyAt = step.Time + _data.Cooldown;
-            AbilityStateChanged?.Invoke(State);
+            _readyAt[request.Kind] = step.Time + data.Cooldown;
+            AbilityStateChanged?.Invoke(GetState(request.Kind));
             return ActionReason.Accepted;
         }
 
