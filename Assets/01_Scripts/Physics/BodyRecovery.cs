@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Fracture.Contracts;
 using UnityEngine;
 
@@ -6,8 +7,18 @@ namespace Fracture.Physics
     /// <summary>Estado por registro. Solo ManipulableBody lo avanza desde el conductor.</summary>
     internal sealed class BodyRecovery
     {
-        // Profundidad máxima tolerada en metros antes de considerar ocupada la pose original.
-        private const float PenetrationTolerance = 0.02f;
+        // Solo los contactos originales conservan el margen de apoyo de PhysX.
+        private const float SupportTolerance = 0.02f;
+        private const float NumericalTolerance = 0.001f;
+
+        private readonly List<InitialContact> _initialContacts = new List<InitialContact>();
+
+        private sealed class InitialContact
+        {
+            public Collider Own;
+            public Collider Other;
+            public Matrix4x4 OtherTransform;
+        }
 
         private readonly Vector3 _position;
         private readonly Quaternion _rotation;
@@ -18,6 +29,47 @@ namespace Fracture.Physics
         {
             _position = body.position;
             _rotation = body.rotation;
+            UnityEngine.Physics.SyncTransforms();
+            foreach (Collider own in body.GetComponentsInChildren<Collider>())
+            {
+                if (!own.enabled || own.isTrigger || own.attachedRigidbody != body
+                    || !SupportedShape(own))
+                    continue;
+                foreach (Collider other in UnityEngine.Physics.OverlapSphere(own.bounds.center,
+                    own.bounds.extents.magnitude + NumericalTolerance, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (other.attachedRigidbody == body)
+                        continue;
+                    bool penetrates = UnityEngine.Physics.ComputePenetration(own,
+                        own.transform.position, own.transform.rotation, other,
+                        other.transform.position, other.transform.rotation, out _, out float depth);
+                    // ClosestPoint incluye el contacto exacto que ComputePenetration puede excluir.
+                    Vector3 otherPoint = other.ClosestPoint(own.bounds.center);
+                    bool touches = (own.ClosestPoint(otherPoint) - otherPoint).sqrMagnitude
+                        <= NumericalTolerance * NumericalTolerance;
+                    if ((penetrates && depth <= SupportTolerance) || (!penetrates && touches))
+                        _initialContacts.Add(new InitialContact
+                        {
+                            Own = own,
+                            Other = other,
+                            OtherTransform = other.transform.localToWorldMatrix
+                        });
+                }
+            }
+        }
+
+        private static bool SupportedShape(Collider own)
+            => own is BoxCollider || own is SphereCollider || own is CapsuleCollider
+                || (own is MeshCollider mesh && mesh.convex);
+
+        private float ToleranceFor(Collider own, Collider other)
+        {
+            foreach (InitialContact contact in _initialContacts)
+                // Las referencias no transfieren el margen a un collider sustituto.
+                if (contact.Own == own && contact.Other && contact.Other == other
+                    && contact.OtherTransform.Equals(other.transform.localToWorldMatrix))
+                    return SupportTolerance;
+            return NumericalTolerance;
         }
 
         public bool Simulate(ManipulableBody target, Rigidbody body, ManipulableData data,
@@ -69,8 +121,7 @@ namespace Fracture.Physics
                     continue;
                 hasSolid = true;
                 // ComputePenetration exige al menos una forma primitiva o malla convexa.
-                if (!(own is BoxCollider) && !(own is SphereCollider) && !(own is CapsuleCollider)
-                    && !(own is MeshCollider mesh && mesh.convex))
+                if (!SupportedShape(own))
                     return false;
                 Vector3 position = _position + delta * (own.transform.position - body.transform.position);
                 Quaternion rotation = delta * own.transform.rotation;
@@ -81,11 +132,10 @@ namespace Fracture.Physics
                 {
                     if (other.attachedRigidbody == body)
                         continue;
-                    // Un contacto superficial (p. ej. apoyado en el suelo) no ocupa la pose:
-                    // PhysX lo reporta como penetración mínima dentro del contact offset.
+                    // Un objeto nuevo bloquea incluso si invade menos que el margen de apoyo.
                     if (UnityEngine.Physics.ComputePenetration(own, position, rotation,
                         other, other.transform.position, other.transform.rotation, out _, out float depth)
-                        && depth > PenetrationTolerance)
+                        && depth > ToleranceFor(own, other))
                         return false;
                 }
             }
