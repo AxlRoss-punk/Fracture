@@ -1,7 +1,7 @@
 # F2-01 — Evidencias del Centinela (patrulla, detección y persecución)
 
 **Criterio del checklist:** el Centinela realiza sus estados en escena.
-**Diseño:** Claude (D-021). **Código:** Codex (`b0d5b23`, correcciones `fcf68ff`). **Escena, datos, prefab, integración y pruebas en Unity:** Claude (`bcdb3f3`, `611cd29` y siguientes). **Revisiones:** Claude sobre el código de Codex (2 medias y 1 baja, corregidas por Codex); Codex sobre la integración (pendiente).
+**Diseño:** Claude (D-021). **Código:** Codex (`b0d5b23`, correcciones `fcf68ff`). **Escena, datos, prefab, integración y pruebas en Unity:** Claude (`bcdb3f3`, `611cd29` y siguientes). **Revisiones:** Claude sobre el código de Codex (2 medias y 1 baja, corregidas por Codex); Codex sobre la integración (`main..3b6fd3e`): sin hallazgos bloqueantes en la configuración, 1 media y 1 baja sobre esta evidencia (falta la salida de EditMode; espera de 1 s y causa del pico de velocidad no medidas), corregidas.
 
 ## Diseño (Claude, por delegación D-021)
 | Estado | Comportamiento | Visor |
@@ -22,7 +22,7 @@
 - `02_Prefabs/Enemigos/Centinela.prefab`: cápsula de 1,9 m, `Rigidbody` cinemático (preparado para F2-02), `NavMeshAgent`, `SentinelController` (`EntityId` 1000, fuera del rango de las cajas, que el registro numera desde 1) y `SentinelStatePresenter`. Puntos de patrulla y objetivo como overrides de la escena. Conectado al `OfflineSimulationDriver` (`_sentinels`), que lo avanza en el paso fijo después del mundo.
 
 ## 1. Pruebas automáticas (EditMode, UnityMCP, 2026-11-03)
-**307/307** (196 anteriores + 111 nuevas de `SentinelBrainTests`, `SentinelSensorTests` y `SentinelDataTests`). Codex compiló y ejecutó 131 casos puros fuera de Unity antes de entregar.
+**307/307** (196 anteriores + 111 nuevas de `SentinelBrainTests`, `SentinelSensorTests` y `SentinelDataTests`): resumen de UnityMCP y lista completa de pruebas en `evidencias/02_F2-01_EditMode_307.txt` (HEAD `3b6fd3e`). Codex compiló y ejecutó 131 casos puros fuera de Unity antes de entregar.
 
 ## 2. Prueba en la escena real (modo Play, evidencia cruda en `evidencias/01_F2-01_play_estados.txt`)
 | Caso | Esperado | Observado | Resultado |
@@ -34,13 +34,13 @@
 | Proximidad a 2 m por detrás | Inmediata | **1 tick (0,02 s)** | Correcto |
 | Jugador tras `Muro_Cobertura` | No detecta | 40 s: 1551 frames en rango y cono, 0 con línea libre; siempre Patrol | Correcto |
 | Jugador sobre `Plataforma_Este` (inaccesible) | No se atasca | Persigue, pierde la vista al pie de la plataforma, Search hasta el extremo navegable (6; −9) y Patrol a los 4,28 s | Correcto |
-| `Caja_Grande` quieta sobre P2 | No se atasca ni empuja la caja | Se detiene a 1,50 m de P2, espera 1 s y sigue hacia P3; caja inmóvil (v = 0) | Correcto |
+| `Caja_Grande` quieta sobre P2 | No se atasca ni empuja la caja | Da P2 por alcanzado a 1,50 m (borde de la caja + radio) y sigue hacia P3; tramo hacia P2 de 7,18 s; caja inmóvil (v = 0). El registro no marca el inicio de la parada, así que la espera de 1 s en este caso no queda medida (la espera sí está cubierta por las pruebas EditMode y por la patrulla normal) | Correcto (no se atasca) |
 
 Consola: 0 errores y 0 advertencias. Arranque con el prefab: controlador activo, Patrol, sobre el NavMesh.
 
 **Notas:**
 - Se detiene a 0,84 m del jugador y no a 1,2 m (frenado del `NavMeshAgent`): llega al contacto sin atravesarlo (0,45 + 0,35 = 0,80 m). Encaja con F2-05, donde el contacto derribará al jugador.
-- Velocidad máxima medida en patrulla 2,68 m/s frente a 2,5 configurados: pico puntual del `NavMeshAgent` en las curvas; no afecta al balance.
+- Velocidad máxima medida en patrulla: 2,68 m/s frente a 2,5 configurados. Solo se registró el máximo; la causa (hipótesis: corrección de dirección del `NavMeshAgent`) y su efecto en el balance no están medidos. Se revisa con muestras completas en F2-03/F2-07 junto con B-1/B-2.
 - Dos avisos «sin completar» del registro crudo son falsos avisos del guion de Claude (explicados en la cabecera del archivo).
 
 ## 3. Prueba manual del usuario
