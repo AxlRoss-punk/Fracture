@@ -307,12 +307,77 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void NewBoxPenetratingOneCentimetre_PostponesUntilRemoved()
+        {
+            BoxCollider blocker = Create("Blocker", Vector3.right * 0.99f).AddComponent<BoxCollider>();
+            Move(Vector3.right * 16);
+            Step(0, 0);
+            Step(50, 1);
+            Assert.That(_events, Is.Empty);
+            Assert.That(_body.position, Is.EqualTo(Origin + Vector3.right * 16));
+            blocker.enabled = false;
+            UnityEngine.Physics.SyncTransforms();
+            Step(51, 1.02);
+            Assert.That(_body.position, Is.EqualTo(Origin));
+            Assert.That(_events.Count, Is.EqualTo(1));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OriginalShallowContact_AllowsRecovery(bool exactContact)
+        {
+            Create("Floor", Vector3.down * (exactContact ? 1f : 0.99f))
+                .AddComponent<BoxCollider>();
+            RegisterWithCurrentContacts();
+            Move(Vector3.right * 16);
+            Step(0, 0);
+            Step(50, 1);
+            Assert.That(_body.position, Is.EqualTo(Origin));
+            Assert.That(_events.Count, Is.EqualTo(1));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ReplacedOrMovedSupport_DoesNotRetainTolerance(bool replace)
+        {
+            BoxCollider support = Create("Support", Vector3.down).AddComponent<BoxCollider>();
+            RegisterWithCurrentContacts();
+            Move(Vector3.right * 16);
+            if (replace)
+            {
+                Object.DestroyImmediate(support);
+                support = Create("Replacement", Vector3.down * 0.99f).AddComponent<BoxCollider>();
+            }
+            else
+                support.transform.position += Vector3.up * 0.01f;
+            UnityEngine.Physics.SyncTransforms();
+            Step(0, 0);
+            Step(50, 1);
+            Assert.That(_events, Is.Empty);
+            Assert.That(_body.position, Is.EqualTo(Origin + Vector3.right * 16));
+            support.enabled = false;
+            UnityEngine.Physics.SyncTransforms();
+            Step(51, 1.02);
+            Assert.That(_body.position, Is.EqualTo(Origin));
+            Assert.That(_events.Count, Is.EqualTo(1));
+        }
+
+        private void RegisterWithCurrentContacts()
+        {
+            // El apoyo debe existir al capturar la pose inicial, no aparecer después del registro.
+            _registry.Unregister(_target);
+            UnityEngine.Physics.SyncTransforms();
+            _id = _registry.Register(_target);
+        }
+
+        [Test]
         public void FloorContactAndNearbyNonOverlappingCollider_DoNotBlockRecovery()
         {
             Create("Floor", Vector3.down).AddComponent<BoxCollider>().size = new Vector3(30, 1, 30);
             // Está dentro de la esfera de consulta, pero fuera de la caja: exige comprobar la forma real.
             Create("Near", new Vector3(0.6f, 0.6f, 0f)).AddComponent<BoxCollider>()
                 .size = Vector3.one * 0.1f;
+            RegisterWithCurrentContacts();
             Move(Vector3.right * 16);
             Step(0, 0);
             Step(50, 1);
