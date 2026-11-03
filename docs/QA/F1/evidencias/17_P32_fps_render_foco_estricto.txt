@@ -1,3 +1,4 @@
+# SUSTITUIDO por el intento 4 (19 + 18 CSV): este intento conservó solo agregados, sin la serie por frame que exige el plan (hallazgo de Codex).
 # P-32 intento 3 (válido): render de cámaras Game, foco exigido en cada frame (perder el foco reinicia la ventana).
 # 2026-11-03. Escena Sandbox_Laboratorio, modo Play en el Editor, vista Game enfocada por el usuario; espera previa de 15 s de foco estable.
 # FPS medio = N / suma(dt); FPS mínimo = 1 / max(dt) (peor frame individual); p99 = percentil 99 de la duración de frame.

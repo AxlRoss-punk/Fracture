@@ -1,0 +1,16 @@
+# P-32 intento 4 (válido, sustituye al 3): serie por frame completa en 18_P32_serie_por_frame.csv.
+# 2026-11-03. Escena Sandbox_Laboratorio, modo Play en el Editor, vista Game enfocada por el usuario.
+# FPS medio = N / (t_último − t_primero); FPS mínimo = 1 / max(dt_i) (peor frame individual); p99 = percentil 99 de dt_i.
+# CSV: ventana, número de frame (Time.frameCount), timestamp t_s (realtimeSinceStartupAsDouble), dt_s, Game View.
+# El frame frontera entre ventanas aparece dos veces: es el último de una ventana y el t_0 de la siguiente (su dt no se cuenta en la nueva).
+# Coste de instrumentación: un callback por frame que escribe en arreglos preasignados; sin logs ni consultas UnityMCP durante la medición.
+# El Editor no equivale a la build de Windows (se mide en F4-05).
+
+Unity 6000.5.6f1 | Windows 11  (10.0.26300) | CPU=Intel(R) Core(TM) i7-14700HX (28 hilos) | GPU=NVIDIA GeForce RTX 5060 Laptop GPU (Direct3D12) | RAM=32491 MB | calidad=PC | URP=PC_RPAsset | vSync=0 | targetFrameRate=-1 | fixedDeltaTime=0,01999999 | Profiler.enabled=False | batería=Charging 80 % | método: RenderPipelineManager.endContextRendering (solo cámaras Game), reloj realtimeSinceStartupAsDouble, foco exigido en cada frame, calentamiento 15 s con foco estable, muestras en arreglos preasignados (sin asignaciones por frame), estadísticas calculadas al final
+P-32 (a) vista fija, sin acciones: N=28531 duración=60,001 s | FPS medio=475,5 | FPS mínimo (peor frame)=71,0 (14,09 ms) | p99 frame=2,99 ms | frames 35632–64163, saltos de numeración=0 | Game View=1280x609
+P-32 (b) gravedad→empuje automáticos cada 3 s (carga sintética): N=27840 duración=60,001 s | FPS medio=464,0 | FPS mínimo (peor frame)=29,3 (34,11 ms) | p99 frame=2,98 ms | frames 64163–92003, saltos de numeración=0 | Game View=1280x609
+P-32 (c) pérdidas/recuperaciones automáticas cada 5 s (carga sintética): N=28145 duración=60,001 s | FPS medio=469,1 | FPS mínimo (peor frame)=69,0 (14,49 ms) | p99 frame=2,89 ms | frames 92003–120148, saltos de numeración=0 | Game View=1280x609
+Agregado: N=84516 duración=180,002 s | FPS medio=469,5 | peor frame global=34,11 ms
+reinicios de ventana por pérdida de foco=0 | acciones sintéticas=52 | filas capturadas=84519
+
+# Recalculo independiente de Claude desde el CSV (Python): cifras idénticas; dt > 0 en todas las filas; frames > 10 ms: a 2, b 7, c 3; frames > 20 ms: a 0, b 2, c 0.
