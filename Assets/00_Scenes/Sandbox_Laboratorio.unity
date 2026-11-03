@@ -1233,6 +1233,8 @@ MonoBehaviour:
   _selector: {fileID: 1088194829}
   _cameraPivot: {fileID: 717706554}
   _ability: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
+  _gravityAbility: {fileID: 11400000, guid: 5ae19d2857ac7664bae6858b877de321, type: 2}
+  _input: {fileID: 1088194827}
   _initialBodies:
   - {fileID: 523707486}
   - {fileID: 538703523}
@@ -2451,6 +2453,8 @@ MonoBehaviour:
   _jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _sprint: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _attack: {fileID: 1903506563957944628, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _previous: {fileID: -2996187274519451318, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _next: {fileID: 592073515761840383, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!114 &1088194828
 MonoBehaviour:
   m_ObjectHideFlags: 0
