@@ -20,7 +20,7 @@ namespace Fracture.AI
         private ManipulableBody _manipulable;
         private Collider[] _colliders;
         private readonly RaycastHit[] _supportHits = new RaycastHit[16];
-        private Vector3 _initialPosition;
+        private Vector3 _initialPosition, _velocityBeforeContact;
         private Quaternion _initialRotation;
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
         private ulong _lastTick;
@@ -96,6 +96,8 @@ namespace Fracture.AI
                 Neutralize(NeutralizationCause.Impact, _impactor, step.Tick);
                 return;
             }
+            // Velocidad propia antes del próximo contacto; cinemático cuenta como quieto para PhysX.
+            _velocityBeforeContact = _body.isKinematic ? Vector3.zero : _body.linearVelocity;
             if (_manipulated)
             {
                 SimulateManipulated(step);
@@ -131,7 +133,10 @@ namespace Fracture.AI
             if (!other || other == _body || other.isKinematic) return;
             ManipulableBody manipulable = other.GetComponent<ManipulableBody>();
             if (!manipulable || !manipulable.isActiveAndEnabled) return;
-            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, collision.GetContact(0).normal));
+            // Solo cuenta lo que aporta el cuerpo que golpea: chocar el Centinela contra una caja quieta no neutraliza.
+            Vector3 normal = collision.GetContact(0).normal;
+            float speed = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal))
+                - Mathf.Abs(Vector3.Dot(_velocityBeforeContact, normal)));
             if (!SentinelImpactRules.IsNeutralizingImpact(other.mass, speed, _data)) return;
             double momentum = (double)other.mass * speed;
             if (_hasImpact && momentum <= _impactMomentum) return;
