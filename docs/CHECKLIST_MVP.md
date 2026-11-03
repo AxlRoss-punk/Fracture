@@ -7,8 +7,8 @@
 ## Resumen
 - Total tareas: 43
 - Completadas: 13
-- Actuales: ninguna
-- Próxima tarea: F2-01 (Centinela: patrulla, detección y persecución). Fase F1 completa.
+- Actuales: F2-01 (En curso)
+- Próxima tarea: F2-02 (neutralización ambiental) tras F2-01. Fase F1 completa.
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -27,7 +27,7 @@
 | F1-05 | Controlar capas, masas, límites y reinicio de objetos | GMP | F1-03,F1-04 | Completado | 2026-11-02: código de Codex (27d785b, cb099cb) + integración de Claude (7fe3687, c597ef8); 128/128 EditMode; Play: cajas del foso y de fuera del laboratorio vuelven a su origen, la de 60 kg también; sobre 7 m se cancela la gravedad y cae; prueba manual del usuario OK. Ver `docs/QA/F1/F1-05_EVIDENCIAS.md` |
 | F1-06 | Agregar efectos temporales y estado visible de habilidades | UI | F1-03,F1-04 | Completado | 2026-11-02: código de Codex (229dc98) + HUD e integración de Claude (4d81d9f, 3290808); 168/168 (196/196 tras D-022); Play: retícula, casillas, recarga, mensajes y brillo violeta correctos, capturas revisadas; prueba manual del usuario OK (dio lugar a D-022). Ver `docs/QA/F1/F1-06_EVIDENCIAS.md` |
 | F1-07 | Prueba offline de física y controles | QA | F1-01..F1-06 | Completado | 2026-11-03: plan de Codex (1cab32e) ejecutado por Claude; variantes P-16/P-17/P-22/P-28/P-29 y evidencias crudas completadas tras la primera revisión en lote de Codex; P-32 (FPS en el Editor con foco estricto) repetido con serie por frame tras la segunda revisión (475,5 / 464,0 / 469,1 FPS medios en el Editor); tercera revisión de Codex sin hallazgos bloqueantes; 32/32 aprobados; 196/196 EditMode; 0 errores; prueba manual del usuario «todas las pruebas exitosas». Ver `docs/QA/F1/ACTA_F1-07.md` |
-| F2-01 | Crear IA básica de Centinela: patrulla, detecta, persigue | AIA | F0-05 | Pendiente | Sin evidencia; validar: Centinela realiza estados en escena |
+| F2-01 | Crear IA básica de Centinela: patrulla, detecta, persigue | AIA | F0-05 | En curso | 2026-11-03: diseño de Claude (D-021); código delegado a Codex (`codex/F2-01-centinela`); escena e integración por Claude. Validar: Centinela realiza estados en escena |
 | F2-02 | Implementar neutralización ambiental (caída/colisión) | AIA | F1-05,F2-01 | Pendiente | Sin evidencia; validar: No requiere disparo directo; eventos reproducibles |
 | F2-03 | Diseñar un encuentro con al menos dos soluciones | DES | F2-02 | Pendiente | Sin evidencia; validar: Dos soluciones diferentes probadas sin guion rígido |
 | F2-04 | Crear 2 estabilizadores interactivos y objetivo común | DES | F1-05 | Pendiente | Sin evidencia; validar: Ambos pueden activarse sin bloquearse |
