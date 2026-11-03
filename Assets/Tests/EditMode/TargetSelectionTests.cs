@@ -300,6 +300,44 @@ namespace Fracture.Tests.EditMode
             Assert.That(selector.Current.Reason, Is.EqualTo(TargetQueryReason.OutOfRange));
         }
 
+        [Test]
+        public void Highlight_DeselectionPreservesCurrentGravityEmissionAndOriginalBaseColor()
+        {
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            _created.Add(material);
+            GameObject box = Box(4f, manipulable: true);
+            var renderer = box.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            int baseColor = Shader.PropertyToID("_BaseColor");
+            int emission = Shader.PropertyToID("_EmissionColor");
+            var block = new MaterialPropertyBlock();
+            block.SetColor(baseColor, Color.magenta);
+            renderer.SetPropertyBlock(block);
+            LocalTargetSelector selector = Selector();
+            var highlighter = CreateObject("Highlight").AddComponent<TargetHighlighter>();
+            SetField(highlighter, "_selector", selector);
+            CallLifecycle(highlighter, "OnEnable");
+            Refresh(selector);
+            // El escritor de gravedad modifica emisión mientras el resaltado está activo.
+            renderer.GetPropertyBlock(block, 0);
+            block.SetColor(emission, Color.blue * 2f);
+            renderer.SetPropertyBlock(block, 0);
+            selector.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            Refresh(selector);
+            renderer.GetPropertyBlock(block, 0);
+            Assert.That(block.GetColor(baseColor), Is.EqualTo(Color.magenta));
+            Assert.That(block.GetColor(emission), Is.EqualTo(Color.blue * 2f));
+            // Al terminar el efecto no debe reaparecer la emisión guardada al seleccionar.
+            renderer.GetPropertyBlock(block, 0);
+            block.SetColor(emission, Color.black);
+            renderer.SetPropertyBlock(block, 0);
+            selector.transform.rotation = Quaternion.identity;
+            Refresh(selector);
+            CallLifecycle(highlighter, "OnDisable");
+            renderer.GetPropertyBlock(block, 0);
+            Assert.That(block.GetColor(emission), Is.EqualTo(Color.black));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void Highlight_RestoresExistingMaterialBlockOnDeselectionDestructionAndDisable(bool perMaterial)

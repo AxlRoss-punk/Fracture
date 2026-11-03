@@ -1,3 +1,4 @@
+using System;
 using Fracture.Contracts;
 using UnityEngine;
 using EntityId = Fracture.Contracts.EntityId;
@@ -16,6 +17,9 @@ namespace Fracture.Physics
         private bool _gravityActive, _originalUseGravity;
         private float _originalDamping, _gravityFactor, _maxRiseSpeed;
         private double _gravityExpiresAt;
+        private float _gravityDuration;
+        public GravityEffectState GravityState => new GravityEffectState(_gravityActive, _gravityExpiresAt, _gravityDuration);
+        public event Action<GravityEffectState> GravityStateChanged;
         public bool HasGravityEffect => _gravityActive;
         public double GravityExpiresAt => _gravityExpiresAt;
         public EntityId Id { get; private set; }
@@ -73,8 +77,10 @@ namespace Fracture.Physics
                 _gravityActive = true;
             }
             _gravityExpiresAt = manipulation.Time + manipulation.Duration;
+            _gravityDuration = manipulation.Duration;
             LimitRiseSpeed(body);
             body.WakeUp();
+            GravityStateChanged?.Invoke(GravityState);
             return new ManipulationResult(ActionReason.Accepted);
         }
 
@@ -125,6 +131,8 @@ namespace Fracture.Physics
             _gravityActive = false;
             _gravityExpiresAt = 0;
             _gravityBody = null;
+            _gravityDuration = 0f;
+            GravityStateChanged?.Invoke(GravityState);
         }
 
         internal void Bind(ManipulationRegistry registry, EntityId id)
