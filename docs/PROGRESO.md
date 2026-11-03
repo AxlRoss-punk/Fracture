@@ -2,13 +2,13 @@
 
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
-**Fecha:** 2026-11-02  
-**Estado real:** fase F0 completa; F1-01 a F1-06 completadas: movimiento, apuntado, empuje, gravedad, combinación, recuperación de objetos y HUD con retícula, recarga, mensajes y brillo de efecto (probado en Unity y por el usuario). Falta el acta de prueba de F1 (F1-07).  
-**Siguiente tarea:** F1-07 (prueba offline de física y controles; cierra la fase F1)  
+**Fecha:** 2026-11-03  
+**Estado real:** fases F0 y F1 completas: juego offline de un jugador con movimiento, apuntado, empuje, gravedad, combinación, recuperación de objetos y HUD, verificado en el acta F1-07 (31/32 casos; FPS pendiente para la build). Aún no hay Centinela, misión ni red.  
+**Siguiente tarea:** F2-01 (Centinela: patrulla, detección y persecución)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
-- MVP (F0–F4): 12 tareas completadas (fase F0 y F1-01 a F1-06).
+- MVP (F0–F4): 13 tareas completadas (fases F0 y F1).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver la columna Commit de la bitácora (cierre de F0 en la rama `claude/F0-05-escena-sandbox`).
 
@@ -17,7 +17,7 @@
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/`
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F0/EVIDENCIAS.md`
-- Riesgos: R-2 de F1-01 antes de F3-04 (el conductor ya fija el yaw en el paso); R-1 vigilado; balance B-1 y B-2 pendientes para F2-03/F2-07; Fusion 2.1.3 sin probar en el proyecto (F3-01).
+- Riesgos: R-2 de F1-01 antes de F3-04; balance B-1 y B-2 para F2-03/F2-07; rendimiento sin medir en build (P-32 → F4-05); Fusion 2.1.3 sin probar en el proyecto (F3-01).
 
 ## Bitácora (agregar entradas con fecha y hora)
 | Fecha | Tarea ID | Agente | Cambios reales | Pruebas/evidencia | Estado | Commit |
@@ -43,6 +43,7 @@
 | 2026-11-02 | F1-04 | Codex (código) + Claude (diseño, integración, balance y pruebas) | Claude fijó las reglas (D-021): gravedad por objeto -0,15, 5 s, recarga 1,5 s, masa máx. 100 kg, refresco sin acumular, teclas 1/2. Codex: gravedad temporal con restauración en `ManipulableBody`/registro/mundo, `AbilityService` multi-habilidad, `AbilitySelection`, selección en `PlayerInputFrame`, 30 pruebas (54b5f15, commit de Claude). Claude: `AbilityData_Gravedad`, conexión de Previous/Next y composición, ascenso máx. bajado de 1,5 a 0,5 m/s (014a2a1) | 101/101 EditMode; Play con muestreo por frame: restauración exacta al vencer; 7,34 m con 1,5 m/s (superaba las paredes) → 0,5 m/s; caja de 60 kg con gravedad + empuje: 3,98 m (0,10 m sin gravedad), máx. 2,45 m de subida. Ejecución doble de UnityMCP confirmada y neutralizada. Revisión de Claude: sin hallazgos medios/altos; Codex `de25762..014a2a1`: sin hallazgos, riesgo medio de contención → F1-05. Usuario: correcto. Evidencias: `docs/QA/F1/F1-04_EVIDENCIAS.md` | Completado | rama `claude/F1-04-base` |
 | 2026-11-02 | F1-05 | Codex (código y corrección) + Claude (reglas, base, integración y pruebas) | Claude: reglas de límites y recuperación, capa Jugador excluida del apuntado, `VolumenJugable` (7fe3687), conexión y `ManipulableData_Caja` (c597ef8). Codex: `BodyRecovered`, `ManipulableData`, `BodyRecovery`, recuperación en registro/mundo, 22 pruebas (27d785b); corrección de tolerancia por contactos de apoyo originales y 5 pruebas (cb099cb) | Unity: 122/123 al integrar (contacto con el suelo bloqueaba la recuperación, riesgo señalado por Claude); tolerancia de Claude → revisión de Codex `40b8ff4..c597ef8`: hallazgo medio (permitía solapar ≤ 2 cm) → corrección de Codex → **128/128**. Play: foso, fuera del laboratorio y caja de 60 kg vuelven al origen; techo cancela la gravedad y cae donde está. Usuario: correcto. Evidencias: `docs/QA/F1/F1-05_EVIDENCIAS.md` | Completado | rama `claude/F1-05-base` |
 | 2026-11-02 | F1-06 | Codex (código) + Claude (diseño, HUD en el Editor, integración y pruebas) | Claude: `Fracture.UI`, TextMeshPro, emisión en `M_Manipulable`, estructura del HUD (4358087, 4d81d9f), conexión y `ReticleView._parts` (3290808). Codex: `HudPresenter`, `AbilitySlotView`, `ReticleView`, `ActionMessageView`, `HudPresentation`, `ISimulationClock`, `GravityEffectState`, `GravityGlowPresenter`, `OfflineHudComposition`, preservación de emisión en el resaltador, 40 pruebas (229dc98) | 168/168 EditMode; Play: retícula blanca/celeste, recarga 1,00→0,33→0, mensaje 1,2 s medido, brillo violeta encendido/apagado, capturas revisadas, 0 errores. Hipótesis propia de relojes descartada midiendo. Revisión de Codex `5e55bd1..3290808`: sin hallazgos (punto decimal: baja). Usuario: correcto; su observación sobre la caja grande produjo D-022 (192280a, c127218; 196/196). Evidencias: `docs/QA/F1/F1-06_EVIDENCIAS.md` | Completado | rama `claude/F1-06-base` |
+| 2026-11-03 | F1-07 | Codex (plan) + Claude (ejecución y acta) + usuario (manual) | `docs/QA/F1/PLAN_F1-07.md` (32 casos A/M/E con tolerancias fijadas antes de ejecutar) y `docs/QA/F1/ACTA_F1-07.md` | 196/196 EditMode; 31 aprobados y P-32 no verificado (Editor sin foco; se mide en la build). 7 intentos inválidos por errores de preparación o del instrumento de Claude, documentados y repetidos; ningún fallo reproducible del juego. Usuario: «todas las pruebas exitosas» | Completado | rama `claude/F1-07-acta` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
