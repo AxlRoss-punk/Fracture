@@ -26,3 +26,6 @@ El usuario probó tecla 2 + clic (la caja flota, sube despacio y cae al terminar
 ## 4. Pendientes
 - **B-2 (balance):** valores de `_SO/Gameplay/AbilityData_Gravedad` (ascenso 0,5 m/s, duración 5 s, recarga 1,5 s) a revisar en F2-03/F2-07.
 - **Contención (Codex, riesgo medio):** renovar el efecto cada 1,5 s permite seguir subiendo; el límite es de velocidad, no de altura. Se resuelve en **F1-05** con un volumen de recuperación que cubra todo el espacio jugable, incluido el límite superior.
+
+## 5. Ajuste posterior (D-022, 2026-11-02)
+Observación del usuario durante F1-06: «la caja más grande fue levantada como si nada». Los objetos pesados ahora flotan más despacio (escala 25 kg / masa, mínimo 0,25). 196/196 EditMode. Play, caja de 60 kg con gravedad + empuje: sube **1,03 m** (antes 2,45) y se desplaza **3,66 m** (antes 3,98; sin gravedad 0,10); estado restaurado al vencer.
