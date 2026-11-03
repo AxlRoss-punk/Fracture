@@ -5,6 +5,9 @@
         "Fracture.Contracts",
         "Fracture.Gameplay",
         "Fracture.Physics",
+        "Fracture.UI",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

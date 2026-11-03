@@ -875,6 +875,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 338353435}
+  - component: {fileID: 338353436}
   m_Layer: 5
   m_Name: Reticula
   m_TagString: Untagged
@@ -904,6 +905,24 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 24, y: 24}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &338353436
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338353434}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c01a0b087ccad84ab506c8d067ad4cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ReticleView
+  _image: {fileID: 104231069}
+  _parts:
+  - {fileID: 855650411}
+  - {fileID: 190593210}
+  _normalColor: {r: 1, g: 1, b: 1, a: 1}
+  _validColor: {r: 0, g: 1, b: 1, a: 1}
 --- !u!1 &357100608
 GameObject:
   m_ObjectHideFlags: 0
@@ -1318,6 +1337,7 @@ GameObject:
   - component: {fileID: 473229127}
   - component: {fileID: 473229126}
   - component: {fileID: 473229125}
+  - component: {fileID: 473229128}
   m_Layer: 5
   m_Name: HUD
   m_TagString: Untagged
@@ -1394,6 +1414,22 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!114 &473229128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 473229124}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b076f58a9ffc2eb41be32769a3bd88d3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.HudPresenter
+  _push: {fileID: 1322173769}
+  _gravity: {fileID: 931971503}
+  _reticle: {fileID: 338353436}
+  _message: {fileID: 504464360}
 --- !u!1 &480775870
 GameObject:
   m_ObjectHideFlags: 0
@@ -1552,6 +1588,8 @@ GameObject:
   - component: {fileID: 504464357}
   - component: {fileID: 504464359}
   - component: {fileID: 504464358}
+  - component: {fileID: 504464361}
+  - component: {fileID: 504464360}
   m_Layer: 5
   m_Name: Mensaje
   m_TagString: Untagged
@@ -1678,6 +1716,33 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 504464356}
   m_CullTransparentMesh: 1
+--- !u!114 &504464360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 504464356}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
+  _text: {fileID: 504464358}
+  _group: {fileID: 504464361}
+  _duration: 1.2
+--- !u!225 &504464361
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 504464356}
+  m_Enabled: 1
+  m_Alpha: 0
+  m_Interactable: 0
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
 --- !u!1 &505102372
 GameObject:
   m_ObjectHideFlags: 0
@@ -1867,6 +1932,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Caja_01
       objectReference: {fileID: 0}
+    - target: {fileID: 4700003351491276286, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+      propertyPath: _clockSource
+      value: 
+      objectReference: {fileID: 1088194825}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -2015,6 +2084,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Caja_02
       objectReference: {fileID: 0}
+    - target: {fileID: 4700003351491276286, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+      propertyPath: _clockSource
+      value: 
+      objectReference: {fileID: 1088194825}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -2047,6 +2120,7 @@ GameObject:
   - component: {fileID: 580276737}
   - component: {fileID: 580276736}
   - component: {fileID: 580276735}
+  - component: {fileID: 580276738}
   m_Layer: 0
   m_Name: Sistemas_Offline
   m_TagString: Untagged
@@ -2112,6 +2186,22 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &580276738
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 580276734}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d780aa66c01b06409348b67024587b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineHudComposition
+  _driver: {fileID: 1088194825}
+  _targets: {fileID: 580276735}
+  _selector: {fileID: 1088194829}
+  _hud: {fileID: 473229128}
 --- !u!1 &585412300
 GameObject:
   m_ObjectHideFlags: 0
@@ -3392,6 +3482,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 931971502}
+  - component: {fileID: 931971503}
   m_Layer: 5
   m_Name: Casilla_Gravedad
   m_TagString: Untagged
@@ -3423,6 +3514,21 @@ RectTransform:
   m_AnchoredPosition: {x: 110, y: 0}
   m_SizeDelta: {x: 200, y: 110}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &931971503
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 931971501}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88d8ee7851267644eae0684252aa329c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.AbilitySlotView
+  _selection: {fileID: 2075706389}
+  _cooldownFill: {fileID: 72577204}
+  _seconds: {fileID: 505102374}
 --- !u!1 &934575028
 GameObject:
   m_ObjectHideFlags: 0
@@ -3992,6 +4098,10 @@ PrefabInstance:
       propertyPath: m_Mass
       value: 25
       objectReference: {fileID: 0}
+    - target: {fileID: 4700003351491276286, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+      propertyPath: _clockSource
+      value: 
+      objectReference: {fileID: 1088194825}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4209,6 +4319,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1322173768}
+  - component: {fileID: 1322173769}
   m_Layer: 5
   m_Name: Casilla_Empuje
   m_TagString: Untagged
@@ -4240,6 +4351,21 @@ RectTransform:
   m_AnchoredPosition: {x: -110, y: 0}
   m_SizeDelta: {x: 200, y: 110}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1322173769
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1322173767}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88d8ee7851267644eae0684252aa329c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.AbilitySlotView
+  _selection: {fileID: 1230733424}
+  _cooldownFill: {fileID: 532770529}
+  _seconds: {fileID: 675668240}
 --- !u!1001 &1342049707
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4308,6 +4434,10 @@ PrefabInstance:
       propertyPath: m_Mass
       value: 60
       objectReference: {fileID: 0}
+    - target: {fileID: 4700003351491276286, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+      propertyPath: _clockSource
+      value: 
+      objectReference: {fileID: 1088194825}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4605,6 +4735,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Caja_03
       objectReference: {fileID: 0}
+    - target: {fileID: 4700003351491276286, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
+      propertyPath: _clockSource
+      value: 
+      objectReference: {fileID: 1088194825}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
