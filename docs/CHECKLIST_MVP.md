@@ -7,8 +7,8 @@
 ## Resumen
 - Total tareas: 43
 - Completadas: 13
-- Actuales: F2-01 (En revisión: falta la prueba manual del usuario)
-- Próxima tarea: F2-02 (neutralización ambiental) tras F2-01. Fase F1 completa.
+- Actuales: F2-01 (En revisión: falta la prueba manual del usuario); F2-02 (En curso)
+- Próxima tarea: F2-03 (encuentro con dos soluciones) tras F2-02. Fase F1 completa.
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -28,7 +28,7 @@
 | F1-06 | Agregar efectos temporales y estado visible de habilidades | UI | F1-03,F1-04 | Completado | 2026-11-02: código de Codex (229dc98) + HUD e integración de Claude (4d81d9f, 3290808); 168/168 (196/196 tras D-022); Play: retícula, casillas, recarga, mensajes y brillo violeta correctos, capturas revisadas; prueba manual del usuario OK (dio lugar a D-022). Ver `docs/QA/F1/F1-06_EVIDENCIAS.md` |
 | F1-07 | Prueba offline de física y controles | QA | F1-01..F1-06 | Completado | 2026-11-03: plan de Codex (1cab32e) ejecutado por Claude; variantes P-16/P-17/P-22/P-28/P-29 y evidencias crudas completadas tras la primera revisión en lote de Codex; P-32 (FPS en el Editor con foco estricto) repetido con serie por frame tras la segunda revisión (475,5 / 464,0 / 469,1 FPS medios en el Editor); tercera revisión de Codex sin hallazgos bloqueantes; 32/32 aprobados; 196/196 EditMode; 0 errores; prueba manual del usuario «todas las pruebas exitosas». Ver `docs/QA/F1/ACTA_F1-07.md` |
 | F2-01 | Crear IA básica de Centinela: patrulla, detecta, persigue | AIA | F0-05 | En revisión | 2026-11-03: diseño de Claude (D-021); código de Codex (b0d5b23, fcf68ff) revisado por Claude; escena, datos, prefab e integración de Claude revisados por Codex (sin bloqueantes); 307/307 EditMode; Play: patrulla, detección 0,32 s, persecución 3,80 m/s, búsqueda, proximidad, oclusión y sin atascos; 0 errores. Falta la prueba manual del usuario. Ver `docs/QA/F2/F2-01_EVIDENCIAS.md` |
-| F2-02 | Implementar neutralización ambiental (caída/colisión) | AIA | F1-05,F2-01 | Pendiente | Sin evidencia; validar: No requiere disparo directo; eventos reproducibles |
+| F2-02 | Implementar neutralización ambiental (caída/colisión) | AIA | F1-05,F2-01 | En curso | 2026-11-03: iniciada sobre la rama de F2-01 mientras espera la prueba manual (opción A aprobada por el usuario). Diseño de Claude (D-021); código delegado a Codex. Validar: No requiere disparo directo; eventos reproducibles |
 | F2-03 | Diseñar un encuentro con al menos dos soluciones | DES | F2-02 | Pendiente | Sin evidencia; validar: Dos soluciones diferentes probadas sin guion rígido |
 | F2-04 | Crear 2 estabilizadores interactivos y objetivo común | DES | F1-05 | Pendiente | Sin evidencia; validar: Ambos pueden activarse sin bloquearse |
 | F2-05 | Programar victoria, fallo y reinicio desde checkpoint | GMP | F2-03,F2-04 | Pendiente | Sin evidencia; validar: Se completa/reintenta solo, sin callejones sin salida |

@@ -4,7 +4,7 @@
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-03  
 **Estado real:** fase F0 completa; fase F1 completa (F1-07: 32/32 casos aprobados con evidencia y revisión en lote de Codex sin hallazgos bloqueantes). Juego offline de un jugador funcional; aún no hay Centinela, misión ni red.  
-**Siguiente tarea:** F2-02 (neutralización ambiental) tras F2-01  
+**Siguiente tarea:** F2-03 (encuentro con dos soluciones) tras F2-02  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
@@ -13,7 +13,7 @@
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Sesión actual
-- Tarea activa: F2-01 en revisión (Centinela; solo falta la prueba manual del usuario, aplazada por él)
+- Tareas activas: F2-01 en revisión (solo falta la prueba manual del usuario, aplazada por él); F2-02 en curso sobre la rama de F2-01 (opción A aprobada por el usuario)
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/` y de F1 en `docs/QA/F1/` (incluidas `evidencias/` 01–19)
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F1/ACTA_F1-07.md`
