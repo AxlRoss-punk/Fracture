@@ -11,6 +11,30 @@ namespace Fracture.Physics
             new Dictionary<ManipulableBody, EntityId>();
         private ulong _lastId;
         private bool _disposed;
+        private bool _hasStep;
+        private ulong _lastTick;
+        private double _lastTime;
+
+        /// <summary>Un paso por tick, elegido exclusivamente por el conductor de autoridad.</summary>
+        public void Simulate(in SimulationStep step)
+        {
+            if (_disposed || step.DeltaTime <= 0f
+                || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime)))
+                return;
+            _hasStep = true;
+            _lastTick = step.Tick;
+            _lastTime = step.Time;
+            foreach (ManipulableBody body in _ids.Keys)
+                if (body)
+                    body.Simulate(step);
+        }
+
+        public void RestoreAll()
+        {
+            foreach (ManipulableBody body in _ids.Keys)
+                if (body)
+                    body.RestoreGravity();
+        }
 
         public EntityId Register(ManipulableBody body)
         {

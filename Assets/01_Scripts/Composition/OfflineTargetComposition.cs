@@ -1,3 +1,4 @@
+using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fracture.Physics;
 using UnityEngine;
@@ -11,18 +12,24 @@ namespace Fracture.Offline
         [SerializeField] private LocalTargetSelector _selector;
         [SerializeField] private Transform _cameraPivot;
         [SerializeField] private AbilityData _ability;
+        [SerializeField] private AbilityData _gravityAbility;
+        [SerializeField] private PlayerInputReader _input;
         [SerializeField] private ManipulableBody[] _initialBodies;
         private ManipulationRegistry _registry;
         public RaycastManipulationWorld World => _world;
         public Transform CameraPivot => _cameraPivot;
         public AbilityData Ability => _ability;
+        public AbilityData GravityAbility => _gravityAbility;
+        public PlayerInputReader Input => _input;
         public bool IsReady => isActiveAndEnabled && _registry != null;
 
         private void OnEnable()
         {
-            if (!_world || !_selector || !_cameraPivot || !_ability || !_ability.IsValid)
+            if (!_world || !_selector || !_cameraPivot || !_input
+                || !_ability || !_ability.IsValid || _ability.Kind != AbilityKind.Push
+                || !_gravityAbility || !_gravityAbility.IsValid || _gravityAbility.Kind != AbilityKind.Gravity)
             {
-                Debug.LogError("OfflineTargetComposition requiere mundo, selector, pivote y AbilityData válidos.", this);
+                Debug.LogError("OfflineTargetComposition requiere mundo, selector, pivote, entrada y datos de empuje/gravedad válidos.", this);
                 enabled = false;
                 return;
             }
@@ -33,10 +40,17 @@ namespace Fracture.Offline
                         _registry.Register(body);
             _world.Initialize(_registry);
             _selector.Initialize(_world, _cameraPivot, _ability);
+            _input.SelectedAbilityChanged += OnSelectedAbilityChanged;
+            OnSelectedAbilityChanged(_input.SelectedAbility);
         }
+
+        private void OnSelectedAbilityChanged(AbilityKind kind)
+            => _selector.SetAbility(kind == AbilityKind.Gravity ? _gravityAbility : _ability);
 
         private void OnDisable()
         {
+            if (_input)
+                _input.SelectedAbilityChanged -= OnSelectedAbilityChanged;
             if (_registry == null)
                 return;
             if (_selector)

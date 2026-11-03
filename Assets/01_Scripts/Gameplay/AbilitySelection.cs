@@ -1,0 +1,23 @@
+using System;
+using Fracture.Contracts;
+
+namespace Fracture.Gameplay
+{
+    /// <summary>Selección directa del mapa Player: Previous (1) y Next (2), sin ciclo.</summary>
+    public sealed class AbilitySelection
+    {
+        public AbilityKind Selected { get; private set; } = AbilityKind.Push;
+        public event Action<AbilityKind> SelectedAbilityChanged;
+
+        public void SelectPrevious() => Select(AbilityKind.Push);
+        public void SelectNext() => Select(AbilityKind.Gravity);
+
+        private void Select(AbilityKind kind)
+        {
+            if (Selected == kind)
+                return;
+            Selected = kind;
+            SelectedAbilityChanged?.Invoke(kind);
+        }
+    }
+}
