@@ -3,12 +3,12 @@
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-02  
-**Estado real:** fase F0 completa; F1-01 a F1-04 completadas: el jugador se mueve, apunta y usa las dos habilidades del MVP (empuje y gravedad), incluida su combinación (probado en Unity y por el usuario).  
-**Siguiente tarea:** F1-05 (capas, masas, límites y recuperación de objetos; incluye la contención vertical señalada en F1-04)  
+**Estado real:** fase F0 completa; F1-01 a F1-05 completadas: movimiento, apuntado, empuje, gravedad, su combinación y recuperación de objetos perdidos (probado en Unity y por el usuario). Falta el estado visible (F1-06) y el acta de prueba de F1 (F1-07).  
+**Siguiente tarea:** F1-06 (retícula, habilidad activa, efecto y recarga visibles)  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
-- MVP (F0–F4): 10 tareas completadas (fase F0 y F1-01 a F1-04).
+- MVP (F0–F4): 11 tareas completadas (fase F0 y F1-01 a F1-05).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver la columna Commit de la bitácora (cierre de F0 en la rama `claude/F0-05-escena-sandbox`).
 
@@ -17,7 +17,7 @@
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/`
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F0/EVIDENCIAS.md`
-- Riesgos: R-2 de F1-01 antes de F3-04 (el conductor ya fija el yaw en el paso); R-1 vigilado; balance B-1 y B-2 pendientes para F2-03/F2-07; contención de objetos flotantes (renovar la gravedad permite seguir subiendo) a resolver en F1-05; Fusion 2.1.3 sin probar en el proyecto (F3-01).
+- Riesgos: R-2 de F1-01 antes de F3-04 (el conductor ya fija el yaw en el paso); R-1 vigilado; balance B-1 y B-2 pendientes para F2-03/F2-07; Fusion 2.1.3 sin probar en el proyecto (F3-01).
 
 ## Bitácora (agregar entradas con fecha y hora)
 | Fecha | Tarea ID | Agente | Cambios reales | Pruebas/evidencia | Estado | Commit |
@@ -41,6 +41,7 @@
 | 2026-11-02 | F1-02 | Codex (código) + Claude (base, integración y pruebas) | Claude: `Fracture.Physics`, capa Manipulable (4744462), prefab `Caja_Manipulable` (7f32e0c). Codex: contratos `EntityId`, `ManipulationCapabilities`, `IManipulable`, `TargetQuery(Result)`, `IManipulationWorld`; `ManipulableBody`, `ManipulationRegistry`, `RaycastManipulationWorld`; `AbilityData`, `LocalTargetSelector`, `TargetHighlighter`; `OfflineTargetComposition`; 25 pruebas (bc56a31, commit hecho por Claude). Claude: conexión en escena, `AbilityData_Empuje`, arreglo de 2 pruebas (f0e90a6) | 39/39 EditMode; Play: 6 casos correctos (válido, pared, suelo, fuera de alcance, oclusión por muro, resaltado), 0 errores; prueba manual del usuario OK. Revisión de Claude al código: sin hallazgos medios/altos; revisión de Codex `94c59c0..f0e90a6`: sin hallazgos. Defecto propio repetido (`_ability` vacío por cargar el asset antes de abrir la escena) corregido y anotado. Evidencias: `docs/QA/F1/F1-02_EVIDENCIAS.md` | Completado | rama `claude/F1-02-base` |
 | 2026-11-02 | F1-03 | Codex (código) + Claude (base, integración y pruebas) | Codex: `AbilityKind`, `PlayerId`, `CommandId`, `AbilityRequest`, `ActionResult`, `AbilityState`, `ValidatedManipulation`, `ManipulationResult`, `IManipulationWorld.Apply`; `AbilityService`; empuje en `ManipulableBody`/`RaycastManipulationWorld`; conductor con flanco de uso; 32 pruebas (9e002ea, commit de Claude). Claude: CCD en el prefab (2b97531), conexión de `Attack` y `_targets`, valores de `AbilityData_Empuje` (36ac353) | 71/71 EditMode; Play: Δv exacta 8,00/3,20/1,33 m/s, recarga, duplicados, límite 12 m/s, caja a 12 m/s detenida por la pared este (borde 14,73 < 15). Revisión de Claude: sin hallazgos medios/altos (dirección vertical a evaluar); revisión de Codex `822ea0a..36ac353`: sin hallazgos, recomienda conservar la componente vertical. Usuario: funciona; caja de 60 kg casi no se mueve (~0,10 m por empuje) → balance B-1. Evidencias: `docs/QA/F1/F1-03_EVIDENCIAS.md` | Completado | rama `claude/F1-03-base` |
 | 2026-11-02 | F1-04 | Codex (código) + Claude (diseño, integración, balance y pruebas) | Claude fijó las reglas (D-021): gravedad por objeto -0,15, 5 s, recarga 1,5 s, masa máx. 100 kg, refresco sin acumular, teclas 1/2. Codex: gravedad temporal con restauración en `ManipulableBody`/registro/mundo, `AbilityService` multi-habilidad, `AbilitySelection`, selección en `PlayerInputFrame`, 30 pruebas (54b5f15, commit de Claude). Claude: `AbilityData_Gravedad`, conexión de Previous/Next y composición, ascenso máx. bajado de 1,5 a 0,5 m/s (014a2a1) | 101/101 EditMode; Play con muestreo por frame: restauración exacta al vencer; 7,34 m con 1,5 m/s (superaba las paredes) → 0,5 m/s; caja de 60 kg con gravedad + empuje: 3,98 m (0,10 m sin gravedad), máx. 2,45 m de subida. Ejecución doble de UnityMCP confirmada y neutralizada. Revisión de Claude: sin hallazgos medios/altos; Codex `de25762..014a2a1`: sin hallazgos, riesgo medio de contención → F1-05. Usuario: correcto. Evidencias: `docs/QA/F1/F1-04_EVIDENCIAS.md` | Completado | rama `claude/F1-04-base` |
+| 2026-11-02 | F1-05 | Codex (código y corrección) + Claude (reglas, base, integración y pruebas) | Claude: reglas de límites y recuperación, capa Jugador excluida del apuntado, `VolumenJugable` (7fe3687), conexión y `ManipulableData_Caja` (c597ef8). Codex: `BodyRecovered`, `ManipulableData`, `BodyRecovery`, recuperación en registro/mundo, 22 pruebas (27d785b); corrección de tolerancia por contactos de apoyo originales y 5 pruebas (cb099cb) | Unity: 122/123 al integrar (contacto con el suelo bloqueaba la recuperación, riesgo señalado por Claude); tolerancia de Claude → revisión de Codex `40b8ff4..c597ef8`: hallazgo medio (permitía solapar ≤ 2 cm) → corrección de Codex → **128/128**. Play: foso, fuera del laboratorio y caja de 60 kg vuelven al origen; techo cancela la gravedad y cae donde está. Usuario: correcto. Evidencias: `docs/QA/F1/F1-05_EVIDENCIAS.md` | Completado | rama `claude/F1-05-base` |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.

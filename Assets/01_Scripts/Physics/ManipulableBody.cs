@@ -9,6 +9,8 @@ namespace Fracture.Physics
     {
         [SerializeField] private ManipulationCapabilities _capabilities =
             ManipulationCapabilities.Push | ManipulationCapabilities.Gravity;
+        [SerializeField] private ManipulableData _data;
+        private BodyRecovery _recovery;
         private ManipulationRegistry _registry;
         private Rigidbody _gravityBody;
         private bool _gravityActive, _originalUseGravity;
@@ -17,7 +19,8 @@ namespace Fracture.Physics
         public bool HasGravityEffect => _gravityActive;
         public double GravityExpiresAt => _gravityExpiresAt;
         public EntityId Id { get; private set; }
-        public ManipulationCapabilities Capabilities => _capabilities;
+        // El respaldo conserva prefabs de F1-04; la recuperación requiere datos válidos asignados.
+        public ManipulationCapabilities Capabilities => _data ? _data.Capabilities : _capabilities;
 
         internal bool BelongsTo(ManipulationRegistry registry) => _registry == registry;
         internal bool IsRegistered => _registry != null;
@@ -91,6 +94,15 @@ namespace Fracture.Physics
             _gravityBody.WakeUp();
         }
 
+        internal bool SimulateRecovery(Bounds bounds, in SimulationStep step, out BodyRecovered recovered)
+        {
+            recovered = default;
+            Rigidbody body = GetComponent<Rigidbody>();
+            return isActiveAndEnabled && body && !body.isKinematic && _recovery != null
+                && _data && _data.IsValid
+                && _recovery.Simulate(this, body, _data, bounds, step, out recovered);
+        }
+
         private void LimitRiseSpeed(Rigidbody body)
         {
             Vector3 velocity = body.linearVelocity;
@@ -121,6 +133,7 @@ namespace Fracture.Physics
                 RestoreGravity();
             _registry = registry;
             Id = id;
+            _recovery = registry != null ? new BodyRecovery(GetComponent<Rigidbody>()) : null;
         }
 
         private void OnDisable() => RestoreGravity();

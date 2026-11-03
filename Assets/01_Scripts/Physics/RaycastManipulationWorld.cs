@@ -11,21 +11,36 @@ namespace Fracture.Physics
         [SerializeField] private LayerMask _solidLayers = ~0;
         [Tooltip("Capas permitidas para el collider alcanzado de un cuerpo manipulable.")]
         [SerializeField] private LayerMask _targetLayers;
+        [Tooltip("Solo se leen sus bounds; no se usan callbacks de trigger.")]
+        [SerializeField] private BoxCollider _playableVolume;
         private ManipulationRegistry _registry;
+        public event Action<BodyRecovered> BodyRecovered;
 
         public void Initialize(ManipulationRegistry registry)
-            => _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+        {
+            if (registry == null)
+                throw new ArgumentNullException(nameof(registry));
+            if (_registry != null)
+                _registry.BodyRecovered -= OnBodyRecovered;
+            _registry = registry;
+            _registry.BodyRecovered += OnBodyRecovered;
+        }
+
+        private void OnBodyRecovered(BodyRecovered recovered) => BodyRecovered?.Invoke(recovered);
 
         public void Release()
         {
             _registry?.RestoreAll();
+            if (_registry != null)
+                _registry.BodyRecovered -= OnBodyRecovered;
             _registry = null;
         }
 
         public void Simulate(in SimulationStep step)
         {
             if (isActiveAndEnabled)
-                _registry?.Simulate(step);
+                _registry?.Simulate(step, _playableVolume && _playableVolume.enabled
+                    && _playableVolume.gameObject.activeInHierarchy ? _playableVolume.bounds : (Bounds?)null);
         }
 
         public void RestoreEffects() => _registry?.RestoreAll();

@@ -154,3 +154,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
   _capabilities: 3
+  _data: {fileID: 11400000, guid: 74dab34bcd117334c8edc3bed41535b9, type: 2}
