@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Fracture.Offline
 {
     [DisallowMultipleComponent]
-    public sealed class OfflineSimulationDriver : MonoBehaviour
+    public sealed class OfflineSimulationDriver : MonoBehaviour, ISimulationClock
     {
         [SerializeField] private MonoBehaviour _motorComponent;
         [SerializeField] private PlayerInputReader _input;
@@ -15,6 +15,7 @@ namespace Fracture.Offline
         private IPlayerMotor _motor;
         private ulong _tick;
         private double _simulationTime;
+        public double SimulationTime => _simulationTime;
 
         private void Awake()
         {

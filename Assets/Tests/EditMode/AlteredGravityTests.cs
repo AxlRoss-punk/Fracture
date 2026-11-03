@@ -114,12 +114,12 @@ namespace Fracture.Tests.EditMode
             for (int tick = 0; tick < 240; ++tick)
             {
                 Step(tick);
-                Assert.That(_body.linearVelocity.y, Is.InRange(0f, 1.50001f));
+                Assert.That(_body.linearVelocity.y, Is.InRange(0f, 1.5f * (25f / 60f) + 0.00001f));
                 if (tick == 0)
                     Assert.That(_body.linearVelocity.y, Is.LessThan(0.1f));
             }
             Assert.That(_body.position.y, Is.GreaterThan(initialHeight + 1));
-            Assert.That(_body.linearVelocity.y, Is.GreaterThan(1.4f));
+            Assert.That(_body.linearVelocity.y, Is.GreaterThan(0.6f));
         }
 
         [TestCase(true)]
@@ -153,7 +153,7 @@ namespace Fracture.Tests.EditMode
             Assert.That(_body.linearDamping, Is.EqualTo(0.13f).Within(0.00001));
             _world.Simulate(new SimulationStep(100, 0.02f, 2));
             Assert.That(_body.linearVelocity.y,
-                Is.EqualTo(_originalGlobalGravity.y * -0.15f * 0.02f).Within(0.00001));
+                Is.EqualTo(_originalGlobalGravity.y * -0.15f * (25f / 60f) * 0.02f).Within(0.00001));
             _world.Simulate(new SimulationStep(250, 0.02f, 5));
             Assert.That(_target.HasGravityEffect, Is.True);
             _world.Simulate(new SimulationStep(350, 0.02f, 7));
@@ -234,7 +234,8 @@ namespace Fracture.Tests.EditMode
             _body.position = Origin + new Vector3(0, 0.01f, 4);
             Assert.That(Use(AbilityKind.Gravity, 1, 0).Accepted, Is.True);
             for (int tick = 0; tick < 60; ++tick) Step(tick);
-            Assert.That(_body.position.y, Is.GreaterThan(Origin.y + 0.5f));
+            Assert.That(_body.useGravity, Is.False);
+            Assert.That(_body.position.y, Is.GreaterThan(Origin.y + 0.3f));
             float z = _body.position.z;
             Assert.That(Use(AbilityKind.Push, 2, 1.2).Accepted, Is.True);
             Assert.That(_body.linearVelocity.z, Is.EqualTo(80f / 60f).Within(0.0001));
@@ -255,7 +256,7 @@ namespace Fracture.Tests.EditMode
             TargetQueryResult hit = _world.Query(query);
             Assert.That(_world.Apply(new ValidatedManipulation(new CommandId(new PlayerId(1), 2, 1),
                 hit.TargetId, query, hit.Point, 800, 12, 80, 0)).Accepted, Is.True);
-            Assert.That(_body.linearVelocity.y, Is.LessThanOrEqualTo(1.5f));
+            Assert.That(_body.linearVelocity.y, Is.EqualTo(1.5f * (25f / 60f)).Within(0.00001));
             Assert.That(_body.linearVelocity.z, Is.GreaterThan(1));
         }
 
@@ -282,6 +283,59 @@ namespace Fracture.Tests.EditMode
             UnityEngine.Physics.SyncTransforms();
             Assert.That(_world.Apply(prepared).Reason, Is.EqualTo(ActionReason.Blocked));
             Assert.That(_target.HasGravityEffect, Is.False);
+        }
+
+        [TestCase(10f, 25f, 0.25f, 1f)]
+        [TestCase(25f, 25f, 0.25f, 1f)]
+        [TestCase(60f, 25f, 0.25f, 25f / 60f)]
+        [TestCase(100f, 25f, 0.4f, 0.4f)]
+        [TestCase(100f, 10f, 0.25f, 0.25f)]
+        public void MassScale_AppliesToAccelerationAndRiseLimit_ThenRestores(
+            float mass, float referenceMass, float minRiseScale, float expectedScale)
+        {
+            _body.mass = mass;
+            SetField(_gravity, "_referenceMass", referenceMass);
+            SetField(_gravity, "_minRiseScale", minRiseScale);
+            Assert.That(Use(AbilityKind.Gravity, 1, 0).Accepted, Is.True);
+            Assert.That(_body.useGravity, Is.False);
+            _world.Simulate(new SimulationStep(1, 0.02f, 0.02));
+            Assert.That(_body.linearVelocity.y, Is.EqualTo(
+                _originalGlobalGravity.y * _gravity.GravityFactor * expectedScale * 0.02f).Within(0.00001));
+            // Una velocidad previa superior al límite también se recorta sin tocar el empuje horizontal.
+            _body.linearVelocity = new Vector3(2f, 10f, 3f);
+            _world.Simulate(new SimulationStep(2, 0.02f, 0.04));
+            Assert.That(_body.linearVelocity.y,
+                Is.EqualTo(_gravity.MaxRiseSpeed * expectedScale).Within(0.00001));
+            Assert.That(_body.linearVelocity.x, Is.EqualTo(2f));
+            Assert.That(_body.linearVelocity.z, Is.EqualTo(3f));
+            _world.Simulate(new SimulationStep(250, 0.02f, 5));
+            Assert.That(_target.HasGravityEffect, Is.False);
+            Assert.That(_body.useGravity, Is.True);
+            Assert.That(_body.linearDamping, Is.EqualTo(0.03f));
+            Assert.That(_body.angularDamping, Is.EqualTo(0.17f));
+            Assert.That(_body.mass, Is.EqualTo(mass));
+        }
+
+        [TestCase(true, 0f)]
+        [TestCase(true, -1f)]
+        [TestCase(true, float.NaN)]
+        [TestCase(true, float.PositiveInfinity)]
+        [TestCase(true, float.NegativeInfinity)]
+        [TestCase(false, 0f)]
+        [TestCase(false, -1f)]
+        [TestCase(false, float.NaN)]
+        [TestCase(false, float.PositiveInfinity)]
+        [TestCase(false, float.NegativeInfinity)]
+        [TestCase(false, 1.01f)]
+        public void PreparedGravity_RejectsInvalidMassBalance_BeforeChangingBody(bool reference, float value)
+        {
+            var query = new TargetQuery(Origin, Vector3.forward, 10, ManipulationCapabilities.Gravity);
+            TargetQueryResult hit = _world.Query(query);
+            var prepared = new ValidatedManipulation(new CommandId(new PlayerId(1), 1, 1),
+                hit.TargetId, query, hit.Point, 0, 0, 100, 0, 0, 5, -0.15f, 1.5f, 0.1f,
+                reference ? value : 25f, reference ? 0.25f : value);
+            Assert.That(_world.Apply(prepared).Reason, Is.EqualTo(ActionReason.Invalid));
+            AssertRestored();
         }
     }
 }

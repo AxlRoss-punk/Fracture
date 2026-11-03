@@ -1,3 +1,4 @@
+using System;
 using Fracture.Contracts;
 using UnityEngine;
 using EntityId = Fracture.Contracts.EntityId;
@@ -16,6 +17,9 @@ namespace Fracture.Physics
         private bool _gravityActive, _originalUseGravity;
         private float _originalDamping, _gravityFactor, _maxRiseSpeed;
         private double _gravityExpiresAt;
+        private float _gravityDuration;
+        public GravityEffectState GravityState => new GravityEffectState(_gravityActive, _gravityExpiresAt, _gravityDuration);
+        public event Action<GravityEffectState> GravityStateChanged;
         public bool HasGravityEffect => _gravityActive;
         public double GravityExpiresAt => _gravityExpiresAt;
         public EntityId Id { get; private set; }
@@ -66,15 +70,20 @@ namespace Fracture.Physics
                 _gravityBody = body;
                 _originalUseGravity = body.useGravity;
                 _originalDamping = body.linearDamping;
-                _gravityFactor = manipulation.GravityFactor;
-                _maxRiseSpeed = manipulation.MaxRiseSpeed;
+                // El peso ralentiza el ascenso sin recuperar la gravedad ni el apoyo contra el suelo.
+                float riseScale = Mathf.Clamp(manipulation.ReferenceMass / body.mass,
+                    manipulation.MinRiseScale, 1f);
+                _gravityFactor = manipulation.GravityFactor * riseScale;
+                _maxRiseSpeed = manipulation.MaxRiseSpeed * riseScale;
                 body.useGravity = false;
                 body.linearDamping = _originalDamping + manipulation.AdditionalDamping;
                 _gravityActive = true;
             }
             _gravityExpiresAt = manipulation.Time + manipulation.Duration;
+            _gravityDuration = manipulation.Duration;
             LimitRiseSpeed(body);
             body.WakeUp();
+            GravityStateChanged?.Invoke(GravityState);
             return new ManipulationResult(ActionReason.Accepted);
         }
 
@@ -88,7 +97,7 @@ namespace Fracture.Physics
                 RestoreGravity();
                 return;
             }
-            // Integra con el delta del conductor. La masa no cambia la aceleración gravitacional.
+            // Integra con el delta del conductor y el factor de ascenso ajustado por masa.
             _gravityBody.linearVelocity += UnityEngine.Physics.gravity * (_gravityFactor * step.DeltaTime);
             LimitRiseSpeed(_gravityBody);
             _gravityBody.WakeUp();
@@ -125,6 +134,8 @@ namespace Fracture.Physics
             _gravityActive = false;
             _gravityExpiresAt = 0;
             _gravityBody = null;
+            _gravityDuration = 0f;
+            GravityStateChanged?.Invoke(GravityState);
         }
 
         internal void Bind(ManipulationRegistry registry, EntityId id)
