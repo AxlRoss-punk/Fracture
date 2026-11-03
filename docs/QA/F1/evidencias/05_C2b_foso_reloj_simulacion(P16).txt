@@ -1,0 +1,6 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_C2b'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-16 foso 10 kg (reloj de simulación): fuera=0,52 recuperada=1,84 Δ=1,32 s
+P-16 foso 60 kg girando: fuera=0,94 recuperada=1,94 Δ=1,00 s
+(muestreo por frame del editor: resolución ≈ 1 frame; esperado 1,00 s + ≤1 paso + latencia de muestreo)

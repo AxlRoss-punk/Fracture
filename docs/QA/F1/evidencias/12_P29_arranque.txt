@@ -1,0 +1,4 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_29'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+arranque: msg='' fillEmpuje=0 fillGravedad=0 efectos_activos=0

@@ -1,0 +1,8 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_C4'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-18b gravedad aplicada sobre el techo (7,4 m): Accepted efecto_inmediato=True | Caja_03 final y=0,50 useGravity=True
+P-20 jugador sobre el origen de Caja_01: salió a 0,80 s; jugador se aparta a 4,30 s; recuperada a 5,20 s (esperado justo después de apartarse, no antes)
+P-20b Caja_04 invade 1 cm el origen de Caja_02: salió a 0,80 s; invasor retirado a 5,18 s; recuperada a 5,20 s
+P-28 dos cajas al foso en el mismo instante: ambas recuperadas=True separación final=2,48 m
+P-11 caja a 12 m/s contra el jugador: penetración_max=0,0000 m | caja final=(-1.00, 8.26, -14.58) finita=True | jugador se desplazó por el impacto=0,00 m | luego camina 1 s: 4,21 m

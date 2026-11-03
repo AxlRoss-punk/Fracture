@@ -1,0 +1,6 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_C5'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-19 borde del foso: Accepted+Accepted | y_min=-7,60 NaN=False | volvió a su origen=True (t=7,04) useGravity=True efecto=False
+P-20 jugador sobre el origen de Caja_01: salió=0,82 s, jugador se aparta=3,52 s, recuperada=3,54 s (Δ tras apartarse=0,02 s)
+P-21 Caja_02 pérdidas=3 recuperaciones=3 id=2 final_en_origen=True

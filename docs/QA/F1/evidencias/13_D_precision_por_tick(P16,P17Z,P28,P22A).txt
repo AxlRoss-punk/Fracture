@@ -1,0 +1,14 @@
+# Salida cruda de UnityMCP (execute_code), EditorPrefs 'fr_qa_D' | Unity 6000.5.6f1
+# Eventos BodyRecovered capturados con un manejador suscrito al evento real (id:tick). 1 tick = 0,02 s.
+# Consola de la sesión: 2 advertencias 'Setting linear/angular velocity of a kinematic body is not supported' causadas por el instrumento (poner() sobre Caja_Grande cinemática como bloqueador).
+
+P-22 A válido: Valid retícula=celeste | pared: BlockedByGeometry retícula=blanca | vacío: NoTarget retícula=blanca
+P-22 A recarga gravedad: t+0 fill=1,00 '1.5' | t+0,5 fill=0,67 '1.0' | t+1,0 fill=0,33 '0.5' | t+1,7 fill=0,00 ''
+Caja_01 (id 1): _outsideSince=0,62 s = tick 31
+Caja_Grande (id 5): _outsideSince=0,88 s = tick 44
+Caja_04 (id 4): _outsideSince=0,02 s = tick 1
+Caja_02 (id 2): _outsideSince=14,74 s = tick 737
+Caja_03 (id 3): _outsideSince=14,74 s = tick 737
+eventos BodyRecovered (id:tick): 4:52 1:82 5:95 | foso simultáneo desde tick 701 | 2:788 | bloqueo retirado en tick 901 | 3:901 
+P-28 g(c3)=Accepted g(c2)=Accepted g(c1)=Accepted push(c3 flotando)=Accepted | efectos c3/c2/c1=True/True/True vencen(s desde g1)=5,00/6,70/8,40
+P-28 final: c2 en origen=True c3 en origen=True cg en origen=True

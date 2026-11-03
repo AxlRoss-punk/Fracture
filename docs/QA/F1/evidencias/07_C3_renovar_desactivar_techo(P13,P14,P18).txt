@@ -1,0 +1,7 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_C3'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-13 aplicar=Accepted vence=5,00 | renovar +1,6s=Accepted vence=6,60 (esperado 6,60) | factor=-0,150 ascenso_max=0,500 (sin acumulación: -0,150 y 0,500)
+P-14 aplicar=Accepted durante: useGravity=False damp=0,10 | tras desactivar/reactivar: useGravity=True damp=0,00 efecto_activo=False
+P-18 aplicar a 6,8 m=Accepted | ciclo1: cancelada a y=6,92; reaplicar sobre el techo=Invalid; ciclo2: cancelada (y=7,34);  altura_max=7,40 | final y=0,50 pos=(8.0, 0.5, -1.0) useGravity=True pasó_por_el_origen=False
+P-13 al final (vencido): Caja_03 useGravity=False damp=0,70 (original false / 0,70)

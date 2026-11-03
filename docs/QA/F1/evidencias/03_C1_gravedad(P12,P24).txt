@@ -1,0 +1,10 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_C1'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-12 Caja_03 (10 kg): Accepted subida=2,43 m | v_ascenso_max=0,499 (límite 0,550) | restaurado_en=5,0 s (vence a 5,0 s) | en_suelo_en=5,9 s | final useGravity=True damp=0,00 (original useGravity=True damp=0,00)
+P-24 Caja_03 brillo a 1 s=RGBA(1.20, 0.00, 2.40, 0.80) | brillo final=RGBA(0.00, 0.00, 0.00, 0.00)
+P-12 Caja_04 (25 kg): Accepted subida=3,23 m | v_ascenso_max=0,499 (límite 0,550) | restaurado_en=6,6 s (vence a 6,6 s) | en_suelo_en=7,5 s | final useGravity=True damp=0,00 (original useGravity=True damp=0,00)
+P-24 Caja_04 brillo a 1 s=RGBA(1.50, 0.00, 3.00, 1.00) | brillo final=RGBA(0.00, 0.00, 0.00, 0.00)
+P-12 Caja_Grande (60 kg): Accepted subida=1,68 m | v_ascenso_max=0,208 (límite 0,258) | restaurado_en=8,2 s (vence a 8,2 s) | en_suelo_en=8,9 s | final useGravity=True damp=0,00 (original useGravity=True damp=0,00)
+P-24 Caja_Grande brillo a 1 s=RGBA(1.50, 0.00, 3.00, 1.00) | brillo final=RGBA(0.00, 0.00, 0.00, 0.00)
+P-12 Physics.gravity sin cambios=True | testigo Caja_02 sin cambios=True

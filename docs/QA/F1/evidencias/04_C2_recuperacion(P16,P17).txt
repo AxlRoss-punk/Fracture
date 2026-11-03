@@ -1,0 +1,9 @@
+# Salida cruda de UnityMCP (execute_code), conservada desde EditorPrefs 'fr_qa_C2'
+# HEAD de ejecución: af8e3b4 | Unity 6000.5.6f1
+
+P-16 foso 10 kg: salió a 0,52 s, recuperada a 1,83 s (Δ=1,31 s) v=0,0000 w=0,0000 rotΔ=0,000° id=1 (inicial 1) useGravity=True
+P-16 foso 60 kg girando: salió a 0,96 s, recuperada a 1,92 s (Δ=0,96 s) v=0,0000 w=0,0000 rotΔ=0,000° id=5 (inicial 5) useGravity=True
+P-17 lado +X: salió a 0,02 s, recuperada a 1,04 s (Δ=1,02 s) v=0,0000 w=0,0000 rotΔ=0,000° id=3 (inicial 3) useGravity=True
+P-17 lado -X: salió a 0,02 s, recuperada a 1,04 s (Δ=1,02 s) v=0,0000 w=0,0000 rotΔ=0,000° id=2 (inicial 2) useGravity=True
+P-17 -Z con reentrada: salió a 0,02 s, recuperada a 1,98 s (Δ=1,96 s) v=0,0000 w=0,0000 rotΔ=0,000° id=4 (inicial 4) useGravity=True
+P-17 reentrada: volvió a entrar a 0,50 s y salió otra vez a 0,96 s → la recuperación debe llegar ≥ 1,96 s
