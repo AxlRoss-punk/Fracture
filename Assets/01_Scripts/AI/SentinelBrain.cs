@@ -23,10 +23,11 @@ namespace Fracture.AI
     {
         private readonly Vector3[] _patrolPoints;
         private readonly float _patrolSpeed, _chaseSpeed, _detectionDelay, _loseSightTime;
-        private readonly float _searchDuration, _patrolWaitTime, _arrivalTolerance;
+        private readonly float _searchDuration, _patrolWaitTime, _arrivalTolerance, _maxTravelTime;
         private int _patrolIndex;
         private int _candidate = -1;
-        private double _visibleTime, _unseenTime, _waitTime;
+        private double _visibleTime, _unseenTime, _waitTime, _travelTime;
+        private bool _reachedTravelEnd;
         public SentinelState State { get; private set; } = SentinelState.Patrol;
         public SentinelState PreviousState { get; private set; } = SentinelState.Patrol;
         public bool StateChanged { get; private set; }
@@ -50,11 +51,13 @@ namespace Fracture.AI
             _searchDuration = data.SearchDuration;
             _patrolWaitTime = data.PatrolWaitTime;
             _arrivalTolerance = data.ArrivalTolerance;
+            _maxTravelTime = data.MaxTravelTime;
             Destination = _patrolPoints[0];
         }
 
         /// <summary>Avanza una vez por paso del conductor; no asigna memoria ni mueve objetos.</summary>
-        public void Step(in SentinelPerception perception, Vector3 position, SimulationStep step)
+        public void Step(in SentinelPerception perception, Vector3 position, SimulationStep step,
+            bool reachedNavigableEnd = false)
         {
             PreviousState = State;
             StateChanged = false;
@@ -92,7 +95,11 @@ namespace Fracture.AI
                 return;
             }
 
-            bool arrived = HorizontalDistanceSquared(position, Destination) <= _arrivalTolerance * _arrivalTolerance;
+            bool withinTolerance = HorizontalDistanceSquared(position, Destination) <= _arrivalTolerance * _arrivalTolerance;
+            if (!withinTolerance && !_reachedTravelEnd) _travelTime += step.DeltaTime;
+            // Una llegada al extremo alcanzable o por tiempo se conserva durante la espera.
+            _reachedTravelEnd |= reachedNavigableEnd || Elapsed(_travelTime, _maxTravelTime);
+            bool arrived = withinTolerance || _reachedTravelEnd;
             HasDestination = !arrived;
             if (!arrived)
             {
@@ -111,6 +118,7 @@ namespace Fracture.AI
                 if (!Elapsed(_waitTime, _patrolWaitTime)) return;
                 _patrolIndex = (_patrolIndex + 1) % _patrolPoints.Length;
                 _waitTime = 0d;
+                ResetTravel();
                 HasDestination = true;
             }
             Destination = _patrolPoints[_patrolIndex];
@@ -129,6 +137,13 @@ namespace Fracture.AI
                 _visibleTime = 0d;
             }
             _unseenTime = _waitTime = 0d;
+            ResetTravel();
+        }
+
+        private void ResetTravel()
+        {
+            _travelTime = 0d;
+            _reachedTravelEnd = false;
         }
 
         private int NearestPatrolPoint(Vector3 position)
@@ -151,7 +166,8 @@ namespace Fracture.AI
             return x * x + z * z;
         }
 
-        // Evita perder un tick en fronteras como 15 pasos de 0,02 frente a 0,30 segundos float.
-        private static bool Elapsed(double elapsed, float duration) => elapsed + 0.0000001d >= duration;
+        // El error de DeltaTime float se acumula: cubre también 750 pasos de 0,02 frente a 15 s.
+        private static bool Elapsed(double elapsed, float duration)
+            => elapsed + Math.Max(1d, duration) * 0.0000001d >= duration;
     }
 }

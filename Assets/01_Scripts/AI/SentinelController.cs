@@ -43,7 +43,11 @@ namespace Fracture.AI
         {
             if (!isActiveAndEnabled || _brain == null) return;
             SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data);
-            _brain.Step(perception, transform.position, step);
+            bool reachedNavigableEnd = _agent.isActiveAndEnabled && _agent.isOnNavMesh
+                && !_agent.pathPending && _destinationApplied
+                && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath)
+                && _agent.remainingDistance <= _agent.stoppingDistance + 0.05f;
+            _brain.Step(perception, transform.position, step, reachedNavigableEnd);
             ApplyNavigation(step);
             if (_brain.StateChanged)
                 StateChanged?.Invoke(new SentinelStateChanged(Id, _brain.PreviousState, _brain.State, step.Tick));
@@ -58,7 +62,7 @@ namespace Fracture.AI
                 return;
             }
             _agent.speed = _brain.DesiredSpeed;
-            _agent.stoppingDistance = State == SentinelState.Chase ? 1.2f : _data.ArrivalTolerance;
+            _agent.stoppingDistance = State == SentinelState.Chase ? 1.2f : _data.ArrivalTolerance * 0.5f;
             _agent.isStopped = !_brain.HasDestination;
             if (!_brain.HasDestination) return;
             float movedSquared = (_brain.Destination - _lastDestination).sqrMagnitude;

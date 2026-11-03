@@ -12,11 +12,19 @@ namespace Fracture.Tests.EditMode
         private static readonly string[] FloatFields = {
             "_patrolSpeed", "_chaseSpeed", "_detectionRange", "_fieldOfViewDegrees", "_proximityRadius",
             "_detectionDelay", "_loseSightTime", "_searchDuration", "_patrolWaitTime", "_arrivalTolerance",
-            "_eyeHeight", "_repathInterval"
+            "_eyeHeight", "_repathInterval", "_maxTravelTime"
         };
 
         [SetUp]
-        public void SetUp() => _data = ScriptableObject.CreateInstance<SentinelData>();
+        public void SetUp()
+        {
+            _data = ScriptableObject.CreateInstance<SentinelData>();
+            SetMask(1);
+        }
+
+        private void SetMask(int mask)
+            => typeof(SentinelData).GetField("_occluderMask", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(_data, (LayerMask)mask);
 
         [TearDown]
         public void TearDown() => Object.DestroyImmediate(_data);
@@ -28,7 +36,7 @@ namespace Fracture.Tests.EditMode
         public void DefaultsAreValidAndMatchDelegatedBalance()
         {
             Assert.That(_data.IsValid, Is.True);
-            float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f };
+            float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f, 15f };
             for (int i = 0; i < FloatFields.Length; ++i)
                 Assert.That(typeof(SentinelData).GetField(FloatFields[i], BindingFlags.Instance | BindingFlags.NonPublic)
                     .GetValue(_data), Is.EqualTo(expected[i]), FloatFields[i]);
@@ -39,6 +47,14 @@ namespace Fracture.Tests.EditMode
             foreach (string field in FloatFields)
                 foreach (float value in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
                     yield return new TestCaseData(field, value);
+        }
+
+        [Test]
+        public void EmptyOccluderMaskIsInvalid()
+        {
+            Assert.That(_data.IsValid, Is.True);
+            SetMask(0);
+            Assert.That(_data.IsValid, Is.False);
         }
 
         [TestCaseSource(nameof(NonFiniteCases))]
@@ -70,6 +86,8 @@ namespace Fracture.Tests.EditMode
         [TestCase("_eyeHeight", -1f)]
         [TestCase("_repathInterval", 0f)]
         [TestCase("_repathInterval", -1f)]
+        [TestCase("_maxTravelTime", 0f)]
+        [TestCase("_maxTravelTime", -1f)]
         public void InvalidBoundsAreRejected(string field, float value)
         {
             Set(field, value);

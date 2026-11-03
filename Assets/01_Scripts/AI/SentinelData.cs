@@ -16,9 +16,11 @@ namespace Fracture.AI
         [SerializeField, Min(0f)] private float _searchDuration = 3f;
         [SerializeField, Min(0f)] private float _patrolWaitTime = 1f;
         [SerializeField, Min(0.01f)] private float _arrivalTolerance = 0.5f;
+        [SerializeField, Min(0.01f)] private float _maxTravelTime = 15f;
         [SerializeField, Min(0.01f)] private float _eyeHeight = 1.5f;
         [SerializeField, Min(0.01f)] private float _repathInterval = 0.25f;
-        [SerializeField] private LayerMask _occluderMask = 0;
+        [SerializeField, Tooltip("Configurar las capas que bloquean la visión según el proyecto, excluyendo jugador y Centinela. La máscara vacía (0) es inválida.")]
+        private LayerMask _occluderMask = 0;
         public float PatrolSpeed => _patrolSpeed;
         public float ChaseSpeed => _chaseSpeed;
         public float DetectionRange => _detectionRange;
@@ -29,6 +31,7 @@ namespace Fracture.AI
         public float SearchDuration => _searchDuration;
         public float PatrolWaitTime => _patrolWaitTime;
         public float ArrivalTolerance => _arrivalTolerance;
+        public float MaxTravelTime => _maxTravelTime;
         public float EyeHeight => _eyeHeight;
         public float RepathInterval => _repathInterval;
         public LayerMask OccluderMask => _occluderMask;
@@ -42,8 +45,10 @@ namespace Fracture.AI
             && Finite(_searchDuration) && _searchDuration >= 0f
             && Finite(_patrolWaitTime) && _patrolWaitTime >= 0f
             && Finite(_arrivalTolerance) && _arrivalTolerance > 0f
+            && Finite(_maxTravelTime) && _maxTravelTime > 0f
             && Finite(_eyeHeight) && _eyeHeight > 0f
-            && Finite(_repathInterval) && _repathInterval > 0f;
+            && Finite(_repathInterval) && _repathInterval > 0f
+            && _occluderMask.value != 0;
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
     }

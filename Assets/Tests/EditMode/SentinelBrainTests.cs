@@ -25,6 +25,8 @@ namespace Fracture.Tests.EditMode
         public void SetUp()
         {
             _data = ScriptableObject.CreateInstance<SentinelData>();
+            typeof(SentinelData).GetField("_occluderMask", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(_data, (LayerMask)1);
             _brain = new SentinelBrain(_data, new[] { First, Second });
             _tick = 0;
             _time = 0d;
@@ -33,11 +35,12 @@ namespace Fracture.Tests.EditMode
         [TearDown]
         public void TearDown() => Object.DestroyImmediate(_data);
 
-        private void Advance(SentinelPerception perception, Vector3 position = default, int count = 1)
+        private void Advance(SentinelPerception perception, Vector3 position = default, int count = 1,
+            bool reachedNavigableEnd = false)
         {
             for (int i = 0; i < count; ++i)
             {
-                _brain.Step(perception, position, new SimulationStep(_tick++, 0.02f, _time));
+                _brain.Step(perception, position, new SimulationStep(_tick++, 0.02f, _time), reachedNavigableEnd);
                 _time += 0.02d;
             }
         }
@@ -66,6 +69,89 @@ namespace Fracture.Tests.EditMode
             Advance(Hidden, Second, 50);
             Assert.That(_brain.Destination, Is.EqualTo(First));
             Assert.That(_brain.StateChanged, Is.False);
+        }
+
+        [Test]
+        public void PatrolWaitsAtNavigableEndThenAdvancesAndClearsArrival()
+        {
+            Advance(Hidden, reachedNavigableEnd: true);
+            Assert.That(_brain.HasDestination, Is.False);
+            Advance(Hidden, count: 48);
+            Assert.That(_brain.Destination, Is.EqualTo(First));
+            Advance(Hidden);
+            Assert.That(_brain.Destination, Is.EqualTo(Second));
+            Advance(Hidden);
+            Assert.That(_brain.HasDestination, Is.True);
+        }
+
+        [Test]
+        public void SearchWaitsAtNavigableEndThenReturnsToPatrolAndClearsArrival()
+        {
+            EnterSearch();
+            Advance(Hidden, reachedNavigableEnd: true);
+            Assert.That(_brain.HasDestination, Is.False);
+            Advance(Hidden, count: 148);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Search));
+            Advance(Hidden);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Patrol));
+            Advance(Hidden);
+            Assert.That(_brain.HasDestination, Is.True);
+        }
+
+        [Test]
+        public void ChaseIgnoresNavigableEndAndTravelTimeout()
+        {
+            Advance(Seen(proximity: true));
+            Advance(Seen(), count: 800, reachedNavigableEnd: true);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Chase));
+            Assert.That(_brain.HasDestination, Is.True);
+            Assert.That(_brain.Destination, Is.EqualTo(LastSeen));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TravelTimeoutStartsArrivalWaitInPatrolAndSearch(bool search)
+        {
+            if (search) EnterSearch();
+            Advance(Hidden, count: 749);
+            Assert.That(_brain.HasDestination, Is.True, "Antes de 15 s continúa viajando");
+            Advance(Hidden);
+            Assert.That(_brain.HasDestination, Is.False, "A los 15 s empieza la espera");
+            Advance(Hidden, count: search ? 148 : 48);
+            Assert.That(_brain.State, Is.EqualTo(search ? SentinelState.Search : SentinelState.Patrol));
+            Assert.That(_brain.Destination, Is.EqualTo(search ? LastSeen : First));
+            Advance(Hidden);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Patrol));
+            Assert.That(_brain.HasDestination, Is.True);
+        }
+
+        [Test]
+        public void TravelTimerRestartsWhenPatrolDestinationChanges()
+        {
+            Advance(Hidden, count: 700);
+            Advance(Hidden, First, 50);
+            Assert.That(_brain.Destination, Is.EqualTo(Second));
+            Advance(Hidden, count: 749);
+            Assert.That(_brain.HasDestination, Is.True);
+            Advance(Hidden);
+            Assert.That(_brain.HasDestination, Is.False);
+        }
+
+        [Test]
+        public void TravelTimerRestartsOnStateChanges()
+        {
+            Advance(Hidden, count: 700);
+            EnterSearch();
+            Advance(Hidden, count: 749);
+            Assert.That(_brain.HasDestination, Is.True, "Search recibe 15 s completos");
+            Advance(Hidden);
+            Assert.That(_brain.HasDestination, Is.False);
+            Advance(Hidden, count: 149);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Patrol));
+            Advance(Hidden, count: 749);
+            Assert.That(_brain.HasDestination, Is.True, "Patrol recibe 15 s completos");
+            Advance(Hidden);
+            Assert.That(_brain.HasDestination, Is.False);
         }
 
         [Test]
