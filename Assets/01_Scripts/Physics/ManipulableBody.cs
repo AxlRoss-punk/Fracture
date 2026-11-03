@@ -13,6 +13,7 @@ namespace Fracture.Physics
         [SerializeField] private ManipulableData _data;
         private BodyRecovery _recovery;
         private ManipulationRegistry _registry;
+        private IManipulationHost _host;
         private Rigidbody _gravityBody;
         private bool _gravityActive, _originalUseGravity;
         private float _originalDamping, _gravityFactor, _maxRiseSpeed;
@@ -20,6 +21,7 @@ namespace Fracture.Physics
         private float _gravityDuration;
         public GravityEffectState GravityState => new GravityEffectState(_gravityActive, _gravityExpiresAt, _gravityDuration);
         public event Action<GravityEffectState> GravityStateChanged;
+        public event Action<ManipulationCapabilities> ManipulationAccepted;
         public bool HasGravityEffect => _gravityActive;
         public double GravityExpiresAt => _gravityExpiresAt;
         public EntityId Id { get; private set; }
@@ -29,7 +31,9 @@ namespace Fracture.Physics
         internal bool BelongsTo(ManipulationRegistry registry) => _registry == registry;
         internal bool IsRegistered => _registry != null;
 
-        // Único escritor del Rigidbody. Equivale a ForceMode.Impulse (Δv = J / m),
+        private void Awake() => _host = GetComponent<IManipulationHost>();
+
+        // Escribe después de que el host ceda la pose. Equivale a ForceMode.Impulse (Δv = J / m),
         // pero aplica inmediatamente para limitar también varios comandos del mismo paso.
         internal ManipulationResult ApplyPush(in ValidatedManipulation manipulation)
         {
@@ -37,10 +41,12 @@ namespace Fracture.Physics
                 || (Capabilities & ManipulationCapabilities.Push) == 0)
                 return new ManipulationResult(ActionReason.MissingCapability);
             Rigidbody body = GetComponent<Rigidbody>();
-            if (!body || body.isKinematic || !body.gameObject.activeInHierarchy)
+            if (!body || !body.gameObject.activeInHierarchy)
                 return new ManipulationResult(ActionReason.UnavailableBody);
             if (body.mass > manipulation.MaxMass)
                 return new ManipulationResult(ActionReason.ExcessiveMass);
+            if (!PrepareBody(body, ManipulationCapabilities.Push))
+                return new ManipulationResult(ActionReason.UnavailableBody);
             Vector3 velocity = body.linearVelocity + manipulation.Query.Direction * (manipulation.Impulse / body.mass);
             if (!Finite(velocity.x) || !Finite(velocity.y) || !Finite(velocity.z)
                 || !Finite(velocity.sqrMagnitude))
@@ -49,6 +55,7 @@ namespace Fracture.Physics
             if (_gravityActive)
                 LimitRiseSpeed(body);
             body.WakeUp();
+            ManipulationAccepted?.Invoke(ManipulationCapabilities.Push);
             return new ManipulationResult(ActionReason.Accepted);
         }
 
@@ -60,10 +67,12 @@ namespace Fracture.Physics
                 || (Capabilities & ManipulationCapabilities.Gravity) == 0)
                 return new ManipulationResult(ActionReason.MissingCapability);
             Rigidbody body = GetComponent<Rigidbody>();
-            if (!body || body.isKinematic || !body.gameObject.activeInHierarchy)
+            if (!body || !body.gameObject.activeInHierarchy)
                 return new ManipulationResult(ActionReason.UnavailableBody);
             if (body.mass > manipulation.MaxMass)
                 return new ManipulationResult(ActionReason.ExcessiveMass);
+            if (!PrepareBody(body, ManipulationCapabilities.Gravity))
+                return new ManipulationResult(ActionReason.UnavailableBody);
             if (!_gravityActive)
             {
                 // El refresco conserva la primera captura, nunca captura la configuración alterada.
@@ -84,8 +93,13 @@ namespace Fracture.Physics
             LimitRiseSpeed(body);
             body.WakeUp();
             GravityStateChanged?.Invoke(GravityState);
+            ManipulationAccepted?.Invoke(ManipulationCapabilities.Gravity);
             return new ManipulationResult(ActionReason.Accepted);
         }
+
+        private bool PrepareBody(Rigidbody body, ManipulationCapabilities kind)
+            => !body.isKinematic || (_host != null && _host.PrepareForManipulation(kind)
+                && !body.isKinematic);
 
         internal void Simulate(in SimulationStep step)
         {
@@ -143,6 +157,7 @@ namespace Fracture.Physics
             if (registry == null)
                 RestoreGravity();
             _registry = registry;
+            _host = GetComponent<IManipulationHost>();
             Id = id;
             _recovery = registry != null ? new BodyRecovery(GetComponent<Rigidbody>()) : null;
         }

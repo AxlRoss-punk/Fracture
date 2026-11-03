@@ -1,31 +1,52 @@
 using System;
 using Fracture.Contracts;
+using Fracture.Physics;
 using UnityEngine;
 using UnityEngine.AI;
 using EntityId = Fracture.Contracts.EntityId;
 
 namespace Fracture.AI
 {
-    [DisallowMultipleComponent, RequireComponent(typeof(NavMeshAgent))]
-    public sealed class SentinelController : MonoBehaviour
+    [DisallowMultipleComponent, RequireComponent(typeof(NavMeshAgent), typeof(Rigidbody))]
+    public sealed class SentinelController : MonoBehaviour, IManipulationHost
     {
         [SerializeField] private SentinelData _data = null;
         [SerializeField] private Transform[] _patrolPoints = new Transform[0];
         [SerializeField] private Transform[] _targets = new Transform[0];
         [SerializeField] private ulong _entityId = 0;
+        [SerializeField] private BoxCollider[] _neutralizationZones = new BoxCollider[0];
         private NavMeshAgent _agent;
+        private Rigidbody _body;
+        private ManipulableBody _manipulable;
+        private Collider[] _colliders;
+        private readonly RaycastHit[] _supportHits = new RaycastHit[16];
+        private Vector3 _initialPosition;
+        private Quaternion _initialRotation;
+        private bool _manipulated, _neutralized, _hasStep, _hasImpact;
+        private ulong _lastTick;
+        private double _lastTime, _settledTime, _strandedTime, _impactMomentum;
+        private EntityId _impactor;
         private SentinelBrain _brain;
         private Vector3 _lastDestination;
         private double _lastRepathTime;
         private bool _destinationApplied;
-        public SentinelState State => _brain != null ? _brain.State : SentinelState.Patrol;
+        public SentinelState State => _neutralized ? SentinelState.Neutralized
+            : _manipulated ? SentinelState.Manipulated : _brain != null ? _brain.State : SentinelState.Patrol;
         public EntityId Id => new EntityId(_entityId);
-        public int TargetIndex => _brain != null ? _brain.TargetIndex : -1;
+        public int TargetIndex => !_manipulated && !_neutralized && _brain != null ? _brain.TargetIndex : -1;
         public event Action<SentinelStateChanged> StateChanged;
+        public event Action<SentinelNeutralized> Neutralized;
 
         private void Awake()
         {
             _agent = GetComponent<NavMeshAgent>();
+            _body = GetComponent<Rigidbody>();
+            _manipulable = GetComponent<ManipulableBody>();
+            _colliders = GetComponentsInChildren<Collider>();
+            _initialPosition = _body.position;
+            _initialRotation = _body.rotation;
+            _body.isKinematic = true;
+            _body.constraints = RigidbodyConstraints.None;
             if (!_data || !_data.IsValid || _entityId == 0 || !ValidPoints(_patrolPoints)
                 || !ValidTargets(_targets))
             {
@@ -38,10 +59,48 @@ namespace Fracture.AI
             _brain = new SentinelBrain(_data, points);
         }
 
-        /// <summary>Solo el conductor avanza las reglas; NavMeshAgent conserva la escritura de pose offline.</summary>
+        /// <summary>Cede la pose antes de la habilidad; notifica con el último tick conocido (0 antes del primero).</summary>
+        public bool PrepareForManipulation(ManipulationCapabilities kind)
+        {
+            if (!isActiveAndEnabled || _brain == null || _neutralized) return false;
+            if (_manipulated) return !_body.isKinematic;
+            SentinelState previous = State;
+            _agent.enabled = false;
+            _body.isKinematic = false;
+            _body.linearVelocity = Vector3.zero;
+            _body.angularVelocity = Vector3.zero;
+            _body.constraints = RigidbodyConstraints.FreezeRotation;
+            _body.WakeUp();
+            _manipulated = true;
+            _destinationApplied = false;
+            _settledTime = _strandedTime = 0d;
+            StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, _lastTick));
+            return true;
+        }
+
+        /// <summary>Solo el conductor consume evidencia y alterna el escritor de pose.</summary>
         public void Simulate(SimulationStep step)
         {
-            if (!isActiveAndEnabled || _brain == null) return;
+            if (!isActiveAndEnabled || _brain == null || _neutralized || step.DeltaTime <= 0f
+                || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime))) return;
+            _hasStep = true;
+            _lastTick = step.Tick;
+            _lastTime = step.Time;
+            if (InFallZone())
+            {
+                Neutralize(NeutralizationCause.Fall, default, step.Tick);
+                return;
+            }
+            if (_hasImpact)
+            {
+                Neutralize(NeutralizationCause.Impact, _impactor, step.Tick);
+                return;
+            }
+            if (_manipulated)
+            {
+                SimulateManipulated(step);
+                return;
+            }
             SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data);
             bool reachedNavigableEnd = _agent.isActiveAndEnabled && _agent.isOnNavMesh
                 && !_agent.pathPending && _destinationApplied
@@ -51,6 +110,123 @@ namespace Fracture.AI
             ApplyNavigation(step);
             if (_brain.StateChanged)
                 StateChanged?.Invoke(new SentinelStateChanged(Id, _brain.PreviousState, _brain.State, step.Tick));
+        }
+
+        private bool InFallZone()
+        {
+            if (_neutralizationZones == null) return false;
+            foreach (BoxCollider zone in _neutralizationZones)
+                if (zone && zone.bounds.Contains(_body.worldCenterOfMass)) return true;
+            return false;
+        }
+
+        private void OnCollisionEnter(Collision collision) => RecordImpact(collision);
+        private void OnCollisionStay(Collision collision) => RecordImpact(collision);
+
+        // Los callbacks no cambian estados ni aplican fuerzas; el siguiente paso consume el mayor momento.
+        private void RecordImpact(Collision collision)
+        {
+            if (!isActiveAndEnabled || _brain == null || _neutralized || collision.contactCount == 0) return;
+            Rigidbody other = collision.rigidbody;
+            if (!other || other == _body || other.isKinematic) return;
+            ManipulableBody manipulable = other.GetComponent<ManipulableBody>();
+            if (!manipulable || !manipulable.isActiveAndEnabled) return;
+            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, collision.GetContact(0).normal));
+            if (!SentinelImpactRules.IsNeutralizingImpact(other.mass, speed, _data)) return;
+            double momentum = (double)other.mass * speed;
+            if (_hasImpact && momentum <= _impactMomentum) return;
+            _hasImpact = true;
+            _impactMomentum = momentum;
+            _impactor = manipulable.Id;
+        }
+
+        private void Neutralize(NeutralizationCause cause, EntityId impactor, ulong tick)
+        {
+            SentinelState previous = State;
+            _neutralized = true;
+            _manipulated = false;
+            _hasImpact = false;
+            _impactMomentum = 0d;
+            _impactor = default;
+            _agent.enabled = false;
+            _body.isKinematic = false;
+            _body.constraints = RigidbodyConstraints.None;
+            _body.WakeUp();
+            StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, tick));
+            Neutralized?.Invoke(new SentinelNeutralized(Id, cause, tick, impactor));
+        }
+
+        private void SimulateManipulated(SimulationStep step)
+        {
+            if ((_manipulable && _manipulable.HasGravityEffect)
+                || _body.linearVelocity.magnitude >= _data.SettleSpeed || !HasSupport())
+            {
+                _settledTime = _strandedTime = 0d;
+                return;
+            }
+            _settledTime += step.DeltaTime;
+            if (_settledTime + 0.000001d < _data.SettleTime) return;
+            if (NavMesh.SamplePosition(_body.position, out NavMeshHit hit, _data.NavMeshSnapDistance, NavMesh.AllAreas))
+            {
+                _strandedTime = 0d;
+                ResumeNavigation(hit.position, _body.rotation, step);
+                return;
+            }
+            _strandedTime += step.DeltaTime;
+            if (_strandedTime + 0.000001d < _data.StrandedTime) return;
+            // Si el NavMesh inicial desapareció, conserva física y reintenta; nunca fabrica una neutralización.
+            if (NavMesh.SamplePosition(_initialPosition, out hit, _data.NavMeshSnapDistance, NavMesh.AllAreas))
+                ResumeNavigation(hit.position, _initialRotation, step);
+        }
+
+        private bool HasSupport()
+        {
+            // Consulta también cuerpos dormidos, cuyos callbacks Stay pueden dejar de llegar.
+            Vector3 center = _body.worldCenterOfMass;
+            float bottom = center.y;
+            foreach (Collider collider in _colliders)
+                if (collider && collider.enabled && collider.gameObject.activeInHierarchy
+                    && !collider.isTrigger && collider.attachedRigidbody == _body)
+                    bottom = Mathf.Min(bottom, collider.bounds.min.y);
+            int count = UnityEngine.Physics.RaycastNonAlloc(center, Vector3.down, _supportHits,
+                center.y - bottom + 0.05f, UnityEngine.Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; ++i)
+                if (_supportHits[i].collider.attachedRigidbody != _body && _supportHits[i].normal.y > 0.5f)
+                    return true;
+            return false;
+        }
+
+        private void ResumeNavigation(Vector3 position, Quaternion rotation, SimulationStep step)
+        {
+            Vector3 previousPosition = _body.position;
+            Quaternion previousRotation = _body.rotation;
+            _body.linearVelocity = Vector3.zero;
+            _body.angularVelocity = Vector3.zero;
+            _body.isKinematic = true;
+            _body.constraints = RigidbodyConstraints.None;
+            // Reubica antes de habilitar: la recuperación puede partir lejos de cualquier NavMesh.
+            _body.position = position;
+            _body.rotation = rotation;
+            transform.SetPositionAndRotation(position, rotation);
+            _agent.enabled = true;
+            if (!_agent.Warp(position))
+            {
+                _agent.enabled = false;
+                _body.isKinematic = false;
+                _body.position = previousPosition;
+                _body.rotation = previousRotation;
+                transform.SetPositionAndRotation(previousPosition, previousRotation);
+                _body.constraints = RigidbodyConstraints.FreezeRotation;
+                _body.WakeUp();
+                return;
+            }
+            _manipulated = false;
+            _settledTime = _strandedTime = 0d;
+            _destinationApplied = false;
+            // ResumeAt no se combina con Step en este tick: solo se publica Manipulated -> Search.
+            _brain.ResumeAt(position);
+            ApplyNavigation(step);
+            StateChanged?.Invoke(new SentinelStateChanged(Id, SentinelState.Manipulated, State, step.Tick));
         }
 
         private void ApplyNavigation(SimulationStep step)
@@ -95,6 +271,7 @@ namespace Fracture.AI
 
         private void OnDisable()
         {
+            if (_manipulated || _neutralized) return;
             if (_agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = true;
             _destinationApplied = false;
         }

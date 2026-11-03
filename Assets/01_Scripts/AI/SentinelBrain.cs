@@ -124,6 +124,16 @@ namespace Fracture.AI
             Destination = _patrolPoints[_patrolIndex];
         }
 
+        /// <summary>Reanuda buscando en el sitio; el controlador publica la transición desde Manipulated.</summary>
+        public void ResumeAt(Vector3 position)
+        {
+            PreviousState = State;
+            ChangeState(SentinelState.Search);
+            StateChanged = PreviousState != State;
+            Destination = position;
+            HasDestination = false;
+        }
+
         private void ChangeState(SentinelState state)
         {
             State = state;
