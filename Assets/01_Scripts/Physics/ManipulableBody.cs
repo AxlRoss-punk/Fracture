@@ -47,7 +47,10 @@ namespace Fracture.Physics
                 return new ManipulationResult(ActionReason.ExcessiveMass);
             if (!PrepareBody(body, ManipulationCapabilities.Push))
                 return new ManipulationResult(ActionReason.UnavailableBody);
-            Vector3 velocity = body.linearVelocity + manipulation.Query.Direction * (manipulation.Impulse / body.mass);
+            Vector3 direction = PushRules.ImpulseDirection(manipulation.Query.Direction);
+            if (direction == Vector3.zero)
+                return new ManipulationResult(ActionReason.Invalid);
+            Vector3 velocity = body.linearVelocity + direction * (manipulation.Impulse / body.mass);
             if (!Finite(velocity.x) || !Finite(velocity.y) || !Finite(velocity.z)
                 || !Finite(velocity.sqrMagnitude))
                 return new ManipulationResult(ActionReason.Invalid);
