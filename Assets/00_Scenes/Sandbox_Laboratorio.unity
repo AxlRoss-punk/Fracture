@@ -1260,6 +1260,7 @@ MonoBehaviour:
   _targetLayers:
     serializedVersion: 2
     m_Bits: 256
+  _playableVolume: {fileID: 1998093747}
 --- !u!4 &580276737
 Transform:
   m_ObjectHideFlags: 0

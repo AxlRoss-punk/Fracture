@@ -6,6 +6,9 @@ namespace Fracture.Physics
     /// <summary>Estado por registro. Solo ManipulableBody lo avanza desde el conductor.</summary>
     internal sealed class BodyRecovery
     {
+        // Profundidad máxima tolerada en metros antes de considerar ocupada la pose original.
+        private const float PenetrationTolerance = 0.02f;
+
         private readonly Vector3 _position;
         private readonly Quaternion _rotation;
         private double? _outsideSince;
@@ -78,8 +81,11 @@ namespace Fracture.Physics
                 {
                     if (other.attachedRigidbody == body)
                         continue;
+                    // Un contacto superficial (p. ej. apoyado en el suelo) no ocupa la pose:
+                    // PhysX lo reporta como penetración mínima dentro del contact offset.
                     if (UnityEngine.Physics.ComputePenetration(own, position, rotation,
-                        other, other.transform.position, other.transform.rotation, out _, out _))
+                        other, other.transform.position, other.transform.rotation, out _, out float depth)
+                        && depth > PenetrationTolerance)
                         return false;
                 }
             }
