@@ -1,0 +1,82 @@
+# F2-02 — Verificación en Play de la corrección del impacto con signos (Claude, UnityMCP, 2026-11-03). Código: SentinelImpactRules.ImpactorNormalSpeed + SentinelController.
+# 381/381 EditMode antes de esta sesión. Consola: 0 errores, 0 advertencias. Habilidades por AbilityService.Simulate; [n] = tick del conductor.
+
+## Sesión A (Play nuevo): N2b y I2c
+# N2b no concluyente: aproximación en diagonal a la caja; la «separación» (centros − radio − semilado) no vale para esquinas.
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=1
+N2b t=0,04 [2] centinela en (-11.00, 0.08, 12.00); Caja_Grande (60 kg) quieta en (-12.39, 1.00, 13.51) (0,6 m detrás); Gravity → Accepted
+  t=1,06 [53] Push → Accepted (hacia la caja)
+  evento StateChanged Previous=Manipulated Current=Search Tick=303
+  evento StateChanged Previous=Search Current=Patrol Tick=454
+  fin N2b: separación mínima 0,40 m, velocidad máx del centinela 4,31 m/s, caja de (-12.39, 1.00, 13.51) a (-12.39, 1.00, 13.52) (recorrido 0,01 m), estado=Patrol t=9,10
+I2c t=10,98 [549] centinela caminando hacia +x en (-9.00, 0.08, 11.89); caja de 10 kg a 6 m por delante: Gravity → Accepted
+  evento StateChanged Previous=Patrol Current=Chase Tick=564
+  t=11,80 [590] caja en (-3.00, 0.82, 11.89), centinela en (-6.66, 0.08, 11.51) (Chase): Push → Accepted v caja (-7.74, -1.52, 0.00)
+  evento StateChanged Previous=Chase Current=Neutralized Tick=606
+  evento Neutralized Cause=Impact Tick=606 Impactor=1
+  fin I2c: separación mínima 0,17 m, velocidad máx de la caja hacia él 7,74 m/s, estado=Neutralized cinemático=False agente=False
+
+## Sesión B (Play nuevo): N2c, deriva y N2d
+# N2c inválido por el instrumento: la «distancia entre superficies» (ClosestPoint cruzado) incluía la diferencia de altura entre los centros (~0,26 m con el Centinela flotando); la caja sí se desplazó +0,02 m.
+N2c t=44,54 [2227] centinela en (10.00, 0.08, 1.00); Caja_Grande (60 kg) quieta en (12.05, 1.00, 1.00), cara a 0,6 m en +x; Gravity → Accepted
+  t=45,56 [2278] Push → Accepted (hacia +x, hacia la caja); v centinela (1.33, 0.08, 0.00)
+  fin N2c: distancia mínima entre superficies 0,257 m, contacto=False, caja de (12.05, 1.00, 1.00) a (12.07, 1.00, 0.99) (recorrido 0,02 m), estado final=Patrol t=53,58
+# Deriva en zona despejada (gravedad + empuje):
+t=134,88 centinela en (11.00, 0.08, 12.00) Gravity → Accepted
+  +0,00 s: avance 0,00 m, altura 0,00 m, v=(0.00, 0.00, 0.00) Patrol
+  +0,26 s: avance 0,00 m, altura 0,02 m, v=(0.00, 0.16, 0.00) Manipulated
+  +0,52 s: avance 0,00 m, altura 0,07 m, v=(0.00, 0.21, 0.00) Manipulated
+  +0,78 s: avance 0,00 m, altura 0,13 m, v=(0.00, 0.21, 0.00) Manipulated
+t=135,90 Push → Accepted v=(-0.89, -0.01, -0.97)
+  +1,02 s: avance 0,00 m, altura 0,18 m, v=(-0.89, -0.01, -0.97) Manipulated
+  +1,28 s: avance 0,34 m, altura 0,20 m, v=(-0.87, 0.15, -0.95) Manipulated
+  +1,54 s: avance 0,67 m, altura 0,25 m, v=(-0.84, 0.21, -0.92) Manipulated
+  +1,80 s: avance 0,99 m, altura 0,30 m, v=(-0.82, 0.21, -0.90) Manipulated
+  +2,06 s: avance 1,30 m, altura 0,36 m, v=(-0.80, 0.21, -0.87) Manipulated
+  +2,32 s: avance 1,60 m, altura 0,41 m, v=(-0.78, 0.21, -0.85) Manipulated
+  +2,58 s: avance 1,90 m, altura 0,47 m, v=(-0.76, 0.21, -0.83) Manipulated
+  +2,84 s: avance 2,19 m, altura 0,52 m, v=(-0.74, 0.21, -0.81) Manipulated
+  +3,10 s: avance 2,47 m, altura 0,58 m, v=(-0.72, 0.21, -0.79) Manipulated
+  +3,36 s: avance 2,74 m, altura 0,63 m, v=(-0.70, 0.21, -0.77) Manipulated
+  +3,62 s: avance 3,01 m, altura 0,68 m, v=(-0.69, 0.21, -0.75) Manipulated
+  +3,88 s: avance 3,27 m, altura 0,74 m, v=(-0.67, 0.21, -0.73) Manipulated
+  +4,14 s: avance 3,52 m, altura 0,79 m, v=(-0.65, 0.21, -0.71) Manipulated
+  +4,40 s: avance 3,77 m, altura 0,85 m, v=(-0.63, 0.21, -0.69) Manipulated
+  +4,66 s: avance 4,01 m, altura 0,90 m, v=(-0.62, 0.21, -0.67) Manipulated
+  +4,92 s: avance 4,25 m, altura 0,95 m, v=(-0.60, 0.21, -0.66) Manipulated
+  +5,18 s: avance 4,47 m, altura 0,87 m, v=(-0.60, -1.36, -0.65) Manipulated
+  +5,44 s: avance 4,70 m, altura 0,16 m, v=(-0.60, -3.91, -0.65) Manipulated
+# N2d válido: contacto detectado con una cápsula idéntica inflada 2 cm (OverlapCapsule) y transferencia de velocidad en el paso siguiente.
+N2d t=209,26 [10463] centinela en (10.00, 0.08, 1.00); Caja_Grande (60 kg) quieta en (12.05, 1.00, 1.00) (cara a 0,6 m en +x); Gravity → Accepted
+  t=210,28 [10514] Push → Accepted hacia +x; v centinela (1.33, 0.08, 0.00)
+  [10514] x centinela 10,000 vx 1,33 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10516] x centinela 10,053 vx 1,32 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10518] x centinela 10,106 vx 1,32 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10520] x centinela 10,158 vx 1,31 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10522] x centinela 10,210 vx 1,31 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10524] x centinela 10,263 vx 1,30 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10526] x centinela 10,314 vx 1,30 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10528] x centinela 10,366 vx 1,29 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10530] x centinela 10,418 vx 1,29 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10532] x centinela 10,469 vx 1,28 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10534] x centinela 10,520 vx 1,28 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10536] x centinela 10,571 vx 1,27 | caja x 12,050 vx 0,00 | toca=False Manipulated
+  [10537] CONTACTO detectado (cápsula +2 cm solapa la caja)
+  [10537] x centinela 10,595 vx 1,19 | caja x 12,050 vx 0,02 | toca=True Manipulated
+  [10538] x centinela 10,607 vx 0,62 | caja x 12,050 vx 0,40 | toca=True Manipulated
+  [10539] x centinela 10,615 vx 0,43 | caja x 12,059 vx 0,37 | toca=True Manipulated
+  [10540] x centinela 10,621 vx 0,27 | caja x 12,066 vx 0,25 | toca=True Manipulated
+  [10541] x centinela 10,624 vx 0,14 | caja x 12,071 vx 0,13 | toca=True Manipulated
+  [10542] x centinela 10,625 vx 0,06 | caja x 12,074 vx 0,06 | toca=True Manipulated
+  [10543] x centinela 10,625 vx 0,01 | caja x 12,075 vx 0,02 | toca=True Manipulated
+  [10544] x centinela 10,624 vx -0,02 | caja x 12,076 vx -0,02 | toca=True Manipulated
+  [10545] x centinela 10,624 vx -0,04 | caja x 12,075 vx -0,06 | toca=True Manipulated
+  [10546] x centinela 10,622 vx -0,08 | caja x 12,074 vx -0,09 | toca=True Manipulated
+  [10547] x centinela 10,620 vx -0,08 | caja x 12,072 vx -0,08 | toca=True Manipulated
+  [10548] x centinela 10,619 vx -0,08 | caja x 12,070 vx -0,03 | toca=True Manipulated
+  [10549] x centinela 10,617 vx -0,08 | caja x 12,070 vx 0,00 | toca=True Manipulated
+  [10550] x centinela 10,616 vx -0,08 | caja x 12,070 vx 0,01 | toca=True Manipulated
+  [10551] x centinela 10,614 vx -0,08 | caja x 12,070 vx 0,00 | toca=True Manipulated
+  [10552] x centinela 10,612 vx -0,08 | caja x 12,070 vx 0,00 | toca=True Manipulated
+  [10553] x centinela 10,611 vx -0,08 | caja x 12,070 vx 0,00 | toca=True Manipulated
+  fin N2d: contacto=True, caja de (12.050, 1.000, 1.000) a (12.070, 1.000, 0.995), estado final=Patrol (nunca Neutralized) t=218,30

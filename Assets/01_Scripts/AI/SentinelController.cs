@@ -134,9 +134,9 @@ namespace Fracture.AI
             ManipulableBody manipulable = other.GetComponent<ManipulableBody>();
             if (!manipulable || !manipulable.isActiveAndEnabled) return;
             // Solo cuenta lo que aporta el cuerpo que golpea: chocar el Centinela contra una caja quieta no neutraliza.
-            Vector3 normal = collision.GetContact(0).normal;
-            float speed = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal))
-                - Mathf.Abs(Vector3.Dot(_velocityBeforeContact, normal)));
+            float speed = SentinelImpactRules.ImpactorNormalSpeed(collision.relativeVelocity,
+                collision.GetContact(0).normal, _body.worldCenterOfMass - other.worldCenterOfMass,
+                _velocityBeforeContact);
             if (!SentinelImpactRules.IsNeutralizingImpact(other.mass, speed, _data)) return;
             double momentum = (double)other.mass * speed;
             if (_hasImpact && momentum <= _impactMomentum) return;
