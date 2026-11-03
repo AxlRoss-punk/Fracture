@@ -30,6 +30,7 @@ namespace Fracture.Gameplay
             if (!ability || !ability.IsValid)
                 throw new ArgumentException("Habilidad inválida.", nameof(ability));
             _ability = ability;
+            SetCurrent(default);
         }
 
         private void LateUpdate() => RefreshSelection();

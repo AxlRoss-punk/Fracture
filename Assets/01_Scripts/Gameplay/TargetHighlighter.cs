@@ -11,6 +11,7 @@ namespace Fracture.Gameplay
         private readonly List<SavedSlot> _slots = new List<SavedSlot>();
         private Component _target;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
         private sealed class SavedSlot
         {
@@ -73,7 +74,18 @@ namespace Fracture.Gameplay
         {
             foreach (SavedSlot slot in _slots)
                 if (slot.Renderer)
+                {
+                    // La emisión pertenece al presentador de gravedad; no rebobinar su estado.
+                    var current = new MaterialPropertyBlock();
+                    slot.Renderer.GetPropertyBlock(current, slot.Index);
+                    if (current.HasColor(EmissionColor))
+                    {
+                        if (slot.Properties.isEmpty)
+                            slot.Renderer.GetPropertyBlock(slot.Properties);
+                        slot.Properties.SetColor(EmissionColor, current.GetColor(EmissionColor));
+                    }
                     slot.Renderer.SetPropertyBlock(slot.Properties.isEmpty ? null : slot.Properties, slot.Index);
+                }
             _slots.Clear();
             _target = null;
         }
