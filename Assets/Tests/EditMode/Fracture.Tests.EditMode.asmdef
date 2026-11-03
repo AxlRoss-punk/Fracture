@@ -3,6 +3,7 @@
     "rootNamespace": "Fracture.Tests.EditMode",
     "references": [
         "Fracture.Contracts",
+        "Fracture.AI",
         "Fracture.Gameplay",
         "Fracture.Physics",
         "Fracture.UI",

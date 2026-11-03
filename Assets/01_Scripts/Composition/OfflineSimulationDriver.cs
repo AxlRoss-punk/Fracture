@@ -1,3 +1,4 @@
+using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.Gameplay;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace Fracture.Offline
         [SerializeField] private PlayerInputReader _input;
         [SerializeField] private OfflineTargetComposition _targets;
         [SerializeField] private ulong _playerId = 1;
+        [SerializeField] private SentinelController[] _sentinels = new SentinelController[0];
         public AbilityService Abilities { get; private set; }
         private IPlayerMotor _motor;
         private ulong _tick;
@@ -43,7 +45,7 @@ namespace Fracture.Offline
             // El mundo sigue avanzando aunque el jugador esté derribado o su entrada desactivada.
             if (!_motorComponent || !_motorComponent.isActiveAndEnabled || !_input.isActiveAndEnabled)
             {
-                _targets.World.Simulate(step);
+                AdvanceWorld(step);
                 ++_tick;
                 _simulationTime += step.DeltaTime;
                 return;
@@ -52,7 +54,7 @@ namespace Fracture.Offline
             if (!Abilities.IsActive)
             {
                 _input.DiscardPendingActions();
-                _targets.World.Simulate(step);
+                AdvanceWorld(step);
                 ++_tick;
                 _simulationTime += step.DeltaTime;
                 return;
@@ -67,9 +69,17 @@ namespace Fracture.Offline
                 var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
                 Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
             }
-            _targets.World.Simulate(step);
+            AdvanceWorld(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
+        }
+
+        private void AdvanceWorld(SimulationStep step)
+        {
+            _targets.World.Simulate(step);
+            if (_sentinels == null) return;
+            foreach (SentinelController sentinel in _sentinels)
+                if (sentinel && sentinel.isActiveAndEnabled) sentinel.Simulate(step);
         }
 
         /// <summary>Punto de conexión para derribo/reaparición en F2; no reinicia el reloj ni la recarga.</summary>
