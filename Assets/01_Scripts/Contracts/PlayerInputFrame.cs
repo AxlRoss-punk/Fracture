@@ -24,11 +24,12 @@ namespace Fracture.Contracts
         public AbilityKind SelectedAbility { get; }
         /// <summary>Botón de interacción mantenido; el tiempo lo cuenta la autoridad.</summary>
         public bool InteractHeld { get; }
+        public bool RetryHeld { get; }
 
         /// <summary>Crea un frame; yaw y pitch deben ser finitos.</summary>
         public PlayerInputFrame(Vector2 move, float yaw, float pitch, bool sprintHeld,
             bool jumpPressed, ulong jumpSequence, bool abilityPressed = false, ulong abilitySequence = 0,
-            AbilityKind selectedAbility = AbilityKind.Push, bool interactHeld = false)
+            AbilityKind selectedAbility = AbilityKind.Push, bool interactHeld = false, bool retryHeld = false)
         {
             Move = Vector2.ClampMagnitude(move, 1f);
             Yaw = yaw;
@@ -40,6 +41,7 @@ namespace Fracture.Contracts
             AbilitySequence = abilitySequence;
             SelectedAbility = selectedAbility;
             InteractHeld = interactHeld;
+            RetryHeld = retryHeld;
         }
     }
 }

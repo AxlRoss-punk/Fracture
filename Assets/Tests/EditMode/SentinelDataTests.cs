@@ -13,7 +13,8 @@ namespace Fracture.Tests.EditMode
             "_patrolSpeed", "_chaseSpeed", "_detectionRange", "_fieldOfViewDegrees", "_proximityRadius",
             "_detectionDelay", "_loseSightTime", "_searchDuration", "_patrolWaitTime", "_arrivalTolerance",
             "_eyeHeight", "_repathInterval", "_maxTravelTime", "_settleSpeed", "_settleTime",
-            "_navMeshSnapDistance", "_strandedTime", "_impactMinSpeed", "_impactMinMass", "_impactMinMomentum"
+            "_navMeshSnapDistance", "_strandedTime", "_impactMinSpeed", "_impactMinMass", "_impactMinMomentum",
+            "_catchDistance", "_catchHeight"
         };
 
         [SetUp]
@@ -38,7 +39,7 @@ namespace Fracture.Tests.EditMode
         {
             Assert.That(_data.IsValid, Is.True);
             float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f, 15f,
-                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f };
+                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f, 1.2f, 1.5f };
             for (int i = 0; i < FloatFields.Length; ++i)
                 Assert.That(typeof(SentinelData).GetField(FloatFields[i], BindingFlags.Instance | BindingFlags.NonPublic)
                     .GetValue(_data), Is.EqualTo(expected[i]), FloatFields[i]);
@@ -50,6 +51,18 @@ namespace Fracture.Tests.EditMode
                 foreach (float value in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
                     yield return new TestCaseData(field, value);
         }
+
+        [TestCase(-1, false), TestCase(0, true), TestCase(11, true), TestCase(31, true), TestCase(32, false)]
+        public void NeutralizedLayerMustFitUnityLayerIndex(int layer, bool valid)
+        {
+            typeof(SentinelData).GetField("_neutralizedBodyLayer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_data, layer);
+            Assert.That(_data.IsValid, Is.EqualTo(valid));
+        }
+
+        [TestCase("_catchDistance", 0f), TestCase("_catchDistance", -1f)]
+        [TestCase("_catchHeight", 0f), TestCase("_catchHeight", -1f)]
+        public void CatchThresholdsMustBePositive(string field, float value)
+        { Set(field, value); Assert.That(_data.IsValid, Is.False); }
 
         [Test]
         public void EmptyOccluderMaskIsInvalid()

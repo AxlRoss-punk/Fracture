@@ -31,5 +31,21 @@ namespace Fracture.Gameplay
             _model.ResolveCollisions((flags & CollisionFlags.Below) != 0,
                 (flags & CollisionFlags.Above) != 0);
         }
+
+        /// <summary>Pose de raíz previamente comprobada por el puerto físico; no borra recargas.</summary>
+        public void Relocate(in Pose pose, PlayerInputReader input, Transform cameraPivot)
+        {
+            if (!_controller) _controller = GetComponent<CharacterController>();
+            _controller.enabled = false;
+            try
+            {
+                float yaw = pose.rotation.eulerAngles.y;
+                transform.SetPositionAndRotation(pose.position, Quaternion.Euler(0f, yaw, 0f));
+                _model?.ResetMotion();
+                input.ResetOrientation(yaw);
+                cameraPivot.localRotation = Quaternion.identity;
+            }
+            finally { _controller.enabled = true; }
+        }
     }
 }

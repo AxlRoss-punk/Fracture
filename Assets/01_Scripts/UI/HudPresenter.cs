@@ -13,9 +13,16 @@ namespace Fracture.UI
         [SerializeField] private ActionMessageView _message;
         [SerializeField] private ObjectiveView _objective;
         [SerializeField] private InteractionPromptView _interaction;
+        [SerializeField] private PlayerStatusView _status;
         private Func<double> _simulationTime;
 
-        public void SetMission(MissionSnapshot snapshot) { if (_objective) _objective.Show(snapshot); }
+        public void SetMission(MissionSnapshot snapshot)
+        {
+            if (_objective) _objective.Show(snapshot);
+            if (_status) _status.SetMission(snapshot);
+        }
+        public void SetLife(PlayerLifeSnapshot snapshot) { if (_status) _status.SetLife(snapshot); }
+        public void SetRetry(RetrySnapshot snapshot) { if (_status) _status.SetRetry(snapshot); }
         public void SetInteraction(string displayName, ObjectiveSnapshot state)
         {
             if (_interaction) _interaction.Show(displayName, state);
@@ -29,6 +36,7 @@ namespace Fracture.UI
             if (_message) _message.Clear();
             if (_objective) _objective.Clear();
             if (_interaction) _interaction.Clear();
+            if (_status) _status.Clear();
         }
 
         public void SetState(AbilityState state)
@@ -65,6 +73,7 @@ namespace Fracture.UI
             if (_push) _push.Render(now);
             if (_gravity) _gravity.Render(now);
             if (_message) _message.Render(Time.unscaledTimeAsDouble);
+            if (_status) _status.Render(now);
         }
 
         public void Unbind()
@@ -76,6 +85,7 @@ namespace Fracture.UI
             if (_message) _message.Clear();
             if (_objective) _objective.Clear();
             if (_interaction) _interaction.Clear();
+            if (_status) _status.Clear();
         }
     }
 }

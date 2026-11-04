@@ -4,6 +4,7 @@ using Fracture.Gameplay;
 using Fracture.Missions;
 using Fracture.Physics;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Fracture.Offline
 {
@@ -18,10 +19,22 @@ namespace Fracture.Offline
         [SerializeField] private InteractionData _interactionData;
         [SerializeField] private RaycastInteractionWorld _interactionWorld;
         [SerializeField] private MissionDirector _mission;
+        [SerializeField] private PlayerLifeData _lifeData;
+        [SerializeField] private CapsulePoseWorld _poseWorld;
+        [SerializeField] private BoxCollider _playableVolume;
+        [SerializeField] private BoxCollider[] _fallZones = new BoxCollider[0];
         public AbilityService Abilities { get; private set; }
         public InteractionService Interactions { get; private set; }
+        public PlayerLife Life { get; private set; }
+        public RetrySnapshot Retry => _retry?.Snapshot ?? default;
+        public event System.Action<RetrySnapshot> RetryChanged;
         public MissionDirector Mission => _mission;
         private IPlayerMotor _motor;
+        private FpsMotor _fpsMotor;
+        private CharacterController _capsule;
+        private RetryHold _retry;
+        private Bounds[] _pitBounds;
+        private bool _restartRequested;
         private ulong _tick;
         private double _simulationTime;
         public double SimulationTime => _simulationTime;
@@ -30,10 +43,15 @@ namespace Fracture.Offline
         {
             _motor = _motorComponent as IPlayerMotor;
             // El sandbox puede omitir el bloque completo; una asignación parcial es un error.
-            bool hasMission = _interactionData || _interactionWorld || _mission;
+            bool hasMission = _interactionData || _interactionWorld || _mission || _lifeData
+                || _poseWorld || _playableVolume || (_fallZones != null && _fallZones.Length > 0);
+            _fpsMotor = _motorComponent as FpsMotor;
+            _capsule = _motorComponent ? _motorComponent.GetComponent<CharacterController>() : null;
             // Referencias externas: OnEnable puede no haberse ejecutado aún en esos objetos.
-            if (_motor == null || _input == null || !_targets || _playerId == 0 || _targets.Input != _input
-                || !_targets.World || !_targets.CameraPivot || !_targets.Ability || !_targets.Ability.IsValid
+            if (_motor == null || !Available(_motorComponent) || !Available(_input)
+                || !Available(_targets) || _playerId == 0 || _targets.Input != _input
+                || !Available(_targets.World) || !_targets.CameraPivot || !_targets.CameraPivot.gameObject.activeInHierarchy
+                || !_targets.Ability || !_targets.Ability.IsValid
                 || _targets.Ability.Kind != AbilityKind.Push
                 || !_targets.GravityAbility || !_targets.GravityAbility.IsValid
                 || _targets.GravityAbility.Kind != AbilityKind.Gravity || _input.transform != _motorComponent.transform
@@ -42,23 +60,41 @@ namespace Fracture.Offline
                 || !_interactionWorld.IsConfigured || !_interactionWorld.enabled
                 || !_interactionWorld.gameObject.activeInHierarchy
                 || !_mission || !_mission.IsConfigured || !_mission.enabled
-                || !_mission.gameObject.activeInHierarchy)))
+                || !_mission.gameObject.activeInHierarchy || !_lifeData || !_lifeData.IsValid
+                || !_fpsMotor || !_capsule || !_capsule.enabled || !_input.HasRetryBinding
+                || !Available(_poseWorld) || !_poseWorld.IsConfigured || _poseWorld.Player != _capsule
+                || _poseWorld.PlayerId.Value != _playerId
+                || !ValidVolume(_playableVolume) || !ValidFallZones())))
             {
-                Debug.LogError("OfflineSimulationDriver requiere motor, entrada, habilidades y PlayerId válidos; interacción y misión deben configurarse juntas o dejarse vacías.", this);
+                Debug.LogError("OfflineSimulationDriver requiere motor, entrada, habilidades y PlayerId válidos; interacción, misión, vida, poses y volúmenes deben configurarse juntos o dejarse vacíos.", this);
                 enabled = false;
                 return;
             }
             Abilities = new AbilityService(new PlayerId(_playerId), _targets.World,
                 _targets.Ability, _targets.GravityAbility);
             if (!hasMission) return;
-            try { _mission.Initialize(); }
-            catch (System.InvalidOperationException error)
+            try { _mission.Initialize(); _mission.RegisterPlayer(new PlayerId(_playerId)); }
+            catch (System.Exception error) when (error is System.InvalidOperationException || error is System.ArgumentException)
             {
                 Debug.LogError(error.Message, this);
                 enabled = false;
                 return;
             }
             Interactions = new InteractionService(new PlayerId(_playerId), _interactionWorld, _interactionData);
+            Life = new PlayerLife(new PlayerId(_playerId), _lifeData.DownedDuration, _lifeData.GraceDuration);
+            Life.SnapshotChanged += OnLifeChanged;
+            _retry = new RetryHold(_lifeData.CheckpointHold, _lifeData.RestartHold);
+            _pitBounds = new Bounds[_fallZones.Length];
+            _mission.MissionCompleted += OnMissionCompleted;
+        }
+
+        private static bool Available(Behaviour component) => component && component.enabled && component.gameObject.activeInHierarchy;
+        private static bool ValidVolume(BoxCollider volume) => volume && volume.enabled && volume.gameObject.activeInHierarchy;
+        private bool ValidFallZones()
+        {
+            if (_fallZones == null) return false;
+            foreach (BoxCollider volume in _fallZones) if (!ValidVolume(volume)) return false;
+            return true;
         }
 
         private void FixedUpdate()
@@ -66,39 +102,106 @@ namespace Fracture.Offline
             if (Abilities == null || !_targets || !_targets.IsReady)
                 return;
             var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
-            bool canAct = _motorComponent && _motorComponent.isActiveAndEnabled
-                && _input && _input.isActiveAndEnabled && Abilities.IsActive
-                && (Interactions == null || (_mission && _mission.isActiveAndEnabled));
+            bool completed = _mission && _mission.Snapshot.IsCompleted;
+            bool canAct = Available(_motorComponent) && Available(_input) && Abilities.IsActive
+                && (Life == null || Life.State == PlayerLifeState.Active) && !completed
+                && (Interactions == null || Available(_mission));
             Interactions?.SetActive(canAct);
-            // El mundo sigue avanzando aunque el jugador esté derribado o su entrada desactivada.
-            if (!canAct)
+            // R sigue leyéndose derribado y con el cursor libre tras la victoria.
+            PlayerInputFrame input = _input ? _input.ConsumeFrame() : default;
+            if (canAct)
             {
-                if (_input) _input.DiscardPendingActions();
-                if (_mission) _mission.EndStep(step);
-                AdvanceWorld(step);
-                ++_tick;
-                _simulationTime += step.DeltaTime;
-                return;
-            }
-            PlayerInputFrame input = _input.ConsumeFrame();
-            // La pose del paso se establece aquí; la cámara visual no concede el origen del comando.
-            _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
-            _motor.Simulate(input, step);
-            _targets.CameraPivot.localRotation = Quaternion.Euler(input.Pitch, 0f, 0f);
-            if (input.AbilityPressed)
-            {
-                var id = new CommandId(new PlayerId(_playerId), input.AbilitySequence, Abilities.Generation);
-                var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
-                Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
-            }
-            if (Interactions != null)
-                Interactions.Simulate(input, Interactions.Generation, _targets.CameraPivot.position,
+                _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
+                _motor.Simulate(input, step);
+                _targets.CameraPivot.localRotation = Quaternion.Euler(input.Pitch, 0f, 0f);
+                if (input.AbilityPressed)
+                {
+                    var id = new CommandId(new PlayerId(_playerId), input.AbilitySequence, Abilities.Generation);
+                    var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
+                    Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
+                }
+                Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position,
                     _targets.CameraPivot.forward, step);
-            // F3 cerrará la misión después de procesar los servicios de TODOS los jugadores.
-            if (_mission) _mission.EndStep(step);
+            }
+            else if (_input) _input.DiscardPendingActions();
+            // Neutralización antes de alcance. El mundo sigue durante derribo y victoria.
             AdvanceWorld(step);
+            if (Life != null && !completed && Available(_mission))
+            {
+                ResolveDowning(step);
+                _mission.EndStep(step);
+                _mission.EvaluatePlayer(new PlayerId(_playerId), Life.State, PlayerCenter, step);
+                if (!_mission.Snapshot.IsCompleted) TryRespawn(step);
+            }
+            if (_retry != null)
+            {
+                RetryAction action = _retry.Advance(input.RetryHeld, step, _mission.Snapshot.IsCompleted);
+                RetryChanged?.Invoke(Retry);
+                if (action == RetryAction.RestartMission) RestartMission();
+                else if (action == RetryAction.Checkpoint && !_mission.Snapshot.IsCompleted)
+                {
+                    Life.RequestCheckpoint(step);
+                    TryRespawn(step);
+                }
+            }
             ++_tick;
             _simulationTime += step.DeltaTime;
+        }
+
+        private Vector3 PlayerCenter => _capsule.transform.TransformPoint(_capsule.center);
+
+        private void ResolveDowning(in SimulationStep step)
+        {
+            if (Life.State != PlayerLifeState.Active) return;
+            bool caught = false;
+            if (!Life.HasGrace(step.Time) && _sentinels != null)
+                foreach (SentinelController sentinel in _sentinels)
+                    if (sentinel && sentinel.CanCatchTarget(_motorComponent.transform, PlayerCenter)) { caught = true; break; }
+            for (int i = 0; i < _fallZones.Length; ++i) _pitBounds[i] = _fallZones[i].bounds;
+            bool fallen = PlayerFallRules.HasFallen(PlayerCenter, _playableVolume.bounds, _pitBounds, _lifeData.MinimumHeight);
+            if (fallen || caught) Life.TryDown(fallen ? PlayerDownedCause.Fall : PlayerDownedCause.Sentinel, step);
+        }
+
+        private void TryRespawn(in SimulationStep step)
+        {
+            if (_mission.Snapshot.IsCompleted || !Life.CanRespawn(step)) return;
+            if (!_mission.TryGetRespawnPose(new PlayerId(_playerId), _poseWorld, out Pose pose, out CheckpointId checkpoint))
+            { Life.SetRespawnBlocked(true); return; }
+            ulong generation = Life.Generation;
+            _fpsMotor.Relocate(pose, _input, _targets.CameraPivot);
+            if (_sentinels != null)
+                foreach (SentinelController sentinel in _sentinels)
+                    if (sentinel) sentinel.ForgetTarget(_motorComponent.transform, step);
+            Life.TryRespawn(checkpoint, generation, step);
+        }
+
+        // Se suscribe antes de exponer Life: los eventos de derribo/reaparición salen con los puertos ya actualizados.
+        private void OnLifeChanged(PlayerLifeSnapshot snapshot)
+        {
+            bool active = snapshot.State == PlayerLifeState.Active && !_mission.Snapshot.IsCompleted;
+            SetPlayerActive(active);
+            SetTargetAvailable(active);
+        }
+
+        private void SetTargetAvailable(bool available)
+        {
+            if (_sentinels == null) return;
+            foreach (SentinelController sentinel in _sentinels)
+                if (sentinel) sentinel.SetTargetAvailable(_motorComponent.transform, available);
+        }
+
+        private void OnMissionCompleted(MissionCompleted change)
+        {
+            SetPlayerActive(false);
+            SetTargetAvailable(false);
+            _input.SetGameplayEnabled(false, releaseCursor: true);
+        }
+
+        private void RestartMission()
+        {
+            if (_restartRequested) return;
+            _restartRequested = true;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().path);
         }
 
         private void AdvanceWorld(SimulationStep step)
@@ -112,7 +215,8 @@ namespace Fracture.Offline
         /// <summary>Punto de conexión para derribo/reaparición en F2; no reinicia el reloj ni la recarga.</summary>
         public void SetPlayerActive(bool active)
         {
-            if (_input) _input.DiscardPendingActions();
+            if (_mission && _mission.Snapshot.IsCompleted) active = false;
+            if (_input) _input.SetGameplayEnabled(active);
             Abilities?.SetActive(active);
             Interactions?.SetActive(active);
         }
@@ -129,10 +233,13 @@ namespace Fracture.Offline
 
         private void OnEnable()
         {
-            if (_input)
-                _input.DiscardPendingActions();
-            Abilities?.SetActive(true);
-            Interactions?.SetActive(true);
+            SetPlayerActive(Life == null || Life.State == PlayerLifeState.Active);
+        }
+
+        private void OnDestroy()
+        {
+            if (_mission) _mission.MissionCompleted -= OnMissionCompleted;
+            if (Life != null) Life.SnapshotChanged -= OnLifeChanged;
         }
     }
 }

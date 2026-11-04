@@ -1,0 +1,27 @@
+using Fracture.Contracts;
+using UnityEngine;
+
+namespace Fracture.UI
+{
+    [DisallowMultipleComponent]
+    public sealed class PlayerStatusView : MonoBehaviour
+    {
+        [SerializeField] private TMPro.TMP_Text _text;
+        private PlayerLifeSnapshot _life;
+        private MissionSnapshot _mission;
+        private RetrySnapshot _retry;
+        private bool _bound;
+        public void SetLife(PlayerLifeSnapshot snapshot) { _life = snapshot; _bound = true; }
+        public void SetMission(MissionSnapshot snapshot) => _mission = snapshot;
+        public void SetRetry(RetrySnapshot snapshot) => _retry = snapshot;
+        public void Render(double now)
+        {
+            if (_text) _text.text = _bound ? PlayerStatusPresentation.Format(_life, _mission, _retry, now) : string.Empty;
+        }
+        public void Clear()
+        {
+            _life = default; _mission = default; _retry = default; _bound = false;
+            if (_text) _text.text = string.Empty;
+        }
+    }
+}

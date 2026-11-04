@@ -15,6 +15,7 @@ namespace Fracture.Gameplay
         [SerializeField] private InputActionReference _sprint;
         [SerializeField] private InputActionReference _attack;
         [SerializeField] private InputActionReference _interact;
+        [SerializeField] private InputActionReference _retry;
         [SerializeField] private InputActionReference _previous;
         [SerializeField] private InputActionReference _next;
         private InputAction _previousAction, _nextAction;
@@ -29,6 +30,10 @@ namespace Fracture.Gameplay
         private ulong _producedJumps, _consumedJumps;
         private InputAction _attackAction;
         private InputAction _interactAction;
+        private InputAction _retryAction;
+        private bool _gameplayEnabled = true;
+        public bool HasRetryBinding => Valid(_retry, "Retry", "Button");
+        public bool RetryHeld => enabled && gameObject.activeInHierarchy && _focused && _retryAction != null && _retryAction.IsPressed();
         private ulong _producedAbilities, _consumedAbilities;
         private bool _focused;
         private bool _discardLook;
@@ -46,6 +51,7 @@ namespace Fracture.Gameplay
                 || !Valid(_jump, "Jump", "Button") || !Valid(_sprint, "Sprint", "Button")
                 || !Valid(_attack, "Attack", "Button")
                 || !Valid(_interact, "Interact", "Button")
+                || (_retry != null && !HasRetryBinding)
                 || !Valid(_previous, "Previous", "Button") || !Valid(_next, "Next", "Button"))
             {
                 Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack/Interact/Previous/Next del mapa Player.", this);
@@ -61,6 +67,8 @@ namespace Fracture.Gameplay
             _attackAction = Clone(_attack);
             // IsPressed lee el botón desde el primer paso, aunque el asset tenga Hold.
             _interactAction = Clone(_interact);
+            // Opcional en sandbox; el conductor con misión exige esta referencia.
+            if (_retry != null) { _retryAction = Clone(_retry); _retryAction.Enable(); }
             _attackAction.performed += OnAttack;
             _previousAction = Clone(_previous);
             _nextAction = Clone(_next);
@@ -75,7 +83,7 @@ namespace Fracture.Gameplay
             _jumpAction.Enable();
             _sprintAction.Enable();
             _focused = Application.isFocused;
-            SetCursorCaptured(_focused);
+            SetCursorCaptured(_focused && _gameplayEnabled);
         }
 
         private static bool Valid(InputActionReference reference, string name, string controlType)
@@ -93,7 +101,7 @@ namespace Fracture.Gameplay
             return action;
         }
 
-        private bool Capturing => isActiveAndEnabled && _focused
+        private bool Capturing => isActiveAndEnabled && _focused && _gameplayEnabled
             && Cursor.lockState == CursorLockMode.Locked && _moveAction != null;
 
         private void OnJump(InputAction.CallbackContext context)
@@ -131,7 +139,7 @@ namespace Fracture.Gameplay
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 SetCursorCaptured(false);
-            else if (_focused && Cursor.lockState != CursorLockMode.Locked
+            else if (_gameplayEnabled && _focused && Cursor.lockState != CursorLockMode.Locked
                 && Mouse.current?.leftButton.wasPressedThisFrame == true)
                 SetCursorCaptured(true);
 
@@ -157,7 +165,7 @@ namespace Fracture.Gameplay
             {
                 DiscardPendingActions();
                 return new PlayerInputFrame(Vector2.zero, Orientation.x, Orientation.y, false, false,
-                    _consumedJumps, selectedAbility: SelectedAbility);
+                    _consumedJumps, selectedAbility: SelectedAbility, retryHeld: RetryHeld);
             }
             bool jump = _consumedJumps < _producedJumps;
             if (jump)
@@ -167,7 +175,22 @@ namespace Fracture.Gameplay
                 ++_consumedAbilities;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
                 _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility,
-                _interactAction.IsPressed());
+                _interactAction.IsPressed(), RetryHeld);
+        }
+
+        public void SetGameplayEnabled(bool active, bool releaseCursor = false)
+        {
+            _gameplayEnabled = active;
+            DiscardPendingActions();
+            if (releaseCursor) SetCursorCaptured(false);
+        }
+
+        /// <summary>Fija la orientación absoluta y descarta el delta previo del ratón.</summary>
+        public void ResetOrientation(float yaw, float pitch = 0f)
+        {
+            Orientation = new Vector2(Mathf.Repeat(yaw, 360f), pitch);
+            DiscardPendingActions();
+            _discardLook = true;
         }
 
         private void SetCursorCaptured(bool captured)
@@ -200,6 +223,8 @@ namespace Fracture.Gameplay
                 _attackAction.performed -= OnAttack;
             _attackAction?.Dispose();
             _interactAction?.Dispose();
+            _retryAction?.Dispose();
+            _retryAction = null;
             _interactAction = null;
             _attackAction = null;
             _moveAction?.Dispose();

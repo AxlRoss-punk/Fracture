@@ -10,6 +10,7 @@ using Fracture.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 
 namespace Fracture.Tests.EditMode
@@ -123,6 +124,21 @@ namespace Fracture.Tests.EditMode
             Set(_mission, "_data", Data<MissionData>());
             Set(_mission, "_stabilizers", stabilizers);
             Set(_mission, "_exit", gate);
+            MissionTestObjects.ConfigureCompletion(_mission, _root.transform);
+            var poseWorld = Child("Poses libres").AddComponent<CapsulePoseWorld>();
+            Set(poseWorld, "_player", _input.GetComponent<CharacterController>());
+            Set(_driver, "_poseWorld", poseWorld);
+            Set(_driver, "_lifeData", Data<PlayerLifeData>());
+            var playable = Child("Volumen jugable").AddComponent<BoxCollider>();
+            playable.isTrigger = true;
+            playable.size = new Vector3(100, 100, 100);
+            Set(_driver, "_playableVolume", playable);
+            var inputAsset = Data<InputActionAsset>();
+            var inputMap = new InputActionMap("Player");
+            inputAsset.AddActionMap(inputMap);
+            var retry = InputActionReference.Create(inputMap.AddAction("Retry", InputActionType.Button, expectedControlLayout: "Button"));
+            _assets.Add(retry);
+            Set(_input, "_retry", retry);
             if ((assigned & 1) != 0) Set(_driver, "_interactionData", _interactionData);
             if ((assigned & 2) != 0) Set(_driver, "_interactionWorld", _interactionWorld);
             if ((assigned & 4) != 0) Set(_driver, "_mission", _mission);
@@ -137,12 +153,23 @@ namespace Fracture.Tests.EditMode
             Assert.That(Property<AbilityService>(_driver, "Abilities"), Is.Not.Null);
             Assert.That(Property<InteractionService>(_driver, "Interactions"), Is.Null);
             Assert.That(Property<MissionDirector>(_driver, "Mission"), Is.Null);
+            Assert.That(Property<PlayerLife>(_driver, "Life"), Is.Null);
             Assert.That(_hudComposition.enabled, Is.True);
             Assert.That(Field<AbilityService>(_hudComposition, "_abilities"),
                 Is.SameAs(Property<AbilityService>(_driver, "Abilities")));
             Assert.That(Field<Func<double>>(_hud, "_simulationTime"), Is.Not.Null);
             Assert.That(Field<InteractionService>(_hudComposition, "_interactions"), Is.Null);
             Assert.That(Field<MissionDirector>(_hudComposition, "_mission"), Is.Null);
+        }
+
+        [Test]
+        public void LifeFieldsWithoutMissionAreRejectedInsteadOfPartiallyEnablingRulesInSandbox()
+        {
+            Set(_driver, "_lifeData", Data<PlayerLifeData>());
+            LogAssert.Expect(LogType.Error, new Regex("^OfflineSimulationDriver requiere"));
+            Call(_driver, "Awake");
+            Assert.That(_driver.enabled, Is.False);
+            Assert.That(Property<PlayerLife>(_driver, "Life"), Is.Null);
         }
 
         [Test]
@@ -196,6 +223,8 @@ namespace Fracture.Tests.EditMode
         [TestCase("mission"), TestCase("missionDisabled")]
         [TestCase("worldInactive"), TestCase("missionInactive")]
         [TestCase("worldParentInactive"), TestCase("missionParentInactive")]
+        [TestCase("life"), TestCase("poseDisabled"), TestCase("poseInactive"), TestCase("poseWrongPlayer")]
+        [TestCase("playableDisabled"), TestCase("retryMissing")]
         public void CompleteInvalidMissionBlockIsConfigurationError(string invalid)
         {
             ConfigureMission();
@@ -210,6 +239,12 @@ namespace Fracture.Tests.EditMode
                 case "missionDisabled": _mission.enabled = false; break;
                 case "missionInactive": _mission.gameObject.SetActive(false); break;
                 case "missionParentInactive": PutUnderInactiveParent(_mission); break;
+                case "life": Set(Field<PlayerLifeData>(_driver, "_lifeData"), "_restartHold", 1f); break;
+                case "poseDisabled": Field<CapsulePoseWorld>(_driver, "_poseWorld").enabled = false; break;
+                case "poseInactive": Field<CapsulePoseWorld>(_driver, "_poseWorld").gameObject.SetActive(false); break;
+                case "poseWrongPlayer": Set(Field<CapsulePoseWorld>(_driver, "_poseWorld"), "_playerId", 2UL); break;
+                case "playableDisabled": Field<BoxCollider>(_driver, "_playableVolume").enabled = false; break;
+                case "retryMissing": Set(_input, "_retry", null); break;
             }
             AssertDriverConfigurationError();
         }
@@ -232,6 +267,59 @@ namespace Fracture.Tests.EditMode
             Assert.That(Property<AbilityService>(_driver, "Abilities"), Is.Null);
             Assert.That(Property<InteractionService>(_driver, "Interactions"), Is.Null);
             Assert.That(_mission.IsInitialized, Is.False);
+        }
+
+        private void OpenExit()
+        {
+            foreach (Stabilizer stabilizer in Field<Stabilizer[]>(_mission, "_stabilizers"))
+                stabilizer.TryInteract(new ValidatedInteraction(new PlayerId(1), 1, new SimulationStep(0, 2f, 0), true));
+            Assert.That(_mission.Snapshot.ExitOpen, Is.True);
+            Field<BoxCollider>(_mission, "_exitVolume").transform.position = Vector3.zero;
+        }
+
+        [Test]
+        public void ActualDriverResolvesFallBeforeVictoryEvenWithPlayerInOpenExit()
+        {
+            ConfigureMission();
+            Set(Field<PlayerLifeData>(_driver, "_lifeData"), "_minimumHeight", 10f);
+            Call(_driver, "Awake");
+            OpenExit();
+            int downs = 0;
+            Property<PlayerLife>(_driver, "Life").PlayerDowned += _ =>
+            {
+                ++downs;
+                Assert.That(Property<AbilityService>(_driver, "Abilities").IsActive, Is.False);
+                Assert.That(Property<InteractionService>(_driver, "Interactions").IsActive, Is.False);
+            };
+            Call(_driver, "FixedUpdate");
+            Assert.That(Property<PlayerLife>(_driver, "Life").State, Is.EqualTo(PlayerLifeState.Downed));
+            Assert.That(_mission.Snapshot.IsCompleted, Is.False);
+            Assert.That(Property<AbilityService>(_driver, "Abilities").IsActive, Is.False);
+            Assert.That(downs, Is.EqualTo(1));
+            Call(_driver, "FixedUpdate");
+            Assert.That(downs, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ActualDriverKeepsWorldAdvancingButDoesNotRespawnAfterTerminalVictory()
+        {
+            ConfigureMission();
+            Call(_driver, "Awake");
+            OpenExit();
+            PlayerLife life = Property<PlayerLife>(_driver, "Life");
+            life.TryDown(PlayerDownedCause.Fall, new SimulationStep(0, 0.02f, 0));
+            Set(_driver, "_simulationTime", 2d);
+            // En coop un compañero activo puede terminar mientras este jugador espera reaparecer.
+            _mission.RegisterPlayer(new PlayerId(2));
+            _mission.EvaluatePlayer(new PlayerId(2), PlayerLifeState.Active, Vector3.zero, new SimulationStep(1, 0.02f, 1));
+            int respawns = 0;
+            life.PlayerRespawned += _ => ++respawns;
+            Call(_driver, "FixedUpdate");
+            Assert.That(_mission.Snapshot.IsCompleted, Is.True);
+            Assert.That(life.State, Is.EqualTo(PlayerLifeState.Downed));
+            Assert.That(respawns, Is.Zero);
+            Assert.That(Property<AbilityService>(_driver, "Abilities").IsActive, Is.False);
+            Assert.That(Field<bool>(_registry, "_hasStep"), Is.True);
         }
 
         [TestCase(false, false), TestCase(false, true)]

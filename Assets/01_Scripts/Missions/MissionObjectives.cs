@@ -10,6 +10,8 @@ namespace Fracture.Missions
         private readonly HoldActivation _first, _second;
         private ulong _revision;
         private ulong _lastTick;
+        private bool _completed;
+        public void Complete() => _completed = true;
         public event Action<ObjectiveStateChanged> ObjectiveStateChanged;
         public event Action<MissionSnapshot> SnapshotChanged;
         public MissionSnapshot Snapshot => new MissionSnapshot(State(_firstId, _first),
@@ -33,6 +35,7 @@ namespace Fracture.Missions
 
         public InteractionResult TryInteract(ObjectiveId id, in ValidatedInteraction interaction)
         {
+            if (_completed) return new InteractionResult(id, InteractionReason.InactivePlayer);
             HoldActivation hold = Find(id);
             if (hold == null) return new InteractionResult(id, InteractionReason.UnknownObjective);
             ObjectiveSnapshot previous = State(id, hold);
@@ -45,6 +48,7 @@ namespace Fracture.Missions
 
         public void CancelInteraction(ObjectiveId id, PlayerId player, ulong generation)
         {
+            if (_completed) return;
             HoldActivation hold = Find(id);
             if (hold == null) return;
             ObjectiveSnapshot previous = State(id, hold);
@@ -54,6 +58,7 @@ namespace Fracture.Missions
 
         public void EndStep(in SimulationStep step)
         {
+            if (_completed) return;
             _lastTick = Math.Max(_lastTick, step.Tick);
             EndObjective(_firstId, _first, step);
             EndObjective(_secondId, _second, step);

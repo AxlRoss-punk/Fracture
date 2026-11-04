@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Fracture.AI
@@ -6,7 +7,8 @@ namespace Fracture.AI
     public static class SentinelSensor
     {
         /// <summary>Recibe la base y el frente del Centinela y raíces de objetivos; ignora nulos e inactivos.</summary>
-        public static SentinelPerception Sense(Vector3 position, Vector3 forward, Transform[] targets, SentinelData data)
+        public static SentinelPerception Sense(Vector3 position, Vector3 forward, Transform[] targets, SentinelData data,
+            ISet<Transform> unavailable = null)
         {
             var result = new SentinelPerception(-1, default, false);
             if (targets == null) return result;
@@ -20,7 +22,7 @@ namespace Fracture.AI
             for (int i = 0; i < targets.Length; ++i)
             {
                 Transform target = targets[i];
-                if (!target || !target.gameObject.activeInHierarchy) continue;
+                if (!target || !target.gameObject.activeInHierarchy || (unavailable != null && unavailable.Contains(target))) continue;
                 Vector3 targetPosition = target.position;
                 Vector3 horizontal = targetPosition - position;
                 horizontal.y = 0f;
@@ -36,7 +38,7 @@ namespace Fracture.AI
             return result;
         }
 
-        private static bool Clear(Vector3 origin, Vector3 target, LayerMask mask)
+        public static bool Clear(Vector3 origin, Vector3 target, LayerMask mask)
         {
             Vector3 direction = target - origin;
             float distance = direction.magnitude;
