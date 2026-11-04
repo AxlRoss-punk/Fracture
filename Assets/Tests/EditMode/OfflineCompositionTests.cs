@@ -106,8 +106,8 @@ namespace Fracture.Tests.EditMode
         private void ConfigureMission(int assigned = 7)
         {
             _interactionData = Data<InteractionData>();
-            _interactionWorld = _root.AddComponent<RaycastInteractionWorld>();
-            _mission = _root.AddComponent<MissionDirector>();
+            _interactionWorld = Child("Sistemas de interacción").AddComponent<RaycastInteractionWorld>();
+            _mission = Child("Misión").AddComponent<MissionDirector>();
             var stabilizers = new Stabilizer[2];
             for (int i = 0; i < stabilizers.Length; ++i)
             {
@@ -160,6 +160,31 @@ namespace Fracture.Tests.EditMode
             Assert.That(Field<MissionDirector>(_hudComposition, "_mission"), Is.SameAs(_mission));
         }
 
+        [TestCase(false), TestCase(true)]
+        public void ExternalDependenciesDoNotNeedAwakeBeforeDriverAndHud(bool missionInitializedFirst)
+        {
+            ConfigureMission();
+            Assert.That(_interactionWorld.gameObject, Is.Not.SameAs(_driver.gameObject));
+            Assert.That(_mission.gameObject, Is.Not.SameAs(_driver.gameObject));
+            Assert.That(_interactionWorld.didAwake, Is.False);
+            Assert.That(_mission.didAwake, Is.False);
+            Assert.That(_interactionWorld.enabled && _interactionWorld.gameObject.activeInHierarchy, Is.True);
+            Assert.That(_mission.enabled && _mission.gameObject.activeInHierarchy, Is.True);
+            if (missionInitializedFirst) _mission.Initialize();
+
+            // EditMode no ejecuta estos Awake: solo invocamos el del conductor.
+            Call(_driver, "Awake");
+            Call(_hudComposition, "OnEnable");
+
+            Assert.That(_driver.enabled, Is.True);
+            Assert.That(_mission.IsInitialized, Is.True);
+            Assert.That(Property<InteractionService>(_driver, "Interactions"), Is.Not.Null);
+            Assert.That(_hudComposition.enabled, Is.True);
+            Assert.That(Field<MissionDirector>(_hudComposition, "_mission"), Is.SameAs(_mission));
+            Assert.That(_interactionWorld.didAwake, Is.False);
+            Assert.That(_mission.didAwake, Is.False);
+        }
+
         [TestCase(1), TestCase(2), TestCase(3), TestCase(4), TestCase(5), TestCase(6)]
         public void PartialMissionBlockIsConfigurationError(int assigned)
         {
@@ -169,6 +194,8 @@ namespace Fracture.Tests.EditMode
 
         [TestCase("data"), TestCase("world"), TestCase("worldDisabled")]
         [TestCase("mission"), TestCase("missionDisabled")]
+        [TestCase("worldInactive"), TestCase("missionInactive")]
+        [TestCase("worldParentInactive"), TestCase("missionParentInactive")]
         public void CompleteInvalidMissionBlockIsConfigurationError(string invalid)
         {
             ConfigureMission();
@@ -177,10 +204,24 @@ namespace Fracture.Tests.EditMode
                 case "data": Set(_interactionData, "_range", 0f); break;
                 case "world": Set(_interactionWorld, "_occlusionMask", (LayerMask)0); break;
                 case "worldDisabled": _interactionWorld.enabled = false; break;
+                case "worldInactive": _interactionWorld.gameObject.SetActive(false); break;
+                case "worldParentInactive": PutUnderInactiveParent(_interactionWorld); break;
                 case "mission": Set(_mission, "_stabilizers", new Stabilizer[0]); break;
                 case "missionDisabled": _mission.enabled = false; break;
+                case "missionInactive": _mission.gameObject.SetActive(false); break;
+                case "missionParentInactive": PutUnderInactiveParent(_mission); break;
             }
             AssertDriverConfigurationError();
+        }
+
+        private void PutUnderInactiveParent(Behaviour component)
+        {
+            GameObject parent = Child("Grupo inactivo");
+            parent.SetActive(false);
+            component.transform.SetParent(parent.transform);
+            Assert.That(component.enabled, Is.True);
+            Assert.That(component.gameObject.activeSelf, Is.True);
+            Assert.That(component.gameObject.activeInHierarchy, Is.False);
         }
 
         private void AssertDriverConfigurationError()
