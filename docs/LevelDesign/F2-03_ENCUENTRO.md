@@ -1,7 +1,7 @@
 # F2-03 — Encuentro del Centinela (escena `Mision_Laboratorio`)
 
 **Criterio del checklist:** al menos dos soluciones diferentes, probadas sin guion rígido.
-**Diseño:** Claude (D-021), con opinión independiente de Codex (D-015). Las dos posturas coinciden en lo esencial; las diferencias se anotan abajo.
+**Diseño:** Claude (D-021), con opinión independiente de Codex (D-015). Las dos posturas coinciden en lo esencial; las diferencias se anotan abajo. Texto literal de ambas en `F2-03_POSTURAS.md`.
 **Escena:** `Assets/00_Scenes/Mision_Laboratorio.unity`, copia del laboratorio con NavMesh propio. `Sandbox_Laboratorio` queda como banco de pruebas y regresiones (propuesta de ambos).
 
 ## Principios
@@ -19,7 +19,7 @@
 | Patrulla P2 | (7,5; 0) | Este; cierra el circuito |
 | `Muro_Cobertura` | (0; −3) | Cobertura entre el inicio y el circuito |
 | Caja_01 (10 kg) | sobre `Plataforma_Oeste` (−7,3; 2,5; −6,3) | Lanzar o dejar caer sobre P0 |
-| Caja_02 / Caja_03 (10 kg) | (−2,2; −5,2) / (2,4; −5,6), junto al muro | Lanzar desde el suelo |
+| Caja_02 / Caja_03 (10 kg) | (−4,6; −5,0) / (4,5; −2,4), a ~1,8 m del recorrido real de la patrulla (`74c955d`; la primera colocación junto al muro, (−2,2; −5,2) / (2,4; −5,6), quedaba a 3,1–4,5 m y se descartó por distancia y rozamiento) | Lanzar desde el suelo |
 | Caja_04 (25 kg) | (6,5; −2) | Junto a P2; obstáculo y proyectil pesado (requiere más precisión) |
 | Caja_Grande (60 kg) | (10; 6) | Cobertura al este del foso |
 | Foso | centro-norte | Zona de neutralización por caída |

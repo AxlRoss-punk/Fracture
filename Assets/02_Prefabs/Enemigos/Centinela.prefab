@@ -201,7 +201,7 @@ NavMeshAgent:
   m_Height: 1.9
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
-  m_ObstacleAvoidanceType: 4
+  m_ObstacleAvoidanceType: 0
 --- !u!114 &7606124577325641119
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -223,6 +223,7 @@ MonoBehaviour:
   _targets:
   - {fileID: 0}
   _entityId: 1000
+  _neutralizationZones: []
 --- !u!114 &2009038753983577182
 MonoBehaviour:
   m_ObjectHideFlags: 0

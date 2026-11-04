@@ -11,7 +11,7 @@
 |---|---|---|
 | Caja de 10 kg apoyada, jugador a 2,5 m (apuntado 24° hacia abajo) | 7,32 m/s horizontales, recorrido 0,02 m | v inicial (8; 0; 0), recorrido **3,35 m** |
 | Caja de 10 kg sobre otra de 10 kg | — | La de arriba sale a (8; 0; 0) y recorre 6,03 m sin elevarse (altura máx. 1,50 = la inicial); la de abajo se desplaza 0,00 m |
-| Caja flotando (gravedad + empuje 1 s después) | — | v inicial (8; 0,5; 0): el apuntado hacia arriba se conserva; 7,85 m en 2 s |
+| Caja flotando (gravedad + empuje 1 s después) | — | Apuntado (0,97; −0,26; 0), hacia abajo: impulso horizontal (8 m/s); los 0,5 m/s verticales son el ascenso que ya tenía. 7,85 m en 2 s. (Que el apuntado hacia arriba se conserva lo cubren las pruebas EditMode, no este caso) |
 
 ## 3. Encuentro en `Mision_Laboratorio` (modo Play)
 | Caso | Observado | Resultado | Evidencia |
@@ -22,7 +22,7 @@
 | **Solución 3: caja desde la plataforma** | Jugador sobre `Plataforma_Oeste` empuja Caja_01 hacia el Centinela que espera en P0 → `Neutralized` **Impact**, impactor 1, 25 ticks después | Correcto | 08 |
 | Paso junto a las cajas del suelo | Primera colocación: 3,13 m y 4,47 m de la ruta (demasiado lejos para el rozamiento medido). Se recolocaron a ~1,8 m del recorrido real calculado con el NavMesh | Ajuste de nivel | 08 |
 
-Consola: 0 errores y 0 advertencias en todas las sesiones. Las tres soluciones usan caminos distintos (caída / impacto desde el suelo / impacto desde la altura) y ninguna depende de disparadores ni de una caja concreta.
+Consola: Claude la consultó (`read_console`, errores y advertencias) solo al terminar la sesión de la evidencia 09 y estaba vacía; esa salida no se conservó (observación sin archivo adjunto) y en las sesiones 07 y 08 no se consultó. Las sesiones de variaciones (§3 bis) sí adjuntan la consulta. Las tres soluciones usan caminos distintos (caída / impacto desde el suelo / impacto desde la altura) y ninguna depende de disparadores ni de una caja concreta.
 
 ## 4. Observaciones de balance (para F2-07)
 - Una caja de 10 kg empujada desde el suelo frena más de lo estimado: recorre 3,35 m desde 8 m/s (deceleración media ~9,5 m/s²). A 2,2 m le quedarían ~4,7 m/s (47 N·s, apenas por encima de 40). La solución 2 pide acercarse; se revisa con la misión completa.
