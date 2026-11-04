@@ -1,0 +1,42 @@
+F2-04 — Obstrucciones, sesión 1 (Mision_Laboratorio, Play, arnés de Claude por UnityMCP, 2026-11-04)
+Entrada real del Input System (E, clic izquierdo para el empuje). Ajuste temporal en memoria de editorInputBehaviorInPlayMode, restaurado al terminar.
+Notas del arnés:
+- C3: la caja empujada se detuvo en el punto de acceso habitual (-10,5; -9,5) y el arnés teletransportó allí al jugador, superpuesto a la caja (imposible jugando): ese intento no es válido.
+- C4 (lado oeste, (-12,6; 2; -10,5)) sí activó el estabilizador, pero la línea de resultado no se escribió por un fallo del arnés (la comprobación «ya activado» se ejecutó antes que la anotación). La activación consta en el evento Activated objetivo=1 de abajo y en el estado del paso E (Oeste act=True).
+
+PREPARACIÓN sesión=S1 head=451bc2d t=63,68 errores=0 advertencias=0 entrada temporal=AllDeviceInputAlwaysGoesToGameView
+  jugador=(3.0, 0.0, -14.0) Oeste(act=False p=0,00) Este(act=False p=0,00) salidaAbierta=False colliderCompuerta=True obstaculoCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-2.9, 0.1, -2.0) estadoCentinela=Patrol
+A rutas en Play (carving activo), compuerta cerrada:
+    acceso Oeste (-10.5, 2.0, -9.5): muestra=True ((-10.5, 2.1, -9.5)) estado=PathComplete longitud=26,7 fin=(-10.5, 2.1, -9.5)
+    acceso Este (8.0, 0.0, 10.6): muestra=True ((8.0, 0.1, 10.6)) estado=PathComplete longitud=25,8 fin=(8.0, 0.1, 10.6)
+    ante la compuerta (0.0, 0.0, 11.5): muestra=True ((0.0, 0.1, 11.5)) estado=PathComplete longitud=29,5 fin=(0.0, 0.1, 11.5)
+    dentro del nicho (0.0, 0.0, 13.8): muestra=True ((0.0, 0.1, 13.8)) estado=PathPartial longitud=29,7 fin=(0.0, 0.1, 11.9)
+B1 jugador visible en el acceso Este; Centinela a 1,99 m del acceso tras 10,0 s | Oeste(act=False p=0,00) Este(act=False p=0,00) salidaAbierta=False colliderCompuerta=True obstaculoCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Este — 0%' centinela=(7.1, 0.1, 8.8) estadoCentinela=Chase
+B2 jugador fuera de su vista; el Centinela se aleja > 3 m del acceso Este a los 7,0 s | Oeste(act=False p=0,00) Este(act=False p=0,00) salidaAbierta=False colliderCompuerta=True obstaculoCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(7.9, 0.1, 7.6) estadoCentinela=Patrol
+B3 activar Este tras irse el Centinela desde (8.0, 0.0, 10.6): ACTIVADO | Oeste(act=False p=0,00) Este(act=True p=1,00) salidaAbierta=False colliderCompuerta=True obstaculoCompuerta=True HUD='Estabilizadores 1/2' aviso='Activado' centinela=(7.7, 0.1, 4.5) estadoCentinela=Patrol
+C1 empuje (clic) a Caja_01 hacia el estabilizador desde (-8.4, 2.0, -7.4)
+C2 caja detenida en (-10.82, 2.50, -9.82), a 0,96 m (horizontal) del centro del estabilizador; v=0,00
+C3 activar Oeste con la caja contra él desde (-10.5, 2.0, -9.5): no activado tras 1,8 s | Oeste(act=False p=0,00) Este(act=True p=1,00) salidaAbierta=False colliderCompuerta=True obstaculoCompuerta=True HUD='Estabilizadores 1/2' aviso='' centinela=(2.0, 0.1, 0.0) estadoCentinela=Patrol
+C3b primer intento sin activar: se prueba desde el otro lado
+E rutas con la compuerta abierta:
+    acceso Oeste (-10.5, 2.0, -9.5): muestra=False estado=PathInvalid longitud=0,0 fin=(0.0, 0.0, 0.0)
+    acceso Este (8.0, 0.0, 10.6): muestra=True ((8.0, 0.1, 10.6)) estado=PathComplete longitud=25,8 fin=(8.0, 0.1, 10.6)
+    ante la compuerta (0.0, 0.0, 11.5): muestra=True ((0.0, 0.1, 11.5)) estado=PathComplete longitud=29,5 fin=(0.0, 0.1, 11.5)
+    dentro del nicho (0.0, 0.0, 13.8): muestra=True ((0.0, 0.1, 13.8)) estado=PathComplete longitud=31,1 fin=(0.0, 0.1, 13.8)
+  Oeste(act=True p=1,00) Este(act=True p=1,00) salidaAbierta=True colliderCompuerta=False obstaculoCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='Activado' centinela=(-2.1, 0.1, -1.5) estadoCentinela=Patrol
+FIN t=88,90 errores=0 advertencias=0
+
+Consola del arnés (eventos Activated y pasos):
+  F204o paso 1 t=64,02
+  F204o paso 2 t=73,98
+  F204o paso 3 t=80,94
+  F204 Activated objetivo=2 t=82,1599675565958
+  F204o paso 4 t=82,18
+  F204o paso 5 t=82,60
+  F204o paso 6 t=85,12
+  F204o paso 7 t=87,14
+  F204o paso 8 t=87,14
+  F204 Activated objetivo=1 t=88,359965108335
+  F204o paso 9 t=88,38
+  F204o paso 10 t=88,90
+  F204o paso 11 t=88,90
