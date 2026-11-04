@@ -13,7 +13,8 @@
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Sesión actual
-- Tareas activas: F2-05 en curso (rama `claude/F2-05-victoria`, apilada sobre F2-04); F2-01 a F2-04 en revisión (solo falta la prueba manual del usuario; guía única en `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-04
+- Tareas activas: F2-05 en curso (rama `claude/F2-05-victoria`, apilada sobre F2-04); F2-01 a F2-04 en revisión
+- **Punto de parada (2026-11-04, pedido por el usuario):** F2-05 implementada y probada en Unity (código de Codex `cc0261e`; escena y assets de Claude; EditMode 652/652; Play en dos sesiones y regresión de Sandbox en `docs/QA/F2/F2-05_EVIDENCIAS.md`, evidencias 20–23). Todo en commits y subido (`claude/F2-05-victoria` en `905558f`, `codex/F2-05-victoria` en `cc0261e`); Unity sin Play ni cambios pendientes; ajustes de entrada restaurados. **Al retomar:** 1) leer la revisión de Codex de la parte de Claude de F2-05 (copiada en `docs/QA/F2/F2-05_REVISION_CODEX.md` si llegó antes de parar; si no, repetirla con el rango `e1482f3..905558f`); 2) corregir lo que encuentre; 3) pasar F2-05 a «En revisión» (checklist `.md` + `.docx`, PROGRESO, bitácora); 4) seguir con F2-06. Siguen pendientes la prueba manual del usuario de F2-01 a F2-05 (`docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`) y la integración de las ramas apiladas en `main`. (solo falta la prueba manual del usuario; guía única en `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-04
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/` y de F1 en `docs/QA/F1/` (incluidas `evidencias/` 01–19)
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F1/ACTA_F1-07.md`
