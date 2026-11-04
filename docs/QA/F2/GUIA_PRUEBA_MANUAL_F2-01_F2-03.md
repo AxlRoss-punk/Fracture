@@ -1,0 +1,29 @@
+# Guía de prueba manual — F2-01, F2-02 y F2-03
+
+**Escena:** `Assets/00_Scenes/Mision_Laboratorio.unity` (ábrela en Unity con doble clic en la ventana Project).
+**Duración:** unos 15 minutos. **Controles:** WASD moverse, Shift correr, Espacio saltar, **1** Empuje, **2** Gravedad, **clic izquierdo** usar la habilidad, **Esc** soltar el ratón.
+La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Play (▶) y vuelve a pulsarlo.
+
+## A. El Centinela (F2-01)
+1. Pulsa ▶ y haz clic en la vista **Game**. Empiezas al sur; el Centinela (cápsula gris, visor **cian**) patrulla el centro. No debería verte al empezar.
+2. Observa la patrulla: tres puntos (bajo la plataforma oeste, junto al foso y al este), con una pausa breve en cada uno.
+3. Déjate ver de frente a menos de 12 m: el visor se pone **rojo** y te persigue. Todavía no te hace daño (eso es F2-05).
+4. Corre y escóndete tras el muro bajo: a los 2–3 s el visor pasa a **ámbar** (busca donde te vio), y a los 3 s vuelve a **cian** y a la patrulla.
+5. Acércate por detrás mientras patrulla: a menos de 2,5 m te detecta aunque no te mire.
+
+## B. Manipularlo sin neutralizarlo (F2-02)
+6. Apúntale: la retícula se pone **celeste** y el visor conserva su color.
+7. **1** + clic: visor **blanco**; apenas se mueve (pesa 60 kg). Al quedarse quieto busca (ámbar) y vuelve a patrullar.
+8. **2** + clic: brilla en **violeta** y flota despacio ~5 s; al bajar se recupera solo.
+
+## C. Las soluciones del encuentro (F2-02 y F2-03) — prueba al menos dos
+9. **Foso:** cuando el Centinela esté junto al borde sur del foso, **2** (flota) y luego **1** empujándolo hacia el foso. Al caer, el visor se **apaga**: neutralizado.
+10. **Caja desde el suelo:** junto a su ruta hay dos cajas pequeñas (una al oeste, cerca de la plataforma; otra al este, cerca de la caja mediana). Colócate detrás de una y, cuando el Centinela vaya a pasar por delante, **1** + clic sobre la caja. Si le golpea con fuerza, se apaga. Calcular el momento es parte del reto.
+11. **Caja desde la plataforma:** sube por la rampa a la plataforma oeste; hay una caja pequeña cerca del borde. Cuando el Centinela pase o espere debajo, empújala hacia él con **1**.
+12. (Opcional) **Sin neutralizarlo:** cruza hacia el norte usando el muro y las cajas como cobertura.
+
+## Qué contarme
+- Si algún paso no salió como se describe (y cuál).
+- Si escapar te resultó demasiado fácil o difícil.
+- Si se distinguen bien los colores del visor (cian, rojo, ámbar, blanco, apagado).
+- Qué soluciones probaste, cuál te pareció más natural y si alguna te resultó imposible o demasiado fácil.
