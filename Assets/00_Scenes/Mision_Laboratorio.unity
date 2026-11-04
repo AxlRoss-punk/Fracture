@@ -2403,7 +2403,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.RaycastManipulationWorld
   _solidLayers:
     serializedVersion: 2
-    m_Bits: 4294966779
+    m_Bits: 4294964731
   _targetLayers:
     serializedVersion: 2
     m_Bits: 1280
@@ -2453,7 +2453,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.RaycastInteractionWorld
   _occlusionMask:
     serializedVersion: 2
-    m_Bits: 4294966779
+    m_Bits: 4294964731
 --- !u!1 &585412300
 GameObject:
   m_ObjectHideFlags: 0

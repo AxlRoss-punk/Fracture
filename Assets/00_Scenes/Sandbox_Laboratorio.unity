@@ -2234,7 +2234,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.RaycastManipulationWorld
   _solidLayers:
     serializedVersion: 2
-    m_Bits: 4294966779
+    m_Bits: 4294964731
   _targetLayers:
     serializedVersion: 2
     m_Bits: 1280
