@@ -1,0 +1,50 @@
+# F2-03 — Variaciones de las soluciones en la versión final (Claude, UnityMCP, 2026-11-04). Escena Mision_Laboratorio, con D-023.
+# Cada variante en un Play nuevo (la neutralización es terminal). Consola contada con UnityEditor.LogEntries.GetCountsByType al inicio y al final de cada sesión.
+# Habilidades por AbilityService.Simulate desde la cámara del jugador; [n] = tick del conductor.
+
+## V1 (terminado)
+Variante V1 | inicio consola: errores=0 advertencias=0 mensajes=1
+V1 t=4,52 [226] centinela CAMINANDO en (-1.12, 0.08, 1.01) (v=2,50, a 1,50 m de P1); jugador al suroeste: Gravity → Accepted
+  t=5,54 [277] centinela flotando en (-1.12, 0.26, 1.01): Push → Accepted (desde el suroeste, en diagonal hacia el foso)
+  evento Neutralized Cause=Fall Tick=536 Impactor=0
+  resultado: estado=Neutralized, posición final (1.83, -3.67, 4.31) t=10,74
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## V2 (detenido)
+Variante V2 | inicio consola: errores=0 advertencias=0 mensajes=1
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## V2b (terminado sin neutralizar)
+Variante V2 (Caja_03, umbral 2,6 m, predicción 0,35 s) | inicio consola: errores=0 advertencias=0 mensajes=1
+V2 t=27,30 [1365] centinela caminando en (5.50, 0.08, 0.00) (v=(-2.50, 0.00, 0.00)) a 2,60 m de Caja_03; jugador detrás a 2,5 m apuntando a la posición prevista en 0,35 s: Push → Accepted v caja (0.40, 0.00, 7.99)
+  sin neutralizar: separación mínima 0,23 m, estado=Patrol
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## V2c (terminado sin neutralizar)
+Variante V2 (Caja_03, disparo por intercepción: la caja llega al punto de cruce cuando llega el Centinela) | inicio consola: errores=0 advertencias=0 mensajes=1
+V2 t=27,56 [1378] centinela caminando en (4.84, 0.08, 0.00) (v=(-2.50, 0.00, 0.00)); punto de cruce (4.50, 0.00, 0.00) a 2,40 m de Caja_03; al centinela le faltan 0,14 s, a la caja ~0,21 s; jugador detrás a 2,5 m: Push → Accepted v caja (0.00, 0.00, 8.00)
+  sin neutralizar: separación mínima 0,23 m, estado=Patrol
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## V2d (terminado sin neutralizar)
+Variante V2 sin evasión (Caja_03, disparo por intercepción) | evasión=NoObstacleAvoidance | inicio consola: errores=0 advertencias=0 mensajes=1
+V2 t=11,06 [553] centinela caminando en (5.12, 0.08, 0.00) (v=(-2.50, 0.00, 0.00)); punto de cruce (4.50, 0.00, 0.00) a 2,40 m de Caja_03; al centinela le faltan 0,25 s, a la caja ~0,21 s; jugador detrás a 2,5 m: Push → Accepted v caja (0.00, 0.00, 8.00)
+  sin neutralizar: separación mínima 0,11 m, desvío lateral máx. 2,72 m, estado=Patrol
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## V2e (terminado)
+Variante V2 sin evasión, Caja_03 en (4.50, 0.50, -1.70) (disparo por intercepción) | evasión=NoObstacleAvoidance | inicio consola: errores=0 advertencias=0 mensajes=1
+V2 t=27,56 [1378] centinela caminando en (4.86, 0.08, 0.00) (v=(-2.50, 0.00, 0.00)); punto de cruce (4.50, 0.00, 0.00) a 1,70 m de Caja_03; al centinela le faltan 0,15 s, a la caja ~0,11 s; jugador detrás a 2,5 m: Push → Accepted v caja (0.00, 0.00, 8.00)
+  evento Neutralized Cause=Impact Tick=1385 Impactor=3
+  resultado: estado=Neutralized, posición final (4.46, 0.00, 0.00), separación mínima caja-centinela -0,07 m, recorrido de la caja 0,74 m t=29,08
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## V3 (terminado)
+Variante V3: Caja_01 desde la plataforma con el centinela CAMINANDO hacia P0 | inicio consola: errores=0 advertencias=0 mensajes=1
+V3 t=32,48 [1624] centinela CAMINANDO en (-6.41, 0.08, -3.97) (v=(-2.17, 0.00, -1.24), a 1,26 m de P0); jugador sobre la plataforma en (-7.72, 2.00, -8.25) apuntando a la posición prevista (-6.85, 0.00, -4.23): Push → Accepted v caja (1.69, 0.00, 7.82)
+  evento Neutralized Cause=Impact Tick=1635 Impactor=1
+  resultado: estado=Neutralized, posición final (-6.89, 0.00, -4.25), separación mínima horizontal caja-centinela -0,79 m t=34,00
+fin consola: errores=0 advertencias=0 mensajes=1
+
+# Notas: V2 no se disparó (umbral 2,2 m: el Centinela nunca pasó tan cerca). V2b y V2c fallaron a 0,23 m con la evasión de obstáculos del NavMeshAgent activa.
+# V2d (sin evasión, ee1e7fd) se quedó a 0,11 m con Caja_03 a 2,4 m de la ruta. V2e: Caja_03 recolocada a 1,7 m de la ruta → impacto.

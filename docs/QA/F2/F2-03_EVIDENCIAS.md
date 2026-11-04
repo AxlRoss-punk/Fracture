@@ -1,7 +1,7 @@
 # F2-03 — Evidencias del encuentro con varias soluciones
 
 **Criterio del checklist:** dos soluciones diferentes probadas sin guion rígido.
-**Diseño:** Claude (D-021) con opinión independiente de Codex (D-015); ver `docs/LevelDesign/F2-03_ENCUENTRO.md`. **D-023** (empuje sin componente hacia abajo) aprobada por el usuario; código de Codex (`16aae5a`), ajuste de orden de Claude (`825105b`: la dirección se valida antes de que el host ceda la pose). **Escena:** Claude (`3dae194`, `74c955d`). **Revisiones:** Claude sobre el código de Codex (1 baja corregida); Codex sobre lo de Claude (pendiente).
+**Diseño:** Claude (D-021) con opinión independiente de Codex (D-015); ver `docs/LevelDesign/F2-03_ENCUENTRO.md`. **D-023** (empuje sin componente hacia abajo) aprobada por el usuario; código de Codex (`16aae5a`), ajuste de orden de Claude (`825105b`: la dirección se valida antes de que el host ceda la pose). **Escena:** Claude (`3dae194`, `74c955d`; evasión de obstáculos del Centinela desactivada `ee1e7fd`; Caja_03 a 1,7 m de la ruta). **Revisiones:** Claude sobre el código de Codex (1 baja corregida); Codex sobre lo de Claude (pendiente).
 
 ## 1. Pruebas automáticas (EditMode, UnityMCP, 2026-11-04)
 **405/405** (383 anteriores + 22 de `PushDirectionTests`). Lista completa en `evidencias/10_F2-03_EditMode_405.txt`.
@@ -23,6 +23,19 @@
 | Paso junto a las cajas del suelo | Primera colocación: 3,13 m y 4,47 m de la ruta (demasiado lejos para el rozamiento medido). Se recolocaron a ~1,8 m del recorrido real calculado con el NavMesh | Ajuste de nivel | 08 |
 
 Consola: Claude la consultó (`read_console`, errores y advertencias) solo al terminar la sesión de la evidencia 09 y estaba vacía; esa salida no se conservó (observación sin archivo adjunto) y en las sesiones 07 y 08 no se consultó. Las sesiones de variaciones (§3 bis) sí adjuntan la consulta. Las tres soluciones usan caminos distintos (caída / impacto desde el suelo / impacto desde la altura) y ninguna depende de disparadores ni de una caja concreta.
+
+## 3 bis. Variaciones en la versión final (tras la revisión de Codex; `evidencias/11`)
+Cada variante en un Play nuevo, con D-023, y con la consola contada al inicio y al final de cada sesión (0 errores y 0 advertencias en todas).
+| Variante | Diferencia respecto del primer éxito | Resultado |
+|---|---|---|
+| **V1 foso** | Gravedad con el Centinela **caminando** a 1,5 m de P1 (no esperando); empuje en diagonal desde el suroeste | `Neutralized` **Fall** (tick 536) |
+| **V2 caja desde el suelo** | **Otra caja** (Caja_03) y disparo calculado por intercepción con el Centinela caminando | 4 intentos fallidos documentados (ver abajo) y éxito final: `Neutralized` **Impact**, impactor 3 (tick 1385) |
+| **V3 caja desde la plataforma** | Centinela **caminando** hacia P0 (no esperando), apuntando a su posición prevista | `Neutralized` **Impact**, impactor 1 (tick 1635) |
+
+Hallazgos de V2 (corregidos en el nivel, no en el código):
+1. Con umbral de 2,2 m el disparo nunca ocurrió: el Centinela pasa a ~2,4 m del centro de Caja_03.
+2. Dos fallos a 0,23 m con la **evasión de obstáculos del `NavMeshAgent`** activa: el Centinela se apartaba de la caja lanzada. Desactivada en el prefab (`ee1e7fd`); afecta también a `Sandbox_Laboratorio`.
+3. Sin evasión, fallo a 0,11 m: a 2,4 m de la ruta la caja frena antes de tocarlo. Caja_03 se acercó a 1,7 m → impacto.
 
 ## 4. Observaciones de balance (para F2-07)
 - Una caja de 10 kg empujada desde el suelo frena más de lo estimado: recorre 3,35 m desde 8 m/s (deceleración media ~9,5 m/s²). A 2,2 m le quedarían ~4,7 m/s (47 N·s, apenas por encima de 40). La solución 2 pide acercarse; se revisa con la misión completa.

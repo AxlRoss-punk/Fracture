@@ -19,11 +19,14 @@
 | Patrulla P2 | (7,5; 0) | Este; cierra el circuito |
 | `Muro_Cobertura` | (0; −3) | Cobertura entre el inicio y el circuito |
 | Caja_01 (10 kg) | sobre `Plataforma_Oeste` (−7,3; 2,5; −6,3) | Lanzar o dejar caer sobre P0 |
-| Caja_02 / Caja_03 (10 kg) | (−4,6; −5,0) / (4,5; −2,4), a ~1,8 m del recorrido real de la patrulla (`74c955d`; la primera colocación junto al muro, (−2,2; −5,2) / (2,4; −5,6), quedaba a 3,1–4,5 m y se descartó por distancia y rozamiento) | Lanzar desde el suelo |
+| Caja_02 / Caja_03 (10 kg) | (−4,6; −5,0) / (4,5; −1,7), a ~1,7–1,8 m del recorrido real de la patrulla (`74c955d`; Caja_03 se acercó de 2,4 a 1,7 m tras las variaciones, porque a 2,4 m la caja frenaba antes de tocarlo; la primera colocación junto al muro, (−2,2; −5,2) / (2,4; −5,6), quedaba a 3,1–4,5 m y se descartó por distancia y rozamiento) | Lanzar desde el suelo |
 | Caja_04 (25 kg) | (6,5; −2) | Junto a P2; obstáculo y proyectil pesado (requiere más precisión) |
 | Caja_Grande (60 kg) | (10; 6) | Cobertura al este del foso |
 | Foso | centro-norte | Zona de neutralización por caída |
 | Objetivo / estabilizadores | norte (F2-04) | El jugador debe cruzar la franja de patrulla |
+
+## Comportamiento del Centinela relevante
+- **No esquiva objetos en movimiento:** la evasión de obstáculos del `NavMeshAgent` está desactivada en el prefab (venía activada por defecto y hacía que se apartara de las cajas lanzadas). Las cajas quietas las sigue rodeando porque recortan el NavMesh.
 
 ## Soluciones
 1. **Foso (caída):** cuando el Centinela espera en P1, gravedad y después empuje hacia el norte. Flota, deriva y cae al foso.
