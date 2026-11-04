@@ -2,9 +2,9 @@
 
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
-**Fecha:** 2026-11-03  
-**Estado real:** fase F0 completa; fase F1 completa (F1-07: 32/32 casos aprobados con evidencia y revisión en lote de Codex sin hallazgos bloqueantes). Juego offline de un jugador funcional; aún no hay Centinela, misión ni red.  
-**Siguiente tarea:** F2-04 (dos estabilizadores y objetivo común) tras F2-03  
+**Fecha:** 2026-11-04  
+**Estado real:** fase F0 completa; fase F1 completa (F1-07: 32/32 casos aprobados con evidencia y revisión en lote de Codex sin hallazgos bloqueantes). Juego offline de un jugador funcional con el Centinela y el encuentro de `Mision_Laboratorio` (F2-01 a F2-03 en revisión, falta la prueba manual); aún no hay estabilizadores, victoria ni red.  
+**Siguiente tarea:** F2-05 (victoria, fallo y checkpoint) tras F2-04  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
@@ -13,7 +13,7 @@
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Sesión actual
-- Tareas activas: F2-01, F2-02 y F2-03 en revisión (solo falta la prueba manual del usuario; guía única en `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2-01_F2-03.md`)
+- Tareas activas: F2-04 en curso (rama `claude/F2-04-estabilizadores`, apilada sobre F2-03); F2-01, F2-02 y F2-03 en revisión (solo falta la prueba manual del usuario; guía única en `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2-01_F2-03.md`)
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/` y de F1 en `docs/QA/F1/` (incluidas `evidencias/` 01–19)
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F1/ACTA_F1-07.md`

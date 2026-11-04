@@ -7,8 +7,8 @@
 ## Resumen
 - Total tareas: 43
 - Completadas: 13
-- Actuales: F2-01 (En revisión: falta la prueba manual del usuario); F2-02 (En revisión: falta la prueba manual del usuario); F2-03 (En revisión: falta la prueba manual del usuario)
-- Próxima tarea: F2-04 (dos estabilizadores y objetivo común) tras F2-03. Fase F1 completa.
+- Actuales: F2-01 (En revisión: falta la prueba manual del usuario); F2-02 (En revisión: falta la prueba manual del usuario); F2-03 (En revisión: falta la prueba manual del usuario); F2-04 (En curso)
+- Próxima tarea: F2-05 (victoria, fallo y checkpoint) tras F2-04. Fase F1 completa.
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -30,7 +30,7 @@
 | F2-01 | Crear IA básica de Centinela: patrulla, detecta, persigue | AIA | F0-05 | En revisión | 2026-11-03: diseño de Claude (D-021); código de Codex (b0d5b23, fcf68ff) revisado por Claude; escena, datos, prefab e integración de Claude revisados por Codex (sin bloqueantes); 307/307 EditMode; Play: patrulla, detección 0,32 s, persecución 3,80 m/s, búsqueda, proximidad, oclusión y sin atascos; 0 errores. Falta la prueba manual del usuario. Ver `docs/QA/F2/F2-01_EVIDENCIAS.md` |
 | F2-02 | Implementar neutralización ambiental (caída/colisión) | AIA | F1-05,F2-01 | En revisión | 2026-11-03: sobre la rama de F2-01 (opción A aprobada por el usuario). Diseño de Claude (D-021); código de Codex (e4aab32) y corrección de Claude del impacto con signos tras la revisión de Codex (1 alta); 381/381 EditMode; Play: empuje y gravedad sin neutralizar, caída al foso → Fall, caja flotando + empuje → Impact, Centinela contra caja quieta y roce débil sin neutralizar; 0 errores. Hallazgo de balance B-1 para F2-03. Falta la prueba manual del usuario. Ver `docs/QA/F2/F2-02_EVIDENCIAS.md` |
 | F2-03 | Diseñar un encuentro con al menos dos soluciones | DES | F2-02 | En revisión | 2026-11-04: escena `Mision_Laboratorio` (Claude) con diseño propio y opinión independiente de Codex (`docs/LevelDesign/F2-03_*`); D-023 aprobada (código de Codex); evasión de obstáculos del Centinela desactivada (B-3); 405/405 EditMode; Play en configuración final: foso → Fall, caja desde el suelo → Impact, caja desde la plataforma → Impact, con variaciones; regresión de F2-01/F2-02; 0 errores. 3 revisiones de Codex, la última sin bloqueantes. Falta la prueba manual del usuario. Ver `docs/QA/F2/F2-03_EVIDENCIAS.md` |
-| F2-04 | Crear 2 estabilizadores interactivos y objetivo común | DES | F1-05 | Pendiente | Sin evidencia; validar: Ambos pueden activarse sin bloquearse |
+| F2-04 | Crear 2 estabilizadores interactivos y objetivo común | DES | F1-05 | En curso | 2026-11-04: posturas de diseño de Claude y Codex (`docs/LevelDesign/F2-04_POSTURAS.md`); validar: Ambos pueden activarse sin bloquearse |
 | F2-05 | Programar victoria, fallo y reinicio desde checkpoint | GMP | F2-03,F2-04 | Pendiente | Sin evidencia; validar: Se completa/reintenta solo, sin callejones sin salida |
 | F2-06 | Integrar escena vertical slice: inicio, combate, objetivo, final | DES | F2-03..F2-05 | Pendiente | Sin evidencia; validar: Misión completa de principio a fin en solitario |
 | F2-07 | Validar recorrido individual y ausencia de softlocks | QA | F2-06 | Pendiente | Sin evidencia; validar: Checklist de pruebas offline completado |
