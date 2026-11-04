@@ -43,6 +43,24 @@ Reglas ya aprobadas que no se reabren: D-011 (derribo sin vida, reaparición en 
 - Derribos repetidos en bucle (contacto al reaparecer): la elección de pose libre y el olvido del objetivo lo evitan; se prueba.
 - Reaparecer con efectos de gravedad activos en cajas cercanas.
 
-## Postura de Codex
+## Postura de Codex (2026-11-04, transcripción literal)
 
-Pendiente.
+Independencia: un primer intento (agotó los 15 min) llegó a leer la postura de Claude, que ya estaba en la rama, y se descartó. Esta es la de una sesión nueva a la que se prohibió abrir este archivo; su registro confirma que no lo abrió.
+
+Postura independiente para F2-05 sobre `e1482f3`. Leí AGENTS.md y las fuentes indicadas; no consulté `F2-05_POSTURAS.md`. Mantengo las decisiones aprobadas.
+
+1. **Derribo.** Propongo alcance del Centinela operativo, persiguiendo a ese jugador: distancia horizontal entre bases ≤1,3 m, solapamiento vertical y línea libre. Umbral en `SentinelData`, probado contra la parada observada de ~0,84 m; depender exclusivamente del contacto físico podría impedir el derribo. Un neutralizado o manipulado no derriba. Vacío: pies dentro de `Zona_Caida`, por debajo del volumen jugable —y < −1— o fuera de sus límites laterales. Un salto normal no cuenta. `PlayerDowned` ocurre una vez: bloquea movimiento, habilidades e interacción, cancela el mantenimiento de E y excluye al jugador de detección y colisiones. Aviso «Derribado. Reapareciendo…» durante 1 s de simulación.
+
+2. **Checkpoints.** Inicio implícito y **un checkpoint adicional** en suelo noreste, aproximadamente `(11,0,10)`, fuera del foso y del nicho de salida. Es una ubicación candidata: Claude debe comprobar suelo, holgura y acceso. Se alcanza atravesando su volumen estando activo; emite `CheckpointReached` individual, sin depender de quién activó un estabilizador. Cada ancla tendría al menos tres poses separadas, con orientación útil, apoyo firme, espacio para la cápsula y separación del Centinela. Si están ocupadas, probar alternativas iniciales; si tampoco sirven, ofrecer reinicio completo. Nunca superponer cuerpos ni esperar indefinidamente.
+
+3. **Reaparición.** Conservar estabilizadores y neutralización. Recuperar únicamente cajas fuera de zona mediante Physics; mantener poses y efectos de las cajas válidas. Capturar qué Centinela perseguía al derribado y restaurar solo ese caso, revalidando que no haya sido neutralizado ni esté persiguiendo al compañero. Su retorno requiere un punto de patrulla libre y seguro. Restauración compartida una vez por entidad y lote. Después, limpiar velocidades del motor, entrada y orientación pendiente; invalidar comandos anteriores y emitir `PlayerRespawned` al quedar activo. Mantener recargas. Propongo 1,5 s de gracia frente al alcance, señalizada, sin protección frente al vacío; tiempos en datos.
+
+4. **Victoria.** Comprobar cada paso si cualquier jugador activo está dentro de `Zona_Salida` con 2/2 estabilizadores; también funciona si ya estaba dentro al activarse el segundo. Resolver derribo antes de victoria. `MissionCompleted` es terminal e idempotente: bloquea locomoción, habilidades, interacción, nuevos derribos y reapariciones pendientes. Mostrar «Misión completada» y «Reiniciar misión». Offline, reiniciar recarga la escena y crea una sesión limpia: objetivos 0/2, checkpoints vacíos, cajas y Centinela iniciales. Ese reinicio completo estaría disponible también como recuperación de emergencia durante la misión; el derribo conserva progreso.
+
+5. **Arquitectura mínima.** Gameplay controla estado y reaparición del jugador; Missions registra checkpoints, agenda `RecoveryRequested` y decide victoria; AI aporta evidencia de alcance y restaura patrulla; Physics comprueba ocupación y recupera cuerpos. Contracts mantiene eventos y puertos; UI consume snapshots/eventos. Composición coordina implementaciones. En paso fijo: motor/habilidades de activos → registro físico e IA → derribos → interacción, checkpoints y victoria → recuperaciones vencidas. Neutralización antes de alcance; el mundo y los temporizadores continúan durante derribo, sin pausar `timeScale` ni duplicar simulación física. F3 incorpora conductor Fusion Host Mode, autoridad, replicación, reinicio común autorizado por host y desconexiones D-014.
+
+6. **Pruebas.** EditMode: umbrales, pared/desnivel, estados excluidos, eventos únicos, generaciones obsoletas, persistencia, poses ocupadas, restauraciones agrupadas y prioridades neutralización/derribo/victoria. Play: persecución real, foso y salida lateral, ambos órdenes de objetivos, muerte antes/después del checkpoint, reapariciones repetidas, salida previamente ocupada, reinicio completo y regresión de Sandbox. Cooperación real queda para F3.
+
+7. **Riesgos de esta escena.** El cuerpo inmóvil puede cerrar rampa, nicho o panel. **Propongo que, neutralizado, deje de bloquear jugadores y rayos de interacción**, conservando estado y posición. Si permanece sólido, exigir rutas alternativas demostradas. F1-05 tampoco resuelve tapones interiores; comprobar cajas apiladas, orígenes de recuperación ocupados y que recuperar una caja no deje la reaparición esperando indefinidamente.
+
+Archivos modificados: ninguno. Sin pruebas ejecutadas; Claude debe conectar componentes, poses y UI y verificarlos en Unity.
