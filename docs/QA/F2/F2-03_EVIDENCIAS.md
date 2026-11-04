@@ -34,7 +34,7 @@ Cada variante en un Play nuevo, con D-023, y con la consola contada al inicio y 
 
 Hallazgos de V2 (corregidos en el nivel, no en el código):
 1. Con umbral de 2,2 m el disparo nunca ocurrió: el Centinela pasa a ~2,4 m del centro de Caja_03.
-2. Dos fallos a 0,23 m con la **evasión de obstáculos del `NavMeshAgent`** activa: el Centinela se apartaba de la caja lanzada. Desactivada en el prefab (`ee1e7fd`); afecta también a `Sandbox_Laboratorio`.
+2. Dos fallos a 0,23 m (V2b, V2c) con la **evasión de obstáculos del `NavMeshAgent`** activa (`HighQualityObstacleAvoidance`; las cajas llevan `NavMeshObstacle`). Causa probable: el agente se apartaba de la caja en movimiento. No se midió su trayectoria; lo respalda que, sin evasión, la separación bajara a 0,11 m en las mismas condiciones. Desactivada en el prefab (`ee1e7fd`); afecta también a `Sandbox_Laboratorio`.
 3. Sin evasión, fallo a 0,11 m: a 2,4 m de la ruta la caja frena antes de tocarlo. Caja_03 se acercó a 1,7 m → impacto.
 
 ## 4. Observaciones de balance (para F2-07)
