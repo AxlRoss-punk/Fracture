@@ -45,11 +45,12 @@ namespace Fracture.Physics
                 return new ManipulationResult(ActionReason.UnavailableBody);
             if (body.mass > manipulation.MaxMass)
                 return new ManipulationResult(ActionReason.ExcessiveMass);
-            if (!PrepareBody(body, ManipulationCapabilities.Push))
-                return new ManipulationResult(ActionReason.UnavailableBody);
+            // Se valida antes de que el host ceda la pose: un rechazo no debe dejarlo dinámico.
             Vector3 direction = PushRules.ImpulseDirection(manipulation.Query.Direction);
             if (direction == Vector3.zero)
                 return new ManipulationResult(ActionReason.Invalid);
+            if (!PrepareBody(body, ManipulationCapabilities.Push))
+                return new ManipulationResult(ActionReason.UnavailableBody);
             Vector3 velocity = body.linearVelocity + direction * (manipulation.Impulse / body.mass);
             if (!Finite(velocity.x) || !Finite(velocity.y) || !Finite(velocity.z)
                 || !Finite(velocity.sqrMagnitude))
