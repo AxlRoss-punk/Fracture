@@ -1,0 +1,32 @@
+# F2-03 — Evidencias del encuentro con varias soluciones
+
+**Criterio del checklist:** dos soluciones diferentes probadas sin guion rígido.
+**Diseño:** Claude (D-021) con opinión independiente de Codex (D-015); ver `docs/LevelDesign/F2-03_ENCUENTRO.md`. **D-023** (empuje sin componente hacia abajo) aprobada por el usuario; código de Codex (`16aae5a`), ajuste de orden de Claude (`825105b`: la dirección se valida antes de que el host ceda la pose). **Escena:** Claude (`3dae194`, `74c955d`). **Revisiones:** Claude sobre el código de Codex (1 baja corregida); Codex sobre lo de Claude (pendiente).
+
+## 1. Pruebas automáticas (EditMode, UnityMCP, 2026-11-04)
+**405/405** (383 anteriores + 22 de `PushDirectionTests`). Lista completa en `evidencias/10_F2-03_EditMode_405.txt`.
+
+## 2. D-023 en Play (comparación pedida por Codex; `evidencias/08`)
+| Caso | Antes (F2-02, ev. 04) | Con D-023 |
+|---|---|---|
+| Caja de 10 kg apoyada, jugador a 2,5 m (apuntado 24° hacia abajo) | 7,32 m/s horizontales, recorrido 0,02 m | v inicial (8; 0; 0), recorrido **3,35 m** |
+| Caja de 10 kg sobre otra de 10 kg | — | La de arriba sale a (8; 0; 0) y recorre 6,03 m sin elevarse (altura máx. 1,50 = la inicial); la de abajo se desplaza 0,00 m |
+| Caja flotando (gravedad + empuje 1 s después) | — | v inicial (8; 0,5; 0): el apuntado hacia arriba se conserva; 7,85 m en 2 s |
+
+## 3. Encuentro en `Mision_Laboratorio` (modo Play)
+| Caso | Observado | Resultado | Evidencia |
+|---|---|---|---|
+| Inicio | Jugador quieto en el inicio 20 s: 4 llegadas a la patrulla (P0→P1→P2→P0), sin persecución. Todos los puntos a > 12 m del inicio | Correcto | 07 |
+| **Solución 1: foso** | Centinela esperando en P1; gravedad y, 1 s después, empuje hacia el norte → cae al foso: `Neutralized` **Fall** | Correcto | 07 |
+| **Solución 2: caja desde el suelo** | Intento 1 (Caja_03): la caja llega tarde (separación mínima 0,26 m), sin neutralizar. Intento 2 (Caja_02): empujada a 8 m/s hacia el Centinela que camina → `Neutralized` **Impact**, impactor 2 | Correcto (depende de la sincronización, sin guion) | 09 |
+| **Solución 3: caja desde la plataforma** | Jugador sobre `Plataforma_Oeste` empuja Caja_01 hacia el Centinela que espera en P0 → `Neutralized` **Impact**, impactor 1, 25 ticks después | Correcto | 08 |
+| Paso junto a las cajas del suelo | Primera colocación: 3,13 m y 4,47 m de la ruta (demasiado lejos para el rozamiento medido). Se recolocaron a ~1,8 m del recorrido real calculado con el NavMesh | Ajuste de nivel | 08 |
+
+Consola: 0 errores y 0 advertencias en todas las sesiones. Las tres soluciones usan caminos distintos (caída / impacto desde el suelo / impacto desde la altura) y ninguna depende de disparadores ni de una caja concreta.
+
+## 4. Observaciones de balance (para F2-07)
+- Una caja de 10 kg empujada desde el suelo frena más de lo estimado: recorre 3,35 m desde 8 m/s (deceleración media ~9,5 m/s²). A 2,2 m le quedarían ~4,7 m/s (47 N·s, apenas por encima de 40). La solución 2 pide acercarse; se revisa con la misión completa.
+- La solución 2 requiere calcular el momento (el primer intento falló). Es deseable que exija algo de habilidad, pero se confirma con la prueba manual.
+
+## 5. Prueba manual del usuario
+Pendiente (al menos dos soluciones distintas).

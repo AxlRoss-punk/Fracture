@@ -1,0 +1,16 @@
+# F2-03 — Mision_Laboratorio en Play (Claude, UnityMCP, 2026-11-04), rama claude/F2-03-encuentro (277a519, con D-023). 405/405 EditMode antes de la sesión.
+# A: comparación de empuje que pidió Codex (suelo, pila, flotando) en el sur, fuera de la vista. B: paso de la patrulla junto a las cajas del suelo. C: solución 3 (caja desde la plataforma).
+# Habilidades por AbilityService.Simulate desde la cámara del jugador; «dir apuntado» = dirección del rayo; la del impulso la corrige D-023.
+
+A1 suelo: caja de 10 kg apoyada a 2,5 m: Push → Accepted (dir apuntado (0.92, -0.40, 0.00)) v inicial (8.00, 0.00, 0.00)
+  fin A1: recorrido 3,35 m, pos (3.35, 0.50, -12.99)
+A2 pila: caja de 10 kg sobre otra de 10 kg (arriba en (0.00, 1.50, -13.00)): Push → Accepted (dir apuntado (1.00, -0.04, 0.00)) v inicial (8.00, 0.00, 0.00)
+  fin A2: la de arriba recorre 6,03 m (altura máx 1,50, final (6.03, 0.50, -13.13)); la de abajo se desplaza 0,00 m
+A3 flotando: Gravity → Accepted (dir apuntado (0.92, -0.40, 0.00))
+  t+1 s caja a (0.00, 0.93, -13.00): Push → Accepted (dir apuntado (0.97, -0.26, 0.00)) v inicial (8.00, 0.50, 0.00)
+  fin A3: recorrido en 2 s 7,85 m, pos (7.76, 1.63, -14.22)
+cajas devueltas a su posición del nivel; jugador al inicio
+B ruta P2→P0: distancia mínima del centinela a Caja_02 3,13 m y a Caja_03 4,47 m (centros, horizontal)
+C plataforma t=16,92 [846] centinela esperando en P0 (-7.50, 0.08, -4.60); jugador sobre la plataforma (-7.30, 2.00, -8.30): Push → Accepted (dir apuntado (0.00, -0.48, 0.88)) v caja (0.00, 0.00, 8.00)
+  evento Neutralized Cause=Impact Tick=871 Impactor=1
+  fin C: distancia horizontal mínima caja-centinela 0,74 m, caja en (-5.88, 0.65, -3.44), estado=Neutralized t=18,44

@@ -1,0 +1,8 @@
+# F2-03 — Mision_Laboratorio en Play (Claude, UnityMCP, 2026-11-04), rama claude/F2-03-encuentro (74c955d: cajas del suelo a ~1,8 m de la ruta).
+# Solución 2: el jugador se coloca 2,5 m detrás de una caja del suelo cuando el Centinela pasa a 2,4 m y la empuja hacia su posición prevista (0,2 s). Sin reintentos sobre la misma pasada.
+
+Intento 1 con Caja_03 (ID 3) t=60,54 [3027]: centinela caminando en (4.50, 0.08, 0.00) a 2,40 m del centro de la caja; jugador detrás a 2,5 m; Push → Accepted v caja (-1.63, 0.00, 7.83)
+  sin neutralizar: separación mínima 0,26 m, velocidad máx de la caja 8,00 m/s, estado=Patrol
+Intento 2 con Caja_02 (ID 2) t=64,32 [3216]: centinela caminando en (-4.09, 0.08, -2.66) a 2,40 m del centro de la caja; jugador detrás a 2,5 m; Push → Accepted v caja (0.30, 0.00, 7.99)
+  evento Neutralized Cause=Impact Tick=3227 Impactor=2
+  fin: separación mínima caja-centinela 0,10 m, velocidad máx de la caja 8,00 m/s, estado=Neutralized t=65,84
