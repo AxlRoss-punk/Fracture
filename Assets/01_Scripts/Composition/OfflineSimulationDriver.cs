@@ -31,6 +31,7 @@ namespace Fracture.Offline
             _motor = _motorComponent as IPlayerMotor;
             // El sandbox puede omitir el bloque completo; una asignación parcial es un error.
             bool hasMission = _interactionData || _interactionWorld || _mission;
+            // Referencias externas: OnEnable puede no haberse ejecutado aún en esos objetos.
             if (_motor == null || _input == null || !_targets || _playerId == 0 || _targets.Input != _input
                 || !_targets.World || !_targets.CameraPivot || !_targets.Ability || !_targets.Ability.IsValid
                 || _targets.Ability.Kind != AbilityKind.Push
@@ -38,8 +39,10 @@ namespace Fracture.Offline
                 || _targets.GravityAbility.Kind != AbilityKind.Gravity || _input.transform != _motorComponent.transform
                 || _targets.CameraPivot.parent != _motorComponent.transform
                 || (hasMission && (!_interactionData || !_interactionData.IsValid || !_interactionWorld
-                || !_interactionWorld.IsConfigured || !_interactionWorld.isActiveAndEnabled
-                || !_mission || !_mission.IsConfigured || !_mission.isActiveAndEnabled)))
+                || !_interactionWorld.IsConfigured || !_interactionWorld.enabled
+                || !_interactionWorld.gameObject.activeInHierarchy
+                || !_mission || !_mission.IsConfigured || !_mission.enabled
+                || !_mission.gameObject.activeInHierarchy)))
             {
                 Debug.LogError("OfflineSimulationDriver requiere motor, entrada, habilidades y PlayerId válidos; interacción y misión deben configurarse juntas o dejarse vacías.", this);
                 enabled = false;
