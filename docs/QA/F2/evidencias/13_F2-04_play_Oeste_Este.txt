@@ -1,0 +1,27 @@
+F2-04 — Sesión de Play en Mision_Laboratorio, orden Oeste→Este (arnés de Claude por UnityMCP, 2026-11-04)
+Entrada real del Input System (teclado virtual: E y W encoladas); Unity sin foco, por eso el ajuste temporal en memoria indicado en PREPARACIÓN, restaurado al terminar.
+
+PREPARACIÓN orden=Oeste→Este head=8715644 t=32,74 errores=0 advertencias=0 entrada: editorInputBehaviorInPlayMode=AllDeviceInputAlwaysGoesToGameView (temporal en memoria, Unity sin foco; original PointersAndKeyboardsRespectGameViewFocus|ResetAndDisableNonBackgroundDevices)
+  jugador=(3.0, 0.0, -14.0) Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-7.0, 0.1, -4.3)
+1 compuerta cerrada, W 1,5 s desde z=10,8: z=12,00 (cerrada en z=12,4) Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-6.8, 0.1, -4.0)
+2 fuera de alcance (dist. a superficie ≈ 3,1 m), E 0,6 s: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-4.9, 0.1, -2.3)
+  caja colocada en (-11.05, 3.38, -10.05), ojos en (-10.50, 3.60, -9.50) (fuera de la caja)
+3 caja entre ojos y panel, E 0,6 s: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-3.0, 0.1, -0.7)
+4a E mantenida 0,5 s: Oeste(act=False p=0,50) Este(act=False p=0,00) rev=25 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Oeste — 49%' centinela=(-1.5, 0.1, 0.6)
+4b soltada 0,1 s: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=26 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Oeste — 0%' centinela=(-1.3, 0.1, 0.8)
+5a E mantenida 0,4 s: Oeste(act=False p=0,40) Este(act=False p=0,00) rev=46 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Oeste — 39%' centinela=(-0.3, 0.1, 1.7)
+5b mirada apartada 100°, E sigue mantenida: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=47 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-0.2, 0.1, 1.8)
+6a E mantenida 0,4 s: Oeste(act=False p=0,40) Este(act=False p=0,00) rev=67 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Oeste — 39%' centinela=(0.0, 0.1, 2.0)
+6b alejado a ≈ 3,1 m con E mantenida: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=68 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(0.0, 0.1, 2.0)
+7 E pulsada en t=39,28
+7a tras 1,5 s: Oeste(act=True p=1,00) Este(act=False p=0,00) rev=119 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 1/2' aviso='Activado' centinela=(4.0, 0.1, 0.9)
+7b 0,5 s más con E mantenida (idempotencia): Oeste(act=True p=1,00) Este(act=False p=0,00) rev=119 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 1/2' aviso='Activado' centinela=(5.2, 0.1, 0.6)
+8 E pulsada en t=41,68
+8a tras 1,5 s: Oeste(act=True p=1,00) Este(act=True p=1,00) rev=170 salidaAbierta=True colliderCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='Activado' centinela=(7.4, 0.1, 0.0)
+9 compuerta abierta, W 1,5 s desde z=10,8: z=14,60 Oeste(act=True p=1,00) Este(act=True p=1,00) rev=170 salidaAbierta=True colliderCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='' centinela=(2.8, 0.1, 0.0)
+10 E 0,5 s sobre uno ya activo: Oeste(act=True p=1,00) Este(act=True p=1,00) rev=170 salidaAbierta=True colliderCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='Activado' centinela=(0.5, 0.1, 0.0)
+FIN t=46,28 errores=0 advertencias=0
+
+Eventos Activated registrados (tiempo de simulación):
+  F204 Activated objetivo=1 t=40,2799840942025
+  F204 Activated objetivo=2 t=42,6799831464887

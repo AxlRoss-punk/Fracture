@@ -1,7 +1,7 @@
-# Guía de prueba manual — F2-01, F2-02 y F2-03
+# Guía de prueba manual — F2-01 a F2-04
 
 **Escena:** `Assets/00_Scenes/Mision_Laboratorio.unity` (ábrela en Unity con doble clic en la ventana Project).
-**Duración:** unos 15 minutos. **Controles:** WASD moverse, Shift correr, Espacio saltar, **1** Empuje, **2** Gravedad, **clic izquierdo** usar la habilidad, **Esc** soltar el ratón.
+**Duración:** unos 20 minutos. **Controles:** WASD moverse, Shift correr, Espacio saltar, **1** Empuje, **2** Gravedad, **clic izquierdo** usar la habilidad, **E** (mantener) activar un estabilizador, **Esc** soltar el ratón.
 La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Play (▶) y vuelve a pulsarlo.
 
 ## A. El Centinela (F2-01)
@@ -22,8 +22,16 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 11. **Caja desde la plataforma:** sube por la rampa a la plataforma oeste; hay una caja pequeña cerca del borde. Cuando el Centinela pase o espere debajo, empújala hacia él con **1**.
 12. (Opcional) **Sin neutralizarlo:** cruza hacia el norte usando el muro y las cajas como cobertura.
 
+## D. Estabilizadores y salida (F2-04)
+13. Arriba a la izquierda verás «Estabilizadores 0/2». Al norte, en el centro, hay un nicho cerrado por una compuerta **roja**: intenta cruzarla (no debe dejarte).
+14. Sube por la rampa a la plataforma oeste: al fondo hay un estabilizador (panel naranja). Apúntale de cerca: aparece «Mantén E — Estabilizador Oeste — 0 %». Mantén **E** ~1 s: el panel se vuelve verde y el objetivo pasa a 1/2.
+15. Prueba a soltar E a medias, apartar la mirada o alejarte: el porcentaje vuelve a 0.
+16. Ve al estabilizador del noreste (más allá del foso) y actívalo igual: «Estabilizadores 2/2 — Llega a la salida» y la compuerta se vuelve **verde** y se puede cruzar. Todavía no hay pantalla de victoria (eso es F2-05).
+17. (Opcional) Repite en una partida nueva empezando por el otro estabilizador.
+
 ## Qué contarme
 - Si algún paso no salió como se describe (y cuál).
 - Si escapar te resultó demasiado fácil o difícil.
 - Si se distinguen bien los colores del visor (cian, rojo, ámbar, blanco, apagado).
 - Qué soluciones probaste, cuál te pareció más natural y si alguna te resultó imposible o demasiado fácil.
+- Si mantener E 1 s te pareció bien, corto o largo, y si el Centinela te estorbó al activar los estabilizadores.

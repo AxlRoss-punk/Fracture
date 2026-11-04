@@ -1,0 +1,28 @@
+F2-04 — Sesión de Play en Mision_Laboratorio, orden Este→Oeste (arnés de Claude por UnityMCP, 2026-11-04)
+Entrada real del Input System (teclado virtual: E y W encoladas); Unity sin foco, por eso el ajuste temporal en memoria indicado en PREPARACIÓN, restaurado al terminar.
+Nota: desde el paso 7 el Centinela persigue al jugador hasta el Estabilizador Este y queda delante (centinela=(8.1, 0.1, 10.8) = posición de uso); en el paso 10 su cuerpo tapa el panel (aviso vacío), como corresponde a la oclusión.
+
+PREPARACIÓN orden=Este→Oeste head=8715644 t=33,34 errores=0 advertencias=0 entrada: editorInputBehaviorInPlayMode=AllDeviceInputAlwaysGoesToGameView (temporal en memoria, Unity sin foco; original PointersAndKeyboardsRespectGameViewFocus|ResetAndDisableNonBackgroundDevices)
+  jugador=(3.0, 0.0, -14.0) Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-7.5, 0.1, -4.6)
+1 compuerta cerrada, W 1,5 s desde z=10,8: z=12,00 (cerrada en z=12,4) Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-5.2, 0.1, -2.6)
+2 fuera de alcance (dist. a superficie ≈ 3,1 m), E 0,6 s: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-3.3, 0.1, -0.9)
+  caja colocada en (8.00, 1.40, 11.37), ojos en (8.00, 1.65, 10.60) (fuera de la caja)
+3 caja entre ojos y panel, E 0,6 s: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=0 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(-1.4, 0.1, 0.7)
+4a E mantenida 0,5 s: Oeste(act=False p=0,00) Este(act=False p=0,50) rev=25 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Este — 49%' centinela=(-0.1, 0.1, 1.9)
+4b soltada 0,1 s: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=26 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Este — 0%' centinela=(-0.1, 0.1, 1.9)
+5a E mantenida 0,4 s: Oeste(act=False p=0,00) Este(act=False p=0,40) rev=46 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Este — 39%' centinela=(1.2, 0.1, 2.2)
+5b mirada apartada 100°, E sigue mantenida: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=47 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(1.6, 0.1, 2.3)
+6a E mantenida 0,4 s: Oeste(act=False p=0,00) Este(act=False p=0,40) rev=67 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='Mantén E — Estabilizador Este — 39%' centinela=(3.7, 0.1, 2.8)
+6b alejado a ≈ 3,1 m con E mantenida: Oeste(act=False p=0,00) Este(act=False p=0,00) rev=68 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 0/2' aviso='' centinela=(4.0, 0.1, 3.0)
+7 E pulsada en t=39,86
+7a tras 1,5 s: Oeste(act=False p=0,00) Este(act=True p=1,00) rev=119 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 1/2' aviso='Activado' centinela=(7.4, 0.1, 9.4)
+7b 0,5 s más con E mantenida (idempotencia): Oeste(act=False p=0,00) Este(act=True p=1,00) rev=119 salidaAbierta=False colliderCompuerta=True HUD='Estabilizadores 1/2' aviso='Activado' centinela=(7.7, 0.1, 10.1)
+8 E pulsada en t=42,26
+8a tras 1,5 s: Oeste(act=True p=1,00) Este(act=True p=1,00) rev=170 salidaAbierta=True colliderCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='Activado' centinela=(7.7, 0.1, 10.1)
+9 compuerta abierta, W 1,5 s desde z=10,8: z=14,60 Oeste(act=True p=1,00) Este(act=True p=1,00) rev=170 salidaAbierta=True colliderCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='' centinela=(8.1, 0.1, 10.8)
+10 E 0,5 s sobre uno ya activo: Oeste(act=True p=1,00) Este(act=True p=1,00) rev=170 salidaAbierta=True colliderCompuerta=False HUD='Estabilizadores 2/2 — Llega a la salida' aviso='' centinela=(8.1, 0.1, 10.8)
+FIN t=46,86 errores=0 advertencias=0
+
+Eventos Activated registrados (tiempo de simulación):
+  F204 Activated objetivo=2 t=40,8599838651717
+  F204 Activated objetivo=1 t=43,2599829174578

@@ -1,0 +1,19 @@
+F2-04 — Regresión de Sandbox_Laboratorio (escena sin misión), Play por UnityMCP, 2026-11-04
+Transcripción de las salidas de los fragmentos ejecutados por Claude (sin archivo crudo propio: los resultados se devolvieron en la llamada).
+
+Intento 1 — HEAD a024993 (corrección de Codex 09b08b9 integrada; lector sin Interact asignado en esta escena)
+  escena=Sandbox_Laboratorio driver=True Interactions=null Mission=null hud=True
+  Consola: 1 error — «PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack/Interact/Previous/Next del mapa Player.»
+  → Regresión: el lector exige Interact y esta escena no lo tenía; el jugador no podía actuar.
+  Corrección (Claude, 53cc6ba): asignar Player/Interact al PlayerInputReader de Sandbox_Laboratorio (misma referencia que Mision_Laboratorio).
+
+Intento 2 — HEAD 53cc6ba
+  escena=Sandbox_Laboratorio driver=True lector=True Interactions=null Mission=null hud=True
+  Clic izquierdo por el Input System: no llegó al juego (Unity sin foco: _focused=False, lockState=None; el lector descarta la entrada sin foco, por diseño).
+  Empuje disparado directamente por AbilityService.Simulate (como en el arnés de F2-03), jugador a 2,5 m de Caja_01:
+    empuje → Accepted; caja en (-4.00, 0.50, -6.00), v=(0.00, 0.00, 8.00)
+    caja desplazada 3,35 m, ahora (-3.99, 0.50, -2.65)  [misma cifra que la evidencia 08 de D-023]
+  Centinela patrullando (posiciones (10.2, 0.1, 3.7) → (4.7, 0.1, -0.5) durante la sesión).
+  Consola: errores=0 advertencias=0
+
+La corrección posterior de Codex (e608388, orden de inicialización) no afecta a esta escena: sin misión, el conductor no comprueba esas referencias.
