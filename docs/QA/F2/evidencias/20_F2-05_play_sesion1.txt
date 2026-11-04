@@ -1,0 +1,32 @@
+F2-05 — Sesión 1 en Mision_Laboratorio (Play, arnés de Claude por UnityMCP, 2026-11-04)
+Entrada real del Input System (E, W, R) con el ajuste temporal en memoria de editorInputBehaviorInPlayMode (Unity sin foco), restaurado al terminar. El jugador se coloca por teletransporte en cada caso; derribos, reapariciones, checkpoints y victoria los decide el código del juego.
+
+PREPARACIÓN S1 head=797e5d7 t=34,68 errores=0 advertencias=0 entrada=AllDeviceInputAlwaysGoesToGameView
+  vida=Active gen=1 gracia=False bloqueada=False checkpoint=1 Oeste=False Este=False completada=False tiempoMision=34,66 jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(-7.0, 0.1, -4.2) Patrol cursor=Locked
+A jugador sobre el foso en t=35,00
+A1 derribado por caída (0,46 s): vida=Downed gen=2 gracia=False bloqueada=False checkpoint=1 Oeste=False Este=False completada=False tiempoMision=35,46 jugador=(0.00, -2.08, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(-5.4, 0.1, -2.7) Chase cursor=Locked
+A2 durante el derribo: vida=Downed gen=2 gracia=False bloqueada=False checkpoint=1 Oeste=False Este=False completada=False tiempoMision=35,86 jugador=(0.00, -2.08, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(-4.3, 0.1, -1.6) Chase cursor=Locked
+A3 reaparece (1,40 s): vida=Active gen=3 gracia=True bloqueada=False checkpoint=1 Oeste=False Este=False completada=False tiempoMision=37,28 jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='Protegido' centinela=(-0.4, 0.1, 2.1) Patrol cursor=Locked
+A4 0,5 s después (gracia): vida=Active gen=3 gracia=True bloqueada=False checkpoint=1 Oeste=False Este=False completada=False tiempoMision=37,82 jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='Protegido' centinela=(0.0, 0.1, 2.0) Patrol cursor=Locked
+A5 1,7 s después de reaparecer (gracia terminada): vida=Active gen=3 gracia=False bloqueada=False checkpoint=1 Oeste=False Este=False completada=False tiempoMision=39,04 jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(1.4, 0.1, 1.6) Patrol cursor=Locked
+B1 en el volumen Norte (0,02 s): vida=Active gen=3 gracia=False bloqueada=False checkpoint=2 Oeste=False Este=False completada=False tiempoMision=39,06 jugador=(-8.00, 0.05, 11.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(1.4, 0.1, 1.6) Patrol cursor=Locked
+C jugador quieto a la vista del Centinela en (5.3, 0.1, 0.6) t=39,08
+C1 derribado por el Centinela (0,96 s): vida=Downed gen=4 gracia=False bloqueada=False checkpoint=2 Oeste=False Este=False completada=False tiempoMision=40,02 jugador=(5.30, 0.05, 0.59) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(4.2, 0.1, 0.9) Chase cursor=Locked
+C2 distancia horizontal al Centinela al derribar ≈ 0,81 m | vida=Downed gen=4 gracia=False bloqueada=False checkpoint=2 Oeste=False Este=False completada=False tiempoMision=40,14 jugador=(5.30, 0.05, 0.59) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(4.5, 0.1, 0.8) Chase cursor=Locked
+C3 reaparece (1,38 s): vida=Active gen=5 gracia=True bloqueada=False checkpoint=2 Oeste=False Este=False completada=False tiempoMision=41,52 jugador=(-8.00, 0.00, 13.00) HUD='Estabilizadores 0/2' estadoHUD='Protegido' centinela=(5.1, 0.1, 0.6) Patrol cursor=Locked
+C4 2 s después: vida=Active gen=5 gracia=False bloqueada=False checkpoint=2 Oeste=False Este=False completada=False tiempoMision=43,54 jugador=(-8.00, 0.05, 13.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(7.5, 0.1, 0.0) Patrol cursor=Locked | distancia al Centinela 20,2 m
+D1 activar Oeste: vida=Active gen=5 gracia=False bloqueada=False checkpoint=2 Oeste=True Este=False completada=False tiempoMision=45,16 jugador=(-12.60, 2.00, -10.50) HUD='Estabilizadores 1/2' estadoHUD='' centinela=(3.5, 0.1, 0.0) Patrol cursor=Locked
+D2 activar Este: vida=Active gen=5 gracia=False bloqueada=False checkpoint=2 Oeste=True Este=True completada=False tiempoMision=46,78 jugador=(8.00, 0.05, 10.60) HUD='Estabilizadores 2/2 — Llega a la salida' estadoHUD='' centinela=(-0.4, 0.1, -0.5) Patrol cursor=Locked
+E caminar hacia la salida desde z=10,8 (W 1,8 s): vida=Active gen=5 gracia=False bloqueada=False checkpoint=2 Oeste=True Este=True completada=True tiempoMision=47,50 jugador=(0.00, 0.05, 12.76) HUD='Estabilizadores 2/2 — Llega a la salida' estadoHUD='Misión completada — 00:47 — Pulsa R para jugar de nuevo' centinela=(-5.5, 0.1, -3.4) Patrol cursor=None
+E2 tras la victoria, E y W no deben hacer nada: vida=Active gen=5 gracia=False bloqueada=False checkpoint=2 Oeste=True Este=True completada=True tiempoMision=47,50 jugador=(0.00, 0.05, 12.76) HUD='Estabilizadores 2/2 — Llega a la salida' estadoHUD='Misión completada — 00:47 — Pulsa R para jugar de nuevo' centinela=(-6.8, 0.1, -4.2) Patrol cursor=None
+FIN previo al reinicio t=49,76 errores=0 advertencias=0
+F R pulsada tras la victoria → recarga de la escena. Comprobación posterior:
+  tras R: escena=Mision_Laboratorio t=34,58 vida=Active completada=False Oeste=False Este=False jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='' compuertaCollider=True consola err=0 warn=0
+
+Eventos registrados (tiempo de simulación):
+  F205 PlayerDowned t=35,4599859975278
+  F205 PlayerRespawned t=36,9599854052067
+  F205 CheckpointReached t=39,0599845759571
+  F205 PlayerDowned t=40,0199841968715
+  F205 PlayerRespawned t=41,5199836045504
+  F205 MissionCompleted t=47,4999812431633

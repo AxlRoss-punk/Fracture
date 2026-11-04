@@ -1,0 +1,48 @@
+F2-05 — Sesión 2 en Mision_Laboratorio (Play, arnés de Claude por UnityMCP, 2026-11-04)
+Entrada real del Input System (W, R) con el ajuste temporal en memoria de editorInputBehaviorInPlayMode, restaurado al terminar. La neutralización del caso C se FUERZA por reflexión solo para tener un cuerpo neutralizado (la física está probada en F2-02/F2-03).
+
+Notas de interpretación:
+- A (R 2 s y soltar) NO VÁLIDO como prueba: no hubo vuelta al checkpoint. Las repeticiones aisladas (abajo) muestran que la tecla simulada tarda hasta ~0,4–0,5 s en registrarse; lo más probable es que la pulsación llegara tarde y quedara por debajo de 1,5 s. Causa no demostrada; el caso se repitió dos veces con éxito.
+- Las líneas A1/A2 no se escribieron: la ventana de 40 ms del arnés no coincidió con ningún fotograma del Editor.
+- D (R mantenida 4,2 s) recargó la escena: la comprobación posterior encontró una sesión nueva (tiempo de simulación 15,7 s, misión 0/2).
+
+PREPARACIÓN S2 (escena recargada por R en S1) head=797e5d7 t=104,30 errores=0 advertencias=0
+  vida=Active gen=1 bloqueada=False jugador=(3.00, 0.00, -14.00) estadoHUD='' centinela=(-0.05, 0.08, 1.95) Patrol capaCuerpo=10
+A3 R soltada a los 2,0 s (sin derribo esperado): vida=Active gen=1 bloqueada=False jugador=(-5.00, 0.00, -10.00) estadoHUD='' centinela=(4.49, 0.08, 0.80) Patrol capaCuerpo=10
+B cajas sobre las tres poses del Inicio; jugador sobre el foso
+B1 2,6 s después de caer: vida=Downed gen=2 bloqueada=True jugador=(0.00, -2.08, 6.00) estadoHUD='Reaparición bloqueada — mantén R 4 s para reiniciar' centinela=(6.43, 0.08, -0.22) Patrol capaCuerpo=10
+B2 1 s más con las poses ocupadas: vida=Downed gen=2 bloqueada=True jugador=(0.00, -2.08, 6.00) estadoHUD='Reaparición bloqueada — mantén R 4 s para reiniciar' centinela=(3.93, 0.08, -0.73) Patrol capaCuerpo=10
+B3 0,5 s después de retirar las cajas: vida=Active gen=3 bloqueada=False jugador=(3.00, 0.00, -14.00) estadoHUD='Protegido' centinela=(2.66, 0.08, -0.98) Patrol capaCuerpo=10
+C neutralización FORZADA por el arnés (llamada directa) en (2.65, 0.08, -0.99)
+C1 cuerpo en reposo: vida=Active gen=3 bloqueada=False jugador=(3.00, 0.00, -14.00) estadoHUD='' centinela=(2.65, 0.00, -0.99) Neutralized capaCuerpo=11
+C2 rayo desde los ojos hacia el cuerpo (4 m): con la máscara del jugador (-2565) golpea nada; con todas las capas golpea Centinela (capa 11)
+C3 caminar 1,2 s hacia el cuerpo desde 2 m: jugador z=1,55 (cuerpo z=-0,99); cuerpo ahora (2.65, 0.00, -0.99) | vida=Active gen=3 bloqueada=False jugador=(2.65, 0.05, 1.55) estadoHUD='' centinela=(2.65, 0.00, -0.99) Neutralized capaCuerpo=11
+FIN previo al reinicio t=115,34 errores=0 advertencias=0
+
+Eventos de la sesión 2 (transcritos de read_console durante la sesión; la consola se borró al entrar en el Play de las repeticiones):
+  F205b PlayerDowned t=107,699957471341
+  F205b PlayerRespawned t=110,87995621562
+
+
+REPETICIÓN 1 de A (Play nuevo; R pulsada en el=0,2 y soltada en el=2,2; muestras cada 0,25 s):
+el=0,02 RetryHeld=False capturing=True snap(held=False s=0,00) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=0,28 RetryHeld=True capturing=True snap(held=True s=0,06) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=0,76 RetryHeld=True capturing=True snap(held=True s=0,54) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=1,02 RetryHeld=True capturing=True snap(held=True s=0,80) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=1,28 RetryHeld=True capturing=True snap(held=True s=1,06) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=1,64 RetryHeld=True capturing=True snap(held=True s=1,42) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=1,90 RetryHeld=True capturing=True snap(held=True s=1,68) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=2,16 RetryHeld=True capturing=True snap(held=True s=1,94) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=2,50 RetryHeld=True capturing=True snap(held=True s=2,28) vida=Active gen=1 pos=(-5.0, 0.0, -10.0) lock=Locked
+el=2,76 RetryHeld=False capturing=True snap(held=False s=0,00) vida=Active gen=3 pos=(3.0, 0.0, -14.0) lock=Locked
+
+REPETICIÓN 2 de A (misma sesión; R pulsada en el=0,2 y soltada en el=2,7; con el texto del HUD):
+el=0,34 R(held=False s=0,00) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD=''
+el=0,76 R(held=True s=0,42) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD='Mantén R: volver al checkpoint / Mantén: reiniciar misión (0.4 / 4.0 s)'
+el=1,26 R(held=True s=0,92) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD='Mantén R: volver al checkpoint / Mantén: reiniciar misión (0.9 / 4.0 s)'
+el=1,68 R(held=True s=1,34) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD='Mantén R: volver al checkpoint / Mantén: reiniciar misión (1.3 / 4.0 s)'
+el=2,14 R(held=True s=1,80) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD='Suelta: volver al checkpoint / Mantén: reiniciar misión (1.8 / 4.0 s)'
+el=2,56 R(held=True s=2,22) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD='Suelta: volver al checkpoint / Mantén: reiniciar misión (2.2 / 4.0 s)'
+el=3,04 R(held=True s=2,70) vida=Active gen=3 pos=(6.0, 0.0, -11.0) estadoHUD='Suelta: volver al checkpoint / Mantén: reiniciar misión (2.7 / 4.0 s)'
+el=3,46 R(held=False s=0,00) vida=Active gen=5 pos=(3.0, 0.0, -14.0) estadoHUD='Protegido'
+el=3,90 R(held=False s=0,00) vida=Active gen=5 pos=(3.0, 0.0, -14.0) estadoHUD='Protegido'

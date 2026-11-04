@@ -1,0 +1,3 @@
+F2-05 — Regresión de Sandbox_Laboratorio (sin misión), Play por UnityMCP, 2026-11-04, HEAD 797e5d7 + evidencias
+El empuje se dispara por AbilityService.Simulate (Unity sin foco), como en F2-03/F2-04.
+escena=Sandbox_Laboratorio driver=True lector=True Life=null Interactions=null hud=True | empuje → Accepted | caja desplazada 3,35 m | Centinela (10.1, 0.1, 1.8) | consola errores=0 advertencias=0

@@ -1,7 +1,7 @@
-# Guía de prueba manual — F2-01 a F2-04
+# Guía de prueba manual — F2-01 a F2-05
 
 **Escena:** `Assets/00_Scenes/Mision_Laboratorio.unity` (ábrela en Unity con doble clic en la ventana Project).
-**Duración:** unos 20 minutos. **Controles:** WASD moverse, Shift correr, Espacio saltar, **1** Empuje, **2** Gravedad, **clic izquierdo** usar la habilidad, **E** (mantener) activar un estabilizador, **Esc** soltar el ratón.
+**Duración:** unos 25 minutos. **Controles:** WASD moverse, Shift correr, Espacio saltar, **1** Empuje, **2** Gravedad, **clic izquierdo** usar la habilidad, **E** (mantener) activar un estabilizador, **R** (mantener) volver al checkpoint o reiniciar, **Esc** soltar el ratón.
 La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Play (▶) y vuelve a pulsarlo.
 
 ## A. El Centinela (F2-01)
@@ -26,9 +26,16 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 13. Arriba a la izquierda verás «Estabilizadores 0/2». Al norte, en el centro, hay un nicho cerrado por una compuerta **roja**: intenta cruzarla (no debe dejarte).
 14. Sube por la rampa a la plataforma oeste: al fondo hay un estabilizador (panel naranja). Apúntale de cerca: aparece «Mantén E — Estabilizador Oeste — 0 %».
 15. **Antes de completarlo**, mantén E y suéltala a medias, aparta la mirada o aléjate: el porcentaje vuelve a 0. Después mantén **E** ~1 s seguido: el panel se vuelve verde y el objetivo pasa a 1/2.
-16. Ve al estabilizador del noreste (más allá del foso) y actívalo igual: «Estabilizadores 2/2 — Llega a la salida» y la compuerta se vuelve **verde** y se puede cruzar. Todavía no hay pantalla de victoria (eso es F2-05).
+16. Ve al estabilizador del noreste (más allá del foso) y actívalo igual: «Estabilizadores 2/2 — Llega a la salida» y la compuerta se vuelve **verde** y se puede cruzar (la victoria se prueba en la sección E).
 17. (Opcional) Repite en una partida nueva empezando por el otro estabilizador.
 18. (Opcional) Obstáculos: empuja una caja contra un estabilizador todavía inactivo y actívalo igualmente (desde donde lo veas o tras apartar la caja); y si el Centinela se queda delante de uno, aléjate de su vista y vuelve cuando se vaya, o actívalo desde otro lado.
+
+## E. Derribo, checkpoints y victoria (F2-05)
+19. Salta al foso: «Derribado — reapareciendo…» y, en 1,5 s, reapareces en el inicio con «Protegido» un momento.
+20. Cruza al suelo norte (pasado el foso): ese es el segundo checkpoint. Vuelve al sur y déjate atrapar por el Centinela: te derriba al tocarte y reapareces en el norte; él vuelve a patrullar.
+21. Mantén **R** unos 2 s y suéltala: vuelves al checkpoint sin perder nada. (Mantenerla 4 s reinicia toda la misión.)
+22. Activa los dos estabilizadores y entra en el nicho de la salida: «Misión completada» con el tiempo. Pulsa **R** para jugar de nuevo.
+23. (Opcional) Neutraliza al Centinela (sección C) y camina a través de su cuerpo: no debe bloquearte.
 
 ## Qué contarme
 - Si algún paso no salió como se describe (y cuál).
@@ -36,3 +43,4 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 - Si se distinguen bien los colores del visor (cian, rojo, ámbar, blanco, apagado).
 - Qué soluciones probaste, cuál te pareció más natural y si alguna te resultó imposible o demasiado fácil.
 - Si mantener E 1 s te pareció bien, corto o largo, y si el Centinela te estorbó al activar los estabilizadores.
+- Si el derribo y la reaparición se entienden, si te pareció justo dónde reapareces y si la tecla R es clara.
