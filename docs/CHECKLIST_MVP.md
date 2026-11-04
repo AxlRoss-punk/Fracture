@@ -7,8 +7,8 @@
 ## Resumen
 - Total tareas: 43
 - Completadas: 13
-- Actuales: F2-01 (En revisión: falta la prueba manual del usuario); F2-02 (En revisión: falta la prueba manual del usuario); F2-03 (En revisión: falta la prueba manual del usuario); F2-04 (En revisión: falta la prueba manual del usuario)
-- Próxima tarea: F2-05 (victoria, fallo y checkpoint) tras F2-04. Fase F1 completa.
+- Actuales: F2-01 (En revisión: falta la prueba manual del usuario); F2-02 (En revisión: falta la prueba manual del usuario); F2-03 (En revisión: falta la prueba manual del usuario); F2-04 (En revisión: falta la prueba manual del usuario); F2-05 (En curso)
+- Próxima tarea: F2-06 (escena vertical slice) tras F2-05. Fase F1 completa.
 - MVP: F0–F4. Campaña total: F5.
 
 ## Tabla de tareas
@@ -31,7 +31,7 @@
 | F2-02 | Implementar neutralización ambiental (caída/colisión) | AIA | F1-05,F2-01 | En revisión | 2026-11-03: sobre la rama de F2-01 (opción A aprobada por el usuario). Diseño de Claude (D-021); código de Codex (e4aab32) y corrección de Claude del impacto con signos tras la revisión de Codex (1 alta); 381/381 EditMode; Play: empuje y gravedad sin neutralizar, caída al foso → Fall, caja flotando + empuje → Impact, Centinela contra caja quieta y roce débil sin neutralizar; 0 errores. Hallazgo de balance B-1 para F2-03. Falta la prueba manual del usuario. Ver `docs/QA/F2/F2-02_EVIDENCIAS.md` |
 | F2-03 | Diseñar un encuentro con al menos dos soluciones | DES | F2-02 | En revisión | 2026-11-04: escena `Mision_Laboratorio` (Claude) con diseño propio y opinión independiente de Codex (`docs/LevelDesign/F2-03_*`); D-023 aprobada (código de Codex); evasión de obstáculos del Centinela desactivada (B-3); 405/405 EditMode; Play en configuración final: foso → Fall, caja desde el suelo → Impact, caja desde la plataforma → Impact, con variaciones; regresión de F2-01/F2-02; 0 errores. 3 revisiones de Codex, la última sin bloqueantes. Falta la prueba manual del usuario. Ver `docs/QA/F2/F2-03_EVIDENCIAS.md` |
 | F2-04 | Crear 2 estabilizadores interactivos y objetivo común | DES | F1-05 | En revisión | 2026-11-04: diseño D-024 (`docs/LevelDesign/F2-04_ESTABILIZADORES.md`); código de Codex; escena e integración de Claude; EditMode 524/524; Play en los dos órdenes (activación en 1,00 s, interrupciones, oclusión, compuerta) y obstrucciones (caja, Centinela vivo y neutralizado, navegación de la salida) en `docs/QA/F2/F2-04_EVIDENCIAS.md`; 2 revisiones de Codex sin bloqueantes. Falta la prueba manual del usuario |
-| F2-05 | Programar victoria, fallo y reinicio desde checkpoint | GMP | F2-03,F2-04 | Pendiente | Sin evidencia; validar: Se completa/reintenta solo, sin callejones sin salida |
+| F2-05 | Programar victoria, fallo y reinicio desde checkpoint | GMP | F2-03,F2-04 | En curso | 2026-11-04: posturas de diseño (`docs/LevelDesign/F2-05_POSTURAS.md`); validar: Se completa/reintenta solo, sin callejones sin salida |
 | F2-06 | Integrar escena vertical slice: inicio, combate, objetivo, final | DES | F2-03..F2-05 | Pendiente | Sin evidencia; validar: Misión completa de principio a fin en solitario |
 | F2-07 | Validar recorrido individual y ausencia de softlocks | QA | F2-06 | Pendiente | Sin evidencia; validar: Checklist de pruebas offline completado |
 | F3-01 | Validar e instalar Photon Fusion 2 en versión compatible | NET | F0-02 | Pendiente | Sin evidencia; validar: SDK funciona, sin errores de compilación |

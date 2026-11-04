@@ -4,7 +4,7 @@
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-04  
 **Estado real:** fase F0 completa; fase F1 completa (F1-07: 32/32 casos aprobados con evidencia y revisión en lote de Codex sin hallazgos bloqueantes). Juego offline de un jugador funcional con el Centinela y el encuentro de `Mision_Laboratorio` (F2-01 a F2-03 en revisión, falta la prueba manual); estabilizadores y salida (F2-04, en revisión); aún no hay victoria, derribo ni red.  
-**Siguiente tarea:** F2-05 (victoria, fallo y checkpoint) tras F2-04  
+**Siguiente tarea:** F2-06 (escena vertical slice) tras F2-05  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
@@ -13,7 +13,7 @@
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Sesión actual
-- Tareas activas: F2-01 a F2-04 en revisión (solo falta la prueba manual del usuario; guía única en `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-04
+- Tareas activas: F2-05 en curso (rama `claude/F2-05-victoria`, apilada sobre F2-04); F2-01 a F2-04 en revisión (solo falta la prueba manual del usuario; guía única en `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-04
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/` y de F1 en `docs/QA/F1/` (incluidas `evidencias/` 01–19)
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F1/ACTA_F1-07.md`
