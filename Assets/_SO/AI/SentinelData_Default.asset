@@ -28,3 +28,13 @@ MonoBehaviour:
   _occluderMask:
     serializedVersion: 2
     m_Bits: 4294965755
+  _settleSpeed: 0.3
+  _settleTime: 0.5
+  _navMeshSnapDistance: 0.6
+  _strandedTime: 10
+  _impactMinSpeed: 1
+  _impactMinMass: 5
+  _impactMinMomentum: 40
+  _catchDistance: 1.2
+  _catchHeight: 1.5
+  _neutralizedBodyLayer: 11
