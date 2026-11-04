@@ -11,7 +11,15 @@ namespace Fracture.UI
         [SerializeField] private AbilitySlotView _gravity;
         [SerializeField] private ReticleView _reticle;
         [SerializeField] private ActionMessageView _message;
+        [SerializeField] private ObjectiveView _objective;
+        [SerializeField] private InteractionPromptView _interaction;
         private Func<double> _simulationTime;
+
+        public void SetMission(MissionSnapshot snapshot) { if (_objective) _objective.Show(snapshot); }
+        public void SetInteraction(string displayName, ObjectiveSnapshot state)
+        {
+            if (_interaction) _interaction.Show(displayName, state);
+        }
 
         public void Bind(Func<double> simulationTime, float pushCooldown, float gravityCooldown)
         {
@@ -19,6 +27,8 @@ namespace Fracture.UI
             if (_push) _push.Configure(pushCooldown);
             if (_gravity) _gravity.Configure(gravityCooldown);
             if (_message) _message.Clear();
+            if (_objective) _objective.Clear();
+            if (_interaction) _interaction.Clear();
         }
 
         public void SetState(AbilityState state)
@@ -64,6 +74,8 @@ namespace Fracture.UI
             if (_gravity) { _gravity.SetState(default); _gravity.SetSelected(false); _gravity.Render(0); }
             SetTarget(default);
             if (_message) _message.Clear();
+            if (_objective) _objective.Clear();
+            if (_interaction) _interaction.Clear();
         }
     }
 }

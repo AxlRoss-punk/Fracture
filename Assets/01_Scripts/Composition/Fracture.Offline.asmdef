@@ -6,6 +6,7 @@
         "Fracture.AI",
         "Fracture.Gameplay",
         "Fracture.Physics",
+        "Fracture.Missions",
         "Fracture.UI"
     ],
     "includePlatforms": [],

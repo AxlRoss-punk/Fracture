@@ -14,6 +14,7 @@ namespace Fracture.Gameplay
         [SerializeField] private InputActionReference _jump;
         [SerializeField] private InputActionReference _sprint;
         [SerializeField] private InputActionReference _attack;
+        [SerializeField] private InputActionReference _interact;
         [SerializeField] private InputActionReference _previous;
         [SerializeField] private InputActionReference _next;
         private InputAction _previousAction, _nextAction;
@@ -27,6 +28,7 @@ namespace Fracture.Gameplay
         private InputAction _moveAction, _lookAction, _jumpAction, _sprintAction;
         private ulong _producedJumps, _consumedJumps;
         private InputAction _attackAction;
+        private InputAction _interactAction;
         private ulong _producedAbilities, _consumedAbilities;
         private bool _focused;
         private bool _discardLook;
@@ -43,9 +45,10 @@ namespace Fracture.Gameplay
                 || !Valid(_move, "Move", "Vector2") || !Valid(_look, "Look", "Vector2")
                 || !Valid(_jump, "Jump", "Button") || !Valid(_sprint, "Sprint", "Button")
                 || !Valid(_attack, "Attack", "Button")
+                || !Valid(_interact, "Interact", "Button")
                 || !Valid(_previous, "Previous", "Button") || !Valid(_next, "Next", "Button"))
             {
-                Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack/Previous/Next del mapa Player.", this);
+                Debug.LogError("PlayerInputReader requiere datos válidos y Move/Look/Jump/Sprint/Attack/Interact/Previous/Next del mapa Player.", this);
                 enabled = false;
                 return;
             }
@@ -56,6 +59,8 @@ namespace Fracture.Gameplay
             _sprintAction = Clone(_sprint);
             _jumpAction.performed += OnJump;
             _attackAction = Clone(_attack);
+            // IsPressed lee el botón desde el primer paso, aunque el asset tenga Hold.
+            _interactAction = Clone(_interact);
             _attackAction.performed += OnAttack;
             _previousAction = Clone(_previous);
             _nextAction = Clone(_next);
@@ -64,6 +69,7 @@ namespace Fracture.Gameplay
             _previousAction.Enable();
             _nextAction.Enable();
             _attackAction.Enable();
+            _interactAction.Enable();
             _moveAction.Enable();
             _lookAction.Enable();
             _jumpAction.Enable();
@@ -76,7 +82,8 @@ namespace Fracture.Gameplay
         {
             return reference != null && reference.action != null
                 && reference.action.name == name && reference.action.actionMap?.name == "Player"
-                && reference.action.expectedControlType == controlType;
+                && reference.action.expectedControlType == controlType
+                && (controlType != "Button" || reference.action.type == InputActionType.Button);
         }
 
         private static InputAction Clone(InputActionReference reference)
@@ -159,7 +166,8 @@ namespace Fracture.Gameplay
             if (ability)
                 ++_consumedAbilities;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
-                _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility);
+                _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility,
+                _interactAction.IsPressed());
         }
 
         private void SetCursorCaptured(bool captured)
@@ -191,6 +199,8 @@ namespace Fracture.Gameplay
             if (_attackAction != null)
                 _attackAction.performed -= OnAttack;
             _attackAction?.Dispose();
+            _interactAction?.Dispose();
+            _interactAction = null;
             _attackAction = null;
             _moveAction?.Dispose();
             _lookAction?.Dispose();

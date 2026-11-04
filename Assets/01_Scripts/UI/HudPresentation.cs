@@ -8,6 +8,15 @@ namespace Fracture.UI
     /// <summary>Cálculos de presentación; los vencimientos usan el reloj del conductor.</summary>
     public static class HudPresentation
     {
+        public static string Objective(MissionSnapshot snapshot)
+            => "Estabilizadores " + snapshot.ActivatedCount + "/2"
+                + (snapshot.ExitOpen ? " — Llega a la salida" : string.Empty);
+
+        public static string Interaction(string displayName, ObjectiveSnapshot state)
+            => !state.Id.IsValid ? string.Empty : state.IsActivated ? "Activado"
+                : "Mantén E — " + displayName + " — "
+                    + Mathf.FloorToInt(Mathf.Clamp01(state.Progress) * 100f) + "%";
+
         public static double Remaining(double expiresAt, double now) => Math.Max(0d, expiresAt - now);
 
         public static string Seconds(double remaining) => remaining > 0d
