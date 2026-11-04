@@ -1,0 +1,54 @@
+# F2-03 — Regresión y verificación final (Claude, UnityMCP, 2026-11-04). Escena Mision_Laboratorio, HEAD a4daf23 (evasión desactivada ee1e7fd, Caja_03 en (4,5; 0,5; −1,7), D-023).
+# Cada bloque es un Play nuevo; la línea PREPARACIÓN registra la configuración leída en el Editor al empezar. Consola contada con UnityEditor.LogEntries.GetCountsByType.
+# Nota del instrumento: en S1 la línea «fin R3 por tiempo» es un aviso duplicado del guion (condición evaluada en el mismo frame del cambio de fase).
+# En R, R3 es inválida por preparación (jugador colocado sobre Plataforma_Oeste); se repitió bien en S1.
+
+## R — regresión de F2-01/F2-02 sin evasión (R1–R4)
+PREPARACIÓN: HEAD a4daf23 | escena Mision_Laboratorio | evasión=NoObstacleAvoidance | D-023 (PushRules)=True | jugador (3.00, 0.00, -14.00) | centinela (2.15, 0.08, 0.00) Patrol | patrulla (-7.5, 0.0, -4.6) (0.0, 0.0, 2.0) (7.5, 0.0, 0.0) | cajas Caja_01(-7.30, 2.50, -6.30) Caja_02(-4.60, 0.50, -5.00) Caja_03(4.50, 0.50, -1.70) Caja_04(6.50, 0.75, -2.00) Caja_Grande(10.00, 1.00, 6.00) 
+inicio consola: errores=0 advertencias=0 mensajes=1
+R1 t=58,90: Caja_02 quieta en mitad del tramo P1→P2 (3.75, 0.50, 1.00) (el centinela pasará en > 10 s)
+  fin R1: separación mínima centinela-caja 0,13 m, desplazamiento de la caja 0,000 m, estado=Patrol
+R2 t=76,94 [3847]: centinela caminando en (4.54, 0.08, -0.52) (v=(-2.46, 0.00, -0.43)); Caja_02 colocada 0,75 m por delante en (2.87, 0.50, -0.81)
+  fin R2: separación mínima -0,06 m, desplazamiento de la caja 3,99 m (final (-1.11, 0.50, -0.54)), estado=Patrol, centinela en (-5.04, 0.08, -3.21)
+R3 t=80,96 [4048]: jugador a 8 m delante del centinela en (-5.04, 0.08, -3.21)
+  fin R3 por tiempo: estado=Patrol
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=5770
+R4 t=115,42 [5771]: centinela en (-7.50, 0.08, -4.60): Push → Accepted
+  evento StateChanged Previous=Manipulated Current=Search Tick=5804
+  evento StateChanged Previous=Search Current=Patrol Tick=5955
+  fin R4 t=119,12: cinemático=True agente=True en NavMesh=True
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## S1 — R3 (detección/persecución) + V1 (foso)
+PREPARACIÓN: HEAD a4daf23 | Play nuevo | escena Mision_Laboratorio | evasión=NoObstacleAvoidance | D-023 (PushRules)=True | jugador (3.00, 0.00, -14.00) | centinela (-4.91, 0.08, -2.32) Patrol | patrulla (-7.5, 0.0, -4.6) (0.0, 0.0, 2.0) (7.5, 0.0, 0.0) | cajas Caja_01(-7.30, 2.50, -6.30) Caja_02(-4.60, 0.50, -5.00) Caja_03(4.50, 0.50, -1.70) Caja_04(6.50, 0.75, -2.00) Caja_Grande(10.00, 1.00, 6.00) 
+inicio consola: errores=0 advertencias=0 mensajes=1
+R3 t=39,06 [1953]: centinela en (0.50, 0.08, 1.87) mirando (0.99, 0.00, 0.16); jugador a 7 m delante en (7.41, 0.00, 2.97) (sobre el NavMesh)
+  evento StateChanged Previous=Patrol Current=Chase Tick=1968
+  t=41,08 [2054]: jugador vuelve al inicio (fuera de la vista)
+  evento StateChanged Previous=Chase Current=Search Tick=2179
+  evento StateChanged Previous=Search Current=Patrol Tick=2343
+  fin R3 t=46,88
+  fin R3 por tiempo: estado=Patrol
+  evento StateChanged Previous=Patrol Current=Manipulated Tick=2997
+V1 t=59,96 [2998] centinela CAMINANDO en (-1.12, 0.08, 1.01) (v=2,50, a 1,50 m de P1); jugador al suroeste en (-3.62, 0.00, -0.99): Gravity → Accepted
+  t=60,98 [3049] centinela flotando en (-1.12, 0.26, 1.02); jugador en (-3.62, 0.00, -0.98): Push → Accepted
+  evento StateChanged Previous=Manipulated Current=Neutralized Tick=3308
+  evento Neutralized Cause=Fall Tick=3308
+  fin V1: posición final (1.83, -3.67, 4.31) t=66,18
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## S2 — V2 (caja desde el suelo)
+PREPARACIÓN: HEAD a4daf23 | Play nuevo | escena Mision_Laboratorio | evasión=NoObstacleAvoidance | D-023 (PushRules)=True | jugador (3.00, 0.00, -14.00) | centinela (7.50, 0.08, 0.00) Patrol | patrulla (-7.5, 0.0, -4.6) (0.0, 0.0, 2.0) (7.5, 0.0, 0.0) | cajas Caja_01(-7.30, 2.50, -6.30) Caja_02(-4.60, 0.50, -5.00) Caja_03(4.50, 0.50, -1.70) Caja_04(6.50, 0.75, -2.00) Caja_Grande(10.00, 1.00, 6.00) 
+V2: Caja_03 desde el suelo, disparo por intercepción | inicio consola: errores=0 advertencias=0 mensajes=1
+V2 t=27,50 [1375] centinela caminando en (4.86, 0.08, 0.00) (v=(-2.50, 0.00, 0.00)); cruce (4.50, 0.00, 0.00) a 1,70 m de Caja_03; jugador detrás en (4.50, 0.00, -4.20): Push → Accepted v caja (0.00, 0.00, 8.00)
+  evento Neutralized Cause=Impact Tick=1382 Impactor=3
+  resultado: estado=Neutralized, posición final (4.50, 0.00, 0.00), separación mínima caja-centinela -0,07 m, recorrido de la caja 0,74 m t=29,02
+fin consola: errores=0 advertencias=0 mensajes=1
+
+## S3 — V3 (caja desde la plataforma)
+PREPARACIÓN: HEAD a4daf23 | Play nuevo | escena Mision_Laboratorio | evasión=NoObstacleAvoidance | D-023 (PushRules)=True | jugador (3.00, 0.00, -14.00) | centinela (6.29, 0.08, 0.00) Patrol | patrulla (-7.5, 0.0, -4.6) (0.0, 0.0, 2.0) (7.5, 0.0, 0.0) | cajas Caja_01(-7.30, 2.50, -6.30) Caja_02(-4.60, 0.50, -5.00) Caja_03(4.50, 0.50, -1.70) Caja_04(6.50, 0.75, -2.00) Caja_Grande(10.00, 1.00, 6.00) 
+V3: Caja_01 desde la plataforma con el centinela caminando hacia P0 | inicio consola: errores=0 advertencias=0 mensajes=1
+V3 t=32,48 [1624] centinela CAMINANDO en (-6.41, 0.08, -3.98) (v=(-2.17, 0.00, -1.24), a 1,26 m de P0); jugador sobre la plataforma en (-7.72, 2.00, -8.25) apuntando a la posición prevista (-6.85, 0.00, -4.23): Push → Accepted v caja (1.69, 0.00, 7.82)
+  evento Neutralized Cause=Impact Tick=1635 Impactor=1
+  resultado: estado=Neutralized, posición final (-6.90, 0.00, -4.26), separación mínima horizontal caja-centinela -0,79 m t=34,00
+fin consola: errores=0 advertencias=0 mensajes=1

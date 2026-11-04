@@ -1,7 +1,7 @@
 # F2-03 — Evidencias del encuentro con varias soluciones
 
 **Criterio del checklist:** dos soluciones diferentes probadas sin guion rígido.
-**Diseño:** Claude (D-021) con opinión independiente de Codex (D-015); ver `docs/LevelDesign/F2-03_ENCUENTRO.md`. **D-023** (empuje sin componente hacia abajo) aprobada por el usuario; código de Codex (`16aae5a`), ajuste de orden de Claude (`825105b`: la dirección se valida antes de que el host ceda la pose). **Escena:** Claude (`3dae194`, `74c955d`; evasión de obstáculos del Centinela desactivada `ee1e7fd`; Caja_03 a 1,7 m de la ruta). **Revisiones:** Claude sobre el código de Codex (1 baja corregida); Codex sobre lo de Claude (pendiente).
+**Diseño:** Claude (D-021) con opinión independiente de Codex (D-015); ver `docs/LevelDesign/F2-03_ENCUENTRO.md`. **D-023** (empuje sin componente hacia abajo) aprobada por el usuario; código de Codex (`16aae5a`), ajuste de orden de Claude (`825105b`: la dirección se valida antes de que el host ceda la pose). **Escena:** Claude (`3dae194`, `74c955d`; evasión de obstáculos del Centinela desactivada `ee1e7fd`; Caja_03 a 1,7 m de la ruta). **Revisiones:** Claude sobre el código de Codex (1 baja corregida); Codex sobre lo de Claude: 1.ª revisión (`89f038f`) 2 medias y 2 bajas; 2.ª (`acb818b`) 2 medias y 1 baja; todas atendidas (§3 bis, §3 ter); 3.ª pendiente.
 
 ## 1. Pruebas automáticas (EditMode, UnityMCP, 2026-11-04)
 **405/405** (383 anteriores + 22 de `PushDirectionTests`). Lista completa en `evidencias/10_F2-03_EditMode_405.txt`.
@@ -37,9 +37,28 @@ Hallazgos de V2 (corregidos en el nivel, no en el código):
 2. Dos fallos a 0,23 m (V2b, V2c) con la **evasión de obstáculos del `NavMeshAgent`** activa (`HighQualityObstacleAvoidance`; las cajas llevan `NavMeshObstacle`). Causa probable: el agente se apartaba de la caja en movimiento. No se midió su trayectoria; lo respalda que, sin evasión, la separación bajara a 0,11 m en las mismas condiciones. Desactivada en el prefab (`ee1e7fd`); afecta también a `Sandbox_Laboratorio`.
 3. Sin evasión, fallo a 0,11 m: a 2,4 m de la ruta la caja frena antes de tocarlo. Caja_03 se acercó a 1,7 m → impacto.
 
+## 3 ter. Regresión y verificación final (tras la segunda revisión de Codex; `evidencias/12`)
+Las variaciones de §3 bis mezclaban configuraciones (V1 se ejecutó antes de desactivar la evasión). Se repitió todo en la **configuración final** (HEAD `a4daf23`), cada sesión en un Play nuevo con su preparación registrada (evasión, D-023, posiciones de jugador, Centinela, patrulla y cajas) y la consola contada al inicio y al final (0 errores y 0 advertencias en todas).
+
+**Regresión de F2-01/F2-02 sin evasión de obstáculos**
+| Caso | Observado | Resultado |
+|---|---|---|
+| R1. Caja quieta en mitad del tramo P1→P2 | Rodeada a 0,13 m; la caja no se mueve (0,000 m) | Correcto |
+| R2. Caja colocada 0,75 m delante del Centinela que camina | La **empuja 3,99 m** por su ruta (no llega a recortar el NavMesh mientras se mueve); no se neutraliza | Riesgo confirmado; aceptado como **B-3** (ver §4) |
+| R3. Detección → persecución → búsqueda → patrulla | Chase a los 15 ticks (0,30 s); Search 2,50 s después de ocultarse; Patrol 3,28 s después | Correcto (el primer intento, en R, fue inválido por preparación) |
+| R4. Empuje → Manipulated → Search → Patrol | Vuelve cinemático, con agente y sobre el NavMesh | Correcto |
+
+**Soluciones en la configuración final**
+| Variante | Resultado |
+|---|---|
+| V1 foso, Centinela caminando a 1,5 m de P1, empuje en diagonal desde el suroeste | `Neutralized` **Fall** (tick 3308) |
+| V2 Caja_03 desde el suelo, disparo por intercepción | `Neutralized` **Impact**, impactor 3 (tick 1382) |
+| V3 Caja_01 desde la plataforma, Centinela caminando hacia P0 | `Neutralized` **Impact**, impactor 1 (tick 1635) |
+
 ## 4. Observaciones de balance (para F2-07)
 - Una caja de 10 kg empujada desde el suelo frena más de lo estimado: recorre 3,35 m desde 8 m/s (deceleración media ~9,5 m/s²). A 2,2 m le quedarían ~4,7 m/s (47 N·s, apenas por encima de 40). La solución 2 pide acercarse; se revisa con la misión completa.
 - La solución 2 requiere calcular el momento (el primer intento falló). Es deseable que exija algo de habilidad, pero se confirma con la prueba manual.
+- **B-3 (comportamiento del Centinela):** sin evasión de obstáculos, una caja suelta que queda justo delante del Centinela es arrastrada (R2: 3,99 m). Decisión de Claude (D-021): se acepta por ahora, porque con evasión el Centinela esquivaba las cajas lanzadas y la solución 2 era casi imposible; no lo neutraliza ni rompe la misión (las cajas fuera del volumen se recuperan). Se confirma con la prueba manual; alternativa si molesta: que se detenga ante una caja suelta hasta que esta recorte el NavMesh.
 
 ## 5. Prueba manual del usuario
 Pendiente (al menos dos soluciones distintas).
