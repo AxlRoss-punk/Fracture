@@ -49,12 +49,25 @@ namespace Fracture.Tests.EditMode
             return stabilizer;
         }
 
+        private Behaviour CreateNavigationBlocker()
+        {
+            var go = new GameObject("Bloqueador de navegación");
+            go.transform.SetParent(_root.transform);
+            Behaviour blocker = go.AddComponent<Light>();
+            Set(_gate, "_navigationBlocker", blocker);
+            return blocker;
+        }
+
         [TearDown]
         public void TearDown() { Object.DestroyImmediate(_root); Object.DestroyImmediate(_data); }
 
-        [Test]
-        public void SubscribeReceivesInitialSnapshotAndExitOpensOnlyAfterBoth()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SubscribeReceivesInitialSnapshotAndExitOpensOnlyAfterBoth(bool withNavigationBlocker)
         {
+            Behaviour blocker = withNavigationBlocker ? CreateNavigationBlocker() : null;
+            if (blocker) blocker.enabled = false;
+            Assert.That(_gate.IsConfigured, Is.True);
             _director.Initialize();
             int snapshots = 0, objectives = 0;
             MissionSnapshot latest = default;
@@ -65,17 +78,53 @@ namespace Fracture.Tests.EditMode
             Assert.That(latest.Revision, Is.Zero);
             Assert.That(latest.ActivatedCount, Is.Zero);
             Assert.That(_barrier.enabled, Is.True);
+            if (blocker) Assert.That(blocker.enabled, Is.True);
             var interaction = new ValidatedInteraction(new PlayerId(1), 1, new SimulationStep(0, 0.02f, 0), true);
             _first.TryInteract(interaction);
             Assert.That(_gate.IsOpen, Is.False);
+            if (blocker) Assert.That(blocker.enabled, Is.True);
             _second.TryInteract(interaction);
             Assert.That(_gate.IsOpen, Is.True);
             Assert.That(_barrier.enabled, Is.False);
+            if (blocker) Assert.That(blocker.enabled, Is.False);
             Assert.That(snapshots, Is.EqualTo(3));
             Assert.That(objectives, Is.EqualTo(2));
             _director.Initialize(); // No reconstruye la sesión al volver a enlazar.
             Assert.That(_director.Snapshot.ActivatedCount, Is.EqualTo(2));
             _director.Unsubscribe(listener);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GateCanCloseAndReopenWithOrWithoutNavigationBlocker(bool withNavigationBlocker)
+        {
+            Behaviour blocker = withNavigationBlocker ? CreateNavigationBlocker() : null;
+            _gate.SetOpen(true);
+            _gate.SetOpen(false);
+            Assert.That(_gate.IsOpen, Is.False);
+            Assert.That(_barrier.enabled, Is.True);
+            if (blocker) Assert.That(blocker.enabled, Is.True);
+
+            _gate.SetOpen(true);
+            Assert.That(_gate.IsOpen, Is.True);
+            Assert.That(_barrier.enabled, Is.False);
+            if (blocker) Assert.That(blocker.enabled, Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void NavigationBlockerUpdatesEvenWithoutRenderer(bool open)
+        {
+            Behaviour blocker = CreateNavigationBlocker();
+            blocker.enabled = open;
+            _barrier.enabled = open;
+            Set(_gate, "_renderer", null);
+
+            _gate.SetOpen(open);
+
+            Assert.That(_gate.IsOpen, Is.EqualTo(open));
+            Assert.That(_barrier.enabled, Is.EqualTo(!open));
+            Assert.That(blocker.enabled, Is.EqualTo(!open));
         }
 
         [TestCase(0UL)]
