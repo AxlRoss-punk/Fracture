@@ -34,7 +34,7 @@ Cada variante en un Play nuevo, con D-023, y con la consola contada al inicio y 
 
 Hallazgos de V2 (corregidos en el nivel, no en el código):
 1. Con umbral de 2,2 m el disparo nunca ocurrió: el Centinela pasa a ~2,4 m del centro de Caja_03.
-2. Dos fallos a 0,23 m (V2b, V2c) con la **evasión de obstáculos del `NavMeshAgent`** activa (`HighQualityObstacleAvoidance`; las cajas llevan `NavMeshObstacle`). Causa probable: el agente se apartaba de la caja en movimiento. No se midió su trayectoria; lo respalda que, sin evasión, la separación bajara a 0,11 m en las mismas condiciones. Desactivada en el prefab (`ee1e7fd`); afecta también a `Sandbox_Laboratorio`.
+2. Dos fallos a 0,23 m (V2b, V2c) con la **evasión de obstáculos del `NavMeshAgent`** activa (`HighQualityObstacleAvoidance`; las cajas llevan `NavMeshObstacle`). Causa probable: el agente se apartaba de la caja en movimiento. No se midió su trayectoria; lo apoya, sin demostrarlo, que sin evasión la separación bajara a 0,11 m en condiciones parecidas (disparo con el Centinela en x = 4,84 en V2c y x = 5,12 en V2d). Desactivada en el prefab (`ee1e7fd`); afecta también a `Sandbox_Laboratorio`.
 3. Sin evasión, fallo a 0,11 m: a 2,4 m de la ruta la caja frena antes de tocarlo. Caja_03 se acercó a 1,7 m → impacto.
 
 ## 3 ter. Regresión y verificación final (tras la segunda revisión de Codex; `evidencias/12`)
@@ -58,7 +58,7 @@ Las variaciones de §3 bis mezclaban configuraciones (V1 se ejecutó antes de de
 ## 4. Observaciones de balance (para F2-07)
 - Una caja de 10 kg empujada desde el suelo frena más de lo estimado: recorre 3,35 m desde 8 m/s (deceleración media ~9,5 m/s²). A 2,2 m le quedarían ~4,7 m/s (47 N·s, apenas por encima de 40). La solución 2 pide acercarse; se revisa con la misión completa.
 - La solución 2 requiere calcular el momento (el primer intento falló). Es deseable que exija algo de habilidad, pero se confirma con la prueba manual.
-- **B-3 (comportamiento del Centinela):** sin evasión de obstáculos, una caja suelta que queda justo delante del Centinela es arrastrada (R2: 3,99 m). Decisión de Claude (D-021): se acepta por ahora, porque con evasión el Centinela esquivaba las cajas lanzadas y la solución 2 era casi imposible; no lo neutraliza ni rompe la misión (las cajas fuera del volumen se recuperan). Se confirma con la prueba manual; alternativa si molesta: que se detenga ante una caja suelta hasta que esta recorte el NavMesh.
+- **B-3 (comportamiento del Centinela):** sin evasión de obstáculos, una caja suelta que queda justo delante del Centinela es arrastrada (R2: 3,99 m). Decisión de Claude (D-021): se acepta por ahora, porque con evasión la solución 2 falló en todos los intentos registrados (V2b y V2c, causa probable: el agente se apartaba de la caja) y es una dificultad pendiente de validar en la prueba manual; no lo neutraliza ni rompe la misión (las cajas fuera del volumen se recuperan). Se confirma con la prueba manual; alternativa si molesta: que se detenga ante una caja suelta hasta que esta recorte el NavMesh.
 
 ## 5. Prueba manual del usuario
 Pendiente (al menos dos soluciones distintas).

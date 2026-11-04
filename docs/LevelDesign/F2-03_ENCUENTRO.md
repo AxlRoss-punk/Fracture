@@ -26,7 +26,7 @@
 | Objetivo / estabilizadores | norte (F2-04) | El jugador debe cruzar la franja de patrulla |
 
 ## Comportamiento del Centinela relevante
-- **No esquiva objetos en movimiento:** la evasión de obstáculos del `NavMeshAgent` está desactivada en el prefab. Venía activada por defecto y es la causa probable (no medida) de que las cajas lanzadas lo rozaran sin tocarlo; sin ella la separación bajó de 0,23 a 0,11 m en las mismas condiciones. Las cajas quietas las sigue rodeando porque recortan el NavMesh; una caja recién detenida tarda 0,5 s en recortarlo (ver la regresión en `docs/QA/F2/F2-03_EVIDENCIAS.md`).
+- **No esquiva objetos en movimiento:** la evasión de obstáculos del `NavMeshAgent` está desactivada en el prefab. Venía activada por defecto y es la causa probable (no medida) de que las cajas lanzadas lo rozaran sin tocarlo; sin ella la separación bajó de 0,23 a 0,11 m en condiciones parecidas, no idénticas (el disparo ocurrió con el Centinela en x = 4,84 y x = 5,12). Las cajas quietas las sigue rodeando porque recortan el NavMesh; una caja recién detenida tarda 0,5 s en recortarlo (ver la regresión en `docs/QA/F2/F2-03_EVIDENCIAS.md`).
 
 ## Soluciones
 1. **Foso (caída):** cuando el Centinela espera en P1, gravedad y después empuje hacia el norte. Flota, deriva y cae al foso.
