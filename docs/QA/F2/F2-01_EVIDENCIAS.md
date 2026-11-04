@@ -45,3 +45,6 @@ Consola: 0 errores y 0 advertencias. Arranque con el prefab: controlador activo,
 
 ## 3. Prueba manual del usuario
 Pendiente.
+
+## Cambio posterior (F2-03)
+En F2-03 (`ee1e7fd`) se desactivó la evasión de obstáculos del `NavMeshAgent` del Centinela. La regresión de este comportamiento (rodeo de cajas quietas, detección, persecución, búsqueda y recuperación) está en `docs/QA/F2/F2-03_EVIDENCIAS.md` §3 ter y `evidencias/12`. Riesgo conocido B-3: arrastra una caja suelta que le queda justo delante.
