@@ -2111,6 +2111,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Missions::Fracture.Missions.ExitGate
   _barrier: {fileID: 1349866364}
+  _navigationBlocker: {fileID: 1349866362}
   _renderer: {fileID: 1349866363}
   _closedColor: {r: 1, g: 0.15, b: 0.1, a: 0.6}
   _openColor: {r: 0.2, g: 1, b: 0.45, a: 0.2}
@@ -4154,7 +4155,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -6397,7 +6398,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
