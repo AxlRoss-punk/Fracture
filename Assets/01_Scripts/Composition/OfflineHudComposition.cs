@@ -23,8 +23,10 @@ namespace Fracture.Offline
 
         private void OnEnable()
         {
-            if (!_driver || _driver.Abilities == null || _driver.Interactions == null
-                || !_driver.Mission || !_driver.Mission.IsInitialized || !_targets || !_selector || !_hud
+            bool hasMission = _driver && (_driver.Interactions != null || _driver.Mission);
+            if (!_driver || _driver.Abilities == null
+                || (hasMission && (_driver.Interactions == null || !_driver.Mission || !_driver.Mission.IsInitialized))
+                || !_targets || !_selector || !_hud
                 || !_targets.Input || !_targets.Ability || !_targets.GravityAbility)
             {
                 Debug.LogError("OfflineHudComposition requiere conductor, composición, selector y HUD configurados.", this);
@@ -41,15 +43,18 @@ namespace Fracture.Offline
             _abilities.AbilityStateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelected;
             _selector.TargetSelectionChanged += OnTarget;
-            _interactions.FocusChanged += OnFocus;
-            _interactions.InteractionResolved += OnInteraction;
-            _mission.Subscribe(OnMission);
+            if (_interactions != null)
+            {
+                _interactions.FocusChanged += OnFocus;
+                _interactions.InteractionResolved += OnInteraction;
+                _mission.Subscribe(OnMission);
+            }
             // Snapshot único tras suscribir; Update solo lee el reloj de simulación.
             OnState(_abilities.GetState(AbilityKind.Push));
             OnState(_abilities.GetState(AbilityKind.Gravity));
             OnSelected(_input.SelectedAbility);
             _hud.SetTarget(_selector.Current);
-            OnFocus(_interactions.CurrentFocus);
+            if (_interactions != null) OnFocus(_interactions.CurrentFocus);
         }
 
         private void OnResolved(ActionResult result) { if (_hud) _hud.ShowResult(result); }
