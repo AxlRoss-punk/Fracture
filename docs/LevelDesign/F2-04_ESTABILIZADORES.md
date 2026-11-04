@@ -6,13 +6,13 @@
 ## Reglas (D-024)
 | Regla | Decisión | Origen |
 |---|---|---|
-| Activación | **Mantener E 1 s** apuntando al estabilizador, a ≤ 2,5 m de los ojos a su superficie, con línea de visión (paredes, cajas y el Centinela tapan) | Mantener: Claude. 1 s en vez de 1,5 s y medición a la superficie: acercamiento a Codex |
+| Activación | **Mantener E 1 s** apuntando al estabilizador, a ≤ 2,5 m de los ojos a su superficie, con línea de visión (paredes, cajas y el Centinela tapan) | Mantener: Claude. 1 s en vez de 1,5 s: acercamiento a Codex. Alcance de 2,5 m medido a la superficie: ambos |
 | Interrupción | Soltar E, salir de alcance, dejar de apuntarlo o quedar inactivo (derribo en F2-05) devuelve a 0 el progreso **de ese jugador** | Claude |
 | Persistencia | Activado = activado para toda la misión (D-011); repetir no cambia nada ni emite eventos | Ambos |
-| Coop | Cualquier jugador activa cualquiera. Si los dos mantienen el mismo, cada uno lleva su progreso (no se suman); cambia una sola vez. Dos activaciones en el mismo paso se resuelven en orden en la autoridad | Ambos |
+| Coop | Cualquier jugador activa cualquiera; dos activaciones en el mismo paso se resuelven en orden en la autoridad y el estado cambia una sola vez (ambos). Si los dos mantienen el mismo, cada uno lleva su progreso y no se suman (Claude; Codex proponía activación instantánea) | Ambos / Claude |
 | Objetivo común | «Activa los estabilizadores 0/2 → 1/2 → 2/2», el mismo para los dos jugadores; con 2/2, «Llega a la salida» | Ambos |
 | Salida | Con 2/2 se abre la compuerta norte. **Abrirla no es ganar**: la victoria al llegar (D-017) es F2-05, que comprobará la zona cada paso (no solo al entrar), por si alguien ya está dentro | Ambos; la reevaluación por paso, Codex |
-| Ajuste | Duración y alcance viven en datos (`MissionData`); 0 s equivale a pulsar. Pendiente de balance **B-4** en F2-07 | Claude |
+| Ajuste | La duración vive en `MissionData` (0 s equivale a pulsar) y el alcance en `InteractionData`. Pendiente de balance **B-4** en F2-07 | Claude |
 
 **Por qué mantener y no pulsar:** activar debe exponer al jugador un instante; con el Centinela patrullando cerca eso da tensión sin convertirlo en combate, y en coop permite que uno cubra al otro. Codex prefería pulsar porque el riesgo ya está en llegar y para evitar la espera accidental de la interacción `Hold` del asset; esa espera se evita igualmente leyendo `Interact` como botón mantenido (sin `Hold`) y contando el tiempo en el paso fijo. Si la prueba manual lo encuentra molesto, basta poner 0 s.
 

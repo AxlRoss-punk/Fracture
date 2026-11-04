@@ -24,10 +24,11 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 
 ## D. Estabilizadores y salida (F2-04)
 13. Arriba a la izquierda verás «Estabilizadores 0/2». Al norte, en el centro, hay un nicho cerrado por una compuerta **roja**: intenta cruzarla (no debe dejarte).
-14. Sube por la rampa a la plataforma oeste: al fondo hay un estabilizador (panel naranja). Apúntale de cerca: aparece «Mantén E — Estabilizador Oeste — 0 %». Mantén **E** ~1 s: el panel se vuelve verde y el objetivo pasa a 1/2.
-15. Prueba a soltar E a medias, apartar la mirada o alejarte: el porcentaje vuelve a 0.
+14. Sube por la rampa a la plataforma oeste: al fondo hay un estabilizador (panel naranja). Apúntale de cerca: aparece «Mantén E — Estabilizador Oeste — 0 %».
+15. **Antes de completarlo**, mantén E y suéltala a medias, aparta la mirada o aléjate: el porcentaje vuelve a 0. Después mantén **E** ~1 s seguido: el panel se vuelve verde y el objetivo pasa a 1/2.
 16. Ve al estabilizador del noreste (más allá del foso) y actívalo igual: «Estabilizadores 2/2 — Llega a la salida» y la compuerta se vuelve **verde** y se puede cruzar. Todavía no hay pantalla de victoria (eso es F2-05).
 17. (Opcional) Repite en una partida nueva empezando por el otro estabilizador.
+18. (Opcional) Obstáculos: empuja una caja contra un estabilizador todavía inactivo y actívalo igualmente (desde donde lo veas o tras apartar la caja); y si el Centinela se queda delante de uno, aléjate de su vista y vuelve cuando se vaya, o actívalo desde otro lado.
 
 ## Qué contarme
 - Si algún paso no salió como se describe (y cuál).
