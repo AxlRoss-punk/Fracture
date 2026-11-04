@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 using Fracture.Physics;
 using UnityEngine;
@@ -30,6 +31,7 @@ namespace Fracture.AI
         private Vector3 _lastDestination;
         private double _lastRepathTime;
         private bool _destinationApplied;
+        private readonly HashSet<Transform> _unavailableTargets = new HashSet<Transform>();
         public SentinelState State => _neutralized ? SentinelState.Neutralized
             : _manipulated ? SentinelState.Manipulated : _brain != null ? _brain.State : SentinelState.Patrol;
         public EntityId Id => new EntityId(_entityId);
@@ -42,7 +44,7 @@ namespace Fracture.AI
             _agent = GetComponent<NavMeshAgent>();
             _body = GetComponent<Rigidbody>();
             _manipulable = GetComponent<ManipulableBody>();
-            _colliders = GetComponentsInChildren<Collider>();
+            _colliders = GetComponentsInChildren<Collider>(true);
             _initialPosition = _body.position;
             _initialRotation = _body.rotation;
             _body.isKinematic = true;
@@ -103,7 +105,7 @@ namespace Fracture.AI
                 SimulateManipulated(step);
                 return;
             }
-            SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data);
+            SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data, _unavailableTargets);
             bool reachedNavigableEnd = _agent.isActiveAndEnabled && _agent.isOnNavMesh
                 && !_agent.pathPending && _destinationApplied
                 && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath)
@@ -157,8 +159,39 @@ namespace Fracture.AI
             _body.isKinematic = false;
             _body.constraints = RigidbodyConstraints.None;
             _body.WakeUp();
+            // D-025: la matriz de capas conserva colisiones con cajas y entorno, excluye al jugador.
+            foreach (Collider collider in _colliders)
+                if (collider) collider.gameObject.layer = _data.NeutralizedBodyLayer;
             StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, tick));
             Neutralized?.Invoke(new SentinelNeutralized(Id, cause, tick, impactor));
+        }
+
+        public void SetTargetAvailable(Transform target, bool available)
+        {
+            if (!target) return;
+            if (available) _unavailableTargets.Remove(target);
+            else _unavailableTargets.Add(target);
+        }
+
+        /// <summary>Consulta después de Simulate: una neutralización del mismo tick ya excluye el alcance.</summary>
+        public bool CanCatchTarget(Transform target, Vector3 playerCenter)
+        {
+            if (!enabled || !gameObject.activeInHierarchy || _brain == null || !target || !target.gameObject.activeInHierarchy)
+                return false;
+            int index = Array.IndexOf(_targets, target);
+            Vector3 center = _body.worldCenterOfMass;
+            if (!SentinelCatchRules.CanCatch(State, TargetIndex, index, !_unavailableTargets.Contains(target),
+                center, playerCenter, _data.CatchDistance, _data.CatchHeight, true)) return false;
+            return SentinelSensor.Clear(transform.position + Vector3.up * _data.EyeHeight, playerCenter, _data.OccluderMask);
+        }
+
+        public void ForgetTarget(Transform target, in SimulationStep step)
+        {
+            if (_brain == null || _neutralized || _manipulated || !target) return;
+            if (!_brain.ForgetTarget(Array.IndexOf(_targets, target), transform.position)) return;
+            _destinationApplied = false;
+            ApplyNavigation(step);
+            StateChanged?.Invoke(new SentinelStateChanged(Id, _brain.PreviousState, State, step.Tick));
         }
 
         private void SimulateManipulated(SimulationStep step)

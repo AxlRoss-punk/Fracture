@@ -57,6 +57,30 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void UnavailablePlayerIsIgnoredAndAnotherPlayerCanBeDetected()
+        {
+            Transform first = Target(new Vector3(0, 0, 1));
+            Transform second = Target(new Vector3(0, 0, 2));
+            var unavailable = new HashSet<Transform> { first };
+            UnityEngine.Physics.SyncTransforms();
+            Assert.That(SentinelSensor.Sense(Origin, Vector3.forward, new[] { first, second }, _data, unavailable).VisibleTarget, Is.EqualTo(1));
+            unavailable.Remove(first);
+            Assert.That(SentinelSensor.Sense(Origin, Vector3.forward, new[] { first, second }, _data, unavailable).VisibleTarget, Is.Zero);
+        }
+
+        [Test]
+        public void CatchLineOfSightUsesOcclusionMaskAndIgnoresTriggers()
+        {
+            Vector3 eye = Origin + Vector3.up;
+            var wall = Wall(new Vector3(0, 1, 0.5f), new Vector3(2, 2, 0.1f));
+            UnityEngine.Physics.SyncTransforms();
+            Assert.That(SentinelSensor.Clear(eye, eye + Vector3.forward, _data.OccluderMask), Is.False);
+            wall.isTrigger = true;
+            UnityEngine.Physics.SyncTransforms();
+            Assert.That(SentinelSensor.Clear(eye, eye + Vector3.forward, _data.OccluderMask), Is.True);
+        }
+
+        [Test]
         public void InRangeAndFieldOfViewIsVisible()
         {
             Transform target = Target(new Vector3(3f, 0f, 6f));

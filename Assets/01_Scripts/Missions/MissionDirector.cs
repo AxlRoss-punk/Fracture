@@ -10,26 +10,69 @@ namespace Fracture.Missions
         [SerializeField] private MissionData _data;
         [SerializeField] private Stabilizer[] _stabilizers = new Stabilizer[0];
         [SerializeField] private ExitGate _exit;
+        [SerializeField] private Checkpoint[] _checkpoints = new Checkpoint[0];
+        [SerializeField] private BoxCollider _exitVolume;
         private MissionObjectives _objectives;
+        private MissionSession _session;
         public bool IsInitialized => _objectives != null;
-        public MissionSnapshot Snapshot => _objectives?.Snapshot ?? default;
+        public MissionSnapshot Snapshot
+        {
+            get
+            {
+                MissionSnapshot objectives = _objectives?.Snapshot ?? default;
+                return new MissionSnapshot(objectives.First, objectives.Second,
+                    checked(objectives.Revision + (_session != null && _session.IsCompleted ? 1UL : 0UL)),
+                    _session != null && _session.IsCompleted, _session?.MissionTime ?? 0d);
+            }
+        }
         public event Action<ObjectiveStateChanged> ObjectiveStateChanged;
         public event Action<MissionSnapshot> SnapshotChanged;
+        public event Action<CheckpointReached> CheckpointReached;
+        public event Action<MissionCompleted> MissionCompleted;
         public bool IsConfigured => _data && _data.IsValid && _exit && _exit.IsConfigured
+            && _exit.enabled && _exit.gameObject.activeInHierarchy
+            && _exitVolume && _exitVolume.enabled && _exitVolume.isTrigger && _exitVolume.gameObject.activeInHierarchy
+            && ValidCheckpoints()
             && _stabilizers != null && _stabilizers.Length == 2
             && _stabilizers[0] && _stabilizers[1]
             && _stabilizers[0].IsConfigured && _stabilizers[1].IsConfigured
+            && _stabilizers[0].enabled && _stabilizers[0].gameObject.activeInHierarchy
+            && _stabilizers[1].enabled && _stabilizers[1].gameObject.activeInHierarchy
             && _stabilizers[0].Id != _stabilizers[1].Id
             && Contains(_data.FirstObjective) && Contains(_data.SecondObjective);
 
         private bool Contains(ObjectiveId id) => _stabilizers[0].Id == id || _stabilizers[1].Id == id;
+
+        private bool ValidCheckpoints()
+        {
+            if (_checkpoints == null || _checkpoints.Length == 0) return false;
+            int initial = 0;
+            for (int i = 0; i < _checkpoints.Length; ++i)
+            {
+                Checkpoint checkpoint = _checkpoints[i];
+                if (!checkpoint || !checkpoint.IsConfigured) return false;
+                if (checkpoint.IsInitial) ++initial;
+                for (int j = 0; j < i; ++j) if (_checkpoints[j].Id == checkpoint.Id) return false;
+            }
+            return initial == 1;
+        }
 
         /// <summary>Inicialización explícita por el conductor; no depende del orden de Awake.</summary>
         public void Initialize()
         {
             if (IsInitialized) return;
             if (!IsConfigured || _stabilizers[0].IsBound || _stabilizers[1].IsBound)
-                throw new InvalidOperationException("MissionDirector requiere datos, dos estabilizadores únicos y salida válidos.");
+                throw new InvalidOperationException("MissionDirector requiere datos, dos estabilizadores únicos, salida y checkpoints válidos.");
+            var spawns = new CheckpointSpawnSet[_checkpoints.Length];
+            CheckpointId initial = default;
+            for (int i = 0; i < spawns.Length; ++i)
+            {
+                spawns[i] = _checkpoints[i].CapturePoses();
+                if (_checkpoints[i].IsInitial) initial = _checkpoints[i].Id;
+            }
+            _session = new MissionSession(initial, spawns);
+            _session.CheckpointReached += OnCheckpointReached;
+            _session.MissionCompleted += OnCompleted;
             _objectives = new MissionObjectives(_data.FirstObjective, _data.SecondObjective, _data.HoldDuration);
             _objectives.ObjectiveStateChanged += OnObjectiveChanged;
             _objectives.SnapshotChanged += OnSnapshotChanged;
@@ -37,14 +80,38 @@ namespace Fracture.Missions
             OnSnapshotChanged(Snapshot);
         }
 
-        public void EndStep(in SimulationStep step) => _objectives?.EndStep(step);
+        public void RegisterPlayer(PlayerId player) => _session.RegisterPlayer(player);
+        public CheckpointId GetCheckpoint(PlayerId player) => _session?.GetCheckpoint(player) ?? default;
+        public bool TryGetRespawnPose(PlayerId player, IPlayerPoseWorld world, out Pose pose, out CheckpointId checkpoint)
+            => _session.TryGetRespawnPose(player, world, out pose, out checkpoint);
+        public void EndStep(in SimulationStep step)
+        {
+            _objectives?.EndStep(step);
+            _session?.Advance(step);
+        }
+        public void EvaluatePlayer(PlayerId player, PlayerLifeState state, Vector3 center, in SimulationStep step)
+        {
+            if (_session == null || _session.IsCompleted) return;
+            bool active = state == PlayerLifeState.Active;
+            foreach (Checkpoint checkpoint in _checkpoints)
+                _session.ObserveCheckpoint(player, checkpoint.Id, checkpoint.Contains(center), active, step);
+            _session.TryComplete(player, active, _exitVolume.enabled && _exitVolume.gameObject.activeInHierarchy
+                && Checkpoint.Contains(_exitVolume, center), Snapshot.ExitOpen && _exit.IsOpen, step);
+        }
+        private void OnCheckpointReached(CheckpointReached change) => CheckpointReached?.Invoke(change);
+        private void OnCompleted(MissionCompleted change)
+        {
+            _objectives.Complete();
+            OnSnapshotChanged(Snapshot);
+            MissionCompleted?.Invoke(change);
+        }
         private void OnObjectiveChanged(ObjectiveStateChanged change) => ObjectiveStateChanged?.Invoke(change);
         private void OnSnapshotChanged(MissionSnapshot snapshot)
         {
             foreach (Stabilizer stabilizer in _stabilizers)
                 if (stabilizer) stabilizer.Present(stabilizer.Id == snapshot.First.Id ? snapshot.First : snapshot.Second);
             if (_exit) _exit.SetOpen(snapshot.ExitOpen);
-            SnapshotChanged?.Invoke(snapshot);
+            SnapshotChanged?.Invoke(Snapshot);
         }
 
         /// <summary>Suscribir y entregar el estado actual sin reproducir transiciones históricas.</summary>
@@ -59,6 +126,11 @@ namespace Fracture.Missions
 
         private void OnDestroy()
         {
+            if (_session != null)
+            {
+                _session.CheckpointReached -= OnCheckpointReached;
+                _session.MissionCompleted -= OnCompleted;
+            }
             if (_objectives == null) return;
             _objectives.ObjectiveStateChanged -= OnObjectiveChanged;
             _objectives.SnapshotChanged -= OnSnapshotChanged;

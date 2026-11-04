@@ -28,6 +28,12 @@ namespace Fracture.AI
         [SerializeField, Min(0f)] private float _impactMinSpeed = 1f;
         [SerializeField, Min(0f)] private float _impactMinMass = 5f;
         [SerializeField, Min(0.01f)] private float _impactMinMomentum = 40f;
+        [SerializeField, Min(0.01f)] private float _catchDistance = 1.2f;
+        [SerializeField, Min(0.01f)] private float _catchHeight = 1.5f;
+        [SerializeField, Range(0, 31)] private int _neutralizedBodyLayer = 11;
+        public float CatchDistance => _catchDistance;
+        public float CatchHeight => _catchHeight;
+        public int NeutralizedBodyLayer => _neutralizedBodyLayer;
         public float SettleSpeed => _settleSpeed;
         public float SettleTime => _settleTime;
         public float NavMeshSnapDistance => _navMeshSnapDistance;
@@ -69,6 +75,9 @@ namespace Fracture.AI
             && Finite(_impactMinSpeed) && _impactMinSpeed >= 0f
             && Finite(_impactMinMass) && _impactMinMass >= 0f
             && Finite(_impactMinMomentum) && _impactMinMomentum > 0f
+            && Finite(_catchDistance) && _catchDistance > 0f
+            && Finite(_catchHeight) && _catchHeight > 0f
+            && _neutralizedBodyLayer >= 0 && _neutralizedBodyLayer <= 31
             && _occluderMask.value != 0;
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

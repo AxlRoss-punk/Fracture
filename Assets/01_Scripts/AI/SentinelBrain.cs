@@ -35,6 +35,7 @@ namespace Fracture.AI
         public float DesiredSpeed => State == SentinelState.Chase ? _chaseSpeed : _patrolSpeed;
         public bool HasDestination { get; private set; } = true;
         public int TargetIndex { get; private set; } = -1;
+        public int TrackedTargetIndex { get; private set; } = -1;
 
         /// <summary>Captura datos y puntos válidos; las modificaciones posteriores no alteran esta instancia.</summary>
         public SentinelBrain(SentinelData data, Vector3[] patrolPoints)
@@ -73,6 +74,7 @@ namespace Fracture.AI
                     {
                         ChangeState(SentinelState.Chase);
                         TargetIndex = perception.VisibleTarget;
+                        TrackedTargetIndex = TargetIndex;
                         Destination = perception.TargetPosition;
                         return;
                     }
@@ -84,6 +86,7 @@ namespace Fracture.AI
                 if (visible)
                 {
                     TargetIndex = perception.VisibleTarget;
+                    TrackedTargetIndex = TargetIndex;
                     Destination = perception.TargetPosition;
                     _unseenTime = 0d;
                 }
@@ -134,11 +137,26 @@ namespace Fracture.AI
             HasDestination = false;
         }
 
+        /// <summary>Search conserva la identidad perseguida; no altera una persecución del compañero.</summary>
+        public bool ForgetTarget(int target, Vector3 position)
+        {
+            if (target < 0 || TrackedTargetIndex != target
+                || (State != SentinelState.Chase && State != SentinelState.Search)) return false;
+            PreviousState = State;
+            _patrolIndex = NearestPatrolPoint(position);
+            ChangeState(SentinelState.Patrol);
+            _candidate = -1;
+            _visibleTime = 0d;
+            Destination = _patrolPoints[_patrolIndex];
+            return true;
+        }
+
         private void ChangeState(SentinelState state)
         {
             State = state;
             StateChanged = true;
             TargetIndex = -1;
+            if (state == SentinelState.Patrol) TrackedTargetIndex = -1;
             HasDestination = true;
             // Search y Patrol comparten la detección continua incluso al terminar la búsqueda.
             if (state != SentinelState.Patrol)

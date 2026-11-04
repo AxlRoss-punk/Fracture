@@ -9,15 +9,15 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class InteractionInputTests
     {
-        [Test]
-        public void PrivateInteractCopyPreservesHoldAndDoesNotEnableOriginal()
+        [TestCase("Interact", "e"), TestCase("Retry", "r")]
+        public void PrivateButtonCopyPreservesHoldAndDoesNotEnableOriginal(string name, string key)
         {
             var map = new InputActionMap("Player");
             var asset = ScriptableObject.CreateInstance<InputActionAsset>();
             asset.AddActionMap(map);
-            InputAction original = map.AddAction("Interact", InputActionType.Button,
+            InputAction original = map.AddAction(name, InputActionType.Button,
                 expectedControlLayout: "Button", interactions: "hold(duration=10)");
-            original.AddBinding("<Keyboard>/e", groups: "Keyboard&Mouse");
+            original.AddBinding("<Keyboard>/" + key, groups: "Keyboard&Mouse");
             var reference = InputActionReference.Create(original);
             InputAction copy = null;
             try
@@ -30,7 +30,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(copy, Is.Not.SameAs(original));
                 Assert.That(copy.interactions, Is.EqualTo(original.interactions));
                 Assert.That(copy.bindings.Count, Is.EqualTo(1));
-                Assert.That(copy.bindings[0].path, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(copy.bindings[0].path, Is.EqualTo("<Keyboard>/" + key));
                 Assert.That(copy.bindingMask.Value.groups, Is.EqualTo("Keyboard&Mouse"));
                 copy.Enable();
                 Assert.That(copy.enabled, Is.True);

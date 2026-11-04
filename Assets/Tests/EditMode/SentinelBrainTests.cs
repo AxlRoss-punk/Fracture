@@ -52,6 +52,29 @@ namespace Fracture.Tests.EditMode
             Assert.That(_brain.State, Is.EqualTo(SentinelState.Search));
         }
 
+        [TestCase(false), TestCase(true)]
+        public void ForgetOwnTargetFromChaseOrSearchReturnsToNearestPatrol(bool search)
+        {
+            if (search) EnterSearch();
+            else Advance(Seen(proximity: true));
+            Assert.That(_brain.TrackedTargetIndex, Is.Zero);
+            Assert.That(_brain.ForgetTarget(0, Second), Is.True);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Patrol));
+            Assert.That(_brain.Destination, Is.EqualTo(Second));
+            Assert.That(_brain.TrackedTargetIndex, Is.EqualTo(-1));
+            Assert.That(_brain.ForgetTarget(0, First), Is.False);
+        }
+
+        [Test]
+        public void ForgetDoesNotInterruptChaseOfAnotherPlayer()
+        {
+            Advance(Seen(proximity: true));
+            Advance(Seen(1));
+            Assert.That(_brain.ForgetTarget(0, First), Is.False);
+            Assert.That(_brain.State, Is.EqualTo(SentinelState.Chase));
+            Assert.That(_brain.TargetIndex, Is.EqualTo(1));
+        }
+
         [Test]
         public void PatrolStartsAtFirstAndCyclesAfterWaitingAtEachPoint()
         {

@@ -37,6 +37,7 @@ namespace Fracture.Tests.EditMode
             Set(_director, "_data", _data);
             Set(_director, "_stabilizers", new[] { _first, _second });
             Set(_director, "_exit", _gate);
+            MissionTestObjects.ConfigureCompletion(_director, _root.transform);
         }
 
         private Stabilizer CreateStabilizer(ulong id)
@@ -147,6 +148,55 @@ namespace Fracture.Tests.EditMode
             _first.TryInteract(new ValidatedInteraction(new PlayerId(1), 1, new SimulationStep(0, 0.02f, 0), true));
             _first.GetComponent<Renderer>().GetPropertyBlock(block);
             Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(Color.green));
+        }
+
+        [Test]
+        public void PlayerAlreadyInsideExitWinsAfterActivationAndCompletionIsTerminal()
+        {
+            _director.Initialize();
+            var player = new PlayerId(1);
+            _director.RegisterPlayer(player);
+            int events = 0;
+            _director.MissionCompleted += _ => ++events;
+            var step = new SimulationStep(0, 0.02f, 30);
+            var position = new Vector3(0, 0, 20);
+            _director.EvaluatePlayer(player, PlayerLifeState.Active, position, step);
+            Assert.That(_director.Snapshot.IsCompleted, Is.False);
+            var interaction = new ValidatedInteraction(player, 1, step, true);
+            _first.TryInteract(interaction);
+            _second.TryInteract(interaction);
+            _director.EvaluatePlayer(player, PlayerLifeState.Downed, position, step);
+            Assert.That(_director.Snapshot.IsCompleted, Is.False);
+            ulong revision = _director.Snapshot.Revision;
+            _director.EvaluatePlayer(player, PlayerLifeState.Active, position, step);
+            Assert.That(_director.Snapshot.IsCompleted, Is.True);
+            Assert.That(_director.Snapshot.Revision, Is.EqualTo(revision + 1));
+            Assert.That(_director.Snapshot.MissionTime, Is.EqualTo(30));
+            _director.EndStep(new SimulationStep(1, 0.02f, 100));
+            _director.EvaluatePlayer(player, PlayerLifeState.Active, position, new SimulationStep(1, 0.02f, 100));
+            Assert.That(events, Is.EqualTo(1));
+            Assert.That(_director.Snapshot.MissionTime, Is.EqualTo(30));
+            Assert.That(_director.Snapshot.ActivatedCount, Is.EqualTo(2));
+        }
+
+        [TestCase("missingCheckpoints"), TestCase("missingExitVolume"), TestCase("exitNotTrigger")]
+        [TestCase("inactiveCheckpoint"), TestCase("disabledCheckpoint"), TestCase("missingPoses")]
+        public void CompletionConfigurationIsValidatedBeforeInitialization(string invalid)
+        {
+            Checkpoint[] checkpoints = MissionTestObjects.ConfigureCompletion(_director, _root.transform);
+            switch (invalid)
+            {
+                case "missingCheckpoints": Set(_director, "_checkpoints", new Checkpoint[0]); break;
+                case "missingExitVolume": Set(_director, "_exitVolume", null); break;
+                case "exitNotTrigger":
+                    ((BoxCollider)typeof(MissionDirector).GetField("_exitVolume", BindingFlags.NonPublic | BindingFlags.Instance)
+                        .GetValue(_director)).isTrigger = false; break;
+                case "inactiveCheckpoint": checkpoints[0].gameObject.SetActive(false); break;
+                case "disabledCheckpoint": checkpoints[0].enabled = false; break;
+                case "missingPoses": MissionTestObjects.Set(checkpoints[0], "_poses", new Transform[0]); break;
+            }
+            Assert.That(_director.IsConfigured, Is.False);
+            Assert.Throws<InvalidOperationException>(() => _director.Initialize());
         }
     }
 }

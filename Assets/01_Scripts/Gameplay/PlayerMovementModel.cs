@@ -67,6 +67,14 @@ namespace Fracture.Gameplay
                 VerticalVelocity = _data.GroundStickSpeed;
         }
 
+        public void ResetMotion()
+        {
+            HorizontalVelocity = Vector3.zero;
+            VerticalVelocity = 0f;
+            IsGrounded = false;
+            // Las secuencias siguen creciendo; no se reutilizan flancos de la vida anterior.
+        }
+
         public static Vector2 ApplyLook(Vector2 orientation, Vector2 delta, PlayerMovementData data)
         {
             return new Vector2(Mathf.Repeat(orientation.x + delta.x * data.LookSensitivity, 360f),

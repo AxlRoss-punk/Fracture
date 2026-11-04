@@ -18,6 +18,7 @@ namespace Fracture.Offline
         private PlayerInputReader _input;
         private InteractionService _interactions;
         private MissionDirector _mission;
+        private PlayerLife _life;
         private string _focusedName;
         private ObjectiveSnapshot _focusedState;
 
@@ -25,7 +26,7 @@ namespace Fracture.Offline
         {
             bool hasMission = _driver && (_driver.Interactions != null || _driver.Mission);
             if (!_driver || _driver.Abilities == null
-                || (hasMission && (_driver.Interactions == null || !_driver.Mission || !_driver.Mission.IsInitialized))
+                || (hasMission && (_driver.Interactions == null || !_driver.Mission || !_driver.Mission.IsInitialized || _driver.Life == null))
                 || !_targets || !_selector || !_hud
                 || !_targets.Input || !_targets.Ability || !_targets.GravityAbility)
             {
@@ -37,6 +38,7 @@ namespace Fracture.Offline
             _input = _targets.Input;
             _interactions = _driver.Interactions;
             _mission = _driver.Mission;
+            _life = _driver.Life;
             _hud.Bind(() => _driver ? _driver.SimulationTime : 0d,
                 _targets.Ability.Cooldown, _targets.GravityAbility.Cooldown);
             _abilities.AbilityResolved += OnResolved;
@@ -48,6 +50,10 @@ namespace Fracture.Offline
                 _interactions.FocusChanged += OnFocus;
                 _interactions.InteractionResolved += OnInteraction;
                 _mission.Subscribe(OnMission);
+                _life.SnapshotChanged += OnLife;
+                _driver.RetryChanged += OnRetry;
+                OnLife(_life.Snapshot);
+                OnRetry(_driver.Retry);
             }
             // Snapshot único tras suscribir; Update solo lee el reloj de simulación.
             OnState(_abilities.GetState(AbilityKind.Push));
@@ -58,6 +64,8 @@ namespace Fracture.Offline
         }
 
         private void OnResolved(ActionResult result) { if (_hud) _hud.ShowResult(result); }
+        private void OnLife(PlayerLifeSnapshot snapshot) { if (_hud) _hud.SetLife(snapshot); }
+        private void OnRetry(RetrySnapshot snapshot) { if (_hud) _hud.SetRetry(snapshot); }
         private void OnState(AbilityState state) { if (_hud) _hud.SetState(state); }
         private void OnSelected(AbilityKind kind) { if (_hud) _hud.SetSelected(kind); }
         private void OnTarget(TargetSelectionChanged change) { if (_hud) _hud.SetTarget(change.Current); }
@@ -105,6 +113,9 @@ namespace Fracture.Offline
                 _interactions.InteractionResolved -= OnInteraction;
             }
             if (_mission) _mission.Unsubscribe(OnMission);
+            if (_life != null) _life.SnapshotChanged -= OnLife;
+            if (_driver) _driver.RetryChanged -= OnRetry;
+            _life = null;
             _interactions = null;
             _mission = null;
             _focusedName = null;
