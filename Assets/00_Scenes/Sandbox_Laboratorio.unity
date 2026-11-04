@@ -1464,6 +1464,8 @@ MonoBehaviour:
   _gravity: {fileID: 931971503}
   _reticle: {fileID: 338353436}
   _message: {fileID: 504464360}
+  _objective: {fileID: 0}
+  _interaction: {fileID: 0}
 --- !u!1 &480775870
 GameObject:
   m_ObjectHideFlags: 0
@@ -3908,6 +3910,9 @@ MonoBehaviour:
   _playerId: 1
   _sentinels:
   - {fileID: 778474705}
+  _interactionData: {fileID: 0}
+  _interactionWorld: {fileID: 0}
+  _mission: {fileID: 0}
 --- !u!114 &1088194826
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3940,6 +3945,7 @@ MonoBehaviour:
   _jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _sprint: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _attack: {fileID: 1903506563957944628, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  _interact: {fileID: -5548793354506133487, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _previous: {fileID: -2996187274519451318, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   _next: {fileID: 592073515761840383, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!114 &1088194828
