@@ -38,6 +38,43 @@ Cada agente redactó su postura sin ver la del otro. La síntesis está en `F2-0
 - El estabilizador oeste comparte zona con la solución 3: que no se estorben (se comprueba en Play).
 - La acción `Interact` del asset tiene Hold: usarla tal cual daría un flanco tardío; por eso se lee como botón mantenido.
 
-## Postura de Codex
+## Postura de Codex (2026-11-04, transcripción literal; no vio la de Claude)
 
-Pendiente.
+Mi postura independiente: **activación instantánea con E, progreso compartido y persistente, y terminales accesibles desde el suelo norte**. Llegar hasta ellos atravesando el encuentro aporta el riesgo.
+
+1. **Regla de activación.** Pulsar E una vez; duración **0 s**, sin inmovilizar al jugador ni consumir recarga de habilidades. Propongo **2,5 m** desde los ojos autoritativos hasta la superficie alcanzada, apuntando al terminal y con línea de visión: paredes, cajas y Centinela bloquean el rayo.
+
+   No hay canalización que interrumpir. Detectar o perseguir al jugador no cancela nada; estar derribado al resolver la solicitud la rechaza. Si derribo e interacción coinciden en un paso, resolver primero el derribo ya confirmado. Una activación aceptada permanece, aunque después caiga el jugador. Repetirla devuelve «ya activo», sin incrementar progreso ni repetir eventos.
+
+   Claude debe sustituir el **Hold** actual por pulsación y conectar su lectura; conservarlo introduciría una espera accidental.
+
+2. **Objetivo común y salida.** Existe una sola misión con dos estados: `A activado` y `B activado`. Cualquier jugador puede aportar cualquiera; ambos ven el mismo **0/2 → 1/2 → 2/2**. No requiere simultaneidad, reparto obligatorio ni neutralizar al Centinela.
+
+   Con ambos activos se desbloquea la salida; **desbloquearla todavía no es ganar**. En F2-05, un jugador activo en la zona de salida completa la misión para todos, según D-017. No se espera al compañero derribado o desconectado.
+
+   A→B y B→A son equivalentes. En coop, solicitudes simultáneas se resuelven secuencialmente en la autoridad: sobre terminales distintos avanzan ambos; sobre el mismo, solo cambia una vez. Evaluar la salida después de procesar las interacciones del paso evita carreras con la segunda activación.
+
+3. **Ubicación y prevención de bloqueos.** Propongo posiciones iniciales **A: `(−8; 12)`**, **B: `(8; 12)`**, coordenadas X/Z, sobre `Suelo_Norte`; paneles aproximadamente a 1,5 m de altura. Salida señalizada en **`(0; 13,5)`**, dentro del recinto actual. Son posiciones para validar en Play.
+
+   Esto conserva el cruce de la franja de patrulla y permite rodear el foso por ambos lados. Ningún objetivo obligatorio en `Plataforma_Este`, cuyo acceso sigue sin probarse, ni dependiente de mover la caja de 60 kg.
+
+   Terminales fijos, fuera de las capacidades de manipulación, con pedestal sin superficie cómoda para apilar, varias caras accesibles y espacio para rodearlos. Un Centinela delante debe permitir atraerlo o cambiar de aproximación; también debe probarse su cadáver delante. Las cajas que obstruyan deben poder retirarse desde fuera del atasco. **F1-05 recupera objetos fuera de zona; no garantiza resolver un tapón dentro del laboratorio.**
+
+4. **Arquitectura mínima.** En Contracts introducir solo lo consumido: `ObjectiveId`, `InteractionRequest`, `IInteractable`, sus tipos de contexto/disponibilidad/validación/resultado, `ObjectiveStateChanged` y `MissionSnapshot`. Añadir un puerto de consulta de interactuables permite probar oclusión sin acoplar Gameplay a Missions.
+
+   `Fracture.Missions` referencia **solo Contracts**: componente `Stabilizer`, estado/servicio compartido de misión y `MissionData` con los dos IDs distintos y requisitos de salida. El progreso pertenece a la sesión, nunca al ScriptableObject. DES define contenido; AIA implementa Missions bajo asignación expresa.
+
+   **Gameplay valida** identidad, generación, jugador activo, alcance y oclusión mediante `InteractionService`; Physics aporta la consulta geométrica a través del puerto. Alcance y máscaras viven en datos configurables de Gameplay. No reutilizar `IManipulationWorld` como si un estabilizador fuese un cuerpo manipulable.
+
+   `OfflineSimulationDriver` añade Missions a sus referencias, consume el flanco de interacción de `PlayerInputFrame`, establece la pose autoritativa y resuelve la solicitud en su paso fijo. El mundo sigue avanzando sin entrada activa. `SetPlayerActive` debe invalidar también interacciones pendientes y su generación. Habilidades e interacción necesitan **CommandId únicos**, con una secuencia común por jugador.
+
+   Cada transición real publica `ObjectiveStateChanged`; el snapshot conserva ambos estados, revisión y desbloqueo derivado. Los consumidores reciben snapshot inicial y después eventos. **`MissionCompleted` queda para F2-05**, junto con victoria, derribo, checkpoint individual y recuperación según D-011/D-016/D-018. F3 añade transporte Fusion, autoridad host y replicación persistente, reutilizando estas reglas.
+
+5. **Pruebas propuestas.**  
+   **EditMode:** ambos órdenes; mismo paso con dos jugadores simulados; duplicados sobre un terminal; ID desconocido/repetido; alcance límite; oclusión; jugador inactivo y generación anterior; comandos de habilidad/interacción sin colisiones de identidad; eventos únicamente ante cambios; snapshot inicial correcto y ScriptableObject intacto.
+
+   **Play, por Claude/QA:** pulsación breve, E mantenida sin repetición, pérdida de foco y descarte de pendientes; paredes/cajas/Centinela bloqueando; ambos recorridos sin neutralizarlo; cajas apiladas y cadáver ante terminales; acceso a salida desbloqueada y feedback visible. La persistencia tras reaparición completa se demuestra en F2-05. La simultaneidad simulada no sustituye la prueba real de dos clientes en F3.
+
+6. **Riesgos principales.** Hold heredado; secuencias independientes que produzcan el mismo CommandId; considerar 2/2 como victoria; progreso guardado en componentes que se reconstruyen al reaparecer; bloqueos físicos internos no cubiertos por recuperación; salida basada únicamente en `OnTriggerEnter`, que podría no reevaluarse si alguien ya está dentro cuando se activa el segundo terminal.
+
+No modifiqué archivos ni ejecuté pruebas. Claude deberá conectar Input Actions, assemblies, datos, terminales, salida y receptores de eventos en el Editor. Las reglas nuevas aquí propuestas requieren el contraste de D-015; D-011/D-014/D-016/D-017/D-018 ya están aprobadas.
