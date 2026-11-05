@@ -1,0 +1,34 @@
+F2-05 — Sesión 3 en Mision_Laboratorio (Play, arnés de Claude por UnityMCP, 2026-11-05, HEAD 1d31a0d)
+Unity se abrió desde la terminal y su ventana no tuvo el foco de Windows: los eventos de teclado simulados se descartaron (comprobado: el contador de eventos del Input System no aumentaba). Por eso los pasos con teclado (1: activar Oeste con E; 4: R mantenida y soltada; R 5 s del final) NO SON VÁLIDOS en esta sesión. Los demás pasos no usan el teclado y sí son válidos.
+La neutralización del paso 2 se FUERZA por reflexión. Los bloqueos de poses los hacen cubos temporales creados por el arnés (solo existen durante Play).
+
+PREPARACIÓN S3 head=1d31a0d t=33,02 errores=0 advertencias=0 entrada=AllDeviceInputAlwaysGoesToGameView
+  vida=Active gen=1 bloqueada=False checkpoint=1 Oeste=False Este=False completada=False jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(-7.34, 0.08, -4.51) Patrol capa=10
+1 activar Oeste: vida=Active gen=1 bloqueada=False checkpoint=1 Oeste=False Este=False completada=False jugador=(-12.60, 2.00, -10.50) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(-5.18, 0.08, -2.56) Patrol capa=10
+2 neutralización FORZADA por el arnés (llamada directa, sin evidencia física)
+2b cuerpo en reposo: vida=Active gen=1 bloqueada=False checkpoint=1 Oeste=False Este=False completada=False jugador=(-12.60, 2.00, -10.50) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11
+3a derribado por caída (0,48 s): vida=Downed gen=2 bloqueada=False checkpoint=1 Oeste=False Este=False completada=False jugador=(0.00, -2.08, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+3b reaparece (persistencia tras derribo) (1,50 s): vida=Active gen=3 bloqueada=False checkpoint=1 Oeste=False Este=False completada=False jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='Protegido' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=Inicio A
+4 R mantenida ~2,6 s y soltada (persistencia tras R): vida=Active gen=3 bloqueada=False checkpoint=1 Oeste=False Este=False completada=False jugador=(-5.00, 0.00, -10.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+5 en el volumen Norte (0,02 s): vida=Active gen=3 bloqueada=False checkpoint=2 Oeste=False Este=False completada=False jugador=(-6.00, 0.05, 11.00) HUD='Estabilizadores 0/2' estadoHUD='' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+6 cubo en Norte A; caída
+6a derribado (0,48 s): vida=Downed gen=4 bloqueada=False checkpoint=2 Oeste=False Este=False completada=False jugador=(0.00, -2.08, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+6b reaparece (esperado: Norte B) (1,50 s): vida=Active gen=5 bloqueada=False checkpoint=2 Oeste=False Este=False completada=False jugador=(-10.00, 0.00, 13.00) HUD='Estabilizadores 0/2' estadoHUD='Protegido' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=Norte B
+7 cubos en las tres poses del Norte; caída
+7a derribado (0,54 s): vida=Downed gen=6 bloqueada=False checkpoint=2 Oeste=False Este=False completada=False jugador=(0.00, -1.92, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+7b reaparece (esperado: reserva del Inicio) (1,50 s): vida=Active gen=7 bloqueada=False checkpoint=2 Oeste=False Este=False completada=False jugador=(3.00, 0.00, -14.00) HUD='Estabilizadores 0/2' estadoHUD='Protegido' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=Inicio A
+7c checkpoint conservado tras usar la reserva: 2
+8 cubos en las seis poses; caída
+8a derribado (0,48 s): vida=Downed gen=8 bloqueada=False checkpoint=2 Oeste=False Este=False completada=False jugador=(0.00, -2.08, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Derribado — reapareciendo…' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+8b 2,5 s después, con todo ocupado: vida=Downed gen=8 bloqueada=True checkpoint=2 Oeste=False Este=False completada=False jugador=(0.00, -2.08, 6.00) HUD='Estabilizadores 0/2' estadoHUD='Reaparición bloqueada — mantén R 4 s para reiniciar' centinela=(-5.17, 0.00, -2.55) Neutralized capa=11 pose=ninguna
+FIN previo al reinicio t=50,56 errores=0 advertencias=0
+
+Eventos de la sesión:
+  F205c PlayerDowned t=37,6399851366878
+  F205c PlayerRespawned t=39,1399845443666
+  F205c CheckpointReached t=43,2999829016626
+  F205c PlayerDowned t=43,7799827121198
+  F205c PlayerRespawned t=45,2799821197987
+  F205c PlayerDowned t=45,819981906563
+  F205c PlayerRespawned t=47,3199813142419
+  F205c PlayerDowned t=48,0199810378253

@@ -1,7 +1,7 @@
 # F2-05 — Evidencias de victoria, fallo y reinicio desde checkpoint
 
 **Criterio del checklist:** se completa y se reintenta solo, sin callejones sin salida.
-**Diseño:** `docs/LevelDesign/F2-05_VICTORIA_FALLO.md`, D-025 (aprobada por el usuario) y posturas independientes en `F2-05_POSTURAS.md`. **Código:** Codex (`cc0261e`). **Assets, escena, HUD, integración y pruebas en Unity:** Claude (`115f2fe` acción Retry, capa `CuerpoNeutralizado` y máscaras; `c76d10b` checkpoints; `797e5d7` conexiones, datos de vida y escenas del build). **Revisiones:** Claude sobre el código de Codex: sin hallazgos que corregir antes de probar. Revisión de Codex sobre lo de Claude: pendiente.
+**Diseño:** `docs/LevelDesign/F2-05_VICTORIA_FALLO.md`, D-025 (aprobada por el usuario) y posturas independientes en `F2-05_POSTURAS.md`. **Código:** Codex (`cc0261e`). **Assets, escena, HUD, integración y pruebas en Unity:** Claude (`115f2fe` acción Retry, capa `CuerpoNeutralizado` y máscaras; `c76d10b` checkpoints; `797e5d7` conexiones, datos de vida y escenas del build). **Revisiones:** Claude sobre el código de Codex: sin hallazgos que corregir antes de probar. Revisión de Codex sobre lo de Claude (`e1482f3..905558f`, `F2-05_REVISION_CODEX.md`): sin bloqueantes técnicos; 3 medias (faltaba evidencia de persistencia, de R con todo ocupado, de poses alternativas y de victoria Este→Oeste; precondiciones de la guía) y 2 bajas (distancia del alcance medida después del evento; texto del volumen Norte). Atendidas en `1d31a0d` y §2 bis.
 
 ## Qué se construyó
 - **Derribo:** alcance del Centinela en Chase (≤ 1,2 m en horizontal, diferencia de altura < 1,5 m, línea de visión) y caída (foso, fuera del volumen jugable o por debajo de y = −1). 1,5 s derribado; gracia de 1,5 s tras reaparecer.
@@ -37,6 +37,28 @@ Entrada real del Input System (E, W, R) con el ajuste temporal en memoria de F2-
 
 Consola: 0 errores y 0 advertencias en ambas sesiones. Las excepciones que aparecieron durante la depuración de R eran de un fragmento del arnés con nombres de propiedad equivocados, no del juego.
 
+## 2 bis. Persistencia, poses y orden Este→Oeste (sesiones 3 y 5, HEAD `1d31a0d`)
+Hallazgo de método: con Unity abierto desde la terminal y sin el foco de Windows, el Input System descartaba los eventos de teclado simulados (el contador de eventos no aumentaba). Los pasos con teclado de la sesión 3 no son válidos; la sesión 5 se ejecutó con la ventana de Unity enfocada por el usuario.
+
+**Sesión 3 (`evidencias/24`, pasos sin teclado)**
+| Caso | Observado | Resultado |
+|---|---|---|
+| Centinela neutralizado (forzado) y cuatro derribos | Sigue `Neutralized` en la capa 11 tras cada reaparición | Correcto |
+| Norte A ocupada (cubo temporal del arnés) | Reaparece en Norte B | Correcto |
+| Las tres poses del Norte ocupadas | Reaparece en la reserva (Inicio A) y conserva el checkpoint Norte | Correcto |
+| Las seis poses ocupadas | «Reaparición bloqueada — mantén R 4 s para reiniciar» | Correcto |
+
+**Sesión 5 (`evidencias/25`, con foco)**
+| Caso | Observado | Resultado |
+|---|---|---|
+| Orden Este→Oeste | Este primero (1/2), Oeste después (2/2) | Correcto |
+| Persistencia tras derribo | Con el Este activo y el Centinela neutralizado (forzado), caída → reaparece en Norte A: Este sigue activo y el Centinela sigue neutralizado | Correcto |
+| Persistencia tras R | R ~2,7 s y soltada → vuelve a Norte A (generación 3→5) con el Este activo y el Centinela neutralizado | Correcto |
+| Victoria Este→Oeste | «Misión completada — 00:42»; R recarga la escena (0/2, Centinela en patrulla) | Correcto |
+| Seis poses ocupadas + R 5 s sin retirar nada | Bloqueada; tras mantener R, estado de escena nueva (generación 1, activo en el inicio, sin bloqueo). La recarga se deduce del estado: el detector del arnés falló (declarado en la evidencia) | Correcto (deducido) |
+
+Consola: 0 errores y 0 advertencias. Dos intentos no válidos por fallos del arnés están declarados y anexados.
+
 ## 3. Regresión de `Sandbox_Laboratorio` (`evidencias/22`)
 Conductor y lector activos sin misión (`Life` e `Interactions` nulos), HUD activo, empuje aceptado y caja desplazada 3,35 m, Centinela patrullando, consola 0/0.
 
@@ -46,6 +68,6 @@ Conductor y lector activos sin misión (`Life` e `Interactions` nulos), HUD acti
 - No se probó en Play que la gracia impida un alcance (lo cubren las pruebas EditMode de `PlayerLife`).
 
 ## 5. Pendiente
-- Revisión de Codex sobre la escena, los assets, los datos y este documento.
+- Revisión de Codex de las correcciones (§2 bis y documentos).
 - Prueba manual del usuario (pasos añadidos a la guía).
 - Balance **B-5** en F2-07 (alcance 1,2 m, derribo 1,5 s, gracia 1,5 s, umbrales de R).
