@@ -17,3 +17,19 @@ Revisado `e1482f3..905558f`. **No detecté bloqueantes técnicos en assets o con
 La síntesis y D-025/P-010 reflejan sustancialmente ambas posturas y la aprobación registrada. Retry, matriz 9↔11, máscaras, build settings, datos y referencias son coherentes; Sandbox solo tiene `_solidLayers`, pues carece de interacción. Los intentos inválidos y la neutralización forzada están declarados.
 
 Sin modificaciones ni ejecución de Unity; el C# permanece idéntico a `cc0261e`.
+
+## Segunda revisión (rango `905558f..0eab1b5`, 2026-11-05)
+
+Revisado `905558f..0eab1b5`. **Sin hallazgos altos, medios ni bajos; no hay bloqueantes en este rango.**
+
+Los cinco hallazgos previos quedan atendidos:
+
+- Evidencia **25/B1–B6**: Este activo y Centinela neutralizado persisten tras caída y R; se completa la victoria Este→Oeste.
+- Evidencia **24/6–8**: Norte B, reserva Inicio A conservando el checkpoint Norte y bloqueo con seis poses ocupadas.
+- Corregidas las precondiciones de la sección E, la descripción temporal de los **0,81 m** y la inclusión del nicho en el volumen Norte.
+
+Las afirmaciones de §2 bis concuerdan con las evidencias 24 y 25. Están declarados los pasos inválidos sin foco, la neutralización forzada, el intento sin preparación y el fallo del detector.
+
+La **«recarga deducida» de A4 es razonable**: pasa de derribado/bloqueado, generación 2, a activo en Inicio, generación 1. Una reaparición normal incrementaría la generación; retirar obstáculos tampoco explicaría ese reinicio. Esto respalda la recuperación con R manteniendo las poses ocupadas, aunque no mide el instante exacto del umbral.
+
+Sin modificaciones ni ejecución de Unity. Sigue pendiente la prueba manual del usuario.
