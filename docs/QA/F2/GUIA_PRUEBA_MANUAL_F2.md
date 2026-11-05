@@ -31,6 +31,7 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 18. (Opcional) Obstáculos: empuja una caja contra un estabilizador todavía inactivo y actívalo igualmente (desde donde lo veas o tras apartar la caja); y si el Centinela se queda delante de uno, aléjate de su vista y vuelve cuando se vaya, o actívalo desde otro lado.
 
 ## E. Derribo, checkpoints y victoria (F2-05)
+**Antes de empezar:** detén Play (▶) y vuelve a pulsarlo, para empezar con el Centinela patrullando, sin checkpoint Norte y con 0/2.
 19. Salta al foso: «Derribado — reapareciendo…» y, en 1,5 s, reapareces en el inicio con «Protegido» un momento.
 20. Cruza al suelo norte (pasado el foso): ese es el segundo checkpoint. Vuelve al sur y déjate atrapar por el Centinela: te derriba al tocarte y reapareces en el norte; él vuelve a patrullar.
 21. Mantén **R** unos 2 s y suéltala: vuelves al checkpoint sin perder nada. (Mantenerla 4 s reinicia toda la misión.)

@@ -21,7 +21,7 @@ Entrada real del Input System (E, W, R) con el ajuste temporal en memoria de F2-
 |---|---|---|
 | Caída al foso | Derribado a los 0,46 s (`PlayerDowned` t = 35,46); aviso «Derribado — reapareciendo…»; reaparece en Inicio/Pose A a los 1,50 s (`PlayerRespawned` 36,96) con «Protegido»; la gracia termina a los 1,5 s | Correcto |
 | Checkpoint Norte | Al entrar en el volumen: checkpoint 2 (`CheckpointReached` 39,06) | Correcto |
-| Alcance del Centinela | Jugador quieto a su vista: Chase y derribo a 0,81 m (0,96 s después) | Correcto |
+| Alcance del Centinela | Jugador quieto a su vista: Chase y derribo 0,96 s después (`PlayerDowned` t = 40,02). La distancia de 0,81 m se midió 0,12 s después del derribo (t = 40,14), no en el instante del evento | Correcto |
 | Reaparición tras el alcance | En Norte/Pose A (−8; 0; 13) con gracia; el Centinela vuelve a Patrol y 2 s después está a 20,2 m | Correcto |
 | Estabilizadores tras dos derribos | Se activan ambos (no se perdió nada) | Correcto |
 | Victoria | Caminando a la salida: `MissionCompleted` (47,50) al entrar en el nicho (z = 12,76); «Misión completada — 00:47 — Pulsa R…»; cursor libre; E y W ya no actúan | Correcto |

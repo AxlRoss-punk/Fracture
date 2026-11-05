@@ -11,7 +11,7 @@
 | Durante el derribo | **1,5 s** (dato). Sin movimiento, habilidades ni interacción (se corta el progreso de E); deja de ser objetivo del Centinela; los efectos ya aplicados a cajas siguen su curso; aviso «Derribado — reapareciendo…». Un único `PlayerDowned` por derribo | Ambos; 1,5 s de Claude (Codex: 1 s) |
 
 ## Checkpoints (D-016)
-- **Inicio** (implícito) y **Norte**: volumen que cubre el suelo norte pasado el foso (z > 9,5, sin el nicho de salida). Se alcanzan al entrar estando activo; cada jugador guarda el suyo (`CheckpointReached` individual). Activar un estabilizador no es checkpoint (ambos).
+- **Inicio** (implícito) y **Norte**: volumen que cubre todo el suelo norte pasado el foso (x = ±15, z = 9,5–15; incluye el nicho de salida, lo que no tiene efecto: al llegar a la salida con 2/2 la misión termina). Se alcanzan al entrar estando activo; cada jugador guarda el suyo (`CheckpointReached` individual). Activar un estabilizador no es checkpoint (ambos).
 - Poses: **tres por checkpoint** (Codex), con orientación hacia el interior, apoyo y holgura para la cápsula. Norte en el noroeste, ≈ (−8; 0; 13), (−10; 0; 13) y (−12; 0; 13), a más de 12 m de todos los puntos de patrulla (Codex proponía el noreste, ≈ (11; 0; 10), pero queda a 10,6 m de P2, dentro del alcance de visión del Centinela).
 - Pose ocupada: se prueban las demás del checkpoint y luego las del Inicio; si ninguna está libre, se reintenta cada paso mostrando «Reaparición bloqueada — mantén R 4 s para reiniciar». Nunca se superponen cuerpos (Codex).
 
