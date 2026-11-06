@@ -1,3 +1,4 @@
+using System.Globalization;
 using Fracture.Contracts;
 using Fracture.UI;
 using NUnit.Framework;
@@ -28,7 +29,23 @@ namespace Fracture.Tests.EditMode
             Assert.That(before, Does.Not.Contain("Suelta:"));
             Assert.That(ready, Does.Contain("Suelta: volver al checkpoint"));
             Assert.That(ready, Does.Contain("Mantén: reiniciar misión"));
-            Assert.That(ready, Does.Contain("1.5 / 4.0 s"));
+            Assert.That(ready, Does.Contain("1,5 / 4,0 s"));
+        }
+
+        [TestCase("en-US")]
+        [TestCase("es-ES")]
+        public void RetryUsesCommaDecimalRegardlessOfCurrentCulture(string culture)
+        {
+            CultureInfo previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+                Assert.That(PlayerStatusPresentation.Format(default, default, new RetrySnapshot(true, false, 0, 1.5f, 4), 0),
+                    Is.EqualTo("Mantén R: volver al checkpoint / Mantén: reiniciar misión (0,0 / 4,0 s)"));
+                Assert.That(PlayerStatusPresentation.Format(default, default, new RetrySnapshot(true, false, 1.8, 1.5f, 4), 0),
+                    Is.EqualTo("Suelta: volver al checkpoint / Mantén: reiniciar misión (1,8 / 4,0 s)"));
+            }
+            finally { CultureInfo.CurrentCulture = previous; }
         }
 
         [Test]

@@ -11,15 +11,20 @@ namespace Fracture.Tests.EditMode
     {
         [TestCase(0d, "")]
         [TestCase(-1d, "")]
-        [TestCase(1.26d, "1.3")]
-        [TestCase(0.04d, "0.0")]
-        public void Seconds_UsesOneDecimalAndInvariantCulture(double remaining, string expected)
+        [TestCase(1.26d, "1,3")]
+        [TestCase(0.04d, "0,0")]
+        [TestCase(1.8d, "1,8")]
+        [TestCase(4d, "4,0")]
+        public void Seconds_UsesOneCommaDecimalRegardlessOfCurrentCulture(double remaining, string expected)
         {
             CultureInfo previous = CultureInfo.CurrentCulture;
             try
             {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
-                Assert.That(HudPresentation.Seconds(remaining), Is.EqualTo(expected));
+                foreach (string culture in new[] { "en-US", "es-ES" })
+                {
+                    CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+                    Assert.That(HudPresentation.Seconds(remaining), Is.EqualTo(expected), culture);
+                }
             }
             finally { CultureInfo.CurrentCulture = previous; }
         }
@@ -83,7 +88,7 @@ namespace Fracture.Tests.EditMode
                 slot.Render(9d);
                 Assert.That(image.enabled, Is.True);
                 Assert.That(image.fillAmount, Is.EqualTo(0.5f));
-                Assert.That(text.text, Is.EqualTo("1.0"));
+                Assert.That(text.text, Is.EqualTo("1,0"));
                 slot.Render(10d);
                 slot.SetSelected(false);
                 Assert.That(image.enabled, Is.False);
