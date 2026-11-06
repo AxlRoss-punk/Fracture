@@ -38,6 +38,10 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 22. Activa los dos estabilizadores y entra en el nicho de la salida: «Misión completada» con el tiempo. Pulsa **R** para jugar de nuevo.
 23. (Opcional) Neutraliza al Centinela (sección C) y camina a través de su cuerpo: no debe bloquearte.
 
+## F. Partida completa como jugador nuevo (F2-06)
+24. Detén Play y vuelve a pulsarlo. **Sin mirar esta guía**, juega la misión entera hasta ganar, guiándote solo por el aviso inicial, la línea de controles y las balizas.
+25. Anota: cuánto tardaste en entender qué hacer, si alguna baliza o rótulo confundía, cuántas veces te derribaron (y si alguna vez el Centinela te volvió a atrapar justo al reaparecer) y el tiempo final que muestra la pantalla de victoria.
+
 ## Qué contarme
 - Si algún paso no salió como se describe (y cuál).
 - Si escapar te resultó demasiado fácil o difícil.
