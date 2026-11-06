@@ -8,7 +8,7 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 ## A. El Centinela (F2-01)
 1. Pulsa ▶ y haz clic en la vista **Game**. Empiezas al sur; el Centinela (cápsula gris, visor **cian**) patrulla el centro. No debería verte al empezar.
 2. Observa la patrulla: tres puntos (bajo la plataforma oeste, junto al foso y al este), con una pausa breve en cada uno.
-3. Déjate ver de frente a menos de 12 m: el visor se pone **rojo** y te persigue. Todavía no te hace daño (eso es F2-05).
+3. Déjate ver de frente a menos de 12 m: el visor se pone **rojo** y te persigue. **Si te alcanza, te derriba** (F2-05) y reapareces en el último checkpoint: escapa corriendo (Shift) antes de que llegue.
 4. Corre y escóndete tras el muro bajo: a los 2–3 s el visor pasa a **ámbar** (busca donde te vio), y a los 3 s vuelve a **cian** y a la patrulla.
 5. Acércate por detrás mientras patrulla: a menos de 2,5 m te detecta aunque no te mire.
 
