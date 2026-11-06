@@ -18,10 +18,11 @@
   - **Ruta 1 (Este → Oeste → salida): VICTORIA en 33,9 s**, con 2 derribos y reaparición. Cumple el criterio.
   - **Ruta 2 (neutralizar desde la plataforma): no completada.** El arnés no esquiva y se entrega una y otra vez al Centinela. No invalida el criterio, pero revela el hallazgo de abajo.
 
+**Regresión de `Sandbox_Laboratorio`** (sin vistas de orientación asignadas): conductor, lector y HUD activos; consola 0/0.
+
 ## 3. Hallazgo para F2-07 (B-6)
 Tras atrapar al jugador, el Centinela vuelve a patrullar desde donde lo atrapó. Si eso ocurre junto a la salida, el checkpoint Norte queda a 8 m, dentro de su visión, y al terminar la gracia de 1,5 s vuelve a detectarlo: se encadenan derribos cada ~3,3 s si el jugador no huye. Una persona puede escapar (6,1 m/s frente a 3,8 m/s), pero es un riesgo de frustración. Opciones para F2-07: una gracia más larga, que el Centinela ignore al jugador reaparecido unos segundos o que la reaparición elija el checkpoint o la pose más alejados del Centinela. Cambia una regla visible: se decidirá con ambas posturas y con el usuario.
 
 ## 4. Pendiente
 - Revisión de Codex de la escena y de este documento.
 - **Prueba del usuario sin la guía de soluciones** (sección F de la guía): jugar desde cero y anotar el tiempo hasta entender el objetivo, las dudas, los derribos y el tiempo total.
-- Regresión de `Sandbox_Laboratorio` con las vistas nuevas (opcionales allí).
