@@ -9,7 +9,7 @@ namespace Fracture.UI
     public static class HudPresentation
     {
         public static string Objective(MissionSnapshot snapshot)
-            => "Estabilizadores " + snapshot.ActivatedCount + "/2"
+            => snapshot.IsCompleted ? "Misión completada" : "Estabilizadores " + snapshot.ActivatedCount + "/2"
                 + (snapshot.ExitOpen ? " — Llega a la salida" : string.Empty);
 
         public static string Interaction(string displayName, ObjectiveSnapshot state)
@@ -20,7 +20,11 @@ namespace Fracture.UI
         public static double Remaining(double expiresAt, double now) => Math.Max(0d, expiresAt - now);
 
         public static string Seconds(double remaining) => remaining > 0d
-            ? remaining.ToString("F1", CultureInfo.InvariantCulture) : string.Empty;
+            ? DecimalSeconds(remaining) : string.Empty;
+
+        // El HUD está en español; conserva la coma aunque el sistema use otra cultura.
+        internal static string DecimalSeconds(double seconds)
+            => seconds.ToString("F1", CultureInfo.GetCultureInfo("es-ES"));
 
         public static float Fill(double readyAt, double now, float cooldown)
             => cooldown > 0f ? Mathf.Clamp01((float)(Remaining(readyAt, now) / cooldown)) : 0f;

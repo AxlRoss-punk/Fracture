@@ -16,8 +16,8 @@ namespace Fracture.UI
             string hint = retry.HeldSeconds + 0.000001d >= retry.CheckpointSeconds
                 ? "Suelta: volver al checkpoint / Mantén: reiniciar misión"
                 : "Mantén R: volver al checkpoint / Mantén: reiniciar misión";
-            string progress = hint + " (" + retry.HeldSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
-                + " / " + retry.RestartSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)";
+            string progress = hint + " (" + HudPresentation.DecimalSeconds(retry.HeldSeconds)
+                + " / " + HudPresentation.DecimalSeconds(retry.RestartSeconds) + " s)";
             return string.IsNullOrEmpty(status) ? progress : status + "\n" + progress;
         }
 
