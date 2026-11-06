@@ -28,6 +28,12 @@ namespace Fracture.Tests.EditMode
         private InteractionData _interactionData;
         private RaycastInteractionWorld _interactionWorld;
         private MissionDirector _mission;
+        private MissionBriefingView _briefing;
+        private ControlsHintView _controls;
+        private ObjectiveMarkerView _marker;
+        private TMPro.TextMeshProUGUI _briefingText, _controlsText;
+        private TMPro.TextMeshPro _markerText;
+        private Renderer _beacon;
 
         private static void Set(object target, string field, object value)
             => target.GetType().GetField(field, PrivateInstance).SetValue(target, value);
@@ -144,9 +150,37 @@ namespace Fracture.Tests.EditMode
             if ((assigned & 4) != 0) Set(_driver, "_mission", _mission);
         }
 
-        [Test]
-        public void EmptyMissionBlockKeepsAbilitiesAndHudBoundWithoutMissionOrInteraction()
+        private void ConfigureGuidance()
         {
+            _briefing = Child("Vista del aviso").AddComponent<MissionBriefingView>();
+            _controls = Child("Vista de controles").AddComponent<ControlsHintView>();
+            var briefingObject = new GameObject("Aviso", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI));
+            briefingObject.transform.SetParent(_briefing.transform);
+            _briefingText = briefingObject.GetComponent<TMPro.TextMeshProUGUI>();
+            var controlsObject = new GameObject("Controles", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI));
+            controlsObject.transform.SetParent(_controls.transform);
+            _controlsText = controlsObject.GetComponent<TMPro.TextMeshProUGUI>();
+            Set(_briefing, "_text", _briefingText);
+            Set(_controls, "_text", _controlsText);
+            GameObject marker = Child("Baliza");
+            _marker = marker.AddComponent<ObjectiveMarkerView>();
+            _beacon = marker.AddComponent<MeshRenderer>();
+            var label = new GameObject("Rótulo", typeof(TMPro.TextMeshPro));
+            label.transform.SetParent(marker.transform);
+            _markerText = label.GetComponent<TMPro.TextMeshPro>();
+            Set(_marker, "_beacon", _beacon);
+            Set(_marker, "_label", _markerText);
+            Set(_marker, "_objectiveId", new ObjectiveId(1));
+            Set(_marker, "_objectiveName", "Estabilizador Oeste");
+            Set(_hudComposition, "_briefing", _briefing);
+            Set(_hudComposition, "_controls", _controls);
+            Set(_hudComposition, "_markers", new[] { _marker, null });
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void EmptyMissionBlockKeepsAbilitiesAndHudBoundWithoutMissionOrInteraction(bool guidance)
+        {
+            if (guidance) ConfigureGuidance();
             Call(_driver, "Awake");
             Call(_hudComposition, "OnEnable");
             Assert.That(_driver.enabled, Is.True);
@@ -160,6 +194,69 @@ namespace Fracture.Tests.EditMode
             Assert.That(Field<Func<double>>(_hud, "_simulationTime"), Is.Not.Null);
             Assert.That(Field<InteractionService>(_hudComposition, "_interactions"), Is.Null);
             Assert.That(Field<MissionDirector>(_hudComposition, "_mission"), Is.Null);
+            if (guidance) AssertGuidanceHidden();
+        }
+
+        private void AssertGuidanceHidden()
+        {
+            Assert.That(_briefingText.text, Is.Empty);
+            Assert.That(_controlsText.text, Is.Empty);
+            Assert.That(_markerText.text, Is.Empty);
+            Assert.That(_beacon.enabled, Is.False);
+        }
+
+        [Test]
+        public void GuidanceReceivesInitialSnapshotClockAndMissionEventsAndUnsubscribesOnDisable()
+        {
+            ConfigureMission();
+            ConfigureGuidance();
+            Call(_driver, "Awake");
+            Call(_hudComposition, "OnEnable");
+            Assert.That(_briefingText.text, Is.EqualTo(MissionBriefingPresentation.DefaultText));
+            Assert.That(_controlsText.text, Is.EqualTo(MissionGuidancePresentation.DefaultControls));
+            Assert.That(_markerText.text, Is.EqualTo("Estabilizador Oeste — pendiente"));
+            Set(_driver, "_simulationTime", 10d);
+            Call(_briefing, "Update");
+            Assert.That(_briefingText.text, Is.Empty);
+            MissionObjectives objectives = Field<MissionObjectives>(_mission, "_objectives");
+            var player = new PlayerId(1);
+            objectives.TryInteract(new ObjectiveId(1), new ValidatedInteraction(player, 1, new SimulationStep(1, 1f, 10d), true));
+            Assert.That(_markerText.text, Is.EqualTo("Estabilizador Oeste — activado"));
+            Assert.That(_briefingText.text, Is.Empty, "El cambio de objetivo no reinicia el aviso.");
+
+            Call(_hudComposition, "OnDisable");
+            AssertGuidanceHidden();
+            objectives.TryInteract(new ObjectiveId(2), new ValidatedInteraction(player, 2, new SimulationStep(2, 1f, 11d), true));
+            AssertGuidanceHidden();
+            Call(_hudComposition, "OnEnable");
+            Assert.That(_markerText.text, Is.EqualTo("Estabilizador Oeste — activado"));
+            _mission.EvaluatePlayer(player, PlayerLifeState.Active,
+                Field<BoxCollider>(_mission, "_exitVolume").bounds.center, new SimulationStep(3, 1f, 12d));
+            Assert.That(_mission.Snapshot.IsCompleted, Is.True);
+            AssertGuidanceHidden();
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void GuidanceSkipsDisabledOrInactiveViews(bool inactive)
+        {
+            ConfigureMission();
+            ConfigureGuidance();
+            if (inactive)
+            {
+                _briefing.gameObject.SetActive(false);
+                _controls.gameObject.SetActive(false);
+                _marker.gameObject.SetActive(false);
+            }
+            else
+            {
+                _briefing.enabled = false;
+                _controls.enabled = false;
+                _marker.enabled = false;
+            }
+            Call(_driver, "Awake");
+            Call(_hudComposition, "OnEnable");
+            Assert.That(_hudComposition.enabled, Is.True);
+            AssertGuidanceHidden();
         }
 
         [Test]

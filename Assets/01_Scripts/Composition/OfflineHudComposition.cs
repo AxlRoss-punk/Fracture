@@ -14,6 +14,9 @@ namespace Fracture.Offline
         [SerializeField] private OfflineTargetComposition _targets;
         [SerializeField] private LocalTargetSelector _selector;
         [SerializeField] private HudPresenter _hud;
+        [SerializeField] private MissionBriefingView _briefing;
+        [SerializeField] private ControlsHintView _controls;
+        [SerializeField] private ObjectiveMarkerView[] _markers = new ObjectiveMarkerView[0];
         private AbilityService _abilities;
         private PlayerInputReader _input;
         private InteractionService _interactions;
@@ -41,6 +44,9 @@ namespace Fracture.Offline
             _life = _driver.Life;
             _hud.Bind(() => _driver ? _driver.SimulationTime : 0d,
                 _targets.Ability.Cooldown, _targets.GravityAbility.Cooldown);
+            ClearGuidance();
+            if (_mission && Available(_briefing))
+                _briefing.Bind(() => _driver ? _driver.SimulationTime : 0d, _mission.Snapshot);
             _abilities.AbilityResolved += OnResolved;
             _abilities.AbilityStateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelected;
@@ -87,6 +93,11 @@ namespace Fracture.Offline
         private void OnMission(MissionSnapshot snapshot)
         {
             if (_hud) _hud.SetMission(snapshot);
+            if (Available(_briefing)) _briefing.SetMission(snapshot);
+            if (Available(_controls)) _controls.Show(snapshot);
+            if (_markers != null)
+                foreach (ObjectiveMarkerView marker in _markers)
+                    if (Available(marker)) marker.Show(snapshot);
             ObjectiveSnapshot common = snapshot.First.Id == _focusedState.Id ? snapshot.First : snapshot.Second;
             if (_focusedState.Id.IsValid && common.Id == _focusedState.Id && common.IsActivated)
             {
@@ -97,6 +108,17 @@ namespace Fracture.Offline
 
         // El porcentaje es el de este jugador; nunca se consulta al servicio por frame.
         private void PresentInteraction() { if (_hud) _hud.SetInteraction(_focusedName, _focusedState); }
+
+        // No usar isActiveAndEnabled en comprobaciones de carga: OnEnable puede estar pendiente.
+        private static bool Available(Behaviour view) => view && view.enabled && view.gameObject.activeInHierarchy;
+        private void ClearGuidance()
+        {
+            if (_briefing) _briefing.Unbind();
+            if (_controls) _controls.Clear();
+            if (_markers != null)
+                foreach (ObjectiveMarkerView marker in _markers)
+                    if (marker) marker.Clear();
+        }
 
         private void OnDisable()
         {
@@ -122,6 +144,7 @@ namespace Fracture.Offline
             _focusedState = default;
             _abilities = null;
             _input = null;
+            ClearGuidance();
             if (_hud) _hud.Unbind();
         }
     }
