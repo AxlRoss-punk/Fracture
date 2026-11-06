@@ -1,6 +1,7 @@
 # Guía de prueba manual — F2-01 a F2-05
 
 **Escena:** `Assets/00_Scenes/Mision_Laboratorio.unity` (ábrela en Unity con doble clic en la ventana Project).
+**Antes de nada (F2-06):** si quieres medir cómo se orienta un jugador nuevo, haz **primero la sección F**, sin leer el resto de la guía, o pídeselo a alguien que no conozca el nivel. Si la haces después de A–E, anótala como repetición: ya conocerás destinos y soluciones.
 **Duración:** unos 25 minutos. **Controles:** WASD moverse, Shift correr, Espacio saltar, **1** Empuje, **2** Gravedad, **clic izquierdo** usar la habilidad, **E** (mantener) activar un estabilizador, **R** (mantener) volver al checkpoint o reiniciar, **Esc** soltar el ratón.
 La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Play (▶) y vuelve a pulsarlo.
 
@@ -39,7 +40,7 @@ La neutralización del Centinela no tiene vuelta atrás: para repetir, detén Pl
 23. (Opcional) Neutraliza al Centinela (sección C) y camina a través de su cuerpo: no debe bloquearte.
 
 ## F. Partida completa como jugador nuevo (F2-06)
-24. Detén Play y vuelve a pulsarlo. **Sin mirar esta guía**, juega la misión entera hasta ganar, guiándote solo por el aviso inicial, la línea de controles y las balizas.
+24. (Mejor como primera prueba, ver arriba.) Detén Play y vuelve a pulsarlo. **Sin mirar esta guía**, juega la misión entera hasta ganar, guiándote solo por el aviso inicial, la línea de controles y las balizas.
 25. Anota: cuánto tardaste en entender qué hacer, si alguna baliza o rótulo confundía, cuántas veces te derribaron (y si alguna vez el Centinela te volvió a atrapar justo al reaparecer) y el tiempo final que muestra la pantalla de victoria.
 
 ## Qué contarme

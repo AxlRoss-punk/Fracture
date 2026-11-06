@@ -23,6 +23,7 @@
 1. **Recorrido automático sin teletransportes** (arnés de Claude con W, giro de cámara y E reales, Unity en primer plano): desde el inicio hasta la victoria con el Centinela activo; un recorrido esquivándolo y otro neutralizándolo; también con un derribo intermedio y continuación. Se registran tiempos, derribos y reintentos.
 2. **Prueba del usuario sin la guía de soluciones:** jugar desde cero en Play, anotando cuánto tarda en entender el objetivo y el primer destino, dudas, derribos y tiempo total. Referencia (a medir, no requisito): orientarse en ~30 s y ganar en 5–10 min.
 3. EditMode completo, consola limpia y regresión de `Sandbox_Laboratorio`.
+4. Propuestas de Codex aplazadas: el recorrido en orden inverso con otra resolución del encuentro (el arnés no esquiva; queda para la prueba del usuario y F2-07) y el vídeo continuo (opcional en la prueba del usuario).
 
 ## Riesgos
 - Señales que impongan un orden o revelen una solución: las balizas marcan destinos, no rutas ni cajas.
