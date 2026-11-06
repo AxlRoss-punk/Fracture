@@ -134,11 +134,11 @@ namespace Fracture.Tests.EditMode
                 Color expected = activated ? active : pending;
                 beacon.GetPropertyBlock(properties);
                 Assert.That(beacon.enabled, Is.True);
-                Assert.That(properties.GetColor(Shader.PropertyToID("_BaseColor")), Is.EqualTo(expected));
-                Assert.That(properties.GetColor(Shader.PropertyToID("_Color")), Is.EqualTo(expected));
+                AssertColor(properties.GetColor(Shader.PropertyToID("_BaseColor")), expected);
+                AssertColor(properties.GetColor(Shader.PropertyToID("_Color")), expected);
                 Assert.That(properties.GetFloat(unrelated), Is.EqualTo(0.73f));
                 Assert.That(beacon.sharedMaterial, Is.SameAs(_material));
-                Assert.That(label.color, Is.EqualTo(new Color(expected.r, expected.g, expected.b, 0.9f)));
+                AssertColor(label.color, new Color(expected.r, expected.g, expected.b, 0.9f));
                 Assert.That(label.text, Is.EqualTo(mode == ObjectiveMarkerMode.Exit
                     ? activated ? "Salida — abierta" : "Salida — cerrada"
                     : activated ? "Estabilizador Oeste — activado" : "Estabilizador Oeste — pendiente"));
@@ -199,6 +199,15 @@ namespace Fracture.Tests.EditMode
                 controls.Show(Mission()); marker.Show(Mission());
                 Call(marker, "LateUpdate");
             });
+        }
+
+        // MaterialPropertyBlock guarda los colores con precisión de GPU: comparar con tolerancia.
+        private static void AssertColor(Color actual, Color expected)
+        {
+            Assert.That(actual.r, Is.EqualTo(expected.r).Within(0.001f));
+            Assert.That(actual.g, Is.EqualTo(expected.g).Within(0.001f));
+            Assert.That(actual.b, Is.EqualTo(expected.b).Within(0.001f));
+            Assert.That(actual.a, Is.EqualTo(expected.a).Within(0.001f));
         }
     }
 }
