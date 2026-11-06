@@ -59,12 +59,19 @@ Hallazgo de método: con Unity abierto desde la terminal y sin el foco de Window
 
 Consola: 0 errores y 0 advertencias. Dos intentos no válidos por fallos del arnés están declarados y anexados.
 
+## 2 ter. Ajustes del HUD (Codex `5253a20`, integrado en `c424704`, 2026-11-06)
+Codex trabajó solo, sin Claude, con las aprobaciones del usuario; su informe está en `docs/HANDOFF_CODEX.md`. Claude revisó el diff (solo `HudPresentation`, `PlayerStatusPresentation` y pruebas; sin escenas ni assets) e integró.
+- Tras la victoria, la línea de objetivo dice «Misión completada»; los tiempos del HUD usan coma decimal con independencia del idioma del sistema.
+- EditMode en Unity: **658/658** (652 + 6 nuevas), incluidas las 3 pruebas de componentes que Codex no pudo ejecutar fuera de Unity.
+- Play: tras usar la gravedad, el contador de recarga mostró «1,2 → 1,1 → … → 0,2» con coma.
+- La línea «Misión completada» en Play queda para la prueba manual (paso 22 de la guía); la cubren las pruebas EditMode `ObjectiveTextReflectsSnapshot` y `ObjectiveViewRefreshesOnVictoryAndMissionRestart`.
+
 ## 3. Regresión de `Sandbox_Laboratorio` (`evidencias/22`)
 Conductor y lector activos sin misión (`Life` e `Interactions` nulos), HUD activo, empuje aceptado y caja desplazada 3,35 m, Centinela patrullando, consola 0/0.
 
 ## 4. Observaciones
 - El tiempo de misión cuenta desde que arranca la escena.
-- Tras la victoria la línea de objetivo sigue diciendo «2/2 — Llega a la salida» (el aviso central sí dice «Misión completada»). El HUD usa punto decimal («1.8 / 4.0 s»), ya anotado para F4-03.
+- Resuelto en §2 ter: la línea de objetivo tras la victoria y la coma decimal del HUD.
 - No se probó en Play que la gracia impida un alcance (lo cubren las pruebas EditMode de `PlayerLife`).
 
 ## 5. Pendiente
