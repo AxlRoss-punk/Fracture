@@ -1,0 +1,53 @@
+using System;
+using Fracture.Contracts;
+using UnityEngine;
+
+namespace Fracture.UI
+{
+    [DisallowMultipleComponent]
+    public sealed class MissionBriefingView : MonoBehaviour
+    {
+        [SerializeField] private TMPro.TMP_Text _text;
+        [SerializeField] private CanvasGroup _group;
+        [SerializeField, TextArea] private string _message = MissionBriefingPresentation.DefaultText;
+        [SerializeField, Min(0f)] private float _duration = 10f;
+        private readonly MissionBriefingPresentation _presentation = new MissionBriefingPresentation();
+        private Func<double> _simulationTime;
+
+        public void Bind(Func<double> simulationTime, MissionSnapshot snapshot)
+        {
+            _simulationTime = simulationTime ?? throw new ArgumentNullException(nameof(simulationTime));
+            _presentation.Begin(snapshot, _simulationTime(), _duration);
+            Present();
+        }
+
+        public void SetMission(MissionSnapshot snapshot)
+        {
+            _presentation.SetMission(snapshot);
+            Present();
+        }
+
+        private void Update()
+        {
+            if (_simulationTime == null || !_presentation.IsVisible) return;
+            _presentation.Render(_simulationTime());
+            if (!_presentation.IsVisible) Present();
+        }
+
+        private void Present()
+        {
+            if (_text) _text.text = _presentation.IsVisible ? _message : string.Empty;
+            // El grupo opcional oculta también el fondo, sin desactivar esta vista.
+            if (_group) _group.alpha = _presentation.IsVisible ? 1f : 0f;
+        }
+
+        public void Unbind()
+        {
+            _simulationTime = null;
+            _presentation.Clear();
+            Present();
+        }
+
+        private void OnDisable() => Unbind();
+    }
+}
