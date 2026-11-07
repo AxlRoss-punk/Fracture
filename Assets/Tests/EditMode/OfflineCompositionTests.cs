@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fracture.Missions;
@@ -372,6 +373,105 @@ namespace Fracture.Tests.EditMode
                 stabilizer.TryInteract(new ValidatedInteraction(new PlayerId(1), 1, new SimulationStep(0, 2f, 0), true));
             Assert.That(_mission.Snapshot.ExitOpen, Is.True);
             Field<BoxCollider>(_mission, "_exitVolume").transform.position = Vector3.zero;
+        }
+
+        private SentinelController ConfigureSentinel(bool proximity, Transform companion = null)
+        {
+            var data = Data<SentinelData>();
+            // Ningún objeto de la prueba usa esta capa; aquí se verifica detección sin oclusión.
+            Set(data, "_occluderMask", (LayerMask)(1 << 31));
+            var sentinel = Child("Centinela").AddComponent<SentinelController>();
+            sentinel.GetComponent<UnityEngine.AI.NavMeshAgent>().enabled = false;
+            sentinel.transform.position = proximity ? Vector3.forward * 2f : Vector3.back * 8f;
+            Set(sentinel, "_data", data);
+            Set(sentinel, "_entityId", 1UL);
+            Set(sentinel, "_patrolPoints", new[] { _root.transform });
+            Set(sentinel, "_targets", companion
+                ? new[] { _input.transform, companion } : new[] { _input.transform });
+            Call(sentinel, "Awake");
+            Set(_driver, "_sentinels", new[] { sentinel });
+            return sentinel;
+        }
+
+        private void AdvanceDriver(double time, int steps = 1)
+        {
+            Set(_driver, "_simulationTime", time);
+            UnityEngine.Physics.SyncTransforms();
+            for (int i = 0; i < steps; ++i) Call(_driver, "FixedUpdate");
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void RespawnGraceExcludesVisionAndProximityUntilExpiry(bool proximity)
+        {
+            ConfigureMission();
+            SentinelController sentinel = ConfigureSentinel(proximity);
+            Call(_driver, "Awake");
+            PlayerLife life = Property<PlayerLife>(_driver, "Life");
+            life.RequestCheckpoint(new SimulationStep(0, 0.02f, 0));
+            Set(_driver, "_simulationTime", 10d);
+            life.PlayerRespawned += _ => Assert.That(
+                Field<HashSet<Transform>>(sentinel, "_unavailableTargets"), Does.Contain(_input.transform));
+            Assert.That(life.TryRespawn(new CheckpointId(1), life.Generation,
+                new SimulationStep(1, 0.02f, 10)), Is.True);
+            Assert.That(Property<AbilityService>(_driver, "Abilities").IsActive, Is.True);
+            Assert.That(Property<InteractionService>(_driver, "Interactions").IsActive, Is.True);
+            AdvanceDriver(10, 20);
+            AdvanceDriver(12.98);
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Patrol));
+            Assert.That(sentinel.TargetIndex, Is.EqualTo(-1));
+            AdvanceDriver(13);
+            Assert.That(Field<HashSet<Transform>>(sentinel, "_unavailableTargets").Contains(_input.transform), Is.False);
+            Assert.That(sentinel.State, Is.EqualTo(proximity ? SentinelState.Chase : SentinelState.Patrol),
+                "La visión conserva su demora normal al vencer la gracia.");
+            AdvanceDriver(13.02, 20);
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Chase));
+            Assert.That(sentinel.TargetIndex, Is.Zero);
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void PlayerWithoutGraceIsStillDetected(bool proximity)
+        {
+            ConfigureMission();
+            SentinelController sentinel = ConfigureSentinel(proximity);
+            Call(_driver, "Awake");
+            Assert.That(Property<PlayerLife>(_driver, "Life").HasGrace(0), Is.False);
+            AdvanceDriver(0, 20);
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Chase));
+            Assert.That(sentinel.TargetIndex, Is.Zero);
+        }
+
+        [Test]
+        public void RespawnGraceLeavesCompanionAvailableForDetection()
+        {
+            ConfigureMission();
+            Transform companion = Child("Compañero").transform;
+            companion.position = Vector3.right * 2f;
+            SentinelController sentinel = ConfigureSentinel(false, companion);
+            Call(_driver, "Awake");
+            PlayerLife life = Property<PlayerLife>(_driver, "Life");
+            life.RequestCheckpoint(new SimulationStep(0, 0.02f, 0));
+            life.TryRespawn(new CheckpointId(1), life.Generation, new SimulationStep(0, 0.02f, 0));
+            AdvanceDriver(0, 20);
+            Assert.That(life.HasGrace(Property<double>(_driver, "SimulationTime")), Is.True);
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Chase));
+            Assert.That(sentinel.TargetIndex, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void MissionCompletionKeepsPlayerUnavailableAfterGraceExpires()
+        {
+            ConfigureMission();
+            SentinelController sentinel = ConfigureSentinel(false);
+            Call(_driver, "Awake");
+            PlayerLife life = Property<PlayerLife>(_driver, "Life");
+            life.RequestCheckpoint(new SimulationStep(0, 0.02f, 0));
+            life.TryRespawn(new CheckpointId(1), life.Generation, new SimulationStep(0, 0.02f, 0));
+            OpenExit();
+            AdvanceDriver(0);
+            Assert.That(_mission.Snapshot.IsCompleted, Is.True);
+            AdvanceDriver(3, 20);
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Patrol));
+            Assert.That(Field<HashSet<Transform>>(sentinel, "_unavailableTargets"), Does.Contain(_input.transform));
         }
 
         [Test]

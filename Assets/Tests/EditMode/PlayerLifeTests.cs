@@ -69,6 +69,24 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void ThreeSecondGraceStartsAtActualRespawnAndIsIndividual()
+        {
+            var life = new PlayerLife(new PlayerId(1), 1.5f, 3f);
+            var companion = new PlayerLife(new PlayerId(2), 1.5f, 3f);
+            life.TryDown(PlayerDownedCause.Fall, Step(0, 0));
+            life.SetRespawnBlocked(true);
+            Assert.That(life.HasGrace(10), Is.False);
+            Assert.That(life.TryRespawn(new CheckpointId(1), life.Generation, Step(1, 10)), Is.True);
+            Assert.That(life.Snapshot.GraceUntil, Is.EqualTo(13));
+            Assert.That(life.HasGrace(12.999), Is.True);
+            Assert.That(life.HasGrace(13), Is.False);
+            Assert.That(companion.HasGrace(10), Is.False);
+            Assert.That(companion.TryDown(PlayerDownedCause.Sentinel, Step(2, 10)), Is.True);
+            Assert.That(life.TryDown(PlayerDownedCause.Sentinel, Step(2, 10)), Is.False);
+            Assert.That(life.TryDown(PlayerDownedCause.Fall, Step(3, 10.02)), Is.True);
+        }
+
+        [Test]
         public void CheckpointRequestWaitsWhenBlockedAndDoesNotFabricateDownEvent()
         {
             PlayerLife life = Life();

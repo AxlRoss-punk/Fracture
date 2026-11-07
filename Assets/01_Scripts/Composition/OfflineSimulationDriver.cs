@@ -35,6 +35,7 @@ namespace Fracture.Offline
         private RetryHold _retry;
         private Bounds[] _pitBounds;
         private bool _restartRequested;
+        private bool? _targetAvailable;
         private ulong _tick;
         private double _simulationTime;
         public double SimulationTime => _simulationTime;
@@ -124,6 +125,8 @@ namespace Fracture.Offline
                     _targets.CameraPivot.forward, step);
             }
             else if (_input) _input.DiscardPendingActions();
+            // La gracia vence sin emitir SnapshotChanged: revisar antes de la percepción.
+            RefreshTargetAvailability(step.Time);
             // Neutralización antes de alcance. El mundo sigue durante derribo y victoria.
             AdvanceWorld(step);
             if (Life != null && !completed && Available(_mission))
@@ -180,11 +183,20 @@ namespace Fracture.Offline
         {
             bool active = snapshot.State == PlayerLifeState.Active && !_mission.Snapshot.IsCompleted;
             SetPlayerActive(active);
-            SetTargetAvailable(active);
+            RefreshTargetAvailability(_simulationTime);
+        }
+
+        private void RefreshTargetAvailability(double now)
+        {
+            bool available = (Life == null || (Life.State == PlayerLifeState.Active && !Life.HasGrace(now)))
+                && (!_mission || !_mission.Snapshot.IsCompleted);
+            SetTargetAvailable(available);
         }
 
         private void SetTargetAvailable(bool available)
         {
+            if (_targetAvailable == available) return;
+            _targetAvailable = available;
             if (_sentinels == null) return;
             foreach (SentinelController sentinel in _sentinels)
                 if (sentinel) sentinel.SetTargetAvailable(_motorComponent.transform, available);
