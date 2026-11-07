@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: PlayerLifeData_Default
   m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.PlayerLifeData
   _downedDuration: 1.5
-  _graceDuration: 1.5
+  _graceDuration: 3
   _minimumHeight: -1
   _checkpointHold: 1.5
   _restartHold: 4
