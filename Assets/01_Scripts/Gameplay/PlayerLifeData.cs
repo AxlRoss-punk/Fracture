@@ -6,7 +6,7 @@ namespace Fracture.Gameplay
     public sealed class PlayerLifeData : ScriptableObject
     {
         [SerializeField, Min(0f)] private float _downedDuration = 1.5f;
-        [SerializeField, Min(0f)] private float _graceDuration = 1.5f;
+        [SerializeField, Min(0f)] private float _graceDuration = 3f;
         [SerializeField] private float _minimumHeight = -1f;
         [SerializeField, Min(0.01f)] private float _checkpointHold = 1.5f;
         [SerializeField, Min(0.01f)] private float _restartHold = 4f;

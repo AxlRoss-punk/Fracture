@@ -51,7 +51,7 @@ namespace Fracture.Tests.EditMode
         {
             Assert.That(_life.IsValid, Is.True);
             Assert.That(_life.DownedDuration, Is.EqualTo(1.5f));
-            Assert.That(_life.GraceDuration, Is.EqualTo(1.5f));
+            Assert.That(_life.GraceDuration, Is.EqualTo(3f));
             Assert.That(_life.MinimumHeight, Is.EqualTo(-1));
             Assert.That(_life.CheckpointHold, Is.EqualTo(1.5f));
             Assert.That(_life.RestartHold, Is.EqualTo(4));
