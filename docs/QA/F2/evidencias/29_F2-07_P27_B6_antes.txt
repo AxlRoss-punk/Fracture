@@ -1,0 +1,32 @@
+F2-07 — Caso P-27 (B-6): reaparición junto al Centinela (Mision_Laboratorio, Play, arnés de Claude, 2026-11-06, HEAD 1a98b8a)
+Preparación dirigida (plan P-27, «A prepara/compara»): Este activado con E real y checkpoint Norte alcanzado; en cada ensayo el arnés coloca al Centinela junto a la compuerta (NavMeshAgent.Warp) y al jugador a 0,9 m para provocar el derribo; tras reaparecer en Norte A (−8; 0; 13), el jugador se queda quieto, huye hacia (−13,5; 0; 4,5) o vuelve hacia la salida con W + Shift reales. Unity enfocado por el usuario; ajuste temporal de entrada en memoria, restaurado al terminar.
+Conclusión: en 6/6 ensayos el Centinela vuelve a detectar al jugador a los 0,32 s de reaparecer (dentro de la gracia de 1,5 s, que solo impide el alcance) y lo derriba entre 1,52 y 4,04 s. En «huir» el arnés se detuvo al llegar a su destino, así que no es una huida sostenida; aun así, el jugador empieza siempre perseguido. Se confirma B-6 y se aplica la opción (b) aprobada.
+
+PREPARACIÓN P-27 head=1a98b8a errores=0 advertencias=0 | esperando el foco
+Unity con foco tras 0,0 s
+Preparación: Este activo=True (jugador en el volumen Norte → checkpoint Norte)
+ENSAYO «quieto»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    t=0,32 s: Centinela Patrol → Chase a 7,8 m (gracia hasta 1,50 s)
+    → DERRIBADO de nuevo a t=2,12 s; jugador (-8.0, 0.0, 13.0)
+    resumen «quieto»: primera persecución a 0,32 s; derribo a 2,12 s; distancia mínima 1,1 m
+ENSAYO «huir»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    t=0,32 s: Centinela Patrol → Chase a 8,4 m (gracia hasta 1,50 s)
+    → DERRIBADO de nuevo a t=4,04 s; jugador (-13.7, 0.0, 4.2)
+    resumen «huir»: primera persecución a 0,32 s; derribo a 4,04 s; distancia mínima 1,2 m
+ENSAYO «volver»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    t=0,32 s: Centinela Patrol → Chase a 6,3 m (gracia hasta 1,50 s)
+    → DERRIBADO de nuevo a t=1,52 s; jugador (-2.6, 0.0, 12.6)
+    resumen «volver»: primera persecución a 0,32 s; derribo a 1,52 s; distancia mínima 0,8 m
+ENSAYO «quieto»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    t=0,32 s: Centinela Patrol → Chase a 7,8 m (gracia hasta 1,50 s)
+    → DERRIBADO de nuevo a t=2,12 s; jugador (-8.0, 0.0, 13.0)
+    resumen «quieto»: primera persecución a 0,32 s; derribo a 2,12 s; distancia mínima 1,1 m
+ENSAYO «huir»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    t=0,32 s: Centinela Patrol → Chase a 8,4 m (gracia hasta 1,50 s)
+    → DERRIBADO de nuevo a t=4,04 s; jugador (-13.7, 0.0, 4.2)
+    resumen «huir»: primera persecución a 0,32 s; derribo a 4,04 s; distancia mínima 1,1 m
+ENSAYO «volver»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    t=0,32 s: Centinela Patrol → Chase a 6,3 m (gracia hasta 1,50 s)
+    → DERRIBADO de nuevo a t=1,52 s; jugador (-2.6, 0.0, 12.6)
+    resumen «volver»: primera persecución a 0,32 s; derribo a 1,52 s; distancia mínima 0,8 m
+FIN errores=0 advertencias=0
