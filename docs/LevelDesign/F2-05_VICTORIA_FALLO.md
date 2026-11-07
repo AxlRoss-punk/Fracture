@@ -19,7 +19,7 @@
 - Se conservan estabilizadores activados y Centinelas neutralizados.
 - Cajas: solo las que estén fuera de la zona, como ya hace F1-05; las válidas no se tocan.
 - Centinela: si perseguía o buscaba al jugador derribado (y no está neutralizado ni persiguiendo a otro), olvida el objetivo y vuelve a patrullar.
-- **Gracia de 1,5 s** frente al alcance del Centinela tras reaparecer (dato), señalizada en el HUD; no protege del vacío (Codex).
+- **Gracia de 1,5 s** frente al alcance del Centinela tras reaparecer (dato), señalizada en el HUD; no protege del vacío (Codex). **Actualizado por D-026 (2026-11-06):** la gracia dura 3 s y también impide la detección.
 - Se limpian velocidades, entrada pendiente y orientación; se invalidan comandos anteriores (generación); las recargas de habilidades se mantienen; `PlayerRespawned` al quedar activo.
 
 ## Victoria (D-017)

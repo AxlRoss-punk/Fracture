@@ -13,11 +13,11 @@
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Sesión actual
-- Tareas activas: F2-07 en curso (rama `claude/F2-07-validacion`; plan de Codex; B-6 en análisis); F2-01 a F2-06 en revisión (falta la prueba manual del usuario; guía `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`, sección F primero); ramas apiladas F2-01 → F2-06 pendientes de integrar en `main` (solo falta la prueba manual del usuario, guía única `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-05 pendientes de integrar en `main`
+- Tareas activas: F2-07 en curso (rama `claude/F2-07-validacion`; plan de Codex; B-6 resuelto con D-026); F2-01 a F2-06 en revisión (falta la prueba manual del usuario; guía `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`, sección F primero); ramas apiladas F2-01 → F2-06 pendientes de integrar en `main` (solo falta la prueba manual del usuario, guía única `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-05 pendientes de integrar en `main`
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/` y de F1 en `docs/QA/F1/` (incluidas `evidencias/` 01–19)
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F1/ACTA_F1-07.md`
-- Riesgos: R-2 de F1-01 antes de F3-04; balance B-2, B-3, B-4 (estabilizadores) y B-5 (derribo, gracia, R) y B-6 (el Centinela puede quedar junto al checkpoint donde reaparece el jugador) para F2-07; el cuerpo de un Centinela neutralizado no se puede mover (revisar pasillos en F2-05/F2-07) (B-1 resuelto por D-023); rendimiento medido solo en el Editor (P-32: 464–476 FPS medios); repetir en la build (F4-05); Fusion 2.1.3 sin probar en el proyecto (F3-01).
+- Riesgos: R-2 de F1-01 antes de F3-04; balance B-2, B-3, B-4 (estabilizadores) y B-5 (derribo, gracia, R) para F2-07 (B-6 resuelto con D-026: gracia de 3 s que también impide la detección; vigilar abuso en la prueba manual); el cuerpo de un Centinela neutralizado no se puede mover (revisar pasillos en F2-05/F2-07) (B-1 resuelto por D-023); rendimiento medido solo en el Editor (P-32: 464–476 FPS medios); repetir en la build (F4-05); Fusion 2.1.3 sin probar en el proyecto (F3-01).
 
 ## Bitácora (agregar entradas con fecha y hora)
 | Fecha | Tarea ID | Agente | Cambios reales | Pruebas/evidencia | Estado | Commit |

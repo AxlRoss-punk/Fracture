@@ -1,0 +1,26 @@
+F2-07 — Caso P-27 (B-6) DESPUÉS de D-026 (Mision_Laboratorio, Play, arnés de Claude, 2026-11-06, HEAD d0cce97: gracia de 3 s que también excluye de la detección)
+Mismo método y montaje que evidencias/29. Unity enfocado por el usuario; ajuste temporal de entrada en memoria, restaurado al terminar.
+Conclusión: 0/6 derribos y ninguna persecución en 12 s por ensayo. El Centinela olvida al jugador, vuelve a patrullar y se aleja durante la gracia; en «volver» el jugador llega junto a la compuerta (aún cerrada con 1/2) sin ser perseguido. Riesgo a vigilar en la prueba manual: abuso de los 3 s de invisibilidad para avanzar.
+
+PREPARACIÓN P-27 (con D-026, gracia 3 s) head=d0cce97 errores=0 advertencias=0 | esperando el foco
+Unity con foco tras 0,0 s
+Preparación: Este activo=True (jugador en el volumen Norte → checkpoint Norte)
+ENSAYO «quieto»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    → sin nuevo derribo en 12 s; distancia final 18,4 m; jugador (-8.0, 0.0, 13.0); Centinela Patrol
+    resumen «quieto»: primera persecución ninguna; derribo no; distancia mínima 5,8 m
+ENSAYO «huir»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    → sin nuevo derribo en 12 s; distancia final 18,9 m; jugador (-13.3, 0.0, 4.8); Centinela Patrol
+    resumen «huir»: primera persecución ninguna; derribo no; distancia mínima 8,2 m
+ENSAYO «volver»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    → sin nuevo derribo en 12 s; distancia final 12,8 m; jugador (0.3, 0.0, 11.9); Centinela Patrol
+    resumen «volver»: primera persecución ninguna; derribo no; distancia mínima 1,8 m
+ENSAYO «quieto»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    → sin nuevo derribo en 12 s; distancia final 18,6 m; jugador (-8.0, 0.0, 13.0); Centinela Patrol
+    resumen «quieto»: primera persecución ninguna; derribo no; distancia mínima 5,8 m
+ENSAYO «huir»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    → sin nuevo derribo en 12 s; distancia final 19,8 m; jugador (-13.7, 0.0, 4.2); Centinela Patrol
+    resumen «huir»: primera persecución ninguna; derribo no; distancia mínima 8,0 m
+ENSAYO «volver»: reaparece en (-8.0, 0.0, 13.0); Centinela en (0.0, 0.1, 11.4) (Patrol), a 8,2 m
+    → sin nuevo derribo en 12 s; distancia final 12,8 m; jugador (0.4, 0.0, 11.9); Centinela Patrol
+    resumen «volver»: primera persecución ninguna; derribo no; distancia mínima 1,7 m
+FIN errores=0 advertencias=0
