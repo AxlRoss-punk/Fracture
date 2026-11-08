@@ -8,12 +8,12 @@
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
 ## Resumen de avance
-- MVP (F0–F4): 13 tareas completadas (F0 y F1).
+- MVP (F0–F4): 19 tareas completadas (F0, F1 y F2-01..F2-06).
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Sesión actual
-- Tareas activas: F2-07 en curso (rama `claude/F2-07-validacion`; plan de Codex; B-6 resuelto con D-026); F2-01 a F2-06 en revisión (falta la prueba manual del usuario; guía `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`, sección F primero); ramas apiladas F2-01 → F2-06 pendientes de integrar en `main` (solo falta la prueba manual del usuario, guía única `docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md`); ramas apiladas F2-01 → F2-05 pendientes de integrar en `main`
+- Tareas activas: F2-07 en curso (acta `docs/QA/F2/ACTA_F2-07.md`: falta P-28 y P-31). F2-01 a F2-06 completadas el 2026-11-08 tras la prueba manual del usuario
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
 - Archivos modificados: ver bitácora; evidencias de F0 en `docs/QA/F0/` y de F1 en `docs/QA/F1/` (incluidas `evidencias/` 01–19)
 - Pruebas ejecutadas: ver bitácora y `docs/QA/F1/ACTA_F1-07.md`
@@ -50,6 +50,7 @@
 | 2026-11-04 | F2-04 | Claude (diseño, escena, datos, HUD, integración, pruebas) + Codex (postura de diseño, código, 4 correcciones, 2 revisiones) | D-024 (mantener E 1 s; Oeste en la plataforma, Este al norte, salida en nicho con compuerta). Codex: Contracts de interacción y misión, `Fracture.Missions` (HoldActivation, MissionObjectives, Stabilizer, MissionDirector, ExitGate, MissionData), InteractionService, RaycastInteractionWorld, lectura de E mantenida, HUD de objetivo y aviso. Hallazgos de Claude corregidos por Codex: misión obligatoria rompía Sandbox, guarda de objetivos listos, `isActiveAndEnabled` en `Awake` según orden de carga; de Codex atendidos: navegación de la compuerta abierta, casos de obstrucción | EditMode 524/524; Play en los dos órdenes y obstrucciones (`docs/QA/F2/F2-04_EVIDENCIAS.md`, evidencias 13–19); regresión de Sandbox; consola 0/0 | En revisión (falta prueba manual) | rama `claude/F2-04-estabilizadores` (`8326998`+) |
 | 2026-11-05 | F2-05 | Claude (diseño, assets, escena, HUD, integración, pruebas) + Codex (postura de diseño, código, 2 revisiones) | D-025 aprobada por el usuario (cuerpo neutralizado no bloquea al jugador; R 1,5 s checkpoint / 4 s reinicio). Codex: vida del jugador, derribo por alcance y caída, checkpoints y poses, victoria cada paso, R mantenida, HUD de estado. Claude: acción Retry, capa 11 y matriz, máscaras, checkpoints Inicio/Norte, datos de vida, escenas del build | EditMode 652/652; Play en 4 sesiones válidas (evidencias 20–25) y regresión de Sandbox; consola 0/0. Hallazgo de método: sin foco de Windows en Unity se pierden las teclas simuladas | En revisión (falta prueba manual) | rama `claude/F2-05-victoria` |
 | 2026-11-06 | F2-06 | Claude (síntesis, escena, conexiones, arnés de recorrido, pruebas) + Codex (postura de diseño, código, revisión; ajustes del HUD de F2-05 en solitario con aprobación del usuario) | Aviso inicial, línea de controles, balizas y rótulos de estado sobre estabilizadores y salida; HUD de F2-05 con «Misión completada» y coma decimal | EditMode 693/693; recorrido automático sin teletransportes con victoria (evidencia 26); hallazgo B-6; regresión de Sandbox; consola 0/0 | En revisión (falta prueba manual como jugador nuevo) | rama `claude/F2-06-vertical-slice` |
+| 2026-11-08 | F2-01..F2-06 | Usuario / Claude | Prueba manual del usuario («bien con todo»; orientación inmediata, dificultad equilibrada, reaparición justa) | `docs/QA/F2/evidencias/31` | Completado | ramas apiladas F2 |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.

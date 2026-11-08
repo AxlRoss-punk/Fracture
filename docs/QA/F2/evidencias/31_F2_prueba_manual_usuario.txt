@@ -1,0 +1,10 @@
+F2 — Prueba manual del usuario (2026-11-08)
+
+Guía: docs/QA/F2/GUIA_PRUEBA_MANUAL_F2.md (secciones F, A, B, C, D y E), en Mision_Laboratorio, HEAD de la rama claude/F2-07-validacion (9658d55: incluye D-026).
+Respuesta del usuario: «ya realicé las pruebas manuales y estoy bien con todo».
+Respuestas a las preguntas de cierre (AskUserQuestion, literales):
+- Orientación como jugador nuevo (sección F): «Sí, enseguida» (en menos de un minuto supo el objetivo y el primer destino).
+- Dificultad (escapar del Centinela, neutralizarlo, mantener E 1 s): «Equilibrada» → mantener los valores.
+- Reaparición con 3 s en que el Centinela no lo ve (D-026): «Sí, justo» (no lo volvió a atrapar enseguida y no se nota abusable).
+- Cajas arrastradas por el Centinela (B-3): «No lo vi» (no ocurrió en su partida).
+Limitaciones: no se registraron tiempos ni el número de derribos; la sección F se hizo con el usuario que ya conocía el proyecto por los informes (no es un participante sin exposición previa).
