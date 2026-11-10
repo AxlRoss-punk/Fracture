@@ -2,8 +2,8 @@
 
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
-**Fecha:** 2026-11-04  
-**Estado real:** fase F0 completa; fase F1 completa (F1-07: 32/32 casos aprobados con evidencia y revisión en lote de Codex sin hallazgos bloqueantes). Juego offline de un jugador funcional con el Centinela y el encuentro de `Mision_Laboratorio` (F2-01 a F2-03 en revisión, falta la prueba manual); estabilizadores, salida, derribo, checkpoints y victoria (F2-04 y F2-05, en revisión); aún no hay red.  
+**Fecha:** 2026-11-10  
+**Estado real:** fases F0 y F1 completas; F2-01 a F2-06 completadas (2026-11-08, prueba manual del usuario OK). F2-07 en curso: acta con 29/31 casos aprobados, faltan P-28 y P-31. Juego offline de un jugador jugable de principio a fin en `Mision_Laboratorio` (Centinela, encuentro, estabilizadores, derribo/checkpoints, victoria, orientación). Aún no hay red (F3) ni menú/build (F4).  
 **Siguiente tarea:** F3-01 (Photon Fusion 2, requiere App ID) tras cerrar F2  
 **Bloqueos:** falta App ID de Photon Fusion 2 (acción del usuario, antes de F3-01). Ninguna propuesta pendiente (P-001 a P-008 resueltas: D-010 a D-018).
 
@@ -12,6 +12,16 @@
 - Campaña ampliada (F5): 0 tareas completadas.
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
+## Punto de retorno (2026-11-10, el usuario puede cambiar de cuenta de Claude)
+**Regla vigente del usuario:** no avanzar ninguna tarea sin preguntarle antes. Responder siempre en español.
+**Estado de Git:** todo subido. Rama de trabajo `claude/F2-07-validacion` (contiene `main` y todo F2, ramas apiladas F2-01 → F2-07). `main` sigue en F1 (`2649cfd`) hasta cerrar F2. Worktree de Codex `.worktrees/codex` limpio, en `codex/F2-07-B6`.
+**Para cerrar F2-07 faltan (con permiso del usuario):**
+1. **P-31 (FPS):** abrir `Mision_Laboratorio`, entrar en Play y ejecutar por UnityMCP el arnés de 3 ventanas de 60 s (callback `RenderPipelineManager.endContextRendering`, mismo método que P-32 de F1, ver `docs/QA/F1/ACTA_F1-07.md`); escribe `docs/QA/F2/evidencias/32_F2-07_P31_FPS_resumen.txt` y `.csv`. Requiere que el usuario haga clic en la vista Game y no cambie de ventana ~3 min.
+2. **P-28 (foco):** prueba manual del usuario de 1 min (Esc, Alt+Tab, volver, clic en Game; sin movimiento ni E/R fantasma).
+3. Actualizar `docs/QA/F2/ACTA_F2-07.md`, marcar F2-07 Completado (checklist `.md` + `.docx` con `python -I tools/docx_estado.py docs/CHECKLIST_MVP.docx F2-07 "☑ Completado"`, PROGRESO).
+4. Revisión en lote de Codex de los registros de F2 (D-019) y luego integrar `claude/F2-07-validacion` en `main` y subir.
+**Después:** F3-01 (Photon Fusion 2.1.3; necesita el App ID del usuario, que nunca se pega en el chat ni se sube al repositorio).
+**Avisos técnicos:** las teclas simuladas en Play solo llegan si Unity tiene el foco de Windows (pedir al usuario que haga clic en Game); si UnityMCP no conecta, relanzar Unity (`"/c/Program Files/Unity/Hub/Editor/6000.5.6f1/Editor/Unity.exe" -projectPath "D:/RV/Fracture"`) y pedir al usuario `/mcp` → reconectar UnityMCP. Codex se llama con `tools/codex.sh review|write "<instrucción>" <salida> < /dev/null` y `timeout` 1500–2700 s.
 ## Sesión actual
 - Tareas activas: F2-07 en curso (acta `docs/QA/F2/ACTA_F2-07.md`: falta P-28 y P-31). F2-01 a F2-06 completadas el 2026-11-08 tras la prueba manual del usuario
 - Responsable: Claude (coordinación y Editor); Codex (revisión y propuestas)
