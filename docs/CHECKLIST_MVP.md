@@ -1,7 +1,7 @@
 # CHECKLIST MAESTRO — FRACTURE: REALITY WARFARE
 > Fuente de diseño: `docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx` (versión 1.0).
 > Estado inicial 29/10/2026. Actualización obligatoria junto con `docs/PROGRESO.md`.
-> Estados válidos: Pendiente | En curso | Bloqueado | En revisión | Completado.
+> Estados válidos: Pendiente | En curso (= En desarrollo) | Bloqueado | En pruebas | En revisión | Completado (D-031).
 > No marcar una tarea como completada sin ejecutar su verificación y registrar evidencia.
 
 ## Resumen
@@ -9,7 +9,7 @@
 - Completadas: 19
 - Actuales: F2-07 (En curso: acta de validación)
 - Próxima tarea: F3-01 (Photon Fusion 2; requiere el App ID del usuario) tras cerrar F2. Fase F1 completa.
-- MVP: F0–F4. Campaña total: F5.
+- MVP (P0): F0–F4, compromiso firme. Campaña (P1, progresiva): F5, desglose por nivel en `docs/LevelDesign/CAMPANA_F5.md`. Ideas futuras (P2): `docs/BACKLOG_P2.md`.
 
 ## Tabla de tareas
 | ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
@@ -61,7 +61,7 @@
 ## Registro de cambios de diseño
 | Fecha | ID GDD / decisión | Motivo | Impacto checklist | Aprobación |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| 2026-11-11 | D-031 | Prioridades P0/P1/P2, seis pilares, estados y desglose de niveles | F5 se subdivide en `CAMPANA_F5.md`; estados ampliados; sin filas nuevas | Usuario (chat); revisión de Codex pendiente |
 
 ## Política de sincronización
 1. Antes de trabajar, leer el GDD, este checklist y `docs/PROGRESO.md`.
