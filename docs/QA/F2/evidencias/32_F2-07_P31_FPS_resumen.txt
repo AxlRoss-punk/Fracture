@@ -1,0 +1,28 @@
+# F2-07 — Caso P-31 (rendimiento, informativo: no hay umbral de FPS aprobado). Serie por frame completa en 32_F2-07_P31_FPS_serie_por_frame.csv.
+# 2026-11-11, HEAD 1b9e18b. Escena Mision_Laboratorio, modo Play en el Editor, vista Game fijada a 1280x609 y enfocada por el usuario. Arnés de Claude por UnityMCP.
+# Método (heredado de P-32 de F1): callback RenderPipelineManager.endContextRendering (solo cámaras Game, un registro por Time.frameCount), reloj realtimeSinceStartupAsDouble,
+#   foco exigido en cada frame (aplicación activa y ventana enfocada = GameView), calentamiento de 15 s con foco estable, muestras en arreglos preasignados,
+#   sin logs ni consultas UnityMCP durante la medición; estadísticas y exportación calculadas por el propio arnés al terminar, tras lo cual sale de Play.
+# FPS medio = N / (t_último − t_primero); FPS mínimo = 1 / max(dt); p99 = percentil 99 de dt. Decimales con punto (salida cruda del arnés).
+# CSV: ventana, intento, frame (Time.frameCount), t_s, dt_s. El frame frontera aparece dos veces: último de una ventana y t_0 de la siguiente (su dt no se cuenta en la nueva).
+# Ventanas (60 s cada una, consecutivas):
+#   a = jugador quieto en el inicio, Centinela patrullando sin intervención, HUD activo, sin acciones.
+#   b = CARGA SINTÉTICA (aceptada por el usuario; no es un recorrido andando): jugador quieto; cada 1,5 s el arnés aplica gravedad o empuje a una caja
+#       mediante RaycastManipulationWorld.Apply con los datos de AbilityData_Gravedad / AbilityData_Empuje (40 aplicaciones, todas Accepted). Sin entrada real de teclado ni ratón.
+#   c = CARGA SINTÉTICA: cada 2,5 s, alternando, una caja movida fuera del volumen jugable (recuperación por el juego) y un derribo del jugador con PlayerLife.TryDown (reaparición por el conductor).
+# Contadores de la última línea: «recuperaciones de caja» y «reapariciones» cuentan toda la sesión (14 recuperaciones frente a 12 expulsiones: 2 ocurrieron fuera de la ventana c,
+#   por cajas que salieron del volumen con la carga de la ventana b; 11 reapariciones frente a 12 derribos: el último derribo seguía en espera al terminar la ventana).
+# Limitaciones: el Editor no equivale a la build de Windows (medir en F4-05); no se registró el estado del Centinela por ventana; cifras no comparables una a una con P-32 de F1 (otra escena y otra carga).
+# Intento anterior (2026-11-10/11): inválido y sin datos conservados; el Editor se cerró antes de exportar y la serie solo estaba en memoria. Este arnés exporta por sí mismo.
+# Consola de Unity tras la sesión: 0 errores, 0 advertencias (read_console).
+# Recalculo independiente de Claude desde el CSV (Python): N, duración, FPS medio, peor frame, p99 y conteos >10 ms / >20 ms idénticos; dt > 0 en todas las filas; 0 saltos de numeración;
+#   mediana de frame: a 2,23 ms, b 2,15 ms, c 2,10 ms.
+
+Unity 6000.5.6f1 | Windows 11  (10.0.26300) | CPU=Intel(R) Core(TM) i7-14700HX (28 hilos) | GPU=NVIDIA GeForce RTX 5060 Laptop GPU (Direct3D12) | RAM=32491 MB | calidad=PC | URP=PC_RPAsset | vSync=0 | targetFrameRate=-1 | fixedDeltaTime=0.01999999 | Profiler.enabled=False | bateria=Charging 74 % | GameView=1280x609
+ventana a intento 1: N=26144 duracion=60.002 s | FPS medio=435.7 | FPS minimo=74.5 (peor frame 13.42 ms) | p99=5.06 ms | frames 23305-49449, saltos=0 | >10 ms: 12, >20 ms: 0 | GameView=1280x609
+ventana b intento 1: N=27045 duracion=60.002 s | FPS medio=450.7 | FPS minimo=75.9 (peor frame 13.17 ms) | p99=5.52 ms | frames 49449-76494, saltos=0 | >10 ms: 13, >20 ms: 0 | GameView=1280x609
+ventana c intento 1: N=27370 duracion=60.002 s | FPS medio=456.2 | FPS minimo=74.2 (peor frame 13.47 ms) | p99=5.63 ms | frames 76494-103864, saltos=0 | >10 ms: 7, >20 ms: 0 | GameView=1280x609
+Agregado: N=80559 duracion=180.005 s | FPS medio=447.5 | peor frame global=13.47 ms
+perdidas de foco=0 | filas=80562 | recuperaciones de caja=14 | reapariciones=11 | errores de accion=0 | acciones: gravedad:Accepted=20 empuje:Accepted=20 caja_expulsada=12 derribo:True=12
+foco obtenido a t=0.0 s; calentamiento
+FIN a t=195.0 s

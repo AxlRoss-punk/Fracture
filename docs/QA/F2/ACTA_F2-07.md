@@ -37,7 +37,7 @@ Cada caso se cierra con evidencia enlazada. Se aceptan las evidencias de F2-01..
 | P-28 | Foco, Esc y Alt-Tab | Sin prueba específica; el usuario no informó problemas (M global) | **No verificado** |
 | P-29 | Regresión de `Sandbox_Laboratorio` | F2-06 (`F2-06_EVIDENCIAS.md` §2) | Aprobado |
 | P-30 | Consola | 0 errores y 0 advertencias en todas las sesiones de F2 | Aprobado |
-| P-31 | Rendimiento (FPS) | No medido en F2 (sí en F1: P-32, 464–476 FPS medios en el Editor) | **No ejecutado** |
+| P-31 | Rendimiento (FPS) | 2026-11-11, HEAD `1b9e18b`, `evidencias/32` (resumen + serie por frame): Editor, `Mision_Laboratorio`, vista Game 1280×609 enfocada, 0 pérdidas de foco, 0 saltos de numeración, 3 ventanas de 60,002 s. (a) quieto con Centinela patrullando: N 26 144, **435,7 FPS medios**, peor frame 13,42 ms (74,5 FPS), p99 5,06 ms. (b) carga sintética, gravedad/empuje cada 1,5 s (40 aplicaciones aceptadas): N 27 045, **450,7**, peor 13,17 ms (75,9), p99 5,52 ms. (c) carga sintética, expulsión de caja y derribo alternos cada 2,5 s (12 + 12): N 27 370, **456,2**, peor 13,47 ms (74,2), p99 5,63 ms. Agregado: N 80 559 en 180,005 s, 447,5 FPS medios; ningún frame > 20 ms; consola 0/0. Recalculado desde el CSV con cifras idénticas. Desviación del plan aceptada por el usuario: (b) no es un recorrido andando sino carga sintética con el jugador quieto. Un intento previo se perdió sin datos (Editor cerrado antes de exportar) | Ejecutado (informativo: sin umbral aprobado; Editor ≠ build, repetir en F4-05) |
 
 ## Balance (B-2..B-6)
 | Punto | Conclusión |
@@ -50,4 +50,4 @@ Cada caso se cierra con evidencia enlazada. Se aceptan las evidencias de F2-01..
 
 ## Pendiente para cerrar F2-07
 - **P-28:** comprobación manual breve de Esc / Alt-Tab / volver (1 minuto).
-- **P-31:** medición de FPS en `Mision_Laboratorio` con Unity en primer plano (unos 4 minutos), informativa: no hay umbral aprobado.
+- ~~P-31~~: ejecutado el 2026-11-11 (`evidencias/32`).
