@@ -28,6 +28,9 @@ Codex **nunca** edita `.unity`, `.prefab`, `.asset`, `.meta` de escenas/prefabs,
 3. **Claude propone, Codex revisa:** el código, la configuración y los documentos de diseño de Claude pasan por revisión de Codex antes de `main`. Solo los registros (checklist, bitácora y la transcripción de decisiones ya analizadas y aprobadas) se revisan en lote al cerrar cada fase (D-019). Si Codex no responde sobre código, configuración o diseño, el cambio no se integra hasta que la revisión se complete.
 4. **Análisis conjunto de propuestas:** ante una decisión de diseño, ambos agentes dan su opinión por separado y el usuario ve las dos posturas antes de aprobar.
 
+### Ritmo para la entrega del 2026-12-10 (D-027)
+El usuario aprueba lotes semanales de tareas; la instrucción de delegación de Claude sigue siendo la asignación de cada bloque. Codex trabaja en paralelo en `.worktrees/codex` mientras Claude integra y prueba, con un máximo de dos bloques de Codex pendientes de integrar. Claude integra a `main` cada unidad revisada y probada, sin esperar al cierre de fase, y actualiza la base del worktree antes de cada delegación. Tras corregir hallazgos se revisa solo el diff añadido; el límite de tiempo de cada revisión se ajusta al tamaño del cambio. Alcance de la entrega: MVP F0–F4.
+
 Al revisar, Codex debe ser crítico: señalar errores, riesgos, alternativas mejores y lo que falte, aunque contradiga a Claude.
 
 ### Registros: un solo responsable
