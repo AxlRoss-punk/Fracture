@@ -33,3 +33,5 @@ Ejecutor puro local: **71/71**, compuesto por `SessionLaunchTests` 13, `SessionS
 
 ---
 **Seguimiento de Claude (2026-11-12):** R-01 **resuelto** (ver `docs/QA/F3/F3-03_EVIDENCIAS.md`, sección R-01). R-02 a R-04 y los dos bajos siguen abiertos para F4-02/F4-03.
+
+**Seguimiento de Claude (2026-11-12, 2):** R-02, R-03 y R-04 **resueltos y probados en red** (host Editor + cliente build): tiempo de misión autoritativo (`NetMissionState.MissionTime`; 101,3 s → 1,0 s al reiniciar), gracia y reaparición bloqueada reales (`NetLife`; «gracia sí» ~3 s tras reaparecer), recargas y umbrales de R desde los datos de balance, retícula y último resultado de habilidad calculados por el host (`NetAbilities.TargetReason`/`LastResultReason`: NoTarget, Blocked, Accepted, Valid) y aviso de E con progreso individual (`FocusObjective`/`FocusProgress`). Evidencias `F4-02_R02-R04_cliente_E_reinicio.log` y `F4-02_R04_cliente_resultados.log`. EditMode 883/883. Pendiente: revisión de Codex de estos cambios y los dos hallazgos bajos.

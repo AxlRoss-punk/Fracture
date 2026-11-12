@@ -26,6 +26,17 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] private NetworkButtons PreviousButtons { get; set; }
         /// <summary>Tick en que vuelve a estar lista cada habilidad (el HUD del jugador local calcula la recarga).</summary>
         [Networked] public int PushReadyTick { get; set; }
+        /// <summary>R-04: validez del objetivo apuntado con la habilidad elegida (TargetQueryReason).</summary>
+        [Networked] public byte TargetReason { get; set; }
+        /// <summary>R-04: último resultado de habilidad (ActionReason) y su tick, para el mensaje del HUD.</summary>
+        [Networked] public byte LastResultReason { get; set; }
+        [Networked] public int LastResultTick { get; set; }
+        /// <summary>R-04: estabilizador enfocado y progreso individual de E (D-024); 0 = sin foco.</summary>
+        [Networked] public int FocusObjective { get; set; }
+        [Networked] public float FocusProgress { get; set; }
+        [Networked] public NetworkBool FocusActivated { get; set; }
+        public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
+        public float GravityCooldown => _gravity != null ? _gravity.Cooldown : 1.5f;
         [Networked] public int GravityReadyTick { get; set; }
 
         /// <summary>Derribado: invalida solicitudes pendientes y bloquea habilidades e interacción (generación nueva).</summary>
@@ -70,7 +81,28 @@ namespace Fracture.Networking.FusionAdapter
             var frame = new PlayerInputFrame(Vector2.zero, _player.Yaw, _player.Pitch, false, false, 0,
                 interactHeld: input.Buttons.IsSet(NetPlayerInput.ButtonInteract));
             _interaction.Simulate(frame, _interaction.Generation, origin, forward, step);
+            IInteractable focus = _interaction.CurrentFocus;
+            if (focus == null) { FocusObjective = 0; FocusProgress = 0f; FocusActivated = false; }
+            else
+            {
+                ObjectiveSnapshot state = focus.GetState(_interaction.Player);
+                FocusObjective = (int)focus.Id.Value;
+                FocusProgress = state.Progress;
+                FocusActivated = state.IsActivated;
+            }
             // Relevo A1 (D-017): NetMissionState evalúa la salida tras resolver todas las vidas en AfterTick.
+        }
+
+        // R-04: el host consulta lo mismo que validaría un disparo (habilidad elegida, alcance y capacidad).
+        private void UpdateTarget(in NetPlayerInput input)
+        {
+            NetPhysicsWorld world = NetPhysicsWorld.Instance;
+            if (world == null || !world.IsReady) { TargetReason = 0; return; }
+            AbilityData data = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? _gravity : _push;
+            Vector3 origin = transform.position + Vector3.up * _eyeHeight;
+            Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
+            TargetQueryResult target = world.World.Query(new TargetQuery(origin, forward, data.Range, data.Capability));
+            TargetReason = (byte)target.Reason;
         }
 
         // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick
@@ -86,6 +118,7 @@ namespace Fracture.Networking.FusionAdapter
             if (NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
                 && NetMissionWorld.Instance.Director.Snapshot.IsCompleted) return;
             SimulateMission(input);
+            UpdateTarget(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);
             PreviousButtons = input.Buttons;
             if (!fire) return;
@@ -97,7 +130,9 @@ namespace Fracture.Networking.FusionAdapter
             var command = new CommandId(new PlayerId(checked((ulong)Object.InputAuthority.PlayerId)), ++_sequence, _service.Generation);
             var request = new AbilityRequest(command, kind, forward);
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
-            _service.Simulate(request, origin, forward, step);
+            ActionResult result = _service.Simulate(request, origin, forward, step);
+            LastResultReason = (byte)result.Reason;
+            LastResultTick = Runner.Tick.Raw;
             PushReadyTick = Mathf.RoundToInt((float)(_service.GetState(AbilityKind.Push).ReadyAt / Runner.DeltaTime));
             GravityReadyTick = Mathf.RoundToInt((float)(_service.GetState(AbilityKind.Gravity).ReadyAt / Runner.DeltaTime));
         }

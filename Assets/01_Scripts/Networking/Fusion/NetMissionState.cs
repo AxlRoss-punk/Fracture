@@ -17,6 +17,8 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public float SecondProgress { get; set; }
         [Networked] public NetworkBool Completed { get; set; }
         [Networked] public uint RestartCount { get; set; }
+        /// <summary>R-02: tiempo de misión del director (época propia, se congela al ganar y vuelve a 0 al reiniciar).</summary>
+        [Networked] public float MissionTime { get; set; }
 
         private bool _report;
         private bool _shown;
@@ -42,6 +44,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             // Relevo A1: publicar el resultado final del tick, incluido un derribo, una victoria o un reinicio.
             MissionSnapshot snapshot = world.Director.Snapshot;
+            MissionTime = (float)snapshot.MissionTime;
             bool changed = FirstActivated != snapshot.First.IsActivated || SecondActivated != snapshot.Second.IsActivated
                 || Completed != snapshot.IsCompleted || !Mathf.Approximately(FirstProgress, snapshot.First.Progress)
                 || !Mathf.Approximately(SecondProgress, snapshot.Second.Progress);

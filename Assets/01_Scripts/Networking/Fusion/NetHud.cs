@@ -84,46 +84,100 @@ namespace Fracture.Networking.FusionAdapter
                 }
                 _runner = _local.Runner;
             }
+            NetAbilities abilities = _local.GetComponent<NetAbilities>();
+            NetLife life = _local.GetComponent<NetLife>();
             if (!_bound)
             {
-                _presenter.Bind(() => Now, _pushCooldown, _gravityCooldown);
+                // R-03: recargas con los datos de balance reales del avatar (no constantes duplicadas).
+                _presenter.Bind(() => Now, abilities != null ? abilities.PushCooldown : _pushCooldown,
+                    abilities != null ? abilities.GravityCooldown : _gravityCooldown);
                 _bound = true;
                 _selected = (AbilityKind)(-1);
+                _lastResultTick = abilities != null ? abilities.LastResultTick : 0; // sin mensajes históricos
                 if (_teammate != null) _teammate.transform.parent.gameObject.SetActive(true);
             }
 
             var id = new PlayerId(checked((ulong)_local.Object.InputAuthority.PlayerId));
-            double now = Now;
 
             // Habilidad seleccionada y recargas (replicadas por el host)
             AbilityKind selected = PlayerSyncCallbacks.LocalSelectedAbility;
             if (selected != _selected) { _selected = selected; _presenter.SetSelected(selected); }
-            NetAbilities abilities = _local.GetComponent<NetAbilities>();
-            NetLife life = _local.GetComponent<NetLife>();
             bool active = life == null || !life.IsDowned;
             if (abilities != null)
             {
                 _presenter.SetState(new AbilityState(id, AbilityKind.Push, abilities.PushReadyTick * (double)_runner.DeltaTime, 1, active));
                 _presenter.SetState(new AbilityState(id, AbilityKind.Gravity, abilities.GravityReadyTick * (double)_runner.DeltaTime, 1, active));
+                // R-04: retícula según la consulta del host para la habilidad elegida
+                var reason = (TargetQueryReason)abilities.TargetReason;
+                _presenter.SetTarget(reason == TargetQueryReason.Valid ? new TargetQueryResult(reason, TargetStub.Instance) : new TargetQueryResult(reason));
+                // R-04: mensaje del último resultado confirmado por el host (una vez por resultado)
+                if (abilities.LastResultTick != _lastResultTick)
+                {
+                    _lastResultTick = abilities.LastResultTick;
+                    _presenter.ShowResult(new ActionResult(default, (ActionReason)abilities.LastResultReason, default, (ulong)Mathf.Max(0, _lastResultTick)));
+                }
+                // R-04: aviso de E con el progreso individual de este jugador (D-024)
+                if (abilities.FocusObjective != 0)
+                    _presenter.SetInteraction(FindStabilizerName(abilities.FocusObjective),
+                        new ObjectiveSnapshot(new ObjectiveId((ulong)abilities.FocusObjective), abilities.FocusActivated, abilities.FocusProgress));
+                else _presenter.SetInteraction(string.Empty, default);
             }
 
-            // Estado del jugador y R
+            // R-03: estado del jugador con gracia y reaparición bloqueada reales; umbrales de R desde los datos
             if (life != null)
             {
-                _presenter.SetLife(new PlayerLifeSnapshot(id, life.State, 1, life.IsDowned ? now + 1.5 : 0d, 0d, false));
-                _presenter.SetRetry(new RetrySnapshot(life.RetryHeldSeconds > 0.01f, false, life.RetryHeldSeconds, 1.5f, 4f));
+                _presenter.SetLife(new PlayerLifeSnapshot(id, life.State, (ulong)Mathf.Max(1, life.LifeGeneration),
+                    life.RespawnAt, life.GraceUntil, life.RespawnBlocked));
+                _presenter.SetRetry(new RetrySnapshot(life.RetryHeldSeconds > 0.01f, false, life.RetryHeldSeconds, life.CheckpointHold, life.RestartHold));
             }
 
-            // Misión replicada
+            // Misión replicada; R-02: tiempo de misión del host (no el reloj global)
             NetMissionState mission = FindFirstObjectByType<NetMissionState>();
             NetMissionWorld world = NetMissionWorld.Instance;
             if (mission != null && world != null && world.TryGetObjectiveIds(out ObjectiveId idFirst, out ObjectiveId idSecond))
                 _presenter.SetMission(new MissionSnapshot(
                     new ObjectiveSnapshot(idFirst, mission.FirstActivated, mission.FirstProgress),
                     new ObjectiveSnapshot(idSecond, mission.SecondActivated, mission.SecondProgress),
-                    mission.Revision, mission.Completed, now));
+                    mission.Revision, mission.Completed, mission.MissionTime));
 
             UpdateTeammate(life);
+            ReportHud(abilities, life, mission);
+        }
+
+        private string _lastHud = string.Empty;
+        private float _nextHudReport;
+
+        private void ReportHud(NetAbilities abilities, NetLife life, NetMissionState mission)
+        {
+            if (!_report || abilities == null || Time.unscaledTime < _nextHudReport) return;
+            string hud = "retícula " + (TargetQueryReason)abilities.TargetReason
+                + " | E " + (abilities.FocusObjective != 0 ? FindStabilizerName(abilities.FocusObjective) + " " + (abilities.FocusActivated ? "activado" : Mathf.FloorToInt(abilities.FocusProgress * 100f) + "%") : "-")
+                + " | último resultado " + (ActionReason)abilities.LastResultReason
+                + (life != null ? " | gracia " + (life.GraceUntil > Now ? "sí" : "no") + " | bloqueo " + (bool)life.RespawnBlocked : string.Empty)
+                + (mission != null ? " | tiempo misión " + mission.MissionTime.ToString("F1") + " s" + (mission.Completed ? " (final)" : string.Empty) : string.Empty);
+            if (hud == _lastHud) return;
+            _lastHud = hud;
+            _nextHudReport = Time.unscaledTime + 1f;
+            Debug.Log("[HUD] " + (_local.HasStateAuthority ? "host" : "cliente") + " " + hud);
+        }
+
+        private int _lastResultTick;
+        private Fracture.Missions.Stabilizer[] _stabilizers;
+
+        private string FindStabilizerName(int objective)
+        {
+            if (_stabilizers == null) _stabilizers = FindObjectsByType<Fracture.Missions.Stabilizer>(FindObjectsSortMode.None);
+            foreach (var stabilizer in _stabilizers)
+                if (stabilizer != null && stabilizer.Id.Value == (ulong)objective) return stabilizer.DisplayName;
+            return "Estabilizador";
+        }
+
+        /// <summary>Objetivo representativo para colorear la retícula (el HUD solo usa la validez).</summary>
+        private sealed class TargetStub : IManipulable
+        {
+            public static readonly TargetStub Instance = new TargetStub();
+            public Fracture.Contracts.EntityId Id => new Fracture.Contracts.EntityId(1);
+            public ManipulationCapabilities Capabilities => ManipulationCapabilities.Push | ManipulationCapabilities.Gravity;
         }
 
         private void UpdateTeammate(NetLife ownLife)

@@ -29,6 +29,13 @@ namespace Fracture.Networking.FusionAdapter
         public static readonly System.Collections.Generic.List<NetLife> All = new System.Collections.Generic.List<NetLife>();
 
         [Networked] public NetworkBool Downed { get; set; }
+        /// <summary>R-03: instantes de la vida del host (segundos de simulación = tick × delta) para el HUD.</summary>
+        [Networked] public float RespawnAt { get; set; }
+        [Networked] public float GraceUntil { get; set; }
+        [Networked] public NetworkBool RespawnBlocked { get; set; }
+        [Networked] public int LifeGeneration { get; set; }
+        public float CheckpointHold => _lifeData != null ? _lifeData.CheckpointHold : 1.5f;
+        public float RestartHold => _lifeData != null ? _lifeData.RestartHold : 4f;
         /// <summary>Segundos que lleva mantenida R (el compañero ve el aviso mientras se mantiene, D-028).</summary>
         [Networked] public float RetryHeldSeconds { get; set; }
         public bool IsDowned => Downed;
@@ -142,6 +149,10 @@ namespace Fracture.Networking.FusionAdapter
         private void OnLifeChanged(PlayerLifeSnapshot snapshot)
         {
             Downed = snapshot.State == PlayerLifeState.Downed;
+            RespawnAt = (float)snapshot.RespawnAt;
+            GraceUntil = (float)snapshot.GraceUntil;
+            RespawnBlocked = snapshot.RespawnBlocked;
+            LifeGeneration = (int)snapshot.Generation;
             if (_abilities != null) _abilities.SetLifeActive(snapshot.State == PlayerLifeState.Active);
         }
 
