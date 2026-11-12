@@ -16,7 +16,8 @@ GameObject:
   - component: {fileID: 4491776557141795842}
   - component: {fileID: 5962556563220503590}
   - component: {fileID: 2132149762837153748}
-  m_Layer: 0
+  - component: {fileID: 5750394295154672454}
+  m_Layer: 9
   m_Name: Avatar_Red
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -141,6 +142,7 @@ MonoBehaviour:
   - {fileID: 4491776557141795842}
   - {fileID: 5962556563220503590}
   - {fileID: 2132149762837153748}
+  - {fileID: 5750394295154672454}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &4491776557141795842
 MonoBehaviour:
@@ -193,3 +195,18 @@ MonoBehaviour:
   _push: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
   _gravity: {fileID: 11400000, guid: 5ae19d2857ac7664bae6858b877de321, type: 2}
   _eyeHeight: 0.6
+--- !u!114 &5750394295154672454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7669853145851081191}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56618b31977cebb41a9086529816bbea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetLife
+  _lifeData: {fileID: 11400000, guid: 19129384aea6b424198378928e96b972, type: 2}
+  _Downed:
+    RawValue: 0

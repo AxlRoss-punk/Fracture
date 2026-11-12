@@ -16,6 +16,7 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private float _runSpeed = 7f;
         [SerializeField] private float _eyeHeight = 0.6f;
 
+        private NetLife _life;
         private NetworkCharacterController _controller;
         private Camera _camera;
 
@@ -49,10 +50,12 @@ namespace Fracture.Networking.FusionAdapter
             // El host sigue simulando siempre (gravedad incluida): entrada ausente o inválida = intención neutra.
             Vector2 move = Vector2.zero;
             bool sprint = false, jumpPressed = false;
+            NetLife life = _life != null ? _life : (_life = GetComponent<NetLife>());
+            bool downed = life != null && life.IsDowned;
             if (GetInput(out NetPlayerInput input))
             {
                 bool valid = float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
-                if (valid)
+                if (valid && !downed)
                 {
                     move = Vector2.ClampMagnitude(input.Move, 1f);
                     Yaw = Mathf.Repeat(input.Yaw, 360f); // rango acotado

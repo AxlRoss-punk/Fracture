@@ -25,9 +25,19 @@ namespace Fracture.Networking.FusionAdapter
 
         [Networked] private NetworkButtons PreviousButtons { get; set; }
 
+        private NetLife _life;
+
+        /// <summary>Derribado: invalida solicitudes pendientes y bloquea habilidades e interacción (generación nueva).</summary>
+        public void SetLifeActive(bool active)
+        {
+            _service?.SetActive(active);
+            _interaction?.SetActive(active);
+        }
+
         public override void Spawned()
         {
             _player = GetComponent<NetPlayer>();
+            _life = GetComponent<NetLife>();
             if (!_reportChecked)
             {
                 _reportChecked = true;
@@ -60,7 +70,7 @@ namespace Fracture.Networking.FusionAdapter
             var frame = new PlayerInputFrame(Vector2.zero, _player.Yaw, _player.Pitch, false, false, 0,
                 interactHeld: input.Buttons.IsSet(NetPlayerInput.ButtonInteract));
             _interaction.Simulate(frame, _interaction.Generation, origin, forward, step);
-            NetMissionWorld.Instance.EvaluatePlayer(_interaction.Player, transform.position + Vector3.up, step);
+            NetMissionWorld.Instance.EvaluatePlayer(_interaction.Player, _life != null ? _life.State : PlayerLifeState.Active, transform.position + Vector3.up, step);
         }
 
         // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick

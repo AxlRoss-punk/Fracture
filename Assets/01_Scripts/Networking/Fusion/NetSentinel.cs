@@ -15,9 +15,11 @@ namespace Fracture.Networking.FusionAdapter
     [RequireComponent(typeof(SentinelController))]
     public sealed class NetSentinel : NetworkBehaviour
     {
+        /// <summary>Centinelas vivos en esta instancia (el host los usa para el alcance y el olvido de objetivos).</summary>
+        public static readonly List<SentinelController> All = new List<SentinelController>();
+
         private SentinelController _controller;
         private readonly List<Transform> _targets = new List<Transform>();
-        private int _lastTargetCount = -1;
         private bool _report;
 
         /// <summary>Estado replicado (SentinelState) para presentación en los clientes.</summary>
@@ -27,6 +29,7 @@ namespace Fracture.Networking.FusionAdapter
         public override void Spawned()
         {
             _controller = GetComponent<SentinelController>();
+            All.Add(_controller);
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
             if (HasStateAuthority) return;
@@ -42,12 +45,14 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || _controller == null || !_controller.enabled) return;
             RefreshTargets();
-            _controller.Simulate(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, Runner.SimulationTime));
+            _controller.Simulate(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
             byte state = (byte)_controller.State;
             if (_report && state != State) Debug.Log("[Centinela] estado " + (SentinelState)State + " → " + (SentinelState)state);
             State = state;
             Neutralized = _controller.State == SentinelState.Neutralized;
         }
+
+        public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(_controller);
 
         private float _nextReport;
 
@@ -59,17 +64,18 @@ namespace Fracture.Networking.FusionAdapter
                 + " estado " + (SentinelState)State);
         }
 
+        private readonly List<Transform> _valid = new List<Transform>();
+
         private void RefreshTargets()
         {
-            List<NetPlayer> players = NetPlayer.All;
-            bool changed = players.Count != _lastTargetCount;
-            if (!changed)
-                for (int i = 0; i < players.Count && !changed; ++i)
-                    changed = i >= _targets.Count || _targets[i] != players[i].transform;
+            // Solo avatares vivos: una entrada destruida se descarta antes de comparar (revisión de Codex).
+            _valid.Clear();
+            foreach (NetPlayer player in NetPlayer.All) if (player != null) _valid.Add(player.transform);
+            bool changed = _valid.Count != _targets.Count;
+            for (int i = 0; i < _valid.Count && !changed; ++i) changed = _targets[i] != _valid[i];
             if (!changed) return;
             _targets.Clear();
-            foreach (NetPlayer player in players) if (player != null) _targets.Add(player.transform);
-            _lastTargetCount = players.Count;
+            _targets.AddRange(_valid);
             _controller.SetTargets(_targets.ToArray());
         }
     }

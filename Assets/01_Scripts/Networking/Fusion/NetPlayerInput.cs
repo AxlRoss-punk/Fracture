@@ -13,6 +13,7 @@ namespace Fracture.Networking.FusionAdapter
         public const int ButtonSprint = 1;
         public const int ButtonFire = 2;     // usar la habilidad seleccionada (flanco)
         public const int ButtonInteract = 4; // mantener E: activar estabilizador
+        public const int ButtonRetry = 5;    // mantener R: checkpoint (1,5 s) / reiniciar (4 s)
         public const int ButtonGravity = 3;  // habilidad seleccionada: activa = Gravedad, inactiva = Empuje
 
         public Vector2 Move;      // x derecha, y adelante; magnitud <= 1

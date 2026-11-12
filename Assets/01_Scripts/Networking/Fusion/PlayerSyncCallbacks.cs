@@ -24,6 +24,7 @@ namespace Fracture.Networking.FusionAdapter
         private readonly bool _autoFire;
         private readonly bool _autoFireGravity;
         private readonly bool _autoInteract;
+        private readonly bool _autoRetry;
         private readonly bool _noSentinel; // QA: -fracture-nosentinel (solo el host lo lee)
         private readonly float? _forcedYaw, _forcedPitch;
         private float _pitch, _pendingMouseY;
@@ -50,6 +51,7 @@ namespace Fracture.Networking.FusionAdapter
                 {
                     if (argument == "-fracture-autowalk") _autoWalk = true;
                     if (argument == "-fracture-autointeract") _autoInteract = true;
+                    if (argument == "-fracture-autoretry") _autoRetry = true;
                     if (argument == "-fracture-nosentinel") _noSentinel = true;
                     if (argument == "-fracture-autofire") _autoFire = true;
                     if (argument == "-fracture-autofire-gravity") { _autoFire = true; _autoFireGravity = true; }
@@ -91,7 +93,7 @@ namespace Fracture.Networking.FusionAdapter
             foreach (float offset in offsets)
             {
                 Vector3 candidate = _spawnOrigin + new Vector3(offset, 0f, 0f);
-                if (!UnityEngine.Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.5f, 0.5f)) return candidate;
+                if (!UnityEngine.Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.5f, 0.5f, ~0, QueryTriggerInteraction.Ignore)) return candidate;
             }
             return _spawnOrigin + new Vector3(first, 0f, 0f);
         }
@@ -138,6 +140,7 @@ namespace Fracture.Networking.FusionAdapter
                 if (keyboard.digit2Key.wasPressedThisFrame) _gravitySelected = true;
                 data.Buttons.Set(NetPlayerInput.ButtonFire, keyboard.fKey.isPressed);
                 data.Buttons.Set(NetPlayerInput.ButtonInteract, keyboard.eKey.isPressed);
+                data.Buttons.Set(NetPlayerInput.ButtonRetry, keyboard.rKey.isPressed);
             }
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
             if (_autoFire)
@@ -148,6 +151,7 @@ namespace Fracture.Networking.FusionAdapter
                 _pitch = 25f; // mira hacia las cajas del suelo; el host acota y valida el rayo
             }
             if (_autoInteract) data.Buttons.Set(NetPlayerInput.ButtonInteract, true);
+            if (_autoRetry) data.Buttons.Set(NetPlayerInput.ButtonRetry, true);
             if (_forcedYaw.HasValue) data.Yaw = _forcedYaw.Value;
             if (_forcedPitch.HasValue) data.Pitch = _forcedPitch.Value;
             data.Buttons.Set(NetPlayerInput.ButtonGravity, _gravitySelected);

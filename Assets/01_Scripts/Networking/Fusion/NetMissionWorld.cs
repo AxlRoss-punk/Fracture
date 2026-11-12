@@ -43,9 +43,9 @@ namespace Fracture.Networking.FusionAdapter
             return new InteractionService(player, _interactionWorld, _interactionData);
         }
 
-        public void EvaluatePlayer(PlayerId player, Vector3 center, in SimulationStep step)
+        public void EvaluatePlayer(PlayerId player, PlayerLifeState state, Vector3 center, in SimulationStep step)
         {
-            if (IsHostReady) _director.EvaluatePlayer(player, PlayerLifeState.Active, center, step);
+            if (IsHostReady) _director.EvaluatePlayer(player, state, center, step);
         }
 
         /// <summary>Una vez por tick, aunque varios avatares lo soliciten.</summary>

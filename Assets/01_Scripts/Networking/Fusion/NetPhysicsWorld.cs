@@ -20,6 +20,8 @@ namespace Fracture.Networking.FusionAdapter
         public static NetPhysicsWorld Instance { get; private set; }
         public IManipulationWorld World => _world;
         public bool IsReady => _registry != null;
+        /// <summary>Volumen jugable (hijo BoxCollider); fuera de él, el jugador cae (F3-06c).</summary>
+        public Bounds PlayableBounds { get { var volume = GetComponentInChildren<BoxCollider>(); return volume != null ? volume.bounds : new Bounds(Vector3.zero, Vector3.one * 1000f); } }
 
         private void OnEnable()
         {
