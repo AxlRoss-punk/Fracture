@@ -88,6 +88,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!_boxesSpawned && _boxPrefab != null && _boxPositions != null)
             {
                 _boxesSpawned = true;
+                NetPhysicsWorld.Instance?.RestartForNewSession(); // relojes y registro nuevos antes de crear las cajas
                 foreach (Vector3 boxPosition in _boxPositions) runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity);
                 if (_sentinelPrefab != null) runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity);
             }

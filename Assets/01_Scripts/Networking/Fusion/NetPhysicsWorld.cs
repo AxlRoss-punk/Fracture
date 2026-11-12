@@ -38,6 +38,21 @@ namespace Fracture.Networking.FusionAdapter
             _hasTick = false;
         }
 
+        /// <summary>
+        /// Empieza una sesión nueva: recrea el registro y sus relojes. Los ticks de un runner nuevo
+        /// empiezan por debajo de los del anterior y, sin esto, se omitirían pasos hasta alcanzarlos.
+        /// </summary>
+        public void RestartForNewSession()
+        {
+            if (!isActiveAndEnabled) return;
+            _world.Release();
+            _registry?.Dispose();
+            _registry = new ManipulationRegistry();
+            _world.Initialize(_registry);
+            _hasTick = false;
+            _lastTick = 0;
+        }
+
         public void Register(ManipulableBody body)
         {
             if (_registry != null && body != null) _registry.Register(body);

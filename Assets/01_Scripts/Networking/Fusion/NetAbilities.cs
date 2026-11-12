@@ -48,10 +48,14 @@ namespace Fracture.Networking.FusionAdapter
             };
         }
 
+        // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick
+        // de Fusion (int) no se desborda en una partida de MVP; F3-02 pide un tick extendido por época.
+        private double SimulationSeconds() => (double)Runner.Tick.Raw * Runner.DeltaTime;
+
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority || _service == null) return;
-            NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, Runner.SimulationTime);
+            NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             if (!GetInput(out NetPlayerInput input)) return;
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);
             PreviousButtons = input.Buttons;
@@ -63,7 +67,7 @@ namespace Fracture.Networking.FusionAdapter
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
             var command = new CommandId(new PlayerId(checked((ulong)Object.InputAuthority.PlayerId)), ++_sequence, _service.Generation);
             var request = new AbilityRequest(command, kind, forward);
-            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, Runner.SimulationTime);
+            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             _service.Simulate(request, origin, forward, step);
         }
     }
