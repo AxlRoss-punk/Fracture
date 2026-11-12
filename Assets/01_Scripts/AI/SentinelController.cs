@@ -178,6 +178,22 @@ namespace Fracture.AI
             return true;
         }
 
+        /// <summary>F3-08b: sustituye el diseño del prefab por el de la escena antes del primer paso del host.</summary>
+        public bool ConfigureWorld(Transform[] patrolPoints, BoxCollider[] neutralizationZones, in Pose initialPose)
+        {
+            if (_hasStep || !_data || !_data.IsValid || !ValidPoints(patrolPoints) || neutralizationZones == null) return false;
+            foreach (BoxCollider zone in neutralizationZones) if (!zone) return false;
+            _patrolPoints = (Transform[])patrolPoints.Clone();
+            _neutralizationZones = (BoxCollider[])neutralizationZones.Clone();
+            var points = new Vector3[_patrolPoints.Length];
+            for (int i = 0; i < points.Length; ++i) points[i] = _patrolPoints[i].position;
+            _brain = new SentinelBrain(_data, points);
+            _initialPosition = initialPose.position;
+            _initialRotation = initialPose.rotation;
+            _destinationApplied = false;
+            return true;
+        }
+
         public void SetTargetAvailable(Transform target, bool available)
         {
             if (!target) return;

@@ -1,0 +1,268 @@
+using System;
+using System.Reflection;
+using Fracture.AI;
+using Fracture.Contracts;
+using Fracture.Physics;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.TestTools.Utils;
+using Object = UnityEngine.Object;
+
+namespace Fracture.Tests.EditMode
+{
+    public sealed class NetWorldLayoutTests
+    {
+        private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static readonly Vector3 Origin = new Vector3(1234, 2345, 3456);
+        private static readonly float[] Masses = { 10, 10, 10, 25, 60 };
+        private static readonly float[] Scales = { 1, 1, 1, 1.5f, 2 };
+        private GameObject _root, _templates;
+        private Component _layout, _world;
+        private ManipulableBody[] _bodies;
+        private ManipulableData _data;
+        private SentinelData _sentinelData;
+        private BoxCollider _volume, _pit;
+        private Transform[] _patrol;
+
+        private static Type NetType(string name) => Type.GetType("Fracture.Networking.FusionAdapter." + name + ", Fracture.Networking.Fusion", true);
+        private static void Set(object target, string field, object value) => target.GetType().GetField(field, PrivateInstance).SetValue(target, value);
+        private static object Call(object target, string method, params object[] args) => target.GetType().GetMethod(method).Invoke(target, args);
+        private static T Property<T>(object target, string property) => (T)target.GetType().GetProperty(property).GetValue(target);
+        private static T Entry<T>(object entry, string field) => (T)entry.GetType().GetField(field).GetValue(entry);
+
+        private GameObject Child(string name, bool active = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_root.transform);
+            go.SetActive(active);
+            return go;
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            _root = new GameObject("Disposición de prueba");
+            _templates = Child("Offline", false);
+            _layout = Child("Red").AddComponent(NetType("NetWorldLayout"));
+            _data = ScriptableObject.CreateInstance<ManipulableData>();
+            _bodies = new ManipulableBody[5];
+            for (int i = 0; i < _bodies.Length; ++i)
+            {
+                var go = Child("Caja " + i, false);
+                go.transform.SetParent(_templates.transform);
+                go.transform.SetPositionAndRotation(Origin + new Vector3(i * 3, i, 4), Quaternion.Euler(0, i * 10, 0));
+                go.transform.localScale = Vector3.one * Scales[i];
+                go.AddComponent<BoxCollider>();
+                go.AddComponent<Rigidbody>().mass = Masses[i];
+                _bodies[i] = go.AddComponent<ManipulableBody>();
+                Assert.That(_bodies[i].ConfigureData(_data), Is.True);
+            }
+            Set(_layout, "_bodyTemplates", _bodies);
+            Transform sentinel = Child("Plantilla Centinela", false).transform;
+            sentinel.SetParent(_templates.transform);
+            sentinel.SetPositionAndRotation(Origin + new Vector3(-7.5f, 0, -4.6f), Quaternion.Euler(0, 49, 0));
+            Set(_layout, "_sentinelTemplate", sentinel);
+            _patrol = new[] { Child("P0").transform, Child("P1").transform, Child("P2").transform };
+            for (int i = 0; i < _patrol.Length; ++i) _patrol[i].position = Origin + Vector3.forward * i * 3;
+            Set(_layout, "_patrolPoints", _patrol);
+            _volume = Child("Volumen").AddComponent<BoxCollider>();
+            _volume.transform.position = Origin;
+            _volume.size = new Vector3(30, 30, 30);
+            _volume.isTrigger = true;
+            _pit = Child("Foso").AddComponent<BoxCollider>();
+            _pit.transform.position = Origin + new Vector3(0, -5, 6);
+            _pit.size = new Vector3(5, 2, 4);
+            _pit.isTrigger = true;
+            Set(_layout, "_playableVolume", _volume);
+            Set(_layout, "_neutralizationZones", new[] { _pit });
+            Set(_layout, "_fallZones", new[] { _pit });
+            Set(_layout, "_spawnPoints", new[] { Child("A").transform, Child("B").transform, Child("C").transform });
+            UnityEngine.Physics.SyncTransforms();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_world) _world.GetType().GetMethod("OnDisable", PrivateInstance).Invoke(_world, null);
+            Object.DestroyImmediate(_root);
+            Object.DestroyImmediate(_data);
+            if (_sentinelData) Object.DestroyImmediate(_sentinelData);
+            UnityEngine.Physics.SyncTransforms();
+        }
+
+        private object Body(int index)
+        {
+            object[] args = { index, null };
+            Assert.That((bool)Call(_layout, "TryGetBody", args), Is.True);
+            return args[1];
+        }
+
+        private ManipulableBody Target()
+        {
+            var go = Child("Instancia");
+            go.transform.position = Origin + new Vector3(-10, 10, -10);
+            go.AddComponent<BoxCollider>();
+            go.AddComponent<Rigidbody>().useGravity = false;
+            return go.AddComponent<ManipulableBody>();
+        }
+
+        [Test]
+        public void InactiveTemplatesYieldFiveEntriesWithTheirPoseScaleMassAndData()
+        {
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.True);
+            Assert.That(Property<int>(_layout, "BodyCount"), Is.EqualTo(5));
+            for (int i = 0; i < 5; ++i)
+            {
+                object entry = Body(i);
+                Assert.That(Entry<float>(entry, "Mass"), Is.EqualTo(Masses[i]));
+                Assert.That(Entry<Vector3>(entry, "Scale"), Is.EqualTo(Vector3.one * Scales[i]).Using(Vector3EqualityComparer.Instance));
+                Assert.That(Entry<ManipulableData>(entry, "Data"), Is.SameAs(_data));
+                Pose pose = Entry<Pose>(entry, "Pose");
+                Assert.That(pose.position, Is.EqualTo(_bodies[i].transform.position));
+                Assert.That(pose.rotation, Is.EqualTo(_bodies[i].transform.rotation));
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void SameIndexAppliesSameConfigurationToLateOrRecreatedInstances(int index)
+        {
+            foreach (ManipulableBody target in new[] { Target(), Target() })
+            {
+                Vector3 replicatedPosition = target.transform.position;
+                Assert.That((bool)Call(_layout, "TryApplyBody", index, target), Is.True);
+                Assert.That(target.transform.position, Is.EqualTo(replicatedPosition), "La entrada tardía conserva la pose viva replicada.");
+                Assert.That(target.transform.localScale, Is.EqualTo(Vector3.one * Scales[index]).Using(Vector3EqualityComparer.Instance));
+                Assert.That(target.GetComponent<Rigidbody>().mass, Is.EqualTo(Masses[index]));
+                Assert.That(target.Data, Is.SameAs(_data));
+            }
+        }
+
+        [TestCase(-1)]
+        [TestCase(5)]
+        public void InvalidIndexLeavesTargetUntouched(int index)
+        {
+            ManipulableBody target = Target();
+            Assert.That((bool)Call(_layout, "TryApplyBody", index, target), Is.False);
+            Assert.That(target.transform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(target.GetComponent<Rigidbody>().mass, Is.EqualTo(1f));
+            Assert.That(target.Data, Is.Null);
+        }
+
+        [Test]
+        public void CatalogKeepsInitialDesignForRestartAndCannotReconfigureARegisteredBody()
+        {
+            Pose original = Entry<Pose>(Body(4), "Pose");
+            _bodies[4].transform.position += Vector3.right * 10;
+            _bodies[4].transform.localScale = Vector3.one;
+            _bodies[4].GetComponent<Rigidbody>().mass = 1;
+            Assert.That(Entry<Pose>(Body(4), "Pose").position, Is.EqualTo(original.position));
+            Assert.That(Entry<float>(Body(4), "Mass"), Is.EqualTo(60));
+            Assert.That(Entry<Vector3>(Body(4), "Scale"), Is.EqualTo(Vector3.one * 2).Using(Vector3EqualityComparer.Instance));
+            var target = Target();
+            using var registry = new ManipulationRegistry();
+            registry.Register(target);
+            Assert.That((bool)Call(_layout, "TryApplyBody", 4, target), Is.False);
+            Assert.That(target.Data, Is.Null);
+        }
+
+        [Test]
+        public void MissingOrDuplicateSourceMakesLayoutIncomplete()
+        {
+            _bodies[4] = _bodies[0];
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.False);
+            _bodies[4] = null;
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.False);
+        }
+
+        private RaycastManipulationWorld ConfigureWorld()
+        {
+            GameObject go = Child("Mundo físico", false);
+            var raycast = go.AddComponent<RaycastManipulationWorld>();
+            _world = go.AddComponent(NetType("NetPhysicsWorld"));
+            Set(_world, "_world", raycast);
+            Set(_world, "_layout", _layout);
+            _world.GetType().GetMethod("OnEnable", PrivateInstance).Invoke(_world, null);
+            return raycast;
+        }
+
+        [Test]
+        public void PhysicsWorldPassesRealFallZonesAndExplicitVolumeToRulesAndRecovery()
+        {
+            var raycast = ConfigureWorld();
+            var decoy = _world.gameObject.AddComponent<BoxCollider>();
+            decoy.size = Vector3.one;
+            Assert.That(raycast.GetType().GetField("_playableVolume", PrivateInstance).GetValue(raycast), Is.SameAs(_volume));
+            Assert.That(Property<Bounds>(_world, "PlayableBounds"), Is.EqualTo(_volume.bounds));
+            Assert.That((bool)Call(_world, "HasFallen", _pit.bounds.center, -10000f), Is.True, "Foso dentro del volumen y sobre la altura mínima.");
+            Assert.That((bool)Call(_world, "HasFallen", Origin, -10000f), Is.False);
+            Assert.That((bool)Call(_world, "HasFallen", Origin + Vector3.right * 16, -10000f), Is.True);
+            _pit.transform.position += Vector3.right * 10;
+            UnityEngine.Physics.SyncTransforms();
+            Assert.That(Property<Bounds[]>(_world, "FallBounds")[0], Is.EqualTo(_pit.bounds));
+        }
+
+        private SentinelController Sentinel()
+        {
+            GameObject go = Child("Centinela", false);
+            go.transform.position = Origin + Vector3.forward * 4;
+            go.layer = 10;
+            go.AddComponent<NavMeshAgent>().enabled = false;
+            go.AddComponent<Rigidbody>().mass = 60;
+            go.AddComponent<BoxCollider>();
+            go.AddComponent<ManipulableBody>(); // Sin datos de recuperación de cajas, igual que el prefab.
+            var controller = go.AddComponent<SentinelController>();
+            _sentinelData = ScriptableObject.CreateInstance<SentinelData>();
+            Set(_sentinelData, "_occluderMask", (LayerMask)1);
+            Set(controller, "_data", _sentinelData);
+            Set(controller, "_entityId", 1000UL);
+            Set(controller, "_patrolPoints", _patrol);
+            go.SetActive(true);
+            controller.GetType().GetMethod("Awake", PrivateInstance).Invoke(controller, null);
+            Assert.That((bool)Call(_layout, "ConfigureSentinel", controller), Is.True);
+            return controller;
+        }
+
+        [Test]
+        public void ScenePatrolInitialPoseAndPitReplacePrefabDesignAndNeutralizeByFall()
+        {
+            var sentinel = Sentinel();
+            Assert.That(sentinel.GetType().GetField("_patrolPoints", PrivateInstance).GetValue(sentinel), Is.EqualTo(_patrol));
+            Assert.That(sentinel.GetType().GetField("_initialPosition", PrivateInstance).GetValue(sentinel),
+                Is.EqualTo(Property<Pose>(_layout, "SentinelPose").position));
+            NeutralizationCause? cause = null;
+            sentinel.Neutralized += change => cause = change.Cause;
+            sentinel.GetComponent<Rigidbody>().position = _pit.bounds.center;
+            UnityEngine.Physics.SyncTransforms();
+            sentinel.Simulate(new SimulationStep(1, 0.02f, 0.02));
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Neutralized));
+            Assert.That(cause, Is.EqualTo(NeutralizationCause.Fall));
+        }
+
+        [TestCase(ManipulationCapabilities.Push)]
+        [TestCase(ManipulationCapabilities.Gravity)]
+        public void RegisteredSentinelCanBeManipulatedThroughLayerTen(ManipulationCapabilities kind)
+        {
+            var sentinel = Sentinel();
+            GameObject go = Child("Raycast");
+            var raycast = go.AddComponent<RaycastManipulationWorld>();
+            Set(raycast, "_targetLayers", (LayerMask)(1 << 10));
+            using var registry = new ManipulationRegistry();
+            raycast.Initialize(registry);
+            var id = registry.Register(sentinel.GetComponent<ManipulableBody>());
+            UnityEngine.Physics.SyncTransforms();
+            var query = new TargetQuery(Origin, Vector3.forward, 10, kind);
+            var manipulation = new ValidatedManipulation(new CommandId(new PlayerId(1), 1, 1), id, query,
+                sentinel.transform.position, 80, 12, 80, 0, duration: 5,
+                gravityFactor: -0.15f, maxRiseSpeed: 0.5f, additionalDamping: 0.1f);
+            Assert.That(raycast.Apply(manipulation).Accepted, Is.True);
+            Assert.That(sentinel.State, Is.EqualTo(SentinelState.Manipulated));
+            Assert.That(sentinel.GetComponent<Rigidbody>().isKinematic, Is.False);
+            raycast.Release();
+        }
+    }
+}

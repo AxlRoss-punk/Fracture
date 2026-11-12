@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 7083011215213533883}
   - component: {fileID: 2003229675509337956}
   - component: {fileID: 107755755736939807}
+  - component: {fileID: 2806694613286029398}
   m_Layer: 8
   m_Name: Caja_Red
   m_TagString: Untagged
@@ -232,3 +233,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2c878d73169b63442a41d9a566e4c011, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetManipulableBody
+  _CatalogId: 0
+--- !u!208 &2806694613286029398
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4524112956771810507}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 1
+  m_Extents: {x: 0.5, y: 0.5, z: 0.5}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 1
+  m_Center: {x: 0, y: 0, z: 0}
+  m_TimeToStationary: 0.5

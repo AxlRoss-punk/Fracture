@@ -16,6 +16,9 @@ namespace Fracture.Physics
         private ManipulationRegistry _registry;
         public event Action<BodyRecovered> BodyRecovered;
 
+        /// <summary>F3-08b: el límite de recuperación procede de la misma disposición que la vida en red.</summary>
+        public void SetPlayableVolume(BoxCollider volume) => _playableVolume = volume;
+
         public void Initialize(ManipulationRegistry registry)
         {
             if (registry == null)

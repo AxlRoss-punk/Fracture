@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Fracture.AI;
 using Fracture.Contracts;
+using Fracture.Physics;
 using Fusion;
 using UnityEngine;
 using UnityEngine.AI;
@@ -12,7 +13,7 @@ namespace Fracture.Networking.FusionAdapter
     /// neutralización) con los avatares como objetivos; los clientes solo reciben pose (NetworkTransform) y estado.
     /// -fracture-report registra los cambios de estado.
     /// </summary>
-    [RequireComponent(typeof(SentinelController))]
+    [RequireComponent(typeof(SentinelController), typeof(ManipulableBody))]
     public sealed class NetSentinel : NetworkBehaviour
     {
         /// <summary>Centinelas vivos en esta instancia (el host los usa para el alcance y el olvido de objetivos).</summary>
@@ -32,7 +33,19 @@ namespace Fracture.Networking.FusionAdapter
             All.Add(_controller);
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
-            if (HasStateAuthority) return;
+            if (HasStateAuthority)
+            {
+                NetPhysicsWorld world = NetPhysicsWorld.Instance;
+                if (world != null && world.Layout != null && !world.Layout.ConfigureSentinel(_controller))
+                {
+                    Debug.LogError("[Red] No se pudo aplicar la patrulla y las zonas del laboratorio al Centinela.", this);
+                    _controller.enabled = false;
+                    return;
+                }
+                // F3-08b: capa 10 y máscara 1280 no bastan; Query exige pertenecer al registro del host.
+                world?.Register(GetComponent<ManipulableBody>());
+                return;
+            }
             // Los clientes no simulan: sin navegación, sin cerebro, cuerpo cinemático.
             _controller.enabled = false;
             NavMeshAgent agent = GetComponent<NavMeshAgent>();
@@ -58,7 +71,11 @@ namespace Fracture.Networking.FusionAdapter
             Neutralized = _controller.State == SentinelState.Neutralized;
         }
 
-        public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(_controller);
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            if (HasStateAuthority) NetPhysicsWorld.Instance?.Unregister(GetComponent<ManipulableBody>());
+            All.Remove(_controller);
+        }
 
         private float _nextReport;
 

@@ -45,8 +45,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             public bool IsPoseFree(PlayerId player, in Pose pose)
                 // Relevo A2 (D-016): Avatar_Red tiene altura 2, radio 0,5 y se coloca a 1,1 m de los pies.
-                => !UnityEngine.Physics.CheckCapsule(pose.position + Vector3.up * 0.6f, pose.position + Vector3.up * 1.6f, 0.5f,
-                ~0, QueryTriggerInteraction.Ignore); // los volúmenes de checkpoint y salida son triggers: no bloquean
+                => NetSpawnSelection.IsFree(pose); // triggers de checkpoint/salida no bloquean
         }
 
         public override void Spawned()
@@ -123,8 +122,7 @@ namespace Fracture.Networking.FusionAdapter
                 foreach (SentinelController sentinel in NetSentinel.All)
                     if (sentinel != null && sentinel.CanCatchTarget(transform, center)) { caught = true; break; }
             NetPhysicsWorld world = NetPhysicsWorld.Instance;
-            bool fallen = world != null && PlayerFallRules.HasFallen(center, world.PlayableBounds,
-                System.Array.Empty<Bounds>(), _lifeData.MinimumHeight);
+            bool fallen = world != null && world.HasFallen(center, _lifeData.MinimumHeight);
             if (fallen || caught) _life.TryDown(fallen ? PlayerDownedCause.Fall : PlayerDownedCause.Sentinel, step);
         }
 
@@ -139,7 +137,7 @@ namespace Fracture.Networking.FusionAdapter
             ulong generation = _life.Generation;
             // El origen del avatar está en el centro de la cápsula (1,1 m sobre los pies).
             var controller = GetComponent<NetworkCharacterController>();
-            controller.Teleport(pose.position + Vector3.up * 1.1f, pose.rotation);
+            controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
             controller.Velocity = Vector3.zero; // la reaparición no hereda el movimiento anterior
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);

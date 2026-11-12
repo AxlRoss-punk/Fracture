@@ -35,6 +35,8 @@ namespace Fracture.Networking.FusionAdapter
         /// <summary>Habilidad elegida en este equipo (el HUD local la resalta).</summary>
         public static AbilityKind LocalSelectedAbility { get; private set; } = AbilityKind.Push;
         private readonly Vector3 _spawnOrigin;
+        private readonly NetWorldLayout _layout;
+        private readonly List<PlayerRef> _pendingPlayers = new List<PlayerRef>();
         private readonly Dictionary<PlayerRef, NetworkObject> _avatars = new Dictionary<PlayerRef, NetworkObject>();
         private readonly bool _autoWalk;
         private float _yaw;
@@ -43,8 +45,9 @@ namespace Fracture.Networking.FusionAdapter
 
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null,
             NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default,
-            NetworkObject missionStatePrefab = null)
+            NetworkObject missionStatePrefab = null, NetWorldLayout layout = null)
         {
+            _layout = layout;
             _missionStatePrefab = missionStatePrefab;
             _sentinelPrefab = sentinelPrefab;
             _sentinelPosition = sentinelPosition;
@@ -90,17 +93,18 @@ namespace Fracture.Networking.FusionAdapter
             _subscribed = false;
         }
 
-        // Elige la primera plaza libre (cápsula sin solapar) para no superponer cuerpos (D-016, simplificado).
-        private Vector3 FreeSpawn(int playerId)
+        // F3-08b: las poses de escena son de pies; runner.Spawn recibe el centro de Avatar_Red.
+        private bool FreeSpawn(int playerId, out Pose pose)
         {
+            UnityEngine.Physics.SyncTransforms();
+            if (_layout != null)
+                return NetSpawnSelection.TrySelect(_layout.CaptureSpawnPoses(), (playerId - 1) & 1, NetSpawnSelection.IsFree, out pose);
+            // Respaldo de Sala_Prueba_Red, con la misma comprobación y sin devolver una pose ocupada.
             float first = playerId % 2 == 0 ? 1.5f : -1.5f;
             float[] offsets = { first, -first, first * 3f, -first * 3f, 0f };
-            foreach (float offset in offsets)
-            {
-                Vector3 candidate = _spawnOrigin + new Vector3(offset, 0f, 0f);
-                if (!UnityEngine.Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.5f, 0.5f, ~0, QueryTriggerInteraction.Ignore)) return candidate;
-            }
-            return _spawnOrigin + new Vector3(first, 0f, 0f);
+            var poses = new Pose[offsets.Length];
+            for (int i = 0; i < poses.Length; ++i) poses[i] = new Pose(_spawnOrigin + Vector3.right * offsets[i], Quaternion.identity);
+            return NetSpawnSelection.TrySelect(poses, 0, NetSpawnSelection.IsFree, out pose);
         }
 
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
@@ -113,7 +117,7 @@ namespace Fracture.Networking.FusionAdapter
                 runner.Disconnect(player);
                 return;
             }
-            if (!_boxesSpawned && _boxPrefab != null && _boxPositions != null)
+            if (!_boxesSpawned)
             {
                 _boxesSpawned = true;
                 NetPhysicsWorld.Instance?.RestartForNewSession(); // relojes y registro nuevos antes de crear las cajas
@@ -122,14 +126,56 @@ namespace Fracture.Networking.FusionAdapter
                 SpawnWorld(runner);
                 if (_missionStatePrefab != null) runner.Spawn(_missionStatePrefab, Vector3.zero, Quaternion.identity);
             }
-            _avatars[player] = runner.Spawn(_prefab, FreeSpawn(player.PlayerId), Quaternion.identity, player);
+            if (!_avatars.ContainsKey(player) && !_pendingPlayers.Contains(player)) _pendingPlayers.Add(player);
+            TrySpawnPending(runner);
+        }
+
+        /// <summary>Gateway reintenta las entradas bloqueadas. No reinicia el mundo para una entrada tardía (D-029).</summary>
+        public void TrySpawnPending(NetworkRunner runner)
+        {
+            if (!runner.IsServer || _pendingPlayers.Count == 0) return;
+            for (int i = _pendingPlayers.Count - 1; i >= 0; --i)
+            {
+                PlayerRef player = _pendingPlayers[i];
+                NetMissionWorld mission = NetMissionWorld.Instance;
+                if (mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)
+                {
+                    if (!mission.IsRestarting)
+                    {
+                        _pendingPlayers.RemoveAt(i);
+                        if (player != runner.LocalPlayer) runner.Disconnect(player);
+                    }
+                    continue;
+                }
+                if (!FreeSpawn(player.PlayerId, out Pose pose)) continue;
+                _avatars[player] = runner.Spawn(_prefab, NetSpawnSelection.AvatarPosition(pose), pose.rotation, player);
+                _pendingPlayers.RemoveAt(i);
+            }
         }
 
         // Cajas y Centinela: se crean al empezar y se recrean al reiniciar la misión (el estado de misión persiste).
         private void SpawnWorld(NetworkRunner runner)
         {
-            foreach (Vector3 boxPosition in _boxPositions) _worldObjects.Add(runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity));
-            if (_sentinelPrefab != null && !_noSentinel) _worldObjects.Add(runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity));
+            if (_boxPrefab != null)
+            {
+                if (_layout != null)
+                {
+                    for (int i = 0; i < _layout.BodyCount; ++i)
+                    {
+                        int index = i;
+                        if (!_layout.TryGetBody(index, out NetWorldLayout.BodyEntry entry)) continue;
+                        _worldObjects.Add(runner.Spawn(_boxPrefab, entry.Pose.position, entry.Pose.rotation,
+                            onBeforeSpawned: (r, obj) => obj.GetComponent<NetManipulableBody>().CatalogId = index + 1));
+                    }
+                }
+                else if (_boxPositions != null)
+                    foreach (Vector3 boxPosition in _boxPositions) _worldObjects.Add(runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity));
+            }
+            if (_sentinelPrefab != null && !_noSentinel)
+            {
+                Pose pose = _layout != null ? _layout.SentinelPose : new Pose(_sentinelPosition, Quaternion.identity);
+                _worldObjects.Add(runner.Spawn(_sentinelPrefab, pose.position, pose.rotation));
+            }
         }
 
         private void RestartWorld()
@@ -143,6 +189,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
+            _pendingPlayers.Remove(player);
             if (!runner.IsServer || !_avatars.TryGetValue(player, out NetworkObject avatar)) return;
             if (avatar != null) runner.Despawn(avatar);
             _avatars.Remove(player);
@@ -192,6 +239,7 @@ namespace Fracture.Networking.FusionAdapter
         public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
         {
             _avatars.Clear();
+            _pendingPlayers.Clear();
             NetMissionWorld.WorldRestartRequested -= RestartWorld;
             _hostRunner = null;
             Unsubscribe();

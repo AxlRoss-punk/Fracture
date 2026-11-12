@@ -27,6 +27,15 @@ namespace Fracture.Physics
         public EntityId Id { get; private set; }
         // El respaldo conserva prefabs de F1-04; la recuperación requiere datos válidos asignados.
         public ManipulationCapabilities Capabilities => _data ? _data.Capabilities : _capabilities;
+        public ManipulableData Data => _data;
+
+        /// <summary>F3-08b: datos de la plantilla de escena, antes de registrar el cuerpo de red.</summary>
+        public bool ConfigureData(ManipulableData data)
+        {
+            if (_registry != null || !data || !data.IsValid) return false;
+            _data = data;
+            return true;
+        }
 
         internal bool BelongsTo(ManipulationRegistry registry) => _registry == registry;
         internal bool IsRegistered => _registry != null;

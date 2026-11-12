@@ -1,5 +1,6 @@
 using System;
 using Fracture.Contracts;
+using Fracture.Gameplay;
 using Fracture.Physics;
 using UnityEngine;
 
@@ -13,6 +14,7 @@ namespace Fracture.Networking.FusionAdapter
     public sealed class NetPhysicsWorld : MonoBehaviour
     {
         [SerializeField] private RaycastManipulationWorld _world;
+        [SerializeField] private NetWorldLayout _layout;
         private ManipulationRegistry _registry;
         private ulong _lastTick;
         private bool _hasTick;
@@ -20,13 +22,27 @@ namespace Fracture.Networking.FusionAdapter
         public static NetPhysicsWorld Instance { get; private set; }
         public IManipulationWorld World => _world;
         public bool IsReady => _registry != null;
-        /// <summary>Volumen jugable (hijo BoxCollider); fuera de él, el jugador cae (F3-06c).</summary>
-        public Bounds PlayableBounds { get { var volume = GetComponentInChildren<BoxCollider>(); return volume != null ? volume.bounds : new Bounds(Vector3.zero, Vector3.one * 1000f); } }
+        public NetWorldLayout Layout => _layout;
+        /// <summary>F3-08b: volumen explícito del laboratorio; la búsqueda de hijo queda solo para la Sala.</summary>
+        public Bounds PlayableBounds
+        {
+            get
+            {
+                if (_layout != null) return _layout.PlayableBounds;
+                var volume = GetComponentInChildren<BoxCollider>();
+                return volume != null ? volume.bounds : new Bounds(Vector3.zero, Vector3.one * 1000f);
+            }
+        }
+        public Bounds[] FallBounds => _layout != null ? _layout.FallBounds : Array.Empty<Bounds>();
+
+        public bool HasFallen(Vector3 center, float minimumHeight)
+            => PlayerFallRules.HasFallen(center, PlayableBounds, FallBounds, minimumHeight);
 
         private void OnEnable()
         {
             if (_world == null) { Debug.LogError("NetPhysicsWorld requiere un RaycastManipulationWorld.", this); enabled = false; return; }
             Instance = this;
+            if (_layout != null) _world.SetPlayableVolume(_layout.PlayableVolume);
             _registry = new ManipulationRegistry();
             _world.Initialize(_registry);
         }

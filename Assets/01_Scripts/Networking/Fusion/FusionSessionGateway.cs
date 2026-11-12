@@ -28,11 +28,14 @@ namespace Fracture.Networking.FusionAdapter
         [Tooltip("Estado de misión replicado (F3-06b); lo crea el host.")]
         [SerializeField] private NetworkObject _missionStatePrefab;
         [SerializeField] private Vector3 _spawnOrigin = new Vector3(0f, 0.5f, 0f);
+        [Tooltip("Diseño compartido del laboratorio. Vacío conserva el banco Sala_Prueba_Red.")]
+        [SerializeField] private NetWorldLayout _layout;
 
         private GameObject _runnerObject;
         private NetworkRunner _runner;
         private Task _closeTask;
         private int _operation;
+        private PlayerSyncCallbacks _players;
         private SessionSnapshot _current = new SessionSnapshot(SessionState.Inactive, SessionRole.None, string.Empty, 0);
 
         public SessionSnapshot Current => _current;
@@ -46,6 +49,12 @@ namespace Fracture.Networking.FusionAdapter
         private async void Begin(SessionRequest request, SessionRole role)
         {
             if (!request.IsValid || _current.State != SessionState.Inactive || _runner != null || _closeTask != null) return;
+            NetWorldLayout physicsLayout = NetPhysicsWorld.Instance != null ? NetPhysicsWorld.Instance.Layout : null;
+            if (_layout != physicsLayout || (_layout != null && !_layout.IsComplete))
+            {
+                Debug.LogError("[Red] La disposición debe estar completa y ser la misma en el gateway y NetPhysicsWorld.", this);
+                return;
+            }
             int operation = ++_operation;
 
             // Se prepara antes de notificar: un suscriptor puede cancelar desde el propio evento.
@@ -54,7 +63,12 @@ namespace Fracture.Networking.FusionAdapter
             _runner = runner;
             runner.ProvideInput = true;
             runner.AddCallbacks(this);
-            if (_playerPrefab != null) runner.AddCallbacks(new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions, _sentinelPrefab, _sentinelPosition, _missionStatePrefab));
+            if (_playerPrefab != null)
+            {
+                _players = new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions,
+                    _sentinelPrefab, _sentinelPosition, _missionStatePrefab, _layout);
+                runner.AddCallbacks(_players);
+            }
             var args = new StartGameArgs
             {
                 GameMode = role == SessionRole.Host ? GameMode.Host : GameMode.Client,
@@ -87,6 +101,12 @@ namespace Fracture.Networking.FusionAdapter
         public Task RequestLeaveAsync() => RequestLeaveInternal();
         public async void RequestLeave() => await RequestLeaveInternal();
 
+        // F3-08b: si todas las poses estaban ocupadas, esperar a una libre sin inventar otra aparición.
+        private void Update()
+        {
+            if (_runner != null && _runner.IsRunning && _runner.IsServer) _players?.TrySpawnPending(_runner);
+        }
+
         private Task RequestLeaveInternal()
         {
             if (_current.State == SessionState.Inactive || _current.State == SessionState.Closing)
@@ -111,6 +131,7 @@ namespace Fracture.Networking.FusionAdapter
             GameObject runnerObject = _runnerObject;
             _runner = null;
             _runnerObject = null;
+            _players = null;
             try
             {
                 if (runner != null) await runner.Shutdown();
