@@ -19,6 +19,8 @@ namespace Fracture.Networking.FusionAdapter
         private readonly Dictionary<PlayerRef, NetworkObject> _avatars = new Dictionary<PlayerRef, NetworkObject>();
         private readonly bool _autoWalk;
         private float _yaw;
+        private float _pendingMouseX;
+        private bool _subscribed;
 
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin)
         {
@@ -26,14 +28,41 @@ namespace Fracture.Networking.FusionAdapter
             _spawnOrigin = spawnOrigin;
             foreach (string argument in Environment.GetCommandLineArgs())
                 if (argument == "-fracture-autowalk") _autoWalk = true;
+            // El ratón se acumula en cada actualización del Input System, no solo cuando Fusion pide entrada.
+            InputSystem.onAfterUpdate += AccumulateMouse;
+            _subscribed = true;
+        }
+
+        private void AccumulateMouse()
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse != null && mouse.rightButton.isPressed) _pendingMouseX += mouse.delta.ReadValue().x * 0.15f;
+        }
+
+        private void Unsubscribe()
+        {
+            if (!_subscribed) return;
+            InputSystem.onAfterUpdate -= AccumulateMouse;
+            _subscribed = false;
+        }
+
+        // Elige la primera plaza libre (cápsula sin solapar) para no superponer cuerpos (D-016, simplificado).
+        private Vector3 FreeSpawn(int playerId)
+        {
+            float first = playerId % 2 == 0 ? 1.5f : -1.5f;
+            float[] offsets = { first, -first, first * 3f, -first * 3f, 0f };
+            foreach (float offset in offsets)
+            {
+                Vector3 candidate = _spawnOrigin + new Vector3(offset, 0f, 0f);
+                if (!Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.5f, 0.5f)) return candidate;
+            }
+            return _spawnOrigin + new Vector3(first, 0f, 0f);
         }
 
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             if (!runner.IsServer || _prefab == null) return;
-            // Dos plazas separadas 3 m para que no se superpongan (D-016 simplificado).
-            Vector3 position = _spawnOrigin + new Vector3((player.PlayerId % 2 == 0 ? 1.5f : -1.5f), 0f, 0f);
-            _avatars[player] = runner.Spawn(_prefab, position, Quaternion.identity, player);
+            _avatars[player] = runner.Spawn(_prefab, FreeSpawn(player.PlayerId), Quaternion.identity, player);
         }
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
@@ -48,7 +77,8 @@ namespace Fracture.Networking.FusionAdapter
             var data = new NetPlayerInput();
             Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
-            if (mouse != null && mouse.rightButton.isPressed) _yaw += mouse.delta.ReadValue().x * 0.15f;
+            _yaw += _pendingMouseX;
+            _pendingMouseX = 0f;
             data.Yaw = _yaw;
             if (keyboard != null)
             {
@@ -63,7 +93,7 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
-        public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) { _avatars.Clear(); }
+        public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) { _avatars.Clear(); Unsubscribe(); }
         public void OnConnectedToServer(NetworkRunner runner) { }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }

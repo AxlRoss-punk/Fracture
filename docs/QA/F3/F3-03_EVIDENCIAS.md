@@ -25,3 +25,5 @@ Evidencia: `evidencias/01_F3-03_cliente.log` (registro del cliente). Instancias 
 | Cliente llega antes de que el host cree la sala | `SessionNotFound` correcto (sala inexistente probada) |
 | EditMode | 856/856, consola sin errores |
 **No verificado:** que el cliente vea moverse al host (el host no se movió), entrada real con teclado y ratón (solo `-fracture-autowalk`), desincronización bajo latencia, salto, dos equipos distintos.
+
+**Revisión de Codex de F3-04 (D-019): 6 hallazgos aplicados** — el host sigue simulando con intención neutra si falta o es inválida la entrada (la gravedad no se detiene); el yaw se aplica después de `Move` y se acota a 0–360°; el salto usa flanco (`WasPressed`) y no estado mantenido; el ratón se acumula en cada actualización del Input System; el nacimiento elige una plaza libre (cápsula sin solapar). Reprobado con host (Editor) y cliente (build, `-fracture-autowalk`): avatar del cliente z 36,7 en el host con orientación 0°; avatar del host quieto en (-1,5; 1,08; 0); EditMode 856/856 (`evidencias/04_F3-04_cliente_corregido.log`). Sin verificar aún: el cliente viendo moverse al host y entrada real de teclado/ratón.

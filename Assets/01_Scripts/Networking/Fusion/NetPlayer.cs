@@ -23,6 +23,7 @@ namespace Fracture.Networking.FusionAdapter
         public static readonly Color ClientColor = new Color(1f, 0.55f, 0.15f);
 
         [Networked] public float Yaw { get; set; }
+        [Networked] private NetworkButtons PreviousButtons { get; set; }
 
         public override void Spawned()
         {
@@ -40,15 +41,27 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void FixedUpdateNetwork()
         {
-            if (!GetInput(out NetPlayerInput input)) return;
-            Vector2 move = Vector2.ClampMagnitude(input.Move, 1f);
-            if (!float.IsFinite(move.x) || !float.IsFinite(move.y) || !float.IsFinite(input.Yaw)) return; // el host no confía en el cliente
-            Yaw = input.Yaw;
+            // El host sigue simulando siempre (gravedad incluida): entrada ausente o inválida = intención neutra.
+            Vector2 move = Vector2.zero;
+            bool sprint = false, jumpPressed = false;
+            if (GetInput(out NetPlayerInput input))
+            {
+                bool valid = float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
+                if (valid)
+                {
+                    move = Vector2.ClampMagnitude(input.Move, 1f);
+                    Yaw = Mathf.Repeat(input.Yaw, 360f); // rango acotado
+                    sprint = input.Buttons.IsSet(NetPlayerInput.ButtonSprint);
+                    jumpPressed = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonJump);
+                }
+                PreviousButtons = input.Buttons;
+            }
+
+            _controller.maxSpeed = sprint ? _runSpeed : _walkSpeed;
+            _controller.Move(Quaternion.Euler(0f, Yaw, 0f) * new Vector3(move.x, 0f, move.y));
+            if (jumpPressed) _controller.Jump();
+            // Después de Move: el controlador gira hacia el desplazamiento; la pose replicada debe seguir al yaw.
             transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
-            _controller.maxSpeed = input.Buttons.IsSet(NetPlayerInput.ButtonSprint) ? _runSpeed : _walkSpeed;
-            Vector3 direction = transform.rotation * new Vector3(move.x, 0f, move.y);
-            _controller.Move(direction);
-            if (input.Buttons.IsSet(NetPlayerInput.ButtonJump)) _controller.Jump();
         }
 
         private void LateUpdate()
