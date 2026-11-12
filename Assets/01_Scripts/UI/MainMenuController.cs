@@ -39,6 +39,12 @@ namespace Fracture.UI
             BuildUi();
             // QA sin clic: -fracture-host <sala> | -fracture-join <sala> saltan directamente a la sala cooperativa
             string[] args = _qaArgsUsed ? new string[0] : System.Environment.GetCommandLineArgs();
+            if (!_qaArgsUsed && System.Array.IndexOf(args, "-fracture-individual") >= 0)
+            {
+                _qaArgsUsed = true; // QA (F4-05): entra directo a la misión individual
+                SceneManager.LoadScene(_individualScene);
+                return;
+            }
             for (int i = 0; i < args.Length - 1; i++)
             {
                 SessionRole role = args[i] == "-fracture-host" ? SessionRole.Host : args[i] == "-fracture-join" ? SessionRole.Client : SessionRole.None;

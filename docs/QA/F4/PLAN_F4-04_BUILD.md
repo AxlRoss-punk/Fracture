@@ -32,7 +32,7 @@ Ejecutar con teclado y ratón reales, primero sin Unity abierto y después en un
 
 ## Registros y cierre
 
-- [ ] Conservar `Player.log` de **cada proceso** antes de iniciar otro. Ruta Windows por defecto: `%USERPROFILE%\AppData\LocalLow\<companyName>\<productName>\Player.log`; los ajustes actuales indican `AxlRoss\FRACTURE`, mientras la guía antigua F3-07 cita `DefaultCompany\Fracture`. Confirmar la ruta del paquete que realmente se ejecuta.
+- [ ] Conservar `Player.log` de **cada proceso** antes de iniciar otro. Ruta Windows por defecto: `%USERPROFILE%\AppData\LocalLow\<companyName>\<productName>\Player.log`; los ajustes actuales indican `AxlRoss\FRACTURE`, mientras la guía antigua F3-07 cita `AxlRoss\FRACTURE`. Confirmar la ruta del paquete que realmente se ejecuta.
 - [ ] Para dos procesos en el mismo PC, usar rutas `-logFile` distintas y anotarlas; no aceptar un log sobrescrito como evidencia de ambos roles. Reservar `-fracture-report` para diagnóstico y consignarlo; los argumentos automáticos no sustituyen clics reales.
 - [ ] Archivar captura, logs, guía y resumen en `docs/QA/F4/evidencias/`, con fecha, equipo, rol, commit y hash del paquete. No registrar el App ID.
 - [ ] Registrar cada B-01..B-10 como aprobado/fallido/no verificado. F4-04 solo puede cerrarse tras ejecución observada del paquete; FPS y asignaciones se auditan con [F4-05](PLAN_F4-05_AUDITORIA.md).

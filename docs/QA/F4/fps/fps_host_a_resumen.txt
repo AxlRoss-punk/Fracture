@@ -1,0 +1,1 @@
+etiqueta=host_a escena=Sala_Prueba_Red N=39656 duracion_s=60.000 fps_medio=660.9 peor_ms=11.95 fps_min=83.7 p99_ms=2.59 frames_mas_20ms=0 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720

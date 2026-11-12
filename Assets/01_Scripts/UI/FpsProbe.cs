@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Fracture.UI
+{
+    /// <summary>
+    /// Sonda de rendimiento para el ejecutable (F4-05). Solo se activa con -fracture-fps &lt;segundos&gt;; si no, se
+    /// destruye y no cuesta nada. Tras un calentamiento (-fracture-fps-warmup, 10 s por defecto) registra cada frame
+    /// (Time.unscaledDeltaTime) durante la ventana pedida y escribe un CSV y un resumen en la carpeta del registro
+    /// (Application.persistentDataPath) con N, duración, FPS medio, peor frame, p99 y frames &gt; 20 ms. Las pérdidas de
+    /// foco se cuentan y marcan la ventana como no válida. Sobrevive a los cambios de escena.
+    /// </summary>
+    public sealed class FpsProbe : MonoBehaviour
+    {
+        private float _window, _warmup = 10f;
+        private float _elapsedWarmup, _elapsed;
+        private bool _measuring, _done;
+        private int _focusLosses;
+        private readonly List<float> _deltas = new List<float>(20000);
+        private string _label = "fps";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Boot()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            float window = 0f, warmup = 10f;
+            string label = "fps";
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == "-fracture-fps") float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out window);
+                if (args[i] == "-fracture-fps-warmup") float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out warmup);
+                if (args[i] == "-fracture-fps-label") label = args[i + 1];
+            }
+            if (window <= 0f) return;
+            var go = new GameObject("FpsProbe");
+            DontDestroyOnLoad(go);
+            var probe = go.AddComponent<FpsProbe>();
+            probe._window = window;
+            probe._warmup = Mathf.Max(0f, warmup);
+            probe._label = label;
+            Debug.Log("[FPS] sonda activa: calentamiento " + probe._warmup + " s, ventana " + window + " s, etiqueta " + label);
+        }
+
+        private void OnApplicationFocus(bool focus) { if (_measuring && !focus) ++_focusLosses; }
+
+        private void Update()
+        {
+            if (_done) return;
+            float delta = Time.unscaledDeltaTime;
+            if (!_measuring)
+            {
+                _elapsedWarmup += delta;
+                if (_elapsedWarmup < _warmup) return;
+                _measuring = true;
+                Debug.Log("[FPS] midiendo en la escena " + SceneManager.GetActiveScene().name);
+                return; // el primer frame de la ventana empieza en el siguiente
+            }
+            _deltas.Add(delta);
+            _elapsed += delta;
+            if (_elapsed >= _window) Finish();
+        }
+
+        private void Finish()
+        {
+            _done = true;
+            int n = _deltas.Count;
+            var sorted = new List<float>(_deltas);
+            sorted.Sort();
+            double duration = 0; float worst = 0f; int over20 = 0;
+            foreach (float d in _deltas) { duration += d; if (d > worst) worst = d; if (d > 0.020f) ++over20; }
+            float p99 = n > 0 ? sorted[Mathf.Clamp(Mathf.CeilToInt(0.99f * n) - 1, 0, n - 1)] : 0f;
+            double mean = duration > 0 ? n / duration : 0;
+            string scene = SceneManager.GetActiveScene().name;
+            string summary = string.Format(CultureInfo.InvariantCulture,
+                "etiqueta={0} escena={1} N={2} duracion_s={3:F3} fps_medio={4:F1} peor_ms={5:F2} fps_min={6:F1} p99_ms={7:F2} frames_mas_20ms={8} perdidas_foco={9} valida={10} vsync={11} target={12} resolucion={13}x{14}",
+                _label, scene, n, duration, mean, worst * 1000f, worst > 0 ? 1f / worst : 0f, p99 * 1000f, over20, _focusLosses,
+                _focusLosses == 0 ? "si" : "no", QualitySettings.vSyncCount, Application.targetFrameRate, Screen.width, Screen.height);
+            Debug.Log("[FPS] " + summary);
+            try
+            {
+                string folder = Application.persistentDataPath;
+                var csv = new StringBuilder("frame,delta_s\n");
+                for (int i = 0; i < n; i++) csv.Append(i).Append(',').Append(_deltas[i].ToString("F6", CultureInfo.InvariantCulture)).Append('\n');
+                File.WriteAllText(Path.Combine(folder, "fps_" + _label + ".csv"), csv.ToString());
+                File.WriteAllText(Path.Combine(folder, "fps_" + _label + "_resumen.txt"), summary + "\n");
+            }
+            catch (IOException exception) { Debug.LogWarning("[FPS] no se pudo escribir el CSV: " + exception.Message); }
+        }
+    }
+}

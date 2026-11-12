@@ -32,7 +32,7 @@ Controles: **WASD** mover · **Shift** correr · **Espacio** saltar · **botón 
 
 ## 5. Latencia y registros
 - El panel muestra **«Latencia»**: RTT actual, mínimo, medio y máximo en ms y el tipo de conexión (Direct / Relay). Anota esas cifras a los 2 minutos de jugar y al final.
-- Cada instancia escribe líneas `[Latencia]` cada 5 s en su registro: en el cliente, `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Fracture\Player.log`; en el host, la consola de Unity (filtra por «Latencia»).
+- Cada instancia escribe líneas `[Latencia]` cada 5 s en su registro: en el cliente, `%USERPROFILE%\AppData\LocalLow\AxlRoss\FRACTURE\Player.log`; en el host, la consola de Unity (filtra por «Latencia»).
 - Copia ambos registros a `docs/QA/F3/evidencias/` (o pásamelos) para el acta.
 
 ## 6. Qué devolverme
