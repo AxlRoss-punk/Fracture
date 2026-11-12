@@ -18,6 +18,8 @@ namespace Fracture.Networking.FusionAdapter
         private bool _firstActivated, _secondActivated, _completed, _downed;
         private uint _restartCount;
         private int _pushReady, _gravityReady;
+        // Relevo 2 R2-05: identidad de vida observada, también cuando Downed no cambia entre snapshots.
+        private int _lifeGeneration;
         private bool _report;
 
         private void Awake()
@@ -48,6 +50,7 @@ namespace Fracture.Networking.FusionAdapter
                 _restartCount = _mission.RestartCount;
                 _firstActivated = _mission.FirstActivated; _secondActivated = _mission.SecondActivated;
                 _completed = _mission.Completed; _downed = life.IsDowned;
+                _lifeGeneration = life.LifeGeneration;
                 _pushReady = abilities.PushReadyTick; _gravityReady = abilities.GravityReadyTick;
                 return;
             }
@@ -55,12 +58,14 @@ namespace Fracture.Networking.FusionAdapter
             if ((_mission.FirstActivated && !_firstActivated) || (_mission.SecondActivated && !_secondActivated)) Cue(SoundCue.Activate);
             if (_mission.Completed && !_completed) Cue(SoundCue.Victory);
             if (life.IsDowned && !_downed) Cue(SoundCue.Down);
-            else if (!life.IsDowned && _downed) Cue(SoundCue.Respawn);
+            // Relevo 2 R2-05: R puede recolocar y reactivar dentro del mismo tick, sin publicar Downed=true.
+            else if (!life.IsDowned && (_downed || life.LifeGeneration != _lifeGeneration)) Cue(SoundCue.Respawn);
             if (abilities.PushReadyTick != _pushReady && abilities.PushReadyTick > 0) Cue(SoundCue.Push);
             if (abilities.GravityReadyTick != _gravityReady && abilities.GravityReadyTick > 0) Cue(SoundCue.Gravity);
 
             _firstActivated = _mission.FirstActivated; _secondActivated = _mission.SecondActivated;
             _completed = _mission.Completed; _downed = life.IsDowned;
+            _lifeGeneration = life.LifeGeneration;
             _pushReady = abilities.PushReadyTick; _gravityReady = abilities.GravityReadyTick;
         }
 

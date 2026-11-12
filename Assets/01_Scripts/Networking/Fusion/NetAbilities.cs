@@ -44,6 +44,16 @@ namespace Fracture.Networking.FusionAdapter
         {
             _service?.SetActive(active);
             _interaction?.SetActive(active);
+            // Relevo 2 R2-04: el dominio ya borró el foco; publicar el bloqueo incluso sin otro input.
+            if (!active) ClearPresentation();
+        }
+
+        private void ClearPresentation()
+        {
+            TargetReason = (byte)TargetQueryReason.NoTarget;
+            FocusObjective = 0;
+            FocusProgress = 0f;
+            FocusActivated = false;
         }
 
         public override void Spawned()
@@ -97,7 +107,8 @@ namespace Fracture.Networking.FusionAdapter
         private void UpdateTarget(in NetPlayerInput input)
         {
             NetPhysicsWorld world = NetPhysicsWorld.Instance;
-            if (world == null || !world.IsReady) { TargetReason = 0; return; }
+            // Relevo 2 R2-04: un jugador inactivo no puede volver a publicar una retícula válida.
+            if (!_service.IsActive || world == null || !world.IsReady) { TargetReason = (byte)TargetQueryReason.NoTarget; return; }
             AbilityData data = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? _gravity : _push;
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
@@ -113,10 +124,15 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || _service == null) return;
             NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
-            if (!GetInput(out NetPlayerInput input)) return;
             // Tras la victoria se bloquean habilidades e interacción; el mundo sigue simulándose (F3-02).
             if (NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
-                && NetMissionWorld.Instance.Director.Snapshot.IsCompleted) return;
+                && NetMissionWorld.Instance.Director.Snapshot.IsCompleted)
+            {
+                // Relevo 2 R2-04: no conservar la invitación de E ni el objetivo de la misión terminada.
+                ClearPresentation();
+                return;
+            }
+            if (!GetInput(out NetPlayerInput input)) return;
             SimulateMission(input);
             UpdateTarget(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);

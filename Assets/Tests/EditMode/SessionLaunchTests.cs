@@ -7,10 +7,78 @@ namespace Fracture.Tests.EditMode
     public sealed class SessionLaunchTests
     {
         [SetUp]
-        public void SetUp() => SessionLaunch.Set(SessionRole.None, null);
+        public void SetUp() => ClearMailboxes();
 
         [TearDown]
-        public void TearDown() => SessionLaunch.Set(SessionRole.None, null);
+        public void TearDown() => ClearMailboxes();
+
+        // Relevo 2 (8f54b97): el aviso y la solicitud son buzones independientes entre escenas.
+        private static void ClearMailboxes()
+        {
+            SessionLaunch.Set(SessionRole.None, null);
+            SessionLaunch.SetNotice(null);
+        }
+
+        [Test]
+        public void EmptyNoticeCanBeConsumedRepeatedly()
+        {
+            Assert.That(SessionLaunch.Notice, Is.Empty);
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.Empty);
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.Empty);
+        }
+
+        [Test]
+        public void HostLeftNoticeIsConsumedExactlyOnce()
+        {
+            const string notice = "El host salió de la sala. Has vuelto al menú.";
+            SessionLaunch.SetNotice(notice);
+            Assert.That(SessionLaunch.Notice, Is.EqualTo(notice));
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.EqualTo(notice));
+            Assert.That(SessionLaunch.Notice, Is.Empty);
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.Empty);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        public void EmptyNoticeClearsPreviousMessage(string emptyNotice)
+        {
+            SessionLaunch.SetNotice("anterior");
+            SessionLaunch.SetNotice(emptyNotice);
+            Assert.That(SessionLaunch.Notice, Is.Empty);
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.Empty);
+        }
+
+        [Test]
+        public void LatestNoticeReplacesPreviousMessage()
+        {
+            SessionLaunch.SetNotice("anterior");
+            SessionLaunch.SetNotice("Se perdió la conexión con la sala.");
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.EqualTo("Se perdió la conexión con la sala."));
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.Empty);
+        }
+
+        [TestCase(SessionRole.Host)]
+        [TestCase(SessionRole.Client)]
+        public void ConsumingNoticePreservesPendingRequest(SessionRole requestedRole)
+        {
+            SessionLaunch.Set(requestedRole, "sala");
+            SessionLaunch.SetNotice("aviso");
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.EqualTo("aviso"));
+            Assert.That(SessionLaunch.HasPending, Is.True);
+            Assert.That(SessionLaunch.TryConsume(out SessionRole role, out string room), Is.True);
+            Assert.That(role, Is.EqualTo(requestedRole));
+            Assert.That(room, Is.EqualTo("sala"));
+        }
+
+        [Test]
+        public void ConsumingOrCancellingRequestPreservesNotice()
+        {
+            SessionLaunch.SetNotice("aviso");
+            SessionLaunch.Set(SessionRole.Client, "sala");
+            Assert.That(SessionLaunch.TryConsume(out _, out _), Is.True);
+            SessionLaunch.Set(SessionRole.None, null);
+            Assert.That(SessionLaunch.ConsumeNotice(), Is.EqualTo("aviso"));
+        }
 
         [Test]
         public void EmptyMailboxCannotBeConsumed()

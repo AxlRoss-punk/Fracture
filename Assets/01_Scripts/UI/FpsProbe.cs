@@ -20,6 +20,10 @@ namespace Fracture.UI
         private float _elapsedWarmup, _elapsed;
         private bool _measuring, _done;
         private int _focusLosses;
+        // Relevo 2 R2-02/R2-03: conservar las condiciones iniciales y cualquier invalidez de la ventana.
+        private bool _startedFocused, _sawUnfocused;
+        private int _sceneChanges;
+        private string _initialScene;
         private readonly List<float> _deltas = new List<float>(20000);
         private string _label = "fps";
 
@@ -45,7 +49,18 @@ namespace Fracture.UI
             Debug.Log("[FPS] sonda activa: calentamiento " + probe._warmup + " s, ventana " + window + " s, etiqueta " + label);
         }
 
-        private void OnApplicationFocus(bool focus) { if (_measuring && !focus) ++_focusLosses; }
+        // Relevo 2 R2-03: una sonda persistente no debe certificar una mezcla de menú y misión.
+        private void OnEnable() => SceneManager.activeSceneChanged += OnActiveSceneChanged;
+        private void OnDisable() => SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+        private void OnActiveSceneChanged(Scene previous, Scene current)
+        {
+            if (_measuring && !_done) ++_sceneChanges;
+        }
+
+        private void OnApplicationFocus(bool focus)
+        {
+            if (_measuring && !_done && !focus) { ++_focusLosses; _sawUnfocused = true; }
+        }
 
         private void Update()
         {
@@ -55,10 +70,16 @@ namespace Fracture.UI
             {
                 _elapsedWarmup += delta;
                 if (_elapsedWarmup < _warmup) return;
+                // Relevo 2 R2-02: el callback no registra una pérdida anterior al inicio de la ventana.
+                _startedFocused = Application.isFocused;
+                _sawUnfocused = !_startedFocused;
+                _initialScene = SceneManager.GetActiveScene().name;
                 _measuring = true;
                 Debug.Log("[FPS] midiendo en la escena " + SceneManager.GetActiveScene().name);
                 return; // el primer frame de la ventana empieza en el siguiente
             }
+            // Relevo 2 R2-02: comprobar también el estado observado, no solo sus transiciones.
+            _sawUnfocused |= !Application.isFocused;
             _deltas.Add(delta);
             _elapsed += delta;
             if (_elapsed >= _window) Finish();
@@ -76,9 +97,10 @@ namespace Fracture.UI
             double mean = duration > 0 ? n / duration : 0;
             string scene = SceneManager.GetActiveScene().name;
             string summary = string.Format(CultureInfo.InvariantCulture,
-                "etiqueta={0} escena={1} N={2} duracion_s={3:F3} fps_medio={4:F1} peor_ms={5:F2} fps_min={6:F1} p99_ms={7:F2} frames_mas_20ms={8} perdidas_foco={9} valida={10} vsync={11} target={12} resolucion={13}x{14}",
+                "etiqueta={0} escena={1} N={2} duracion_s={3:F3} fps_medio={4:F1} peor_ms={5:F2} fps_min={6:F1} p99_ms={7:F2} frames_mas_20ms={8} perdidas_foco={9} valida={10} vsync={11} target={12} resolucion={13}x{14} foco_inicial={15} cambios_escena={16} escena_inicial={17}",
                 _label, scene, n, duration, mean, worst * 1000f, worst > 0 ? 1f / worst : 0f, p99 * 1000f, over20, _focusLosses,
-                _focusLosses == 0 ? "si" : "no", QualitySettings.vSyncCount, Application.targetFrameRate, Screen.width, Screen.height);
+                !_sawUnfocused && _sceneChanges == 0 ? "si" : "no", QualitySettings.vSyncCount, Application.targetFrameRate, Screen.width, Screen.height,
+                _startedFocused ? "si" : "no", _sceneChanges, _initialScene);
             Debug.Log("[FPS] " + summary);
             try
             {

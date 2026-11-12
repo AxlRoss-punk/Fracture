@@ -52,29 +52,36 @@ namespace Fracture.UI
         {
             int index = (int)cue;
             if (Clips[index] != null) return Clips[index];
+            // Relevo 2, pruebas F4-03: aislar las muestras permite verificarlas sin crear audio ni emisores.
+            float[] data = CreateSamples(cue);
+            AudioClip clip = AudioClip.Create("Provisional_" + cue, data.Length, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return Clips[index] = clip;
+        }
+
+        private static float[] CreateSamples(SoundCue cue)
+        {
             switch (cue)
             {
-                case SoundCue.Click: return Clips[index] = Make(cue, 0.07f, (t, d) => Tone(t, 880f) * Env(t, d, 0.005f, 0.06f));
-                case SoundCue.Invalid: return Clips[index] = Make(cue, 0.16f, (t, d) => Tone(t, 160f) * Env(t, d, 0.005f, 0.14f));
-                case SoundCue.Push: return Clips[index] = Make(cue, 0.14f, (t, d) => (Noise(t) * 0.55f + Tone(t, 220f - 120f * t / d) * 0.6f) * Env(t, d, 0.003f, 0.12f));
-                case SoundCue.Gravity: return Clips[index] = Make(cue, 0.45f, (t, d) => Tone(t, 280f + 520f * t / d) * Env(t, d, 0.05f, 0.35f) * 0.8f);
-                case SoundCue.Activate: return Clips[index] = Make(cue, 0.32f, (t, d) => Tone(t, t < 0.14f ? 523f : 784f) * Env(t, d, 0.01f, 0.26f));
-                case SoundCue.Down: return Clips[index] = Make(cue, 0.4f, (t, d) => (Tone(t, 110f - 50f * t / d) + Noise(t) * 0.25f) * Env(t, d, 0.004f, 0.36f));
-                case SoundCue.Respawn: return Clips[index] = Make(cue, 0.3f, (t, d) => Tone(t, 330f + 220f * t / d) * Env(t, d, 0.04f, 0.22f) * 0.7f);
-                default: return Clips[index] = Make(cue, 0.9f, (t, d) =>
+                case SoundCue.Click: return MakeSamples(0.07f, (t, d) => Tone(t, 880f) * Env(t, d, 0.005f, 0.06f));
+                case SoundCue.Invalid: return MakeSamples(0.16f, (t, d) => Tone(t, 160f) * Env(t, d, 0.005f, 0.14f));
+                case SoundCue.Push: return MakeSamples(0.14f, (t, d) => (Noise(t) * 0.55f + Tone(t, 220f - 120f * t / d) * 0.6f) * Env(t, d, 0.003f, 0.12f));
+                case SoundCue.Gravity: return MakeSamples(0.45f, (t, d) => Tone(t, 280f + 520f * t / d) * Env(t, d, 0.05f, 0.35f) * 0.8f);
+                case SoundCue.Activate: return MakeSamples(0.32f, (t, d) => Tone(t, t < 0.14f ? 523f : 784f) * Env(t, d, 0.01f, 0.26f));
+                case SoundCue.Down: return MakeSamples(0.4f, (t, d) => (Tone(t, 110f - 50f * t / d) + Noise(t) * 0.25f) * Env(t, d, 0.004f, 0.36f));
+                case SoundCue.Respawn: return MakeSamples(0.3f, (t, d) => Tone(t, 330f + 220f * t / d) * Env(t, d, 0.04f, 0.22f) * 0.7f);
+                default: return MakeSamples(0.9f, (t, d) =>
                     (Tone(t, 523f) + Tone(t, 659f) + Tone(t, 784f)) / 3f * Env(t, d, 0.02f, 0.8f));
             }
         }
 
-        private static AudioClip Make(SoundCue cue, float seconds, Func<float, float, float> sample)
+        private static float[] MakeSamples(float seconds, Func<float, float, float> sample)
         {
             int count = Mathf.CeilToInt(seconds * SampleRate);
             var data = new float[count];
             for (int i = 0; i < count; ++i)
                 data[i] = Mathf.Clamp(sample(i / (float)SampleRate, seconds), -0.95f, 0.95f);
-            AudioClip clip = AudioClip.Create("Provisional_" + cue, count, 1, SampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
+            return data;
         }
 
         private static float Tone(float t, float frequency) => Mathf.Sin(2f * Mathf.PI * frequency * t);
