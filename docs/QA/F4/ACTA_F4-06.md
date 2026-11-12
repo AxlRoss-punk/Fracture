@@ -7,7 +7,7 @@
 | Campo | Valor |
 |---|---|
 | Commit del paquete | `d7842c8` (rama `claude/F2-07-validacion`; sin integrar a `main`) |
-| Paquete Windows | `Builds/Fracture_MVP_Windows.zip` (39,9 MB) · SHA-256 `2551EC0B03336F3B4180876103EB478399B4C6F31622CFFE69241A520F85BF42 (reconstruido con R-02 a R-04)` |
+| Paquete Windows | `Builds/Fracture_MVP_Windows.zip` (39,9 MB) · SHA-256 `C11A34993D1B249CD58C09309E3EEFD36A3B4F989BDF587E3146C0C688FB342B (reconstruido el 2026-11-12 con el relevo 2, commit 3a0a902)` |
 | Ejecutable | `Fracture.exe` (build final, no de desarrollo) · SHA-256 `E0F2357D8E9DB65FC9F144E51124E3B366089DE2D8496979070510E2282C8596` |
 | Motor / red | Unity 6000.5.6f1 · URP · Photon Fusion 2.1.4 (Host Mode, Photon Cloud) |
 | Equipo 1 (host) | Windows 11 Home · i7-14700HX · RTX 5060 Laptop · 32 GB · 1280×720 ventana |
