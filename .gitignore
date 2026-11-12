@@ -60,3 +60,7 @@ desktop.ini
 
 # Documentos temporales de Office
 ~$*.docx
+
+# Photon: contiene el App ID del usuario; nunca se versiona
+Assets/Photon/Fusion/Resources/PhotonAppSettings.asset
+Assets/Photon/Fusion/Resources/PhotonAppSettings.asset.meta
