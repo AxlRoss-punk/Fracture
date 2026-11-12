@@ -19,6 +19,9 @@ namespace Fracture.Networking.FusionAdapter
     {
         [Tooltip("Avatar de red por jugador (F3-04). Vacío = solo sesión, sin avatares.")]
         [SerializeField] private NetworkObject _playerPrefab;
+        [Tooltip("Caja manipulable de red (F3-05); el host crea una por posición.")]
+        [SerializeField] private NetworkObject _boxPrefab;
+        [SerializeField] private Vector3[] _boxPositions = { new Vector3(1.5f, 0.5f, 4f), new Vector3(-1.5f, 0.5f, 4f), new Vector3(4f, 0.5f, 2f) };
         [SerializeField] private Vector3 _spawnOrigin = new Vector3(0f, 0.5f, 0f);
 
         private GameObject _runnerObject;
@@ -44,7 +47,7 @@ namespace Fracture.Networking.FusionAdapter
             _runner = runner;
             runner.ProvideInput = true;
             runner.AddCallbacks(this);
-            if (_playerPrefab != null) runner.AddCallbacks(new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin));
+            if (_playerPrefab != null) runner.AddCallbacks(new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions));
             var args = new StartGameArgs
             {
                 GameMode = role == SessionRole.Host ? GameMode.Host : GameMode.Client,

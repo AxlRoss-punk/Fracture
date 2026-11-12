@@ -23,6 +23,7 @@ namespace Fracture.Networking.FusionAdapter
         public static readonly Color ClientColor = new Color(1f, 0.55f, 0.15f);
 
         [Networked] public float Yaw { get; set; }
+        [Networked] public float Pitch { get; set; }
         [Networked] private NetworkButtons PreviousButtons { get; set; }
 
         public override void Spawned()
@@ -51,6 +52,7 @@ namespace Fracture.Networking.FusionAdapter
                 {
                     move = Vector2.ClampMagnitude(input.Move, 1f);
                     Yaw = Mathf.Repeat(input.Yaw, 360f); // rango acotado
+                    Pitch = Mathf.Clamp(float.IsFinite(input.Pitch) ? input.Pitch : 0f, -85f, 85f);
                     sprint = input.Buttons.IsSet(NetPlayerInput.ButtonSprint);
                     jumpPressed = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonJump);
                 }
@@ -68,7 +70,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasInputAuthority || _camera == null) return;
             _camera.transform.SetPositionAndRotation(
-                transform.position + Vector3.up * _eyeHeight, Quaternion.Euler(0f, Yaw, 0f));
+                transform.position + Vector3.up * _eyeHeight, Quaternion.Euler(Pitch, Yaw, 0f));
         }
     }
 }

@@ -4,15 +4,19 @@ using UnityEngine;
 namespace Fracture.Networking.FusionAdapter
 {
     /// <summary>
-    /// Entrada que cada cliente envía al host por tick (F3-04). Solo intención: el host decide el movimiento.
+    /// Entrada que cada cliente envía al host por tick (F3-04/F3-05). Solo intención: el host decide
+    /// movimiento, origen del rayo y resultado de las habilidades.
     /// </summary>
     public struct NetPlayerInput : INetworkInput
     {
         public const int ButtonJump = 0;
         public const int ButtonSprint = 1;
+        public const int ButtonFire = 2;     // usar la habilidad seleccionada (flanco)
+        public const int ButtonGravity = 3;  // habilidad seleccionada: activa = Gravedad, inactiva = Empuje
 
         public Vector2 Move;      // x derecha, y adelante; magnitud <= 1
         public float Yaw;         // grados, absoluto
+        public float Pitch;       // grados; el host lo acota
         public NetworkButtons Buttons;
     }
 }

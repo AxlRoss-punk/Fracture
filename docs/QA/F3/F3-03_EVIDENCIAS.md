@@ -27,3 +27,14 @@ Evidencia: `evidencias/01_F3-03_cliente.log` (registro del cliente). Instancias 
 **No verificado:** que el cliente vea moverse al host (el host no se movió), entrada real con teclado y ratón (solo `-fracture-autowalk`), desincronización bajo latencia, salto, dos equipos distintos.
 
 **Revisión de Codex de F3-04 (D-019): 6 hallazgos aplicados** — el host sigue simulando con intención neutra si falta o es inválida la entrada (la gravedad no se detiene); el yaw se aplica después de `Move` y se acota a 0–360°; el salto usa flanco (`WasPressed`) y no estado mantenido; el ratón se acumula en cada actualización del Input System; el nacimiento elige una plaza libre (cápsula sin solapar). Reprobado con host (Editor) y cliente (build, `-fracture-autowalk`): avatar del cliente z 36,7 en el host con orientación 0°; avatar del host quieto en (-1,5; 1,08; 0); EditMode 856/856 (`evidencias/04_F3-04_cliente_corregido.log`). Sin verificar aún: el cliente viendo moverse al host y entrada real de teclado/ratón.
+
+## F3-05 — Empuje y gravedad sobre cuerpos autorizados (2026-11-12, Claude; En pruebas)
+Diseño: el cliente solo envía **intención** (botón de uso, habilidad seleccionada, yaw y pitch); el host fija origen y dirección del rayo con la pose replicada, valida con el `AbilityService` del MVP (secuencia, recarga, alcance) y aplica con `RaycastManipulationWorld`/`ManipulationRegistry` del MVP (`NetPhysicsWorld`, `NetAbilities`). Las cajas (`Caja_Red`: `NetworkObject` + `NetworkTransform` + `ManipulableBody`) las simula solo el host; los clientes las ven cinemáticas. El SDK no trae el complemento de física de Fusion (`NetworkRigidbody3D`), por eso `NetworkTransform`.
+| Prueba | Resultado |
+|---|---|
+| Empuje: cliente (build, `-fracture-autofire`) dispara contra la caja a 4 m | Caja del cliente z 4,00 → 7,35 en su vista; el host: (1,51; 0,50; 7,35). **Idéntico**; las otras 2 cajas sin cambio (`evidencias/05_...log`) |
+| Gravedad: cliente (`-fracture-autofire-gravity`) | Vista del cliente: la caja sube 0,50 → 3,80 m, cae al expirar (1,55 → 0,78) y vuelve a subir al re-aplicar; el host confirma el efecto activo (`evidencias/06_...log`) |
+| Prefab de caja desconocido en el cliente (`Unknown prefab id`) | Resuelto con *Tools → Fusion → Rebuild Prefab Table* y recompilar la build |
+| Cierre y nueva sala en la misma partida | Gateway sobrevive; cajas regeneradas en su sitio |
+| EditMode | 856/856 |
+**No verificado:** comparación simultánea host/cliente de la trayectoria de gravedad (solo el cliente la registró), uso con teclado real (F, 1/2), brillo visual del efecto (`GravityGlowPresenter` omitido), latencia, dos jugadores usando habilidades a la vez, dos equipos, cuerpo del Centinela.

@@ -38,7 +38,7 @@
 | F3-02 | Elegir/documentar Host Mode y autoridad de estado | NET | F3-01 | Pendiente | 2026-11-11: propuesta adelantada de Codex en `docs/Networking/F3-02_AUTORIDAD.md` (revisada por Claude; P-012/P-013 aprobadas como D-028/D-029; falta validarla con Fusion instalado); validar: Decisión técnica documentada y justificada |
 | F3-03 | Implementar crear/unirse a partida de 2 personas | NET | F3-02 | En revisión | 2026-11-12: host (Editor) y cliente (build) en la misma sala 2/2 por Photon Cloud; `docs/QA/F3/F3-03_EVIDENCIAS.md`. Validar: validar: Host y cliente entran a la misma sala |
 | F3-04 | Sincronizar jugadores, posiciones y entrada | NET | F3-03 | En pruebas | 2026-11-12: host+cliente (build) con avatares; el host ve moverse al cliente (z 57→70); `docs/QA/F3/F3-03_EVIDENCIAS.md`. Validar: validar: Ambos ven movimientos sin desincronización grave |
-| F3-05 | Sincronizar empuje, gravedad y cuerpos autorizados | NET | F3-04,F1-05 | Pendiente | Sin evidencia; validar: Ambos observan mismo resultado físico final |
+| F3-05 | Sincronizar empuje, gravedad y cuerpos autorizados | NET | F3-04,F1-05 | En pruebas | 2026-11-12: empuje idéntico en host y cliente (caja z 4→7,35) y gravedad observada en el cliente; `docs/QA/F3/F3-03_EVIDENCIAS.md`. Validar: validar: Ambos observan mismo resultado físico final |
 | F3-06 | Sincronizar IA, objetivos, victoria y reintentos | NET | F3-05,F2-05 | Pendiente | Sin evidencia; validar: Estado común en dos clientes |
 | F3-07 | Probar en dos instancias/equipos y anotar latencia | QA | F3-06 | Pendiente | Sin evidencia; validar: Evidencia real de partida entre 2 clientes |
 | F4-01 | Crear menú simple: individual / cooperativo / salir | UI | F3-03 | Pendiente | Sin evidencia; validar: Botones navegan correctamente |

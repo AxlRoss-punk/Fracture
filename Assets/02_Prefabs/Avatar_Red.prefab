@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 7748840608935328592}
   - component: {fileID: 4491776557141795842}
   - component: {fileID: 5962556563220503590}
+  - component: {fileID: 2132149762837153748}
   m_Layer: 0
   m_Name: Avatar_Red
   m_TagString: Untagged
@@ -139,6 +140,7 @@ MonoBehaviour:
   NetworkedBehaviours:
   - {fileID: 4491776557141795842}
   - {fileID: 5962556563220503590}
+  - {fileID: 2132149762837153748}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &4491776557141795842
 MonoBehaviour:
@@ -175,3 +177,19 @@ MonoBehaviour:
   _runSpeed: 7
   _eyeHeight: 1.6
   _Yaw: 0
+  _Pitch: 0
+--- !u!114 &2132149762837153748
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7669853145851081191}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 000fa816af771164585492be017ba7bc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetAbilities
+  _push: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
+  _gravity: {fileID: 11400000, guid: 5ae19d2857ac7664bae6858b877de321, type: 2}
+  _eyeHeight: 1.6

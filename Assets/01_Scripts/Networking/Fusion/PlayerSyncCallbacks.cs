@@ -15,6 +15,13 @@ namespace Fracture.Networking.FusionAdapter
     public sealed class PlayerSyncCallbacks : INetworkRunnerCallbacks
     {
         private readonly NetworkObject _prefab;
+        private readonly NetworkObject _boxPrefab;
+        private readonly Vector3[] _boxPositions;
+        private bool _boxesSpawned;
+        private readonly bool _autoFire;
+        private readonly bool _autoFireGravity;
+        private float _pitch, _pendingMouseY;
+        private bool _gravitySelected;
         private readonly Vector3 _spawnOrigin;
         private readonly Dictionary<PlayerRef, NetworkObject> _avatars = new Dictionary<PlayerRef, NetworkObject>();
         private readonly bool _autoWalk;
@@ -22,12 +29,18 @@ namespace Fracture.Networking.FusionAdapter
         private float _pendingMouseX;
         private bool _subscribed;
 
-        public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin)
+        public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null)
         {
             _prefab = prefab;
+            _boxPrefab = boxPrefab;
+            _boxPositions = boxPositions;
             _spawnOrigin = spawnOrigin;
             foreach (string argument in Environment.GetCommandLineArgs())
-                if (argument == "-fracture-autowalk") _autoWalk = true;
+                {
+                    if (argument == "-fracture-autowalk") _autoWalk = true;
+                    if (argument == "-fracture-autofire") _autoFire = true;
+                    if (argument == "-fracture-autofire-gravity") { _autoFire = true; _autoFireGravity = true; }
+                }
             // El ratón se acumula en cada actualización del Input System, no solo cuando Fusion pide entrada.
             InputSystem.onAfterUpdate += AccumulateMouse;
             _subscribed = true;
@@ -36,7 +49,12 @@ namespace Fracture.Networking.FusionAdapter
         private void AccumulateMouse()
         {
             Mouse mouse = Mouse.current;
-            if (mouse != null && mouse.rightButton.isPressed) _pendingMouseX += mouse.delta.ReadValue().x * 0.15f;
+            if (mouse != null && mouse.rightButton.isPressed)
+            {
+                Vector2 delta = mouse.delta.ReadValue();
+                _pendingMouseX += delta.x * 0.15f;
+                _pendingMouseY -= delta.y * 0.15f;
+            }
         }
 
         private void Unsubscribe()
@@ -54,7 +72,7 @@ namespace Fracture.Networking.FusionAdapter
             foreach (float offset in offsets)
             {
                 Vector3 candidate = _spawnOrigin + new Vector3(offset, 0f, 0f);
-                if (!Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.5f, 0.5f)) return candidate;
+                if (!UnityEngine.Physics.CheckCapsule(candidate + Vector3.up * 0.5f, candidate + Vector3.up * 1.5f, 0.5f)) return candidate;
             }
             return _spawnOrigin + new Vector3(first, 0f, 0f);
         }
@@ -62,6 +80,11 @@ namespace Fracture.Networking.FusionAdapter
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             if (!runner.IsServer || _prefab == null) return;
+            if (!_boxesSpawned && _boxPrefab != null && _boxPositions != null)
+            {
+                _boxesSpawned = true;
+                foreach (Vector3 boxPosition in _boxPositions) runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity);
+            }
             _avatars[player] = runner.Spawn(_prefab, FreeSpawn(player.PlayerId), Quaternion.identity, player);
         }
 
@@ -78,8 +101,10 @@ namespace Fracture.Networking.FusionAdapter
             Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
             _yaw += _pendingMouseX;
-            _pendingMouseX = 0f;
+            _pitch = Mathf.Clamp(_pitch + _pendingMouseY, -85f, 85f);
+            _pendingMouseX = _pendingMouseY = 0f;
             data.Yaw = _yaw;
+            data.Pitch = _pitch;
             if (keyboard != null)
             {
                 float x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
@@ -87,8 +112,19 @@ namespace Fracture.Networking.FusionAdapter
                 data.Move = new Vector2(x, y);
                 data.Buttons.Set(NetPlayerInput.ButtonJump, keyboard.spaceKey.isPressed);
                 data.Buttons.Set(NetPlayerInput.ButtonSprint, keyboard.leftShiftKey.isPressed);
+                if (keyboard.digit1Key.wasPressedThisFrame) _gravitySelected = false;
+                if (keyboard.digit2Key.wasPressedThisFrame) _gravitySelected = true;
+                data.Buttons.Set(NetPlayerInput.ButtonFire, keyboard.fKey.isPressed);
             }
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
+            if (_autoFire)
+            {
+                // pulsa 0,5 s y suelta 0,5 s; cada flanco de subida es un uso (la recarga la decide el host)
+                data.Buttons.Set(NetPlayerInput.ButtonFire, (int)(Time.unscaledTime * 2f) % 2 == 0);
+                _gravitySelected = _autoFireGravity;
+                _pitch = 25f; // mira hacia las cajas del suelo; el host acota y valida el rayo
+            }
+            data.Buttons.Set(NetPlayerInput.ButtonGravity, _gravitySelected);
             input.Set(data);
         }
 
