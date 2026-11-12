@@ -104,10 +104,11 @@ namespace Fracture.UI
             if (_coopMessage != null) _coopMessage.text = valid ? string.Empty : "Escribe un nombre de sala válido.";
         }
 
-        private void OnIndividual() => SceneManager.LoadScene(_individualScene);
+        private void OnIndividual() { ProvisionalSounds.Play(SoundCue.Click); SceneManager.LoadScene(_individualScene); }
 
         private void OnCooperative()
         {
+            ProvisionalSounds.Play(SoundCue.Click);
             _mainPanel.SetActive(false);
             _coopPanel.SetActive(true);
             RefreshCoop();
@@ -115,13 +116,15 @@ namespace Fracture.UI
 
         private void OnBack()
         {
+            ProvisionalSounds.Play(SoundCue.Click);
             _coopPanel.SetActive(false);
             _mainPanel.SetActive(true);
         }
 
         private void OnLaunch(SessionRole role)
         {
-            if (!SessionRequest.TryNormalizeName(_roomField.text, out string room)) { RefreshCoop(); return; }
+            if (!SessionRequest.TryNormalizeName(_roomField.text, out string room)) { ProvisionalSounds.Play(SoundCue.Invalid); RefreshCoop(); return; }
+            ProvisionalSounds.Play(SoundCue.Click);
             SessionLaunch.Set(role, room);
             _hostButton.interactable = false;
             _joinButton.interactable = false;

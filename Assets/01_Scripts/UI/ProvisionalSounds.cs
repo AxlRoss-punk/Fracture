@@ -1,0 +1,93 @@
+using System;
+using UnityEngine;
+
+namespace Fracture.UI
+{
+    public enum SoundCue { Click, Invalid, Push, Gravity, Activate, Down, Respawn, Victory }
+
+    /// <summary>
+    /// Sonidos provisionales del MVP (F4-03): un clip corto por evento, sintetizado por código con
+    /// AudioClip.Create y creado una sola vez (sin assets externos). Se reproducen por un único emisor 2D
+    /// persistente; si el audio no está disponible (build sin salida de audio) las llamadas no hacen nada.
+    /// </summary>
+    public static class ProvisionalSounds
+    {
+        private const int SampleRate = 44100;
+        private static readonly AudioClip[] Clips = new AudioClip[Enum.GetValues(typeof(SoundCue)).Length];
+        private static AudioSource _source;
+        private static float _lastPlayTime = -1f;
+        private static SoundCue _lastCue;
+
+        /// <summary>Volumen general (0-1). Provisional: sin menú de opciones todavía.</summary>
+        public static float Volume { get; set; } = 0.45f;
+        /// <summary>Registro de lo reproducido (pruebas y -fracture-report).</summary>
+        public static int PlayedCount { get; private set; }
+        public static SoundCue LastCue => _lastCue;
+
+        public static void Play(SoundCue cue)
+        {
+            // Evita duplicar el mismo sonido en el mismo instante (p. ej. host que ve su propio evento dos veces).
+            if (_lastPlayTime >= 0f && cue == _lastCue && Time.unscaledTime - _lastPlayTime < 0.05f) return;
+            _lastPlayTime = Time.unscaledTime;
+            _lastCue = cue;
+            ++PlayedCount;
+            if (Application.isBatchMode) return;
+            AudioSource source = EnsureSource();
+            if (source == null) return;
+            source.PlayOneShot(GetClip(cue), Volume);
+        }
+
+        private static AudioSource EnsureSource()
+        {
+            if (_source != null) return _source;
+            var go = new GameObject("Sonidos_Provisionales");
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            _source = go.AddComponent<AudioSource>();
+            _source.spatialBlend = 0f; // 2D
+            _source.playOnAwake = false;
+            return _source;
+        }
+
+        private static AudioClip GetClip(SoundCue cue)
+        {
+            int index = (int)cue;
+            if (Clips[index] != null) return Clips[index];
+            switch (cue)
+            {
+                case SoundCue.Click: return Clips[index] = Make(cue, 0.07f, (t, d) => Tone(t, 880f) * Env(t, d, 0.005f, 0.06f));
+                case SoundCue.Invalid: return Clips[index] = Make(cue, 0.16f, (t, d) => Tone(t, 160f) * Env(t, d, 0.005f, 0.14f));
+                case SoundCue.Push: return Clips[index] = Make(cue, 0.14f, (t, d) => (Noise(t) * 0.55f + Tone(t, 220f - 120f * t / d) * 0.6f) * Env(t, d, 0.003f, 0.12f));
+                case SoundCue.Gravity: return Clips[index] = Make(cue, 0.45f, (t, d) => Tone(t, 280f + 520f * t / d) * Env(t, d, 0.05f, 0.35f) * 0.8f);
+                case SoundCue.Activate: return Clips[index] = Make(cue, 0.32f, (t, d) => Tone(t, t < 0.14f ? 523f : 784f) * Env(t, d, 0.01f, 0.26f));
+                case SoundCue.Down: return Clips[index] = Make(cue, 0.4f, (t, d) => (Tone(t, 110f - 50f * t / d) + Noise(t) * 0.25f) * Env(t, d, 0.004f, 0.36f));
+                case SoundCue.Respawn: return Clips[index] = Make(cue, 0.3f, (t, d) => Tone(t, 330f + 220f * t / d) * Env(t, d, 0.04f, 0.22f) * 0.7f);
+                default: return Clips[index] = Make(cue, 0.9f, (t, d) =>
+                    (Tone(t, 523f) + Tone(t, 659f) + Tone(t, 784f)) / 3f * Env(t, d, 0.02f, 0.8f));
+            }
+        }
+
+        private static AudioClip Make(SoundCue cue, float seconds, Func<float, float, float> sample)
+        {
+            int count = Mathf.CeilToInt(seconds * SampleRate);
+            var data = new float[count];
+            for (int i = 0; i < count; ++i)
+                data[i] = Mathf.Clamp(sample(i / (float)SampleRate, seconds), -0.95f, 0.95f);
+            AudioClip clip = AudioClip.Create("Provisional_" + cue, count, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static float Tone(float t, float frequency) => Mathf.Sin(2f * Mathf.PI * frequency * t);
+
+        // Ruido determinista barato (sin estado compartido ni asignaciones).
+        private static float Noise(float t) => Mathf.Sin(t * 91237.3f) * Mathf.Cos(t * 15731.7f + 1.3f);
+
+        // Envolvente: ataque lineal y caída hasta el final (sin clics por cortes bruscos).
+        private static float Env(float t, float duration, float attack, float release)
+        {
+            float a = Mathf.Clamp01(t / Mathf.Max(attack, 1e-4f));
+            float r = Mathf.Clamp01((duration - t) / Mathf.Max(duration - release, 1e-4f));
+            return a * Mathf.Min(1f, r);
+        }
+    }
+}

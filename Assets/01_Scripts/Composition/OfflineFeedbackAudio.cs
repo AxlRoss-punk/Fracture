@@ -1,0 +1,66 @@
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.Missions;
+using Fracture.UI;
+using UnityEngine;
+
+namespace Fracture.Offline
+{
+    /// <summary>
+    /// Sonidos provisionales de la misión individual (F4-03): empuje y gravedad aceptados, estabilizador activado,
+    /// derribo, reaparición y victoria. Escucha los eventos del dominio del MVP; no decide nada ni toca la
+    /// simulación. Se engancha cuando el conductor ya tiene sus servicios.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class OfflineFeedbackAudio : MonoBehaviour
+    {
+        [SerializeField] private OfflineSimulationDriver _driver;
+        [SerializeField] private PlayerInputReader _input;
+        private AbilityService _abilities;
+        private PlayerLife _life;
+        private MissionDirector _mission;
+
+        private void Update()
+        {
+            if (_driver == null || _driver.Abilities == null) return;
+            if (_abilities == _driver.Abilities && _life == _driver.Life && _mission == _driver.Mission) return;
+            Unsubscribe();
+            _abilities = _driver.Abilities;
+            _life = _driver.Life;
+            _mission = _driver.Mission;
+            _abilities.AbilityResolved += OnAbility;
+            if (_life != null) { _life.PlayerDowned += OnDowned; _life.PlayerRespawned += OnRespawned; }
+            if (_mission != null && _mission.IsInitialized)
+            {
+                _mission.ObjectiveStateChanged += OnObjective;
+                _mission.MissionCompleted += OnCompleted;
+            }
+        }
+
+        private void OnAbility(ActionResult result)
+        {
+            if (result.Reason != ActionReason.Accepted) return;
+            // El tipo de habilidad no viaja en el resultado: el HUD ya conoce la elegida; aquí se distingue por la selección actual.
+            ProvisionalSounds.Play(_input != null && _input.SelectedAbility == AbilityKind.Gravity ? SoundCue.Gravity : SoundCue.Push);
+        }
+
+        private void OnObjective(ObjectiveStateChanged change)
+        {
+            if (!change.Previous.IsActivated && change.Current.IsActivated) ProvisionalSounds.Play(SoundCue.Activate);
+        }
+
+        private void OnDowned(PlayerDowned _) => ProvisionalSounds.Play(SoundCue.Down);
+        private void OnRespawned(PlayerRespawned _) => ProvisionalSounds.Play(SoundCue.Respawn);
+        private void OnCompleted(MissionCompleted _) => ProvisionalSounds.Play(SoundCue.Victory);
+
+        private void Unsubscribe()
+        {
+            if (_abilities != null) _abilities.AbilityResolved -= OnAbility;
+            if (_life != null) { _life.PlayerDowned -= OnDowned; _life.PlayerRespawned -= OnRespawned; }
+            if (_mission != null) { _mission.ObjectiveStateChanged -= OnObjective; _mission.MissionCompleted -= OnCompleted; }
+            _abilities = null; _life = null; _mission = null;
+        }
+
+        private void OnDisable() => Unsubscribe();
+    }
+}
