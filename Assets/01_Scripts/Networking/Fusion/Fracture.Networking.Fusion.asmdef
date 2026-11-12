@@ -5,6 +5,7 @@
         "Fracture.Contracts",
         "Fracture.AI",
         "Fracture.Gameplay",
+        "Fracture.Missions",
         "Fracture.Physics",
         "Fusion.Unity",
         "Unity.InputSystem"

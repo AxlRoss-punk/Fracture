@@ -25,6 +25,8 @@ namespace Fracture.Networking.FusionAdapter
         [Tooltip("Centinela de red (F3-06); lo crea el host.")]
         [SerializeField] private NetworkObject _sentinelPrefab;
         [SerializeField] private Vector3 _sentinelPosition = new Vector3(0f, 0f, 9f);
+        [Tooltip("Estado de misión replicado (F3-06b); lo crea el host.")]
+        [SerializeField] private NetworkObject _missionStatePrefab;
         [SerializeField] private Vector3 _spawnOrigin = new Vector3(0f, 0.5f, 0f);
 
         private GameObject _runnerObject;
@@ -50,7 +52,7 @@ namespace Fracture.Networking.FusionAdapter
             _runner = runner;
             runner.ProvideInput = true;
             runner.AddCallbacks(this);
-            if (_playerPrefab != null) runner.AddCallbacks(new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions, _sentinelPrefab, _sentinelPosition));
+            if (_playerPrefab != null) runner.AddCallbacks(new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions, _sentinelPrefab, _sentinelPosition, _missionStatePrefab));
             var args = new StartGameArgs
             {
                 GameMode = role == SessionRole.Host ? GameMode.Host : GameMode.Client,

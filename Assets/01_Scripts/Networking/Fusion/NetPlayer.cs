@@ -14,7 +14,7 @@ namespace Fracture.Networking.FusionAdapter
     {
         [SerializeField] private float _walkSpeed = 4.2f;
         [SerializeField] private float _runSpeed = 7f;
-        [SerializeField] private float _eyeHeight = 1.6f;
+        [SerializeField] private float _eyeHeight = 0.6f;
 
         private NetworkCharacterController _controller;
         private Camera _camera;

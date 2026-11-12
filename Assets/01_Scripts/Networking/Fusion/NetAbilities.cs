@@ -15,10 +15,11 @@ namespace Fracture.Networking.FusionAdapter
     {
         [SerializeField] private AbilityData _push;
         [SerializeField] private AbilityData _gravity;
-        [SerializeField] private float _eyeHeight = 1.6f;
+        [SerializeField] private float _eyeHeight = 0.6f;
 
         private NetPlayer _player;
         private AbilityService _service;
+        private InteractionService _interaction;
         private ulong _sequence;
         private static bool _reportChecked, _report;
 
@@ -42,10 +43,24 @@ namespace Fracture.Networking.FusionAdapter
             }
             var player = new PlayerId(checked((ulong)Object.InputAuthority.PlayerId));
             _service = new AbilityService(player, world.World, _push, _gravity);
+            _interaction = NetMissionWorld.Instance != null ? NetMissionWorld.Instance.CreateService(player) : null;
             _service.AbilityResolved += result =>
             {
                 if (_report) Debug.Log("[Habilidad] jugador " + Object.InputAuthority + " → " + result.Reason + " objetivo " + result.Target);
             };
+        }
+
+        private void SimulateMission(in NetPlayerInput input)
+        {
+            if (_interaction == null) return;
+            Vector3 origin = transform.position + Vector3.up * _eyeHeight;
+            Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
+            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
+            // E mantenida; el host mide el tiempo y el progreso (D-024). Sin E se cancela el progreso.
+            var frame = new PlayerInputFrame(Vector2.zero, _player.Yaw, _player.Pitch, false, false, 0,
+                interactHeld: input.Buttons.IsSet(NetPlayerInput.ButtonInteract));
+            _interaction.Simulate(frame, _interaction.Generation, origin, forward, step);
+            NetMissionWorld.Instance.EvaluatePlayer(_interaction.Player, transform.position + Vector3.up, step);
         }
 
         // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick
@@ -57,6 +72,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!HasStateAuthority || _service == null) return;
             NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             if (!GetInput(out NetPlayerInput input)) return;
+            SimulateMission(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);
             PreviousButtons = input.Buttons;
             if (!fire) return;

@@ -20,8 +20,12 @@ namespace Fracture.Networking.FusionAdapter
         private bool _boxesSpawned;
         private readonly NetworkObject _sentinelPrefab;
         private readonly Vector3 _sentinelPosition;
+        private readonly NetworkObject _missionStatePrefab;
         private readonly bool _autoFire;
         private readonly bool _autoFireGravity;
+        private readonly bool _autoInteract;
+        private readonly bool _noSentinel; // QA: -fracture-nosentinel (solo el host lo lee)
+        private readonly float? _forcedYaw, _forcedPitch;
         private float _pitch, _pendingMouseY;
         private bool _gravitySelected;
         private readonly Vector3 _spawnOrigin;
@@ -32,8 +36,10 @@ namespace Fracture.Networking.FusionAdapter
         private bool _subscribed;
 
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null,
-            NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default)
+            NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default,
+            NetworkObject missionStatePrefab = null)
         {
+            _missionStatePrefab = missionStatePrefab;
             _sentinelPrefab = sentinelPrefab;
             _sentinelPosition = sentinelPosition;
             _prefab = prefab;
@@ -43,9 +49,17 @@ namespace Fracture.Networking.FusionAdapter
             foreach (string argument in Environment.GetCommandLineArgs())
                 {
                     if (argument == "-fracture-autowalk") _autoWalk = true;
+                    if (argument == "-fracture-autointeract") _autoInteract = true;
+                    if (argument == "-fracture-nosentinel") _noSentinel = true;
                     if (argument == "-fracture-autofire") _autoFire = true;
                     if (argument == "-fracture-autofire-gravity") { _autoFire = true; _autoFireGravity = true; }
                 }
+            string[] all = Environment.GetCommandLineArgs();
+            for (int i = 0; i < all.Length - 1; i++)
+            {
+                if (all[i] == "-fracture-yaw" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float yawArg)) _forcedYaw = yawArg;
+                if (all[i] == "-fracture-pitch" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pitchArg)) _forcedPitch = pitchArg;
+            }
             // El ratón se acumula en cada actualización del Input System, no solo cuando Fusion pide entrada.
             InputSystem.onAfterUpdate += AccumulateMouse;
             _subscribed = true;
@@ -90,7 +104,8 @@ namespace Fracture.Networking.FusionAdapter
                 _boxesSpawned = true;
                 NetPhysicsWorld.Instance?.RestartForNewSession(); // relojes y registro nuevos antes de crear las cajas
                 foreach (Vector3 boxPosition in _boxPositions) runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity);
-                if (_sentinelPrefab != null) runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity);
+                if (_missionStatePrefab != null) runner.Spawn(_missionStatePrefab, Vector3.zero, Quaternion.identity);
+                if (_sentinelPrefab != null && !_noSentinel) runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity);
             }
             _avatars[player] = runner.Spawn(_prefab, FreeSpawn(player.PlayerId), Quaternion.identity, player);
         }
@@ -122,6 +137,7 @@ namespace Fracture.Networking.FusionAdapter
                 if (keyboard.digit1Key.wasPressedThisFrame) _gravitySelected = false;
                 if (keyboard.digit2Key.wasPressedThisFrame) _gravitySelected = true;
                 data.Buttons.Set(NetPlayerInput.ButtonFire, keyboard.fKey.isPressed);
+                data.Buttons.Set(NetPlayerInput.ButtonInteract, keyboard.eKey.isPressed);
             }
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
             if (_autoFire)
@@ -131,6 +147,9 @@ namespace Fracture.Networking.FusionAdapter
                 _gravitySelected = _autoFireGravity;
                 _pitch = 25f; // mira hacia las cajas del suelo; el host acota y valida el rayo
             }
+            if (_autoInteract) data.Buttons.Set(NetPlayerInput.ButtonInteract, true);
+            if (_forcedYaw.HasValue) data.Yaw = _forcedYaw.Value;
+            if (_forcedPitch.HasValue) data.Pitch = _forcedPitch.Value;
             data.Buttons.Set(NetPlayerInput.ButtonGravity, _gravitySelected);
             input.Set(data);
         }

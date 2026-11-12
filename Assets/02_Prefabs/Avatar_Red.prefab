@@ -175,7 +175,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetPlayer
   _walkSpeed: 4.2
   _runSpeed: 7
-  _eyeHeight: 1.6
+  _eyeHeight: 0.6
   _Yaw: 0
   _Pitch: 0
 --- !u!114 &2132149762837153748
@@ -192,4 +192,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetAbilities
   _push: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
   _gravity: {fileID: 11400000, guid: 5ae19d2857ac7664bae6858b877de321, type: 2}
-  _eyeHeight: 1.6
+  _eyeHeight: 0.6
