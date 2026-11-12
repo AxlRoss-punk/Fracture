@@ -11,6 +11,22 @@ namespace Fracture.Contracts
 
         public static bool HasPending => _role != SessionRole.None;
 
+        /// <summary>Consulta del selector de composición; SessionDebugMenu conserva el consumo en Start.</summary>
+        public static SessionRole PendingRole => _role;
+
+        private static bool _commandLineTaken;
+
+        /// <summary>
+        /// Argumentos de QA (-fracture-host/-join/-individual) una sola vez por proceso: el menú y el selector de
+        /// composición comparten este consumo, así que al volver al menú Individual no reinterpreta los argumentos.
+        /// </summary>
+        public static string[] TakeCommandLineOnce()
+        {
+            if (_commandLineTaken) return new string[0];
+            _commandLineTaken = true;
+            return System.Environment.GetCommandLineArgs() ?? new string[0];
+        }
+
         /// <summary>Aviso para el menú (p. ej. «El host salió de la sala»); se muestra una vez al volver (D-014).</summary>
         public static string Notice { get; private set; } = string.Empty;
         public static void SetNotice(string notice) => Notice = notice ?? string.Empty;

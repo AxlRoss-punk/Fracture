@@ -241,7 +241,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.UI::Fracture.UI.MainMenuController
   _individualScene: Mision_Laboratorio
-  _cooperativeScene: Sala_Prueba_Red
+  _cooperativeScene: Mision_Laboratorio
   _defaultRoom: fracture-sala-1
 --- !u!4 &1914604848
 Transform:

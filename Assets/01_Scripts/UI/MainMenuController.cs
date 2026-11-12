@@ -16,10 +16,9 @@ namespace Fracture.UI
     public sealed class MainMenuController : MonoBehaviour
     {
         [SerializeField] private string _individualScene = "Mision_Laboratorio";
-        [SerializeField] private string _cooperativeScene = "Sala_Prueba_Red";
+        [SerializeField] private string _cooperativeScene = "Mision_Laboratorio";
         [SerializeField] private string _defaultRoom = "fracture-sala-1";
 
-        private static bool _qaArgsUsed;
         private GameObject _mainPanel, _coopPanel;
         private TMP_InputField _roomField;
         private TMP_Text _coopMessage;
@@ -38,18 +37,17 @@ namespace Fracture.UI
             EnsureEventSystem();
             BuildUi();
             // QA sin clic: -fracture-host <sala> | -fracture-join <sala> saltan directamente a la sala cooperativa
-            string[] args = _qaArgsUsed ? new string[0] : System.Environment.GetCommandLineArgs();
-            if (!_qaArgsUsed && System.Array.IndexOf(args, "-fracture-individual") >= 0)
+            // Una sola vez por proceso y compartido con el selector de composición: al volver al menú no se repite.
+            string[] args = SessionLaunch.TakeCommandLineOnce();
+            if (System.Array.IndexOf(args, "-fracture-individual") >= 0)
             {
-                _qaArgsUsed = true; // QA (F4-05): entra directo a la misión individual
-                SceneManager.LoadScene(_individualScene);
+                SceneManager.LoadScene(_individualScene); // QA (F4-05): entra directo a la misión individual
                 return;
             }
             for (int i = 0; i < args.Length - 1; i++)
             {
                 SessionRole role = args[i] == "-fracture-host" ? SessionRole.Host : args[i] == "-fracture-join" ? SessionRole.Client : SessionRole.None;
                 if (role == SessionRole.None || !SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
-                _qaArgsUsed = true; // solo la primera vez: al volver al menú no se repite
                 SessionLaunch.Set(role, room);
                 SceneManager.LoadScene(_cooperativeScene);
                 break;

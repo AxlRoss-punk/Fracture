@@ -91,6 +91,22 @@ namespace Fracture.Tests.EditMode
 
         [TestCase(SessionRole.Host)]
         [TestCase(SessionRole.Client)]
+        public void ReadingPendingRoleDoesNotConsumeRequest(SessionRole requestedRole)
+        {
+            Assert.That(SessionLaunch.PendingRole, Is.EqualTo(SessionRole.None));
+            SessionLaunch.Set(requestedRole, "  sala  ");
+            Assert.That(SessionLaunch.PendingRole, Is.EqualTo(requestedRole));
+            Assert.That(SessionLaunch.PendingRole, Is.EqualTo(requestedRole));
+            Assert.That(CompositionModeResolver.Resolve(SessionLaunch.PendingRole, null), Is.EqualTo(CompositionMode.Network));
+            Assert.That(SessionLaunch.TryConsume(out SessionRole role, out string room), Is.True);
+            Assert.That(role, Is.EqualTo(requestedRole));
+            Assert.That(room, Is.EqualTo("sala"));
+            Assert.That(SessionLaunch.PendingRole, Is.EqualTo(SessionRole.None));
+            Assert.That(SessionLaunch.TryConsume(out _, out _), Is.False);
+        }
+
+        [TestCase(SessionRole.Host)]
+        [TestCase(SessionRole.Client)]
         public void ValidRequestIsNormalizedAndConsumedExactlyOnce(SessionRole requestedRole)
         {
             SessionLaunch.Set(requestedRole, "  sala de prueba  ");
@@ -141,6 +157,15 @@ namespace Fracture.Tests.EditMode
             Assert.That(role, Is.EqualTo(SessionRole.Client));
             Assert.That(room, Is.EqualTo("nueva"));
             Assert.That(SessionLaunch.TryConsume(out _, out _), Is.False);
+        }
+
+        [Test]
+        public void CommandLineIsTakenOnlyOncePerProcess()
+        {
+            // Menú y selector comparten el consumo (F3-08a): tras la primera lectura, nadie vuelve a ver -fracture-*.
+            Assert.That(SessionLaunch.TakeCommandLineOnce(), Is.Not.Null);
+            Assert.That(SessionLaunch.TakeCommandLineOnce(), Is.Empty);
+            Assert.That(SessionLaunch.TakeCommandLineOnce(), Is.Empty);
         }
     }
 }
