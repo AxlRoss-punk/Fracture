@@ -24,6 +24,14 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Start()
         {
+            // Petición del menú principal (F4-01): crear o unirse a la sala elegida
+            if (SessionLaunch.TryConsume(out SessionRole launchRole, out string launchRoom))
+            {
+                if (launchRole == SessionRole.Host) _gateway.RequestHost(new SessionRequest(launchRoom));
+                else _gateway.RequestJoin(new SessionRequest(launchRoom));
+                _roomName = launchRoom;
+                return;
+            }
             // Pruebas de QA sin clic: -fracture-host <sala> | -fracture-join <sala>
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
@@ -32,6 +40,12 @@ namespace Fracture.Networking.FusionAdapter
                 if (args[i] == "-fracture-host") { _gateway.RequestHost(new SessionRequest(room)); break; }
                 if (args[i] == "-fracture-join") { _gateway.RequestJoin(new SessionRequest(room)); break; }
             }
+        }
+
+        private async void BackToMenu()
+        {
+            if (_gateway.Current.State != SessionState.Inactive) await _gateway.RequestLeaveAsync();
+            UnityEngine.SceneManagement.SceneManager.LoadScene("Menu_Principal");
         }
 
         private void OnDestroy()
@@ -68,6 +82,7 @@ namespace Fracture.Networking.FusionAdapter
             if (GUILayout.Button("Salir", GUILayout.Height(28))) _gateway.RequestLeave();
             GUI.enabled = true;
 
+            if (GUILayout.Button("Volver al menú", GUILayout.Height(26))) BackToMenu();
             GUILayout.Space(6);
             GUILayout.Label("Estado: " + current.State + " · rol " + current.Role);
             GUILayout.Label("Jugadores en la sala: " + current.PlayerCount + " / " + current.Capacity);
