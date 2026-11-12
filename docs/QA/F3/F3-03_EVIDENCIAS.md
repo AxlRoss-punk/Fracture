@@ -99,3 +99,8 @@ Código de Codex importado (`083d5b3`): cierre explícito del tick (Centinela �
 | Reinicio común | A y B a cero, salida cerrada, jugadores en sus puntos de inicio, reinicios = 1 |
 | Mundo tras el reinicio | 3 cajas (en su sitio), 1 Centinela, listas estáticas sin duplicados; la sala sigue abierta |
 **Sin verificar:** rechazo real de una conexión pendiente al ganar o reiniciar (A4), victoria y derribo en el mismo tick (A1) con dos jugadores humanos, R simultánea, época del cronómetro, y el hallazgo alto **R-01 (si el host sale, el cliente debe volver al menú, D-014)**, que sigue abierto.
+
+## R-01 (hallazgo alto de Codex): el cliente vuelve al menú si el host se va (D-014) — 2026-11-12, Claude
+`SessionDebugMenu` detecta `Inactive` con `HostLeft` o `ConnectionLost`, deja un aviso en `SessionLaunch.Notice` y carga `Menu_Principal`, donde `MainMenuController` lo muestra una vez. El argumento de QA `-fracture-join` ahora solo se aplica la primera vez.
+**Prueba (host en el Editor, cliente en el build):** el host sale de la sala; el cliente registra «volviendo al menú: Se perdió la conexión con la sala. Has vuelto al menú.» (`evidencias/17_...log`). EditMode 883/883.
+**Notas:** Fusion informa la salida del host como `ConnectionLost` (no `HostLeft`); el aviso es correcto en ambos casos. El aviso en pantalla del menú no se capturó (solo el registro); no se probó la pérdida abrupta del host (cierre forzado), solo la salida ordenada.

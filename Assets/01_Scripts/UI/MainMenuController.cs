@@ -19,6 +19,7 @@ namespace Fracture.UI
         [SerializeField] private string _cooperativeScene = "Sala_Prueba_Red";
         [SerializeField] private string _defaultRoom = "fracture-sala-1";
 
+        private static bool _qaArgsUsed;
         private GameObject _mainPanel, _coopPanel;
         private TMP_InputField _roomField;
         private TMP_Text _coopMessage;
@@ -37,11 +38,12 @@ namespace Fracture.UI
             EnsureEventSystem();
             BuildUi();
             // QA sin clic: -fracture-host <sala> | -fracture-join <sala> saltan directamente a la sala cooperativa
-            string[] args = System.Environment.GetCommandLineArgs();
+            string[] args = _qaArgsUsed ? new string[0] : System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
                 SessionRole role = args[i] == "-fracture-host" ? SessionRole.Host : args[i] == "-fracture-join" ? SessionRole.Client : SessionRole.None;
                 if (role == SessionRole.None || !SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
+                _qaArgsUsed = true; // solo la primera vez: al volver al menú no se repite
                 SessionLaunch.Set(role, room);
                 SceneManager.LoadScene(_cooperativeScene);
                 break;
@@ -88,6 +90,9 @@ namespace Fracture.UI
             _coopMessage = NewText(_coopPanel.transform, "Mensaje", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, -225), new Vector2(560, 30));
 
             _coopPanel.SetActive(false);
+            string notice = SessionLaunch.ConsumeNotice();
+            if (!string.IsNullOrEmpty(notice))
+                NewText(_mainPanel.transform, "Aviso", notice, 22, FontStyles.Bold, new Color(1f, 0.7f, 0.3f), new Vector2(0, -250), new Vector2(500, 60));
             RefreshCoop();
         }
 

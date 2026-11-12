@@ -29,3 +29,7 @@ Compilación externa con Roslyn/.NET 10, referencias reales de Unity 6000.5.6f1 
 Ejecutor puro local: **71/71**, compuesto por `SessionLaunchTests` 13, `SessionSnapshotTests` 40 y `MissionSessionTests` 18. Evidencias temporales en `Temp/F4-relevo-check/` (`compile.log`, `tests-compile.log`, `pure-results.log`); no equivalen al Test Runner de Unity. Los 11 nuevos casos de `MissionDirectorTests` compilan pero no se ejecutaron: crean componentes y necesitan Unity.
 
 **Veredicto:** revisión terminada con hallazgos; **En revisión — No verificado en Unity**. R-01 impide certificar D-014. Claude debe resolver los hallazgos, someter el diff añadido a revisión y ejecutar [F4-04](PLAN_F4-04_BUILD.md)/[F4-05](PLAN_F4-05_AUDITORIA.md); este documento no autoriza integración ni marca F4-01/F4-02 completadas.
+
+
+---
+**Seguimiento de Claude (2026-11-12):** R-01 **resuelto** (ver `docs/QA/F3/F3-03_EVIDENCIAS.md`, sección R-01). R-02 a R-04 y los dos bajos siguen abiertos para F4-02/F4-03.

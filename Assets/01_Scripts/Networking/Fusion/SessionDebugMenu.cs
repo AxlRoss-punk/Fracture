@@ -56,6 +56,15 @@ namespace Fracture.Networking.FusionAdapter
 
         private void OnStateChanged(SessionSnapshot s)
         {
+            // D-014 (R-01 de la revisión de Codex): si el host se va o se pierde la conexión, volver al menú con aviso.
+            if (s.State == SessionState.Inactive && (s.LastReason == SessionEndReason.HostLeft || s.LastReason == SessionEndReason.ConnectionLost))
+            {
+                SessionLaunch.SetNotice(s.LastReason == SessionEndReason.HostLeft
+                    ? "El host salió de la sala. Has vuelto al menú." : "Se perdió la conexión con la sala. Has vuelto al menú.");
+                Debug.Log("[Sesión] volviendo al menú: " + SessionLaunch.Notice);
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Menu_Principal");
+                return;
+            }
             if (s.State == SessionState.Playing) _showPanel = false;
             else if (s.State == SessionState.Inactive) _showPanel = true;
             _lastEvent = $"{s.State} · {s.Role} · «{s.SessionName}» · jugadores {s.PlayerCount}/{s.Capacity}"

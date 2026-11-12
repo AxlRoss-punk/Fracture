@@ -11,6 +11,11 @@ namespace Fracture.Contracts
 
         public static bool HasPending => _role != SessionRole.None;
 
+        /// <summary>Aviso para el menú (p. ej. «El host salió de la sala»); se muestra una vez al volver (D-014).</summary>
+        public static string Notice { get; private set; } = string.Empty;
+        public static void SetNotice(string notice) => Notice = notice ?? string.Empty;
+        public static string ConsumeNotice() { string notice = Notice; Notice = string.Empty; return notice; }
+
         public static void Set(SessionRole role, string room)
         {
             _role = role;
