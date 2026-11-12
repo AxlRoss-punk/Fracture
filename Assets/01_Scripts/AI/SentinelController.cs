@@ -166,6 +166,18 @@ namespace Fracture.AI
             Neutralized?.Invoke(new SentinelNeutralized(Id, cause, tick, impactor));
         }
 
+        /// <summary>
+        /// Sustituye la lista de objetivos en tiempo de ejecución (F3-06: los jugadores de red entran y salen).
+        /// Rechaza listas nulas o con elementos nulos y conserva la anterior; limpia los marcados no disponibles.
+        /// </summary>
+        public bool SetTargets(Transform[] targets)
+        {
+            if (!ValidTargets(targets)) return false;
+            _targets = (Transform[])targets.Clone();
+            _unavailableTargets.RemoveWhere(target => !target || System.Array.IndexOf(_targets, target) < 0);
+            return true;
+        }
+
         public void SetTargetAvailable(Transform target, bool available)
         {
             if (!target) return;

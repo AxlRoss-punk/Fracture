@@ -38,3 +38,12 @@ Diseño: el cliente solo envía **intención** (botón de uso, habilidad selecci
 | Cierre y nueva sala en la misma partida | Gateway sobrevive; cajas regeneradas en su sitio |
 | EditMode | 856/856 |
 **No verificado:** comparación simultánea host/cliente de la trayectoria de gravedad (solo el cliente la registró), uso con teclado real (F, 1/2), brillo visual del efecto (`GravityGlowPresenter` omitido), latencia, dos jugadores usando habilidades a la vez, dos equipos, cuerpo del Centinela.
+
+## F3-06a — Centinela de red (2026-11-12, Claude; En pruebas)
+`NetSentinel` + prefab `Centinela_Red` (derivado del Centinela del MVP, con 4 puntos de patrulla propios y NavMesh en `Sala_Prueba_Red`). El host ejecuta el `SentinelController` del MVP (patrulla, percepción, persecución, neutralización) con los avatares como objetivos (`SentinelController.SetTargets`, método aditivo nuevo); los clientes reciben pose (`NetworkTransform`) y estado (`[Networked]`) con la navegación desactivada.
+| Prueba | Resultado |
+|---|---|
+| Host (Editor): patrulla y persecución | Pasa de `Patrol` a `Chase` al ver al avatar del host; sin errores en consola |
+| Cliente (build) | Recibe estado `Chase` y pose; **idéntico al host**: (-2,02; 0,08; 0,98) (`evidencias/07_...log`) |
+| EditMode | 856/856 |
+**No verificado / pendiente de F3-06:** alcance y derribo del jugador, reaparición y reintento (R), objetivos (estabilizadores con E), salida y victoria comunes, neutralización del Centinela por caída o impacto con cajas, color del visor en los clientes, el cliente viendo el recorrido de patrulla (se unió ya en persecución).

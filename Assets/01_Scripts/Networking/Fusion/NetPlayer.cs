@@ -19,6 +19,9 @@ namespace Fracture.Networking.FusionAdapter
         private NetworkCharacterController _controller;
         private Camera _camera;
 
+        /// <summary>Avatares vivos en esta instancia (el host los usa como objetivos del Centinela).</summary>
+        public static readonly System.Collections.Generic.List<NetPlayer> All = new System.Collections.Generic.List<NetPlayer>();
+
         public static readonly Color HostColor = new Color(0.2f, 0.55f, 1f);
         public static readonly Color ClientColor = new Color(1f, 0.55f, 0.15f);
 
@@ -28,6 +31,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Spawned()
         {
+            All.Add(this);
             _controller = GetComponent<NetworkCharacterController>();
             Renderer body = GetComponentInChildren<Renderer>();
             if (body != null)
@@ -65,6 +69,8 @@ namespace Fracture.Networking.FusionAdapter
             // Después de Move: el controlador gira hacia el desplazamiento; la pose replicada debe seguir al yaw.
             transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
         }
+
+        public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);
 
         private void LateUpdate()
         {

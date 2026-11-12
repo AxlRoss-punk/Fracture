@@ -18,6 +18,8 @@ namespace Fracture.Networking.FusionAdapter
         private readonly NetworkObject _boxPrefab;
         private readonly Vector3[] _boxPositions;
         private bool _boxesSpawned;
+        private readonly NetworkObject _sentinelPrefab;
+        private readonly Vector3 _sentinelPosition;
         private readonly bool _autoFire;
         private readonly bool _autoFireGravity;
         private float _pitch, _pendingMouseY;
@@ -29,8 +31,11 @@ namespace Fracture.Networking.FusionAdapter
         private float _pendingMouseX;
         private bool _subscribed;
 
-        public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null)
+        public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null,
+            NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default)
         {
+            _sentinelPrefab = sentinelPrefab;
+            _sentinelPosition = sentinelPosition;
             _prefab = prefab;
             _boxPrefab = boxPrefab;
             _boxPositions = boxPositions;
@@ -84,6 +89,7 @@ namespace Fracture.Networking.FusionAdapter
             {
                 _boxesSpawned = true;
                 foreach (Vector3 boxPosition in _boxPositions) runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity);
+                if (_sentinelPrefab != null) runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity);
             }
             _avatars[player] = runner.Spawn(_prefab, FreeSpawn(player.PlayerId), Quaternion.identity, player);
         }
