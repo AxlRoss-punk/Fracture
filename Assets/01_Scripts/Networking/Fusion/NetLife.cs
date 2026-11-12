@@ -26,7 +26,12 @@ namespace Fracture.Networking.FusionAdapter
         private bool _report;
         private readonly PoseWorld _poseWorld = new PoseWorld();
 
+        /// <summary>Avatares con vida en esta instancia (el host reinicia a todos a la vez).</summary>
+        public static readonly System.Collections.Generic.List<NetLife> All = new System.Collections.Generic.List<NetLife>();
+
         [Networked] public NetworkBool Downed { get; set; }
+        /// <summary>Segundos que lleva mantenida R (el compañero ve el aviso mientras se mantiene, D-028).</summary>
+        [Networked] public float RetryHeldSeconds { get; set; }
         public bool IsDowned => Downed;
         public PlayerLifeState State => Downed ? PlayerLifeState.Downed : PlayerLifeState.Active;
 
@@ -39,6 +44,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Spawned()
         {
+            All.Add(this);
             _player = GetComponent<NetPlayer>();
             _abilities = GetComponent<NetAbilities>();
             _report = Application.isEditor;
@@ -74,13 +80,26 @@ namespace Fracture.Networking.FusionAdapter
                 TryRespawn(step, mission);
             }
             RetryAction action = _retry.Advance(retryHeld, step, completed);
+            RetryHeldSeconds = (float)_retry.Snapshot.HeldSeconds;
             if (action == RetryAction.Checkpoint && !completed)
             {
                 _life.RequestCheckpoint(step);
                 TryRespawn(step, mission);
             }
-            else if (action == RetryAction.RestartMission && _report)
-                Debug.Log("[Vida] reinicio de misión solicitado (pendiente de F3-06d: reinicio común)");
+            else if (action == RetryAction.RestartMission)
+            {
+                if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " reinicia la misión (D-028)");
+                mission.RestartMission(step);
+            }
+        }
+
+        /// <summary>Reinicio común: vuelve al checkpoint inicial de la misión nueva, con gracia como una reaparición.</summary>
+        public void ResetForRestart(in SimulationStep step)
+        {
+            if (!HasStateAuthority || _life == null) return;
+            NetMissionWorld mission = NetMissionWorld.Instance;
+            _life.RequestCheckpoint(step);
+            TryRespawn(step, mission);
         }
 
         private void ResolveDowning(in SimulationStep step)
@@ -130,6 +149,8 @@ namespace Fracture.Networking.FusionAdapter
 
         private bool _lastDowned;
         private bool _lastDownedKnown;
+
+        public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);
 
         public override void Render()
         {

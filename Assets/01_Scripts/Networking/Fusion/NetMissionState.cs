@@ -8,7 +8,7 @@ namespace Fracture.Networking.FusionAdapter
     /// Estado de la misión replicado (F3-06b). El host copia el MissionSnapshot del MVP a propiedades de red;
     /// los clientes lo proyectan sobre los estabilizadores y la salida. -fracture-report registra los cambios.
     /// </summary>
-    public sealed class NetMissionState : NetworkBehaviour
+    public sealed class NetMissionState : NetworkBehaviour, IAfterTick
     {
         [Networked] public uint Revision { get; set; }
         [Networked] public NetworkBool FirstActivated { get; set; }
@@ -16,6 +16,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public float FirstProgress { get; set; }
         [Networked] public float SecondProgress { get; set; }
         [Networked] public NetworkBool Completed { get; set; }
+        [Networked] public uint RestartCount { get; set; }
 
         private bool _report;
         private bool _shown;
@@ -34,7 +35,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             NetMissionWorld world = NetMissionWorld.Instance;
             if (!HasStateAuthority || world == null || !world.IsHostReady) return;
-            world.EndStepOnce(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
+            // El cierre del paso corre en AfterTick (después de todas las interacciones del tick); aquí solo se publica.
             MissionSnapshot snapshot = world.Director.Snapshot;
             bool changed = FirstActivated != snapshot.First.IsActivated || SecondActivated != snapshot.Second.IsActivated
                 || Completed != snapshot.IsCompleted || !Mathf.Approximately(FirstProgress, snapshot.First.Progress)
@@ -46,6 +47,19 @@ namespace Fracture.Networking.FusionAdapter
             SecondProgress = snapshot.Second.Progress;
             Completed = snapshot.IsCompleted;
             Revision++;
+        }
+
+        /// <summary>Después de todos los FixedUpdateNetwork del tick: cierra el paso de la misión (revisión de Codex).</summary>
+        public void AfterTick()
+        {
+            NetMissionWorld world = NetMissionWorld.Instance;
+            if (!HasStateAuthority || world == null || !world.IsHostReady) return;
+            world.EndStepOnce(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
+            RestartCount = world.RestartCount;
+            // D-029: no se admiten entradas durante la victoria ni un reinicio.
+            bool completed = world.Director.Snapshot.IsCompleted;
+            if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen == completed)
+                Runner.SessionInfo.IsOpen = !completed;
         }
 
         public override void Render()
@@ -67,7 +81,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             string now = "rev " + Revision + " | A " + (FirstActivated ? "activado" : FirstProgress.ToString("F1"))
                 + " | B " + (SecondActivated ? "activado" : SecondProgress.ToString("F1"))
-                + " | salida " + (FirstActivated && SecondActivated ? "abierta" : "cerrada") + " | victoria " + Completed;
+                + " | salida " + (FirstActivated && SecondActivated ? "abierta" : "cerrada") + " | victoria " + Completed + " | reinicios " + RestartCount;
             if (now == _last) return;
             _last = now;
             Debug.Log("[Mision] " + (HasStateAuthority ? "host" : "cliente") + " " + now);

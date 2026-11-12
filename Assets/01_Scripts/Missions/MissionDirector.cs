@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 using UnityEngine;
 
@@ -14,6 +15,7 @@ namespace Fracture.Missions
         [SerializeField] private BoxCollider _exitVolume;
         private MissionObjectives _objectives;
         private MissionSession _session;
+        private readonly HashSet<PlayerId> _registeredPlayers = new HashSet<PlayerId>();
         public bool IsInitialized => _objectives != null;
         public MissionSnapshot Snapshot
         {
@@ -80,7 +82,29 @@ namespace Fracture.Missions
             OnSnapshotChanged(Snapshot);
         }
 
-        public void RegisterPlayer(PlayerId player) => _session.RegisterPlayer(player);
+        public void RegisterPlayer(PlayerId player)
+        {
+            _session.RegisterPlayer(player);
+            _registeredPlayers.Add(player);
+        }
+
+        /// <summary>
+        /// Reinicio de misión (D-028): objetivos a cero, salida cerrada, sesión y checkpoints nuevos (todos en el
+        /// inicial). Conserva a los jugadores registrados. El conductor restaura el mundo (cuerpos, enemigos, poses).
+        /// </summary>
+        public void RestartMission()
+        {
+            if (!IsInitialized) throw new InvalidOperationException("Inicializar antes de reiniciar.");
+            _session.CheckpointReached -= OnCheckpointReached;
+            _session.MissionCompleted -= OnCompleted;
+            _objectives.ObjectiveStateChanged -= OnObjectiveChanged;
+            _objectives.SnapshotChanged -= OnSnapshotChanged;
+            foreach (Stabilizer stabilizer in _stabilizers) stabilizer.Bind(null);
+            _session = null;
+            _objectives = null;
+            Initialize();
+            foreach (PlayerId player in _registeredPlayers) _session.RegisterPlayer(player);
+        }
         public CheckpointId GetCheckpoint(PlayerId player) => _session?.GetCheckpoint(player) ?? default;
         public bool TryGetRespawnPose(PlayerId player, IPlayerPoseWorld world, out Pose pose, out CheckpointId checkpoint)
             => _session.TryGetRespawnPose(player, world, out pose, out checkpoint);

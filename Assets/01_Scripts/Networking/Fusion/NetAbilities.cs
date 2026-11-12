@@ -82,6 +82,9 @@ namespace Fracture.Networking.FusionAdapter
             if (!HasStateAuthority || _service == null) return;
             NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             if (!GetInput(out NetPlayerInput input)) return;
+            // Tras la victoria se bloquean habilidades e interacción; el mundo sigue simulándose (F3-02).
+            if (NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
+                && NetMissionWorld.Instance.Director.Snapshot.IsCompleted) return;
             SimulateMission(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);
             PreviousButtons = input.Buttons;

@@ -198,5 +198,35 @@ namespace Fracture.Tests.EditMode
             Assert.That(_director.IsConfigured, Is.False);
             Assert.Throws<InvalidOperationException>(() => _director.Initialize());
         }
+
+        [Test]
+        public void RestartMissionResetsObjectivesAndClosesTheExitKeepingPlayers()
+        {
+            _director.Initialize();
+            _director.RegisterPlayer(new PlayerId(1));
+            var interaction = new ValidatedInteraction(new PlayerId(1), 1, new SimulationStep(0, 0.02f, 0), true);
+            _first.TryInteract(interaction);
+            _second.TryInteract(interaction);
+            Assert.That(_gate.IsOpen, Is.True);
+            int snapshots = 0;
+            _director.SnapshotChanged += _ => ++snapshots;
+
+            _director.RestartMission();
+
+            Assert.That(_director.IsInitialized, Is.True);
+            Assert.That(_director.Snapshot.ActivatedCount, Is.Zero);
+            Assert.That(_director.Snapshot.IsCompleted, Is.False);
+            Assert.That(_gate.IsOpen, Is.False);
+            Assert.That(_barrier.enabled, Is.True);
+            Assert.That(snapshots, Is.GreaterThan(0));
+            Assert.That(_director.GetCheckpoint(new PlayerId(1)).IsValid, Is.True); // jugador conservado, en el checkpoint inicial
+            // Se puede volver a jugar: la activación vuelve a contar.
+            _first.TryInteract(new ValidatedInteraction(new PlayerId(1), 1, new SimulationStep(0, 0.02f, 0), true));
+            Assert.That(_director.Snapshot.First.IsActivated || _director.Snapshot.Second.IsActivated, Is.True);
+        }
+
+        [Test]
+        public void RestartMissionBeforeInitializeThrows()
+            => Assert.Throws<InvalidOperationException>(() => _director.RestartMission());
     }
 }

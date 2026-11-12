@@ -18,6 +18,8 @@ namespace Fracture.Networking.FusionAdapter
         private readonly NetworkObject _boxPrefab;
         private readonly Vector3[] _boxPositions;
         private bool _boxesSpawned;
+        private readonly System.Collections.Generic.List<NetworkObject> _worldObjects = new System.Collections.Generic.List<NetworkObject>();
+        private NetworkRunner _hostRunner;
         private readonly NetworkObject _sentinelPrefab;
         private readonly Vector3 _sentinelPosition;
         private readonly NetworkObject _missionStatePrefab;
@@ -105,11 +107,28 @@ namespace Fracture.Networking.FusionAdapter
             {
                 _boxesSpawned = true;
                 NetPhysicsWorld.Instance?.RestartForNewSession(); // relojes y registro nuevos antes de crear las cajas
-                foreach (Vector3 boxPosition in _boxPositions) runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity);
+                _hostRunner = runner;
+                NetMissionWorld.WorldRestartRequested += RestartWorld;
+                SpawnWorld(runner);
                 if (_missionStatePrefab != null) runner.Spawn(_missionStatePrefab, Vector3.zero, Quaternion.identity);
-                if (_sentinelPrefab != null && !_noSentinel) runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity);
             }
             _avatars[player] = runner.Spawn(_prefab, FreeSpawn(player.PlayerId), Quaternion.identity, player);
+        }
+
+        // Cajas y Centinela: se crean al empezar y se recrean al reiniciar la misión (el estado de misión persiste).
+        private void SpawnWorld(NetworkRunner runner)
+        {
+            foreach (Vector3 boxPosition in _boxPositions) _worldObjects.Add(runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity));
+            if (_sentinelPrefab != null && !_noSentinel) _worldObjects.Add(runner.Spawn(_sentinelPrefab, _sentinelPosition, Quaternion.identity));
+        }
+
+        private void RestartWorld()
+        {
+            if (_hostRunner == null || !_hostRunner.IsRunning) return;
+            foreach (NetworkObject spawned in _worldObjects) if (spawned != null) _hostRunner.Despawn(spawned);
+            _worldObjects.Clear();
+            NetPhysicsWorld.Instance?.RestartForNewSession();
+            SpawnWorld(_hostRunner);
         }
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
@@ -159,7 +178,13 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
-        public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) { _avatars.Clear(); Unsubscribe(); }
+        public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
+        {
+            _avatars.Clear();
+            NetMissionWorld.WorldRestartRequested -= RestartWorld;
+            _hostRunner = null;
+            Unsubscribe();
+        }
         public void OnConnectedToServer(NetworkRunner runner) { }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }

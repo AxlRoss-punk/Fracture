@@ -22,6 +22,11 @@ namespace Fracture.Networking.FusionAdapter
         private ExitGate _exit;
 
         public static NetMissionWorld Instance { get; private set; }
+        /// <summary>El host reinicia el mundo (cajas, Centinela) cuando se reinicia la misión.</summary>
+        public static event System.Action WorldRestartRequested;
+        /// <summary>Número de reinicios de esta sesión (replicado por NetMissionState).</summary>
+        public uint RestartCount { get; private set; }
+        private ulong? _restartTick;
         public MissionDirector Director => _director;
         public bool IsHostReady => _director != null && _director.IsInitialized;
 
@@ -58,6 +63,21 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public void ResetClock() => _hasTick = false;
+
+        /// <summary>
+        /// Host (D-028): reinicia la misión para ambos jugadores. Misión nueva (objetivos a cero, salida cerrada),
+        /// jugadores al checkpoint inicial, cuerpos y Centinela restaurados. Una vez por tick.
+        /// </summary>
+        public void RestartMission(in SimulationStep step)
+        {
+            if (!IsHostReady || (_restartTick.HasValue && _restartTick.Value == step.Tick)) return;
+            _restartTick = step.Tick;
+            _director.RestartMission();
+            _hasTick = false; // la sesión nueva empieza con relojes limpios
+            RestartCount++;
+            foreach (NetLife life in NetLife.All) if (life != null) life.ResetForRestart(step);
+            WorldRestartRequested?.Invoke();
+        }
 
         /// <summary>Cliente: presenta el estado replicado en los objetos de la escena.</summary>
         public void Present(ObjectiveSnapshot first, ObjectiveSnapshot second, bool exitOpen)
