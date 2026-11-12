@@ -28,6 +28,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public int PushReadyTick { get; set; }
         /// <summary>R-04: validez del objetivo apuntado con la habilidad elegida (TargetQueryReason).</summary>
         [Networked] public byte TargetReason { get; set; }
+        [Networked] public NetworkObject TargetObject { get; set; }
         /// <summary>R-04: último resultado de habilidad (ActionReason) y su tick, para el mensaje del HUD.</summary>
         [Networked] public byte LastResultReason { get; set; }
         [Networked] public int LastResultTick { get; set; }
@@ -51,6 +52,7 @@ namespace Fracture.Networking.FusionAdapter
         private void ClearPresentation()
         {
             TargetReason = (byte)TargetQueryReason.NoTarget;
+            TargetObject = null;
             FocusObjective = 0;
             FocusProgress = 0f;
             FocusActivated = false;
@@ -108,12 +110,15 @@ namespace Fracture.Networking.FusionAdapter
         {
             NetPhysicsWorld world = NetPhysicsWorld.Instance;
             // Relevo 2 R2-04: un jugador inactivo no puede volver a publicar una retícula válida.
-            if (!_service.IsActive || world == null || !world.IsReady) { TargetReason = (byte)TargetQueryReason.NoTarget; return; }
+            if (!_service.IsActive || world == null || !world.IsReady)
+            { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
             AbilityData data = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? _gravity : _push;
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
             TargetQueryResult target = world.World.Query(new TargetQuery(origin, forward, data.Range, data.Capability));
             TargetReason = (byte)target.Reason;
+            TargetObject = target.Reason == TargetQueryReason.Valid && target.Target is Component component
+                ? component.GetComponent<NetworkObject>() : null;
         }
 
         // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick

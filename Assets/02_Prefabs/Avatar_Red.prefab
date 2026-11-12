@@ -175,9 +175,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ca35b76608f2b6344aa122eac7da7fe6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetPlayer
-  _walkSpeed: 4.2
-  _runSpeed: 7
-  _eyeHeight: 0.6
+  _movementData: {fileID: 11400000, guid: 259cdec460fddd84688ad3919ec39488, type: 2}
+  _eyeHeight: 0.5
   _Yaw: 0
   _Pitch: 0
 --- !u!114 &2132149762837153748
@@ -194,7 +193,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetAbilities
   _push: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
   _gravity: {fileID: 11400000, guid: 5ae19d2857ac7664bae6858b877de321, type: 2}
-  _eyeHeight: 0.6
+  _eyeHeight: 0.5
+  _PushReadyTick: 0
+  _TargetReason: 0
+  _TargetObject: {fileID: 0}
+  _LastResultReason: 0
+  _LastResultTick: 0
+  _FocusObjective: 0
+  _FocusProgress: 0
+  _FocusActivated:
+    RawValue: 0
+  _GravityReadyTick: 0
 --- !u!114 &5750394295154672454
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -210,3 +219,9 @@ MonoBehaviour:
   _lifeData: {fileID: 11400000, guid: 19129384aea6b424198378928e96b972, type: 2}
   _Downed:
     RawValue: 0
+  _RespawnAt: 0
+  _GraceUntil: 0
+  _RespawnBlocked:
+    RawValue: 0
+  _LifeGeneration: 0
+  _RetryHeldSeconds: 0

@@ -18,6 +18,8 @@ GameObject:
   - component: {fileID: 2003229675509337956}
   - component: {fileID: 107755755736939807}
   - component: {fileID: 2806694613286029398}
+  - component: {fileID: 3255470197063016189}
+  - component: {fileID: 4990067941366207419}
   m_Layer: 8
   m_Name: Caja_Red
   m_TagString: Untagged
@@ -179,6 +181,7 @@ MonoBehaviour:
   NetworkedBehaviours:
   - {fileID: 2003229675509337956}
   - {fileID: 107755755736939807}
+  - {fileID: 3255470197063016189}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &2003229675509337956
 MonoBehaviour:
@@ -250,3 +253,34 @@ NavMeshObstacle:
   m_CarveOnlyStationary: 1
   m_Center: {x: 0, y: 0, z: 0}
   m_TimeToStationary: 0.5
+--- !u!114 &3255470197063016189
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4524112956771810507}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db72d2b710aa0c649b49ae68e38c8d94, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetGravityState
+  _GravityExpiresAt: 0
+  _GravityDuration: 0
+--- !u!114 &4990067941366207419
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4524112956771810507}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5642c104ed37c146bb4f4baab43a5c2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.GravityGlowPresenter
+  _body: {fileID: 1235434936809966460}
+  _clockSource: {fileID: 3255470197063016189}
+  _renderers:
+  - {fileID: 2282732353933894791}
+  _emission: {r: 1.5, g: 0, b: 3, a: 1}

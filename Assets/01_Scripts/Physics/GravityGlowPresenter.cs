@@ -12,6 +12,7 @@ namespace Fracture.Physics
         [SerializeField] private Renderer[] _renderers;
         [SerializeField, ColorUsage(false, true)] private Color _emission = new Color(1.5f, 0f, 3f, 1f);
         private ISimulationClock _clock;
+        private IGravityStateSource _source;
         private GravityEffectState _state;
         private MaterialPropertyBlock _properties;
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
@@ -20,6 +21,7 @@ namespace Fracture.Physics
         {
             if (!_body) _body = GetComponent<ManipulableBody>();
             _clock = _clockSource as ISimulationClock;
+            _source = _clockSource as IGravityStateSource;
             if (!_body || _clock == null)
             {
                 Debug.LogError("GravityGlowPresenter requiere cuerpo y conductor ISimulationClock explícito.", this);
@@ -29,8 +31,9 @@ namespace Fracture.Physics
             if (_renderers == null || _renderers.Length == 0)
                 _renderers = GetComponentsInChildren<Renderer>(true);
             _properties = new MaterialPropertyBlock();
-            _body.GravityStateChanged += OnState;
-            OnState(_body.GravityState);
+            if (_source != null) _source.GravityStateChanged += OnState;
+            else _body.GravityStateChanged += OnState;
+            OnState(_source != null ? _source.GravityState : _body.GravityState);
         }
 
         private void OnState(GravityEffectState state)
@@ -64,10 +67,12 @@ namespace Fracture.Physics
 
         private void OnDisable()
         {
-            if (_body) _body.GravityStateChanged -= OnState;
+            if (_source != null) _source.GravityStateChanged -= OnState;
+            else if (_body) _body.GravityStateChanged -= OnState;
             _state = default;
             ApplyEmission(0f);
             _clock = null;
+            _source = null;
         }
     }
 }

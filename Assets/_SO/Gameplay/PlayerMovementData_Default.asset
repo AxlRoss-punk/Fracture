@@ -21,3 +21,5 @@ MonoBehaviour:
   _lookSensitivity: 0.1
   _minPitch: -85
   _maxPitch: 85
+  _slopeLimit: 45
+  _stepOffset: 0.3

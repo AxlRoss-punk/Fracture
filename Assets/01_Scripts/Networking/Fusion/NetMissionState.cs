@@ -10,6 +10,8 @@ namespace Fracture.Networking.FusionAdapter
     /// </summary>
     public sealed class NetMissionState : NetworkBehaviour, IAfterTick
     {
+        /// <summary>Estado listo para consumidores locales; nunca leer propiedades antes de Spawned.</summary>
+        public static NetMissionState Current { get; private set; }
         [Networked] public uint Revision { get; set; }
         [Networked] public NetworkBool FirstActivated { get; set; }
         [Networked] public NetworkBool SecondActivated { get; set; }
@@ -28,6 +30,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Spawned()
         {
+            Current = this;
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
             NetMissionWorld world = NetMissionWorld.Instance;
@@ -91,6 +94,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (Current == this) Current = null;
             if (_hostWorld != null) _hostWorld.RestartStarted -= CloseAdmission;
             _hostWorld = null;
         }

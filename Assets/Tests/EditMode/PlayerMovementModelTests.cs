@@ -166,5 +166,28 @@ namespace Fracture.Tests.EditMode
             for (int i = 0; i < 100; i++) _model.Simulate(Frame(), Step, false);
             _model.ResolveCollisions(true, false);
         }
+
+        [TestCase(1f / 30f), TestCase(1f / 60f), TestCase(1f / 120f)]
+        public void SharedNetworkIntegrationMatchesOfflineAndCanReplayFromSavedVelocity(float dt)
+        {
+            Vector3 velocity = Vector3.zero;
+            var step = new SimulationStep(0, dt, 0d);
+            for (int i = 0; i < 120; ++i)
+            {
+                bool grounded = i < 30;
+                bool jump = i == 30;
+                var frame = Frame(i < 80 ? Vector2.one : Vector2.zero, i < 60, jump, jump ? 1UL : 0UL, 70f);
+                Vector3 saved = velocity;
+                Vector3 delta = PlayerMovementModel.Integrate(_data, frame.Move, frame.Yaw, frame.SprintHeld,
+                    jump, dt, grounded, ref velocity);
+                Vector3 replayVelocity = saved;
+                Vector3 replay = PlayerMovementModel.Integrate(_data, frame.Move, frame.Yaw, frame.SprintHeld,
+                    jump, dt, grounded, ref replayVelocity);
+                Assert.That(replay, Is.EqualTo(delta));
+                Assert.That(replayVelocity, Is.EqualTo(velocity));
+                Assert.That(_model.Simulate(frame, step, grounded), Is.EqualTo(delta));
+                Assert.That(_model.VerticalVelocity, Is.EqualTo(velocity.y));
+            }
+        }
     }
 }

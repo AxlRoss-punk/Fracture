@@ -30,32 +30,44 @@ namespace Fracture.Gameplay
             if (newJump)
                 _lastJumpSequence = input.JumpSequence;
 
-            var move = Vector2.ClampMagnitude(input.Move, 1f);
-            float speed = input.SprintHeld ? _data.SprintSpeed : _data.WalkSpeed;
-            Vector3 target = Quaternion.Euler(0f, input.Yaw, 0f)
+            Vector3 velocity = HorizontalVelocity + Vector3.up * VerticalVelocity;
+            Vector3 displacement = Integrate(_data, input.Move, input.Yaw, input.SprintHeld,
+                newJump, step.DeltaTime, IsGrounded, ref velocity);
+            HorizontalVelocity = new Vector3(velocity.x, 0f, velocity.z);
+            VerticalVelocity = velocity.y;
+            if (IsGrounded && newJump) IsGrounded = false;
+            return displacement;
+        }
+
+        /// <summary>Cálculo común; Fusion conserva velocity/grounded en su estado rebobinable.</summary>
+        public static Vector3 Integrate(PlayerMovementData data, Vector2 movement, float yaw, bool sprint,
+            bool jump, float deltaTime, bool grounded, ref Vector3 velocity)
+        {
+            grounded &= velocity.y <= 0f;
+            var move = Vector2.ClampMagnitude(movement, 1f);
+            float speed = sprint ? data.SprintSpeed : data.WalkSpeed;
+            Vector3 target = Quaternion.Euler(0f, yaw, 0f)
                 * new Vector3(move.x, 0f, move.y) * speed;
-            HorizontalVelocity = Vector3.MoveTowards(HorizontalVelocity, target,
-                _data.Acceleration * step.DeltaTime);
+            Vector3 horizontal = Vector3.MoveTowards(new Vector3(velocity.x, 0f, velocity.z), target,
+                data.Acceleration * deltaTime);
 
             float verticalDisplacement;
-            if (IsGrounded && !newJump)
+            if (grounded && !jump)
             {
-                VerticalVelocity = _data.GroundStickSpeed;
-                verticalDisplacement = VerticalVelocity * step.DeltaTime;
+                velocity.y = data.GroundStickSpeed;
+                verticalDisplacement = velocity.y * deltaTime;
             }
             else
             {
-                if (IsGrounded && newJump)
-                {
-                    VerticalVelocity = Mathf.Sqrt(-2f * _data.Gravity * _data.JumpHeight);
-                    IsGrounded = false;
-                }
+                if (grounded && jump)
+                    velocity.y = Mathf.Sqrt(-2f * data.Gravity * data.JumpHeight);
                 // Integra la aceleración para que la altura no dependa del paso elegido.
-                verticalDisplacement = VerticalVelocity * step.DeltaTime
-                    + 0.5f * _data.Gravity * step.DeltaTime * step.DeltaTime;
-                VerticalVelocity += _data.Gravity * step.DeltaTime;
+                verticalDisplacement = velocity.y * deltaTime + 0.5f * data.Gravity * deltaTime * deltaTime;
+                velocity.y += data.Gravity * deltaTime;
             }
-            return HorizontalVelocity * step.DeltaTime + Vector3.up * verticalDisplacement;
+            velocity.x = horizontal.x;
+            velocity.z = horizontal.z;
+            return horizontal * deltaTime + Vector3.up * verticalDisplacement;
         }
 
         public void ResolveCollisions(bool below, bool above)

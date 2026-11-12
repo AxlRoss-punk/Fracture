@@ -11,6 +11,24 @@ namespace Fracture.Tests.EditMode
             => new MissionSnapshot(new ObjectiveSnapshot(new ObjectiveId(1), first, first ? 1f : 0.5f),
                 new ObjectiveSnapshot(new ObjectiveId(2), second, second ? 1f : 0f), 4, completed);
 
+        [TestCase(0d, true), TestCase(6d, true), TestCase(10d, false), TestCase(120d, false)]
+        public void LateJoinBriefingUsesOnlyRemainingInitialWindow(double elapsed, bool visible)
+        {
+            var briefing = new MissionBriefingPresentation();
+            briefing.Begin(Mission(), 5000d, 10f, elapsed);
+            Assert.That(briefing.IsVisible, Is.EqualTo(visible));
+            if (visible)
+            {
+                briefing.Render(5000d + 10d - elapsed - 0.01d);
+                Assert.That(briefing.IsVisible, Is.True);
+                briefing.Render(5000d + 10d - elapsed);
+                Assert.That(briefing.IsVisible, Is.False);
+            }
+            briefing.SetMission(Mission());
+            briefing.Render(0d);
+            Assert.That(briefing.IsVisible, Is.False, "Snapshots/reinicio del reloj no repiten el aviso.");
+        }
+
         [Test]
         public void BriefingUsesElapsedSimulationTimeAndMissionChangesDoNotExtendIt()
         {

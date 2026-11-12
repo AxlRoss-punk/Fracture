@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Fracture.Contracts;
+using Fracture.Gameplay;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
@@ -30,6 +31,7 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private Vector3 _spawnOrigin = new Vector3(0f, 0.5f, 0f);
         [Tooltip("Diseño compartido del laboratorio. Vacío conserva el banco Sala_Prueba_Red.")]
         [SerializeField] private NetWorldLayout _layout;
+        [SerializeField] private PlayerInputReader _input;
 
         private GameObject _runnerObject;
         private NetworkRunner _runner;
@@ -66,7 +68,7 @@ namespace Fracture.Networking.FusionAdapter
             if (_playerPrefab != null)
             {
                 _players = new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions,
-                    _sentinelPrefab, _sentinelPosition, _missionStatePrefab, _layout);
+                    _sentinelPrefab, _sentinelPosition, _missionStatePrefab, _layout, _input);
                 runner.AddCallbacks(_players);
             }
             var args = new StartGameArgs
@@ -104,6 +106,7 @@ namespace Fracture.Networking.FusionAdapter
         // F3-08b: si todas las poses estaban ocupadas, esperar a una libre sin inventar otra aparición.
         private void Update()
         {
+            _players?.RefreshLocalInput();
             if (_runner != null && _runner.IsRunning && _runner.IsServer) _players?.TrySpawnPending(_runner);
         }
 

@@ -9,10 +9,11 @@ namespace Fracture.UI
         private double _expiresAt;
         public bool IsVisible { get; private set; }
 
-        public void Begin(MissionSnapshot? mission, double now, float duration)
+        public void Begin(MissionSnapshot? mission, double now, float duration, double elapsed = 0d)
         {
-            _expiresAt = now + duration;
-            IsVisible = mission.HasValue && !mission.Value.IsCompleted && duration > 0f;
+            _expiresAt = now + duration - elapsed;
+            IsVisible = mission.HasValue && !mission.Value.IsCompleted && duration > 0f
+                && elapsed >= 0d && elapsed < duration;
         }
 
         public void SetMission(MissionSnapshot snapshot)

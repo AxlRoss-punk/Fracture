@@ -326,6 +326,8 @@ GameObject:
   - component: {fileID: 190878150855765204}
   - component: {fileID: 6400969219669024491}
   - component: {fileID: 6851121419188623131}
+  - component: {fileID: 8391233333993298427}
+  - component: {fileID: 656377231340707534}
   m_Layer: 10
   m_Name: Centinela_Red
   m_TagString: Untagged
@@ -458,6 +460,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelStatePresenter
   _controller: {fileID: 6501152753210052773}
   _visor: {fileID: 6510991564417664465}
+  _externalPresentation: 1
 --- !u!114 &3042591677752557208
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -492,6 +495,7 @@ MonoBehaviour:
   NetworkedBehaviours:
   - {fileID: 6400969219669024491}
   - {fileID: 6851121419188623131}
+  - {fileID: 8391233333993298427}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &6400969219669024491
 MonoBehaviour:
@@ -549,6 +553,37 @@ MonoBehaviour:
   _State: 0
   _Neutralized:
     RawValue: 0
+--- !u!114 &8391233333993298427
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7732033516104601936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db72d2b710aa0c649b49ae68e38c8d94, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetGravityState
+  _GravityExpiresAt: 0
+  _GravityDuration: 0
+--- !u!114 &656377231340707534
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7732033516104601936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5642c104ed37c146bb4f4baab43a5c2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.GravityGlowPresenter
+  _body: {fileID: 3042591677752557208}
+  _clockSource: {fileID: 8391233333993298427}
+  _renderers:
+  - {fileID: 5706819477652321409}
+  _emission: {r: 1.5, g: 0, b: 3, a: 1}
 --- !u!1 &8374073959196168755
 GameObject:
   m_ObjectHideFlags: 0

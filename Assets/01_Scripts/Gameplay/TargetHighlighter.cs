@@ -7,6 +7,7 @@ namespace Fracture.Gameplay
     public sealed class TargetHighlighter : MonoBehaviour
     {
         [SerializeField] private LocalTargetSelector _selector;
+        [SerializeField] private bool _externalPresentation;
         [SerializeField] private Color _highlightColor = Color.cyan;
         private readonly List<SavedSlot> _slots = new List<SavedSlot>();
         private Component _target;
@@ -22,6 +23,7 @@ namespace Fracture.Gameplay
 
         private void OnEnable()
         {
+            if (_externalPresentation) return;
             if (!_selector)
             {
                 Debug.LogError("TargetHighlighter requiere LocalTargetSelector explícito.", this);
@@ -38,6 +40,8 @@ namespace Fracture.Gameplay
 
         private void Show(Component target)
         {
+            // Solo un objetivo vivo repetido; Unity iguala a null un objetivo destruido y hay que restaurarlo.
+            if (target && target == _target) return;
             Restore();
             if (!target)
                 return;
@@ -66,9 +70,12 @@ namespace Fracture.Gameplay
         private void LateUpdate()
         {
             // La referencia Unity detecta destrucción aunque la interfaz del selector aún exista.
-            if (!_target || !_selector || !_selector.isActiveAndEnabled)
+            if (!_target || (!_externalPresentation && (!_selector || !_selector.isActiveAndEnabled)))
                 Restore();
         }
+
+        /// <summary>La composición de red entrega exclusivamente el objetivo confirmado del jugador local.</summary>
+        public void SetTarget(Component target) { if (_externalPresentation) Show(target); }
 
         private void Restore()
         {

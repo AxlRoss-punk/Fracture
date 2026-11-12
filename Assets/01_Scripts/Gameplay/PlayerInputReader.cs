@@ -9,6 +9,7 @@ namespace Fracture.Gameplay
     public sealed class PlayerInputReader : MonoBehaviour
     {
         [SerializeField] private PlayerMovementData _movementData;
+        public PlayerMovementData MovementData => _movementData;
         [SerializeField] private InputActionReference _move;
         [SerializeField] private InputActionReference _look;
         [SerializeField] private InputActionReference _jump;
@@ -103,6 +104,7 @@ namespace Fracture.Gameplay
 
         private bool Capturing => isActiveAndEnabled && _focused && _gameplayEnabled
             && Cursor.lockState == CursorLockMode.Locked && _moveAction != null;
+        public bool IsCapturing => Capturing;
 
         private void OnJump(InputAction.CallbackContext context)
         {
@@ -178,11 +180,12 @@ namespace Fracture.Gameplay
                 _interactAction.IsPressed(), RetryHeld);
         }
 
-        public void SetGameplayEnabled(bool active, bool releaseCursor = false)
+        public void SetGameplayEnabled(bool active, bool releaseCursor = false, bool captureCursor = false)
         {
             _gameplayEnabled = active;
             DiscardPendingActions();
             if (releaseCursor) SetCursorCaptured(false);
+            else if (active && captureCursor) SetCursorCaptured(_focused);
         }
 
         /// <summary>Fija la orientación absoluta y descarta el delta previo del ratón.</summary>

@@ -14,10 +14,10 @@ namespace Fracture.UI
         private readonly MissionBriefingPresentation _presentation = new MissionBriefingPresentation();
         private Func<double> _simulationTime;
 
-        public void Bind(Func<double> simulationTime, MissionSnapshot snapshot)
+        public void Bind(Func<double> simulationTime, MissionSnapshot snapshot, double elapsed = 0d)
         {
             _simulationTime = simulationTime ?? throw new ArgumentNullException(nameof(simulationTime));
-            _presentation.Begin(snapshot, _simulationTime(), _duration);
+            _presentation.Begin(snapshot, _simulationTime(), _duration, elapsed);
             Present();
         }
 

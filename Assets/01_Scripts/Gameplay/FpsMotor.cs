@@ -20,6 +20,8 @@ namespace Fracture.Gameplay
                 return;
             }
             _model = new PlayerMovementModel(_movementData);
+            _controller.slopeLimit = _movementData.SlopeLimit;
+            _controller.stepOffset = _movementData.StepOffset;
         }
 
         public void Simulate(in PlayerInputFrame input, in SimulationStep step)

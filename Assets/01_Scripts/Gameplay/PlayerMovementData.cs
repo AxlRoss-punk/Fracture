@@ -14,6 +14,8 @@ namespace Fracture.Gameplay
         [SerializeField, Min(0f)] private float _lookSensitivity = 0.1f;
         [SerializeField, Range(-89f, 89f)] private float _minPitch = -85f;
         [SerializeField, Range(-89f, 89f)] private float _maxPitch = 85f;
+        [SerializeField, Range(0f, 90f)] private float _slopeLimit = 45f;
+        [SerializeField, Min(0f)] private float _stepOffset = 0.3f;
 
         public float WalkSpeed => _walkSpeed;
         public float SprintSpeed => _sprintSpeed;
@@ -24,6 +26,8 @@ namespace Fracture.Gameplay
         public float LookSensitivity => _lookSensitivity;
         public float MinPitch => _minPitch;
         public float MaxPitch => _maxPitch;
+        public float SlopeLimit => _slopeLimit;
+        public float StepOffset => _stepOffset;
 
         public bool IsValid => Finite(_walkSpeed) && _walkSpeed >= 0f
             && Finite(_sprintSpeed) && _sprintSpeed >= _walkSpeed
@@ -33,7 +37,9 @@ namespace Fracture.Gameplay
             && Finite(_groundStickSpeed) && _groundStickSpeed < 0f
             && Finite(_lookSensitivity) && _lookSensitivity >= 0f
             && Finite(_minPitch) && Finite(_maxPitch)
-            && _minPitch >= -89f && _maxPitch <= 89f && _minPitch < _maxPitch;
+            && _minPitch >= -89f && _maxPitch <= 89f && _minPitch < _maxPitch
+            && Finite(_slopeLimit) && _slopeLimit >= 0f && _slopeLimit <= 90f
+            && Finite(_stepOffset) && _stepOffset >= 0f;
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
     }

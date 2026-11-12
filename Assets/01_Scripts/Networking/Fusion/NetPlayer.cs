@@ -1,23 +1,24 @@
 using Fusion;
+using Fracture.Gameplay;
 using UnityEngine;
 
 namespace Fracture.Networking.FusionAdapter
 {
     /// <summary>
     /// Avatar de red de un jugador (F3-04, prueba de sincronización). Host Mode: el host aplica la entrada
-    /// recibida de la autoridad de entrada y replica la pose a todos. Usa NetworkCharacterController de Fusion;
-    /// la integración con FpsMotor/PlayerMovementModel del MVP llega con F3-05/F3-06.
+    /// recibida de la autoridad de entrada y replica la pose a todos. Comparte el cálculo del MVP;
+    /// NetworkCharacterController conserva pose, velocidad y apoyo durante la predicción/resimulación.
     /// </summary>
     // Ensamblado registrado en NetworkProjectConfig (AssembliesToWeave): requisito de Fusion.
     [RequireComponent(typeof(NetworkCharacterController))]
     public sealed class NetPlayer : NetworkBehaviour
     {
-        [SerializeField] private float _walkSpeed = 4.2f;
-        [SerializeField] private float _runSpeed = 7f;
+        [SerializeField] private PlayerMovementData _movementData;
         [SerializeField] private float _eyeHeight = 0.6f;
 
         private NetLife _life;
         private NetworkCharacterController _controller;
+        private CharacterController _capsule;
         private Camera _camera;
 
         /// <summary>Avatares vivos en esta instancia (el host los usa como objetivos del Centinela).</summary>
@@ -34,6 +35,15 @@ namespace Fracture.Networking.FusionAdapter
         {
             All.Add(this);
             _controller = GetComponent<NetworkCharacterController>();
+            _capsule = GetComponent<CharacterController>();
+            if (_movementData == null || !_movementData.IsValid)
+            {
+                Debug.LogError("[Red] NetPlayer requiere los mismos PlayerMovementData que el lector local.", this);
+                enabled = false;
+                return;
+            }
+            _capsule.slopeLimit = _movementData.SlopeLimit;
+            _capsule.stepOffset = _movementData.StepOffset;
             Renderer body = GetComponentInChildren<Renderer>();
             if (body != null)
                 body.material.color = Object.StateAuthority == Object.InputAuthority ? HostColor : ClientColor;
@@ -47,29 +57,39 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void FixedUpdateNetwork()
         {
+            if (_movementData == null || !_movementData.IsValid || _controller == null) return;
             // El host sigue simulando siempre (gravedad incluida): entrada ausente o inválida = intención neutra.
             Vector2 move = Vector2.zero;
             bool sprint = false, jumpPressed = false;
             NetLife life = _life != null ? _life : (_life = GetComponent<NetLife>());
             bool downed = life != null && life.IsDowned;
+            bool completed = NetMissionState.Current != null && NetMissionState.Current.Completed;
             if (GetInput(out NetPlayerInput input))
             {
                 bool valid = float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
-                if (valid && !downed)
+                if (valid && !downed && !completed)
                 {
                     move = Vector2.ClampMagnitude(input.Move, 1f);
                     Yaw = Mathf.Repeat(input.Yaw, 360f); // rango acotado
-                    Pitch = Mathf.Clamp(float.IsFinite(input.Pitch) ? input.Pitch : 0f, -85f, 85f);
+                    Pitch = Mathf.Clamp(float.IsFinite(input.Pitch) ? input.Pitch : 0f, _movementData.MinPitch, _movementData.MaxPitch);
                     sprint = input.Buttons.IsSet(NetPlayerInput.ButtonSprint);
                     jumpPressed = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonJump);
                 }
                 PreviousButtons = input.Buttons;
             }
 
-            _controller.maxSpeed = sprint ? _runSpeed : _walkSpeed;
-            _controller.Move(Quaternion.Euler(0f, Yaw, 0f) * new Vector3(move.x, 0f, move.y));
-            if (jumpPressed) _controller.Jump();
-            // Después de Move: el controlador gira hacia el desplazamiento; la pose replicada debe seguir al yaw.
+            // F3-08c: no usar Move/Jump del ejemplo de Fusion (otra aceleración e integración).
+            // El estado mutable sigue siendo el del NCC, que Fusion restaura antes de resimular.
+            Vector3 velocity = _controller.Velocity;
+            if (downed || completed) velocity.x = velocity.z = 0f;
+            Vector3 displacement = PlayerMovementModel.Integrate(_movementData, move, Yaw, sprint,
+                jumpPressed, Runner.DeltaTime, _controller.Grounded, ref velocity);
+            CollisionFlags flags = _capsule.Move(displacement);
+            if ((flags & CollisionFlags.Above) != 0 && velocity.y > 0f) velocity.y = 0f;
+            bool grounded = (flags & CollisionFlags.Below) != 0 && velocity.y <= 0f;
+            if (grounded) velocity.y = _movementData.GroundStickSpeed;
+            _controller.Velocity = velocity;
+            _controller.Grounded = grounded;
             transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
         }
 

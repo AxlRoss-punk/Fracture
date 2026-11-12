@@ -1,5 +1,6 @@
 using Fracture.Contracts;
 using Fracture.UI;
+using Fracture.Gameplay;
 using Fusion;
 using TMPro;
 using UnityEngine;
@@ -15,6 +16,11 @@ namespace Fracture.Networking.FusionAdapter
     public sealed class NetHud : MonoBehaviour
     {
         [SerializeField] private HudPresenter _presenter;
+        [SerializeField] private MissionBriefingView _briefing;
+        [SerializeField] private ControlsHintView _controls;
+        [SerializeField] private ObjectiveMarkerView[] _markers = new ObjectiveMarkerView[0];
+        [SerializeField] private TargetHighlighter _highlighter;
+        private bool _briefingOffered;
         [SerializeField] private float _pushCooldown = 0.6f;
         [SerializeField] private float _gravityCooldown = 1.5f;
 
@@ -37,6 +43,8 @@ namespace Fracture.Networking.FusionAdapter
             _report |= Application.isEditor;
             BuildTeammatePanel();
         }
+
+        private void OnEnable() => ClearGuidance();
 
         private void BuildTeammatePanel()
         {
@@ -79,7 +87,7 @@ namespace Fracture.Networking.FusionAdapter
                     if (player != null && player.Object != null && player.Object.IsValid && player.HasInputAuthority) { _local = player; break; }
                 if (_local == null)
                 {
-                    if (_bound) { _presenter.Unbind(); _bound = false; if (_teammate != null) _teammate.transform.parent.gameObject.SetActive(false); }
+                    if (_bound) Unbind();
                     return;
                 }
                 _runner = _local.Runner;
@@ -102,7 +110,8 @@ namespace Fracture.Networking.FusionAdapter
             // Habilidad seleccionada y recargas (replicadas por el host)
             AbilityKind selected = PlayerSyncCallbacks.LocalSelectedAbility;
             if (selected != _selected) { _selected = selected; _presenter.SetSelected(selected); }
-            bool active = life == null || !life.IsDowned;
+            NetMissionState mission = NetMissionState.Current;
+            bool active = (life == null || !life.IsDowned) && (mission == null || !mission.Completed);
             if (abilities != null)
             {
                 _presenter.SetState(new AbilityState(id, AbilityKind.Push, abilities.PushReadyTick * (double)_runner.DeltaTime, 1, active));
@@ -110,6 +119,7 @@ namespace Fracture.Networking.FusionAdapter
                 // R-04: retícula según la consulta del host para la habilidad elegida
                 var reason = (TargetQueryReason)abilities.TargetReason;
                 _presenter.SetTarget(reason == TargetQueryReason.Valid ? new TargetQueryResult(reason, TargetStub.Instance) : new TargetQueryResult(reason));
+                if (_highlighter != null) _highlighter.SetTarget(active && reason == TargetQueryReason.Valid ? abilities.TargetObject : null);
                 // R-04: mensaje del último resultado confirmado por el host (una vez por resultado)
                 if (abilities.LastResultTick != _lastResultTick)
                 {
@@ -132,10 +142,9 @@ namespace Fracture.Networking.FusionAdapter
             }
 
             // Misión replicada; R-02: tiempo de misión del host (no el reloj global)
-            NetMissionState mission = FindFirstObjectByType<NetMissionState>();
             NetMissionWorld world = NetMissionWorld.Instance;
             if (mission != null && world != null && world.TryGetObjectiveIds(out ObjectiveId idFirst, out ObjectiveId idSecond))
-                _presenter.SetMission(new MissionSnapshot(
+                PresentMission(new MissionSnapshot(
                     new ObjectiveSnapshot(idFirst, mission.FirstActivated, mission.FirstProgress),
                     new ObjectiveSnapshot(idSecond, mission.SecondActivated, mission.SecondProgress),
                     mission.Revision, mission.Completed, mission.MissionTime));
@@ -143,6 +152,45 @@ namespace Fracture.Networking.FusionAdapter
             UpdateTeammate(life);
             ReportHud(abilities, life, mission);
         }
+
+        private void PresentMission(MissionSnapshot snapshot)
+        {
+            _presenter.SetMission(snapshot);
+            if (!_briefingOffered && Available(_briefing))
+            {
+                _briefingOffered = true;
+                // F3-08c: ventana inicial de la misión, nunca diez segundos nuevos por entrar tarde.
+                // Si ya hay progreso permanente se omite; reaparecer/reiniciar no vuelve a ofrecerla.
+                if (!snapshot.First.IsActivated && !snapshot.Second.IsActivated)
+                    _briefing.Bind(() => Now, snapshot, snapshot.MissionTime);
+            }
+            if (Available(_briefing)) _briefing.SetMission(snapshot);
+            if (Available(_controls)) _controls.Show(snapshot);
+            if (_markers != null)
+                foreach (ObjectiveMarkerView marker in _markers)
+                    if (Available(marker)) marker.Show(snapshot);
+        }
+
+        private static bool Available(UnityEngine.Behaviour view) => view && view.enabled && view.gameObject.activeInHierarchy;
+
+        private void ClearGuidance()
+        {
+            if (_briefing != null) _briefing.Unbind();
+            if (_controls != null) _controls.Clear();
+            if (_markers != null)
+                foreach (ObjectiveMarkerView marker in _markers) if (marker != null) marker.Clear();
+            if (_highlighter != null) _highlighter.SetTarget(null);
+        }
+
+        private void Unbind()
+        {
+            if (_presenter != null) _presenter.Unbind();
+            _bound = false;
+            ClearGuidance();
+            if (_teammate != null) _teammate.transform.parent.gameObject.SetActive(false);
+        }
+
+        private void OnDisable() => Unbind();
 
         private string _lastHud = string.Empty;
         private float _nextHudReport;

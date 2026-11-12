@@ -8,27 +8,31 @@ namespace Fracture.AI
     {
         [SerializeField] private SentinelController _controller = null;
         [SerializeField] private Renderer _visor = null;
+        [SerializeField] private bool _externalPresentation;
+        private SentinelState _state;
         private MaterialPropertyBlock _properties;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
         private void OnEnable()
         {
-            if (!_controller || !_visor)
+            if ((!_externalPresentation && !_controller) || !_visor)
             {
                 Debug.LogError("SentinelStatePresenter requiere controlador y Renderer del visor.", this);
                 enabled = false;
                 return;
             }
             if (_properties == null) _properties = new MaterialPropertyBlock();
-            _controller.StateChanged += OnStateChanged;
-            Render(_controller.State);
+            if (!_externalPresentation) _controller.StateChanged += OnStateChanged;
+            SetState(_externalPresentation ? SentinelState.Patrol : _controller.State);
         }
 
-        private void OnStateChanged(SentinelStateChanged change) => Render(change.Current);
+        private void OnStateChanged(SentinelStateChanged change) => SetState(change.Current);
+
+        public void SetState(SentinelState state) { _state = state; Render(state); }
 
         // El resaltador restaura colores capturados; el visor conserva siempre el estado actual.
-        private void LateUpdate() => Render(_controller.State);
+        private void LateUpdate() => Render(_externalPresentation ? _state : _controller.State);
 
         private void Render(SentinelState state)
         {
@@ -44,11 +48,21 @@ namespace Fracture.AI
             _properties.SetColor(EmissionColor, state == SentinelState.Neutralized ? Color.black
                 : color * (state == SentinelState.Manipulated ? 1.5f : 2f));
             _visor.SetPropertyBlock(_properties);
+            // Un bloque por material del resaltador prevalece sobre el bloque general del visor.
+            for (int i = 0; i < _visor.sharedMaterials.Length; ++i)
+            {
+                _visor.GetPropertyBlock(_properties, i);
+                if (_properties.isEmpty) continue;
+                _properties.SetColor(BaseColor, color);
+                _properties.SetColor(EmissionColor, state == SentinelState.Neutralized ? Color.black
+                    : color * (state == SentinelState.Manipulated ? 1.5f : 2f));
+                _visor.SetPropertyBlock(_properties, i);
+            }
         }
 
         private void OnDisable()
         {
-            if (_controller) _controller.StateChanged -= OnStateChanged;
+            if (!_externalPresentation && _controller) _controller.StateChanged -= OnStateChanged;
         }
     }
 }

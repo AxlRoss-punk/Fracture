@@ -22,6 +22,7 @@ namespace Fracture.Networking.FusionAdapter
         private SentinelController _controller;
         private readonly List<Transform> _targets = new List<Transform>();
         private bool _report;
+        private SentinelStatePresenter _presenter;
 
         /// <summary>Estado replicado (SentinelState) para presentación en los clientes.</summary>
         [Networked] public byte State { get; set; }
@@ -30,6 +31,8 @@ namespace Fracture.Networking.FusionAdapter
         public override void Spawned()
         {
             _controller = GetComponent<SentinelController>();
+            _presenter = GetComponent<SentinelStatePresenter>();
+            if (_presenter != null) _presenter.SetState((SentinelState)State);
             All.Add(_controller);
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
@@ -78,6 +81,11 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         private float _nextReport;
+
+        public override void Render()
+        {
+            if (_presenter != null) _presenter.SetState((SentinelState)State);
+        }
 
         private void Update()
         {
