@@ -106,6 +106,13 @@ namespace Fracture.Networking.FusionAdapter
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             if (!runner.IsServer || _prefab == null) return;
+            // Relevo A4 (D-029): IsOpen no cancela conexiones ya en vuelo; no crearles un avatar al ganar/reiniciar.
+            NetMissionWorld mission = NetMissionWorld.Instance;
+            if (player != runner.LocalPlayer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)
+            {
+                runner.Disconnect(player);
+                return;
+            }
             if (!_boxesSpawned && _boxPrefab != null && _boxPositions != null)
             {
                 _boxesSpawned = true;
@@ -191,7 +198,12 @@ namespace Fracture.Networking.FusionAdapter
         }
         public void OnConnectedToServer(NetworkRunner runner) { }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
-        public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
+        public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)
+        {
+            // Relevo A4 (D-029): misma guarda para solicitudes que aún no completaron la conexión.
+            NetMissionWorld mission = NetMissionWorld.Instance;
+            if (runner.IsServer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers) request.Refuse();
+        }
         public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
         public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
         public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }

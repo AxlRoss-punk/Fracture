@@ -181,5 +181,22 @@ namespace Fracture.Tests.EditMode
             Assert.That(second.IsCompleted, Is.False);
             Assert.That(second.GetCheckpoint(P1), Is.EqualTo(Initial));
         }
+
+        [Test]
+        public void NewEpochDoesNotRecoverPreviousMissionTimeAndVictoryFreezesElapsedTime()
+        {
+            var initial = new CheckpointSpawnSet(Initial, Spawn(1));
+            var previous = new MissionSession(Initial, new[] { initial }, 100d);
+            previous.Advance(Step(1000, 175d));
+            Assert.That(previous.MissionTime, Is.EqualTo(75d));
+            var restarted = new MissionSession(Initial, new[] { initial }, 175d);
+            restarted.RegisterPlayer(P1);
+            restarted.Advance(Step(1001, 175d));
+            Assert.That(restarted.MissionTime, Is.Zero);
+            Assert.That(restarted.TryComplete(P1, true, true, true, Step(1002, 178d)), Is.True);
+            restarted.Advance(Step(1003, 300d));
+            Assert.That(restarted.MissionTime, Is.EqualTo(3d));
+            Assert.That(previous.MissionTime, Is.EqualTo(75d));
+        }
     }
 }

@@ -60,7 +60,7 @@ namespace Fracture.Missions
         }
 
         /// <summary>Inicialización explícita por el conductor; no depende del orden de Awake.</summary>
-        public void Initialize()
+        public void Initialize(double startedAt = 0d)
         {
             if (IsInitialized) return;
             if (!IsConfigured || _stabilizers[0].IsBound || _stabilizers[1].IsBound)
@@ -72,7 +72,7 @@ namespace Fracture.Missions
                 spawns[i] = _checkpoints[i].CapturePoses();
                 if (_checkpoints[i].IsInitial) initial = _checkpoints[i].Id;
             }
-            _session = new MissionSession(initial, spawns);
+            _session = new MissionSession(initial, spawns, startedAt);
             _session.CheckpointReached += OnCheckpointReached;
             _session.MissionCompleted += OnCompleted;
             _objectives = new MissionObjectives(_data.FirstObjective, _data.SecondObjective, _data.HoldDuration);
@@ -92,9 +92,12 @@ namespace Fracture.Missions
         /// Reinicio de misión (D-028): objetivos a cero, salida cerrada, sesión y checkpoints nuevos (todos en el
         /// inicial). Conserva a los jugadores registrados. El conductor restaura el mundo (cuerpos, enemigos, poses).
         /// </summary>
-        public void RestartMission()
+        public void RestartMission(double startedAt = 0d)
         {
             if (!IsInitialized) throw new InvalidOperationException("Inicializar antes de reiniciar.");
+            // Relevo A5: la sesión nueva descuenta su propia época, no el tiempo del runner anterior al reinicio.
+            if (double.IsNaN(startedAt) || double.IsInfinity(startedAt) || startedAt < 0d)
+                throw new ArgumentOutOfRangeException(nameof(startedAt));
             _session.CheckpointReached -= OnCheckpointReached;
             _session.MissionCompleted -= OnCompleted;
             _objectives.ObjectiveStateChanged -= OnObjectiveChanged;
@@ -102,7 +105,7 @@ namespace Fracture.Missions
             foreach (Stabilizer stabilizer in _stabilizers) stabilizer.Bind(null);
             _session = null;
             _objectives = null;
-            Initialize();
+            Initialize(startedAt);
             foreach (PlayerId player in _registeredPlayers) _session.RegisterPlayer(player);
         }
         public CheckpointId GetCheckpoint(PlayerId player) => _session?.GetCheckpoint(player) ?? default;

@@ -28,8 +28,6 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public int PushReadyTick { get; set; }
         [Networked] public int GravityReadyTick { get; set; }
 
-        private NetLife _life;
-
         /// <summary>Derribado: invalida solicitudes pendientes y bloquea habilidades e interacción (generación nueva).</summary>
         public void SetLifeActive(bool active)
         {
@@ -40,7 +38,6 @@ namespace Fracture.Networking.FusionAdapter
         public override void Spawned()
         {
             _player = GetComponent<NetPlayer>();
-            _life = GetComponent<NetLife>();
             if (!_reportChecked)
             {
                 _reportChecked = true;
@@ -73,7 +70,7 @@ namespace Fracture.Networking.FusionAdapter
             var frame = new PlayerInputFrame(Vector2.zero, _player.Yaw, _player.Pitch, false, false, 0,
                 interactHeld: input.Buttons.IsSet(NetPlayerInput.ButtonInteract));
             _interaction.Simulate(frame, _interaction.Generation, origin, forward, step);
-            NetMissionWorld.Instance.EvaluatePlayer(_interaction.Player, _life != null ? _life.State : PlayerLifeState.Active, transform.position + Vector3.up, step);
+            // Relevo A1 (D-017): NetMissionState evalúa la salida tras resolver todas las vidas en AfterTick.
         }
 
         // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick

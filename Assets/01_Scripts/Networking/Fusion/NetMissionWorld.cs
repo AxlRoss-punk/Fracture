@@ -24,8 +24,12 @@ namespace Fracture.Networking.FusionAdapter
         public static NetMissionWorld Instance { get; private set; }
         /// <summary>El host reinicia el mundo (cajas, Centinela) cuando se reinicia la misión.</summary>
         public static event System.Action WorldRestartRequested;
+        /// <summary>Relevo A4 (D-029): el estado de red cierra la admisión antes de restaurar el mundo.</summary>
+        public event System.Action RestartStarted;
         /// <summary>Número de reinicios de esta sesión (replicado por NetMissionState).</summary>
         public uint RestartCount { get; private set; }
+        public bool IsRestarting { get; private set; }
+        public bool CanAcceptPlayers => IsHostReady && !IsRestarting && !_director.Snapshot.IsCompleted;
         private ulong? _restartTick;
         public MissionDirector Director => _director;
         public bool IsHostReady => _director != null && _director.IsInitialized;
@@ -35,12 +39,14 @@ namespace Fracture.Networking.FusionAdapter
 
         /// <summary>Host: inicializa la misión una vez por escena y partida.</summary>
         /// <summary>Host: sesión nueva. Si la misión venía de una sala anterior (misma escena), se reinicia entera.</summary>
-        public void PrepareNewSession()
+        public void PrepareNewSession(double startedAt)
         {
             if (_director == null) return;
-            if (_director.IsInitialized) _director.RestartMission(); else _director.Initialize();
+            // Relevo A5: el tick inicial de Fusion puede ser distinto de cero.
+            if (_director.IsInitialized) _director.RestartMission(startedAt); else _director.Initialize(startedAt);
             _hasTick = false;
             _restartTick = null;
+            IsRestarting = false;
             RestartCount = 0;
         }
 
@@ -70,6 +76,8 @@ namespace Fracture.Networking.FusionAdapter
             _hasTick = true;
             _lastTick = step.Tick;
             _director.EndStep(step);
+            // Relevo A4 (D-029): mantener cerrada toda la época del tick que restauró la misión.
+            if (!_restartTick.HasValue || step.Tick > _restartTick.Value) IsRestarting = false;
         }
 
         public void ResetClock() => _hasTick = false;
@@ -82,7 +90,9 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!IsHostReady || (_restartTick.HasValue && _restartTick.Value == step.Tick)) return;
             _restartTick = step.Tick;
-            _director.RestartMission();
+            IsRestarting = true;
+            RestartStarted?.Invoke();
+            _director.RestartMission(step.Time); // Relevo A5: cero segundos al reiniciar, aun con ticks globales altos.
             _hasTick = false; // la sesión nueva empieza con relojes limpios
             RestartCount++;
             foreach (NetLife life in NetLife.All) if (life != null) life.ResetForRestart(step);

@@ -228,5 +228,146 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void RestartMissionBeforeInitializeThrows()
             => Assert.Throws<InvalidOperationException>(() => _director.RestartMission());
+
+        private void ActivateBoth(PlayerId player, in SimulationStep step)
+        {
+            var interaction = new ValidatedInteraction(player, 1, step, true);
+            _first.TryInteract(interaction);
+            _second.TryInteract(interaction);
+        }
+
+        [Test]
+        public void ConsecutiveRestartsKeepPlayersAndDoNotDuplicateObjectiveEvents()
+        {
+            var player = new PlayerId(1);
+            _director.Initialize();
+            _director.RegisterPlayer(player);
+            ActivateBoth(player, new SimulationStep(1, 0.02f, 10));
+            int events = 0;
+            _director.ObjectiveStateChanged += _ => ++events;
+
+            _director.RestartMission(20);
+            _director.RestartMission(30);
+
+            Assert.That(_director.GetCheckpoint(player), Is.EqualTo(new CheckpointId(1)));
+            Assert.That(_director.Snapshot.IsCompleted, Is.False);
+            Assert.That(_director.Snapshot.ActivatedCount, Is.Zero);
+            Assert.That(_gate.IsOpen, Is.False);
+            _first.TryInteract(new ValidatedInteraction(player, 1, new SimulationStep(2, 0.02f, 31), true));
+            Assert.That(events, Is.EqualTo(1));
+            Assert.That(_director.Snapshot.ActivatedCount, Is.EqualTo(1));
+            _director.EndStep(new SimulationStep(2, 0.02f, 31));
+            Assert.That(_director.Snapshot.MissionTime, Is.EqualTo(1d));
+        }
+
+        [Test]
+        public void RestartAfterVictoryAllowsAnotherCompletionWithNewMissionTime()
+        {
+            var player = new PlayerId(1);
+            _director.Initialize();
+            _director.RegisterPlayer(player);
+            int events = 0;
+            MissionCompleted latest = default;
+            _director.MissionCompleted += change => { ++events; latest = change; };
+            var firstStep = new SimulationStep(1, 0.02f, 30);
+            ActivateBoth(player, firstStep);
+            _director.EvaluatePlayer(player, PlayerLifeState.Active, new Vector3(0, 0, 20), firstStep);
+            Assert.That(_director.Snapshot.IsCompleted, Is.True);
+
+            _director.RestartMission(100);
+
+            Assert.That(_director.Snapshot.IsCompleted, Is.False);
+            Assert.That(_director.Snapshot.MissionTime, Is.Zero);
+            Assert.That(_gate.IsOpen, Is.False);
+            var nextStep = new SimulationStep(2, 0.02f, 103);
+            ActivateBoth(player, nextStep);
+            _director.EvaluatePlayer(player, PlayerLifeState.Active, new Vector3(0, 0, 20), nextStep);
+            Assert.That(events, Is.EqualTo(2));
+            Assert.That(latest.MissionTime, Is.EqualTo(3d));
+            Assert.That(_director.Snapshot.IsCompleted, Is.True);
+            _director.EndStep(new SimulationStep(3, 0.02f, 500));
+            Assert.That(_director.Snapshot.MissionTime, Is.EqualTo(3d));
+        }
+
+        [Test]
+        public void RestartKeepsBothRegisteredPlayersButResetsAdvancedCheckpoints()
+        {
+            Checkpoint[] checkpoints = MissionTestObjects.ConfigureCompletion(_director, _root.transform);
+            var north = new GameObject("Checkpoint avanzado");
+            north.transform.SetParent(_root.transform);
+            north.transform.position = new Vector3(0, 0, 5);
+            var volume = north.AddComponent<BoxCollider>();
+            volume.isTrigger = true;
+            var checkpoint = north.AddComponent<Checkpoint>();
+            Set(checkpoint, "_id", new CheckpointId(2));
+            Set(checkpoint, "_volume", volume);
+            Set(checkpoint, "_poses", new[] { north.transform });
+            Set(_director, "_checkpoints", new[] { checkpoints[0], checkpoint });
+            _director.Initialize();
+            var first = new PlayerId(1);
+            var second = new PlayerId(2);
+            _director.RegisterPlayer(first);
+            _director.RegisterPlayer(second);
+            _director.EvaluatePlayer(first, PlayerLifeState.Active, north.transform.position, new SimulationStep(1, 0.02f, 5));
+            Assert.That(_director.GetCheckpoint(first), Is.EqualTo(new CheckpointId(2)));
+
+            _director.RestartMission(10);
+
+            Assert.That(_director.GetCheckpoint(first), Is.EqualTo(new CheckpointId(1)));
+            Assert.That(_director.GetCheckpoint(second), Is.EqualTo(new CheckpointId(1)));
+            Assert.That(_director.GetCheckpoint(new PlayerId(3)).IsValid, Is.False);
+            _director.EvaluatePlayer(second, PlayerLifeState.Active, north.transform.position, new SimulationStep(2, 0.02f, 11));
+            Assert.That(_director.GetCheckpoint(second), Is.EqualTo(new CheckpointId(2)));
+            Assert.That(_director.GetCheckpoint(first), Is.EqualTo(new CheckpointId(1)));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RestartClosesExitAndRestoresNavigationBlocker(bool withNavigationBlocker)
+        {
+            Behaviour blocker = withNavigationBlocker ? CreateNavigationBlocker() : null;
+            var player = new PlayerId(1);
+            _director.Initialize();
+            _director.RegisterPlayer(player);
+            ActivateBoth(player, new SimulationStep(1, 0.02f, 10));
+            Assert.That(_barrier.enabled, Is.False);
+            if (blocker) Assert.That(blocker.enabled, Is.False);
+
+            _director.RestartMission(20);
+
+            Assert.That(_director.Snapshot.ExitOpen, Is.False);
+            Assert.That(_gate.IsOpen, Is.False);
+            Assert.That(_barrier.enabled, Is.True);
+            if (blocker) Assert.That(blocker.enabled, Is.True);
+        }
+
+        [TestCase(0d)]
+        [TestCase(500d)]
+        public void RestartClockUsesNewEpochEvenWithHighGlobalTicks(double initialEpoch)
+        {
+            _director.Initialize(initialEpoch);
+            _director.EndStep(new SimulationStep(10000, 0.02f, initialEpoch + 30));
+            Assert.That(_director.Snapshot.MissionTime, Is.EqualTo(30d));
+
+            _director.RestartMission(initialEpoch + 30);
+            _director.EndStep(new SimulationStep(10001, 0.02f, initialEpoch + 30));
+            Assert.That(_director.Snapshot.MissionTime, Is.Zero);
+            _director.EndStep(new SimulationStep(10002, 0.02f, initialEpoch + 31));
+            Assert.That(_director.Snapshot.MissionTime, Is.EqualTo(1d));
+        }
+
+        [TestCase(-1d)]
+        [TestCase(double.NaN)]
+        [TestCase(double.PositiveInfinity)]
+        [TestCase(double.NegativeInfinity)]
+        public void InvalidRestartEpochIsRejectedWithoutLosingProgress(double invalidEpoch)
+        {
+            _director.Initialize();
+            ActivateBoth(new PlayerId(1), new SimulationStep(1, 0.02f, 10));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _director.RestartMission(invalidEpoch));
+            Assert.That(_director.IsInitialized, Is.True);
+            Assert.That(_director.Snapshot.ActivatedCount, Is.EqualTo(2));
+            Assert.That(_gate.IsOpen, Is.True);
+        }
     }
 }

@@ -9,8 +9,7 @@ namespace Fracture.Networking.FusionAdapter
     /// <summary>
     /// Vida de un jugador en red (F3-06c): derribo por Centinela o caída, reaparición en el checkpoint y R
     /// (mantener 1,5 s = volver al checkpoint). Reutiliza PlayerLife y RetryHold del MVP, que solo ejecuta el
-    /// host (D-011/D-016/D-026); los clientes reciben el estado derribado. Reiniciar la misión (R 4 s) queda
-    /// pendiente de la entrada tardía y el reinicio comunes (P-012/P-013).
+    /// host (D-011/D-016/D-026); los clientes reciben el estado derribado. R 4 s reinicia la misión común (D-028).
     /// </summary>
     [RequireComponent(typeof(NetPlayer))]
     public sealed class NetLife : NetworkBehaviour
@@ -22,7 +21,6 @@ namespace Fracture.Networking.FusionAdapter
         private PlayerLife _life;
         private RetryHold _retry;
         private PlayerId _id;
-        private bool _targetAvailable = true;
         private bool _retryLocked; // tras un reinicio común, R debe soltarse antes de volver a contar
         private bool _report;
         private readonly PoseWorld _poseWorld = new PoseWorld();
@@ -39,7 +37,8 @@ namespace Fracture.Networking.FusionAdapter
         private sealed class PoseWorld : IPlayerPoseWorld
         {
             public bool IsPoseFree(PlayerId player, in Pose pose)
-                => !UnityEngine.Physics.CheckCapsule(pose.position + Vector3.up * 0.5f, pose.position + Vector3.up * 1.5f, 0.45f,
+                // Relevo A2 (D-016): Avatar_Red tiene altura 2, radio 0,5 y se coloca a 1,1 m de los pies.
+                => !UnityEngine.Physics.CheckCapsule(pose.position + Vector3.up * 0.6f, pose.position + Vector3.up * 1.6f, 0.5f,
                 ~0, QueryTriggerInteraction.Ignore); // los volúmenes de checkpoint y salida son triggers: no bloquean
         }
 
@@ -65,12 +64,12 @@ namespace Fracture.Networking.FusionAdapter
             _life.PlayerRespawned += change => { if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " reaparece en el checkpoint " + change.Checkpoint); };
         }
 
-        public override void FixedUpdateNetwork()
+        // Relevo A1 (D-017): el coordinador llama después de todos los movimientos y del Centinela.
+        internal void ResolveAfterTick(in SimulationStep step)
         {
             if (!HasStateAuthority || _life == null) return;
             NetMissionWorld mission = NetMissionWorld.Instance;
             if (mission == null || !mission.IsHostReady) return;
-            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
             bool completed = mission.Director.Snapshot.IsCompleted;
             bool retryHeld = GetInput(out NetPlayerInput input) && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
             if (_retryLocked)
@@ -79,7 +78,6 @@ namespace Fracture.Networking.FusionAdapter
                 retryHeld = false;
             }
 
-            RefreshTargetAvailability(step.Time, completed);
             if (!completed)
             {
                 ResolveDowning(step);
@@ -132,7 +130,7 @@ namespace Fracture.Networking.FusionAdapter
                 return;
             }
             ulong generation = _life.Generation;
-            // El origen del avatar está en el centro de la cápsula (1 m sobre los pies).
+            // El origen del avatar está en el centro de la cápsula (1,1 m sobre los pies).
             var controller = GetComponent<NetworkCharacterController>();
             controller.Teleport(pose.position + Vector3.up * 1.1f, pose.rotation);
             controller.Velocity = Vector3.zero; // la reaparición no hereda el movimiento anterior
@@ -147,14 +145,9 @@ namespace Fracture.Networking.FusionAdapter
             if (_abilities != null) _abilities.SetLifeActive(snapshot.State == PlayerLifeState.Active);
         }
 
-        private void RefreshTargetAvailability(double now, bool completed)
-        {
-            bool available = _life.State == PlayerLifeState.Active && !_life.HasGrace(now) && !completed;
-            if (available == _targetAvailable) return;
-            _targetAvailable = available;
-            foreach (SentinelController sentinel in NetSentinel.All)
-                if (sentinel != null) sentinel.SetTargetAvailable(transform, available);
-        }
+        // Relevo A3 (D-026): se consulta para cada Centinela, también si acaba de recrearse en un reinicio.
+        internal bool IsTargetAvailable(double now, bool completed)
+            => _life != null && _life.State == PlayerLifeState.Active && !_life.HasGrace(now) && !completed;
 
         private bool _lastDowned;
         private bool _lastDownedKnown;

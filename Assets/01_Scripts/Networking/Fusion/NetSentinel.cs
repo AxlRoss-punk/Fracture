@@ -41,11 +41,17 @@ namespace Fracture.Networking.FusionAdapter
             if (body != null) { body.isKinematic = true; body.detectCollisions = false; }
         }
 
-        public override void FixedUpdateNetwork()
+        // Relevo A1 (D-017): el coordinador lo resuelve tras habilidades/movimiento y antes de los derribos.
+        internal void ResolveAfterTick(in SimulationStep step)
         {
             if (!HasStateAuthority || _controller == null || !_controller.enabled) return;
             RefreshTargets();
-            _controller.Simulate(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
+            NetMissionWorld mission = NetMissionWorld.Instance;
+            bool completed = mission != null && mission.IsHostReady && mission.Director.Snapshot.IsCompleted;
+            // Relevo A3 (D-026): reenviar antes de simular; el Centinela nuevo no conoce la gracia anterior.
+            foreach (NetLife life in NetLife.All)
+                if (life != null) _controller.SetTargetAvailable(life.transform, life.IsTargetAvailable(step.Time, completed));
+            _controller.Simulate(step);
             byte state = (byte)_controller.State;
             if (_report && state != State) Debug.Log("[Centinela] estado " + (SentinelState)State + " → " + (SentinelState)state);
             State = state;

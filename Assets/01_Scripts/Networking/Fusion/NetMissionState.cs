@@ -22,20 +22,25 @@ namespace Fracture.Networking.FusionAdapter
         private bool _shown;
         private uint _shownRevision;
         private string _last = string.Empty;
+        private NetMissionWorld _hostWorld;
 
         public override void Spawned()
         {
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
             NetMissionWorld world = NetMissionWorld.Instance;
-            if (HasStateAuthority && world != null) world.PrepareNewSession();
+            if (HasStateAuthority && world != null)
+            {
+                _hostWorld = world;
+                _hostWorld.RestartStarted += CloseAdmission;
+                // Relevo A5: MissionSession usa una época propia, incluso en la primera carga.
+                world.PrepareNewSession((double)Runner.Tick.Raw * Runner.DeltaTime);
+            }
         }
 
-        public override void FixedUpdateNetwork()
+        private void Publish(NetMissionWorld world)
         {
-            NetMissionWorld world = NetMissionWorld.Instance;
-            if (!HasStateAuthority || world == null || !world.IsHostReady) return;
-            // El cierre del paso corre en AfterTick (después de todas las interacciones del tick); aquí solo se publica.
+            // Relevo A1: publicar el resultado final del tick, incluido un derribo, una victoria o un reinicio.
             MissionSnapshot snapshot = world.Director.Snapshot;
             bool changed = FirstActivated != snapshot.First.IsActivated || SecondActivated != snapshot.Second.IsActivated
                 || Completed != snapshot.IsCompleted || !Mathf.Approximately(FirstProgress, snapshot.First.Progress)
@@ -54,12 +59,37 @@ namespace Fracture.Networking.FusionAdapter
         {
             NetMissionWorld world = NetMissionWorld.Instance;
             if (!HasStateAuthority || world == null || !world.IsHostReady) return;
-            world.EndStepOnce(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
+            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
+            // Relevo A1 (D-017): ordenar Centinela, TODAS las vidas y victoria tras habilidades/movimiento.
+            foreach (var sentinel in NetSentinel.All)
+                if (sentinel != null) sentinel.GetComponent<NetSentinel>()?.ResolveAfterTick(step);
+            foreach (NetLife life in NetLife.All)
+                if (life != null) life.ResolveAfterTick(step);
+            world.EndStepOnce(step);
+            foreach (NetPlayer player in NetPlayer.All)
+            {
+                if (player == null) continue;
+                NetLife life = player.GetComponent<NetLife>();
+                if (life == null) continue;
+                world.EvaluatePlayer(new PlayerId(checked((ulong)player.Object.InputAuthority.PlayerId)),
+                    life.State, player.transform.position, step);
+            }
+            Publish(world);
             RestartCount = world.RestartCount;
-            // D-029: no se admiten entradas durante la victoria ni un reinicio.
-            bool completed = world.Director.Snapshot.IsCompleted;
-            if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen == completed)
-                Runner.SessionInfo.IsOpen = !completed;
+            // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
+            if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != world.CanAcceptPlayers)
+                Runner.SessionInfo.IsOpen = world.CanAcceptPlayers;
+        }
+
+        private void CloseAdmission()
+        {
+            if (Runner.SessionInfo.IsValid) Runner.SessionInfo.IsOpen = false;
+        }
+
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            if (_hostWorld != null) _hostWorld.RestartStarted -= CloseAdmission;
+            _hostWorld = null;
         }
 
         public override void Render()
