@@ -17,6 +17,10 @@ namespace Fracture.Networking.FusionAdapter
     /// </summary>
     public sealed class FusionSessionGateway : MonoBehaviour, ISessionGateway, INetworkRunnerCallbacks
     {
+        [Tooltip("Avatar de red por jugador (F3-04). Vacío = solo sesión, sin avatares.")]
+        [SerializeField] private NetworkObject _playerPrefab;
+        [SerializeField] private Vector3 _spawnOrigin = new Vector3(0f, 0.5f, 0f);
+
         private GameObject _runnerObject;
         private NetworkRunner _runner;
         private Task _closeTask;
@@ -36,11 +40,11 @@ namespace Fracture.Networking.FusionAdapter
 
             // Se prepara antes de notificar: un suscriptor puede cancelar desde el propio evento.
             _runnerObject = new GameObject("FusionRunner_" + role);
-            _runnerObject.transform.SetParent(transform, false);
             NetworkRunner runner = _runnerObject.AddComponent<NetworkRunner>();
             _runner = runner;
             runner.ProvideInput = true;
             runner.AddCallbacks(this);
+            if (_playerPrefab != null) runner.AddCallbacks(new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin));
             var args = new StartGameArgs
             {
                 GameMode = role == SessionRole.Host ? GameMode.Host : GameMode.Client,

@@ -15,3 +15,13 @@ Adaptador `FusionSessionGateway` (implementa `ISessionGateway`, Host Mode, 2 pla
 
 Evidencia: `evidencias/01_F3-03_cliente.log` (registro del cliente). Instancias en el mismo equipo; la prueba entre dos equipos queda para el lote manual (F3-A).
 **No verificado:** sala llena (3.º jugador), sala inexistente, motivo exacto `HostLeft` al salir el host, reconexión, `RequestLeave` desde el menú (probado solo por código/Fusion); sin pruebas EditMode del adaptador (depende de Fusion).
+
+## F3-04 — Jugadores y entrada sincronizados (2026-11-12, Claude; En pruebas)
+`PlayerSyncCallbacks` (spawn/despawn por jugador, captura de entrada con el Input System), `NetPlayerInput` (INetworkInput) y `NetPlayer` (avatar con NetworkCharacterController; el host aplica la entrada y replica la pose), prefab `Avatar_Red`. El ensamblado `Fracture.Networking.Fusion` quedó registrado en `AssembliesToWeave` de `NetworkProjectConfig`. Es una prueba de sincronización con el controlador de Fusion: integrar `FpsMotor` y las habilidades es F3-05/F3-06.
+| Prueba | Resultado |
+|---|---|
+| Host (Editor) + cliente (build, `-fracture-autowalk`) en la sala `fracture-qa-f304d` | Cada lado crea su avatar local y ve el remoto (`evidencias/03_F3-04_cliente.log`) |
+| Movimiento del cliente visto en el host | Avatar del jugador 2: z 57,01 → 70,37 en ~2 s; sigue hasta salirse del suelo de 40 m y cae (esperado); el avatar del host quieto en (-1,5; 1,08; 0) |
+| Cliente llega antes de que el host cree la sala | `SessionNotFound` correcto (sala inexistente probada) |
+| EditMode | 856/856, consola sin errores |
+**No verificado:** que el cliente vea moverse al host (el host no se movió), entrada real con teclado y ratón (solo `-fracture-autowalk`), desincronización bajo latencia, salto, dos equipos distintos.

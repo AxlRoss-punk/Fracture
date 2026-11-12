@@ -3,7 +3,8 @@
     "rootNamespace": "Fracture.Networking.FusionAdapter",
     "references": [
         "Fracture.Contracts",
-        "Fusion.Unity"
+        "Fusion.Unity",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
