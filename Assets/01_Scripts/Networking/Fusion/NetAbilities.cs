@@ -24,6 +24,9 @@ namespace Fracture.Networking.FusionAdapter
         private static bool _reportChecked, _report;
 
         [Networked] private NetworkButtons PreviousButtons { get; set; }
+        /// <summary>Tick en que vuelve a estar lista cada habilidad (el HUD del jugador local calcula la recarga).</summary>
+        [Networked] public int PushReadyTick { get; set; }
+        [Networked] public int GravityReadyTick { get; set; }
 
         private NetLife _life;
 
@@ -98,6 +101,8 @@ namespace Fracture.Networking.FusionAdapter
             var request = new AbilityRequest(command, kind, forward);
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             _service.Simulate(request, origin, forward, step);
+            PushReadyTick = Mathf.RoundToInt((float)(_service.GetState(AbilityKind.Push).ReadyAt / Runner.DeltaTime));
+            GravityReadyTick = Mathf.RoundToInt((float)(_service.GetState(AbilityKind.Gravity).ReadyAt / Runner.DeltaTime));
         }
     }
 }

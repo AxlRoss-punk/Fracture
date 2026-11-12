@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Fracture.Contracts;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
@@ -31,6 +32,8 @@ namespace Fracture.Networking.FusionAdapter
         private readonly float? _forcedYaw, _forcedPitch;
         private float _pitch, _pendingMouseY;
         private bool _gravitySelected;
+        /// <summary>Habilidad elegida en este equipo (el HUD local la resalta).</summary>
+        public static AbilityKind LocalSelectedAbility { get; private set; } = AbilityKind.Push;
         private readonly Vector3 _spawnOrigin;
         private readonly Dictionary<PlayerRef, NetworkObject> _avatars = new Dictionary<PlayerRef, NetworkObject>();
         private readonly bool _autoWalk;
@@ -173,6 +176,7 @@ namespace Fracture.Networking.FusionAdapter
             if (_autoRetry) data.Buttons.Set(NetPlayerInput.ButtonRetry, true);
             if (_forcedYaw.HasValue) data.Yaw = _forcedYaw.Value;
             if (_forcedPitch.HasValue) data.Pitch = _forcedPitch.Value;
+            LocalSelectedAbility = _gravitySelected ? AbilityKind.Gravity : AbilityKind.Push;
             data.Buttons.Set(NetPlayerInput.ButtonGravity, _gravitySelected);
             input.Set(data);
         }

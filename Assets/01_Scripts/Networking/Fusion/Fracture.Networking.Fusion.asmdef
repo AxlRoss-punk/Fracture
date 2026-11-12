@@ -7,6 +7,9 @@
         "Fracture.Gameplay",
         "Fracture.Missions",
         "Fracture.Physics",
+        "Fracture.UI",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
         "Fusion.Unity",
         "Unity.InputSystem"
     ],

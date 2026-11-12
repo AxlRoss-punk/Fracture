@@ -14,6 +14,7 @@ namespace Fracture.Networking.FusionAdapter
         private FusionSessionGateway _gateway;
         private string _lastEvent = "Sin sesión";
         private NetLatencyReport _latency;
+        private bool _showPanel = true; // se oculta al jugar para no tapar el HUD; F1 lo muestra o lo oculta
 
         private void Awake()
         {
@@ -55,13 +56,22 @@ namespace Fracture.Networking.FusionAdapter
 
         private void OnStateChanged(SessionSnapshot s)
         {
+            if (s.State == SessionState.Playing) _showPanel = false;
+            else if (s.State == SessionState.Inactive) _showPanel = true;
             _lastEvent = $"{s.State} · {s.Role} · «{s.SessionName}» · jugadores {s.PlayerCount}/{s.Capacity}"
                 + (s.LastReason != SessionEndReason.None ? $" · motivo: {s.LastReason}" : string.Empty);
             Debug.Log("[Sesión] " + _lastEvent);
         }
 
+        private void Update()
+        {
+            UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && keyboard.f1Key.wasPressedThisFrame) _showPanel = !_showPanel;
+        }
+
         private void OnGUI()
         {
+            if (!_showPanel) return;
             const float width = 420f;
             GUILayout.BeginArea(new Rect(20, 20, width, 320), GUI.skin.box);
             GUILayout.Label("FRACTURE · Sala cooperativa (prueba F3-03)");

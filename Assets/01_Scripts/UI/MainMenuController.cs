@@ -36,6 +36,16 @@ namespace Fracture.UI
             Time.timeScale = 1f;
             EnsureEventSystem();
             BuildUi();
+            // QA sin clic: -fracture-host <sala> | -fracture-join <sala> saltan directamente a la sala cooperativa
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                SessionRole role = args[i] == "-fracture-host" ? SessionRole.Host : args[i] == "-fracture-join" ? SessionRole.Client : SessionRole.None;
+                if (role == SessionRole.None || !SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
+                SessionLaunch.Set(role, room);
+                SceneManager.LoadScene(_cooperativeScene);
+                break;
+            }
         }
 
         private static void EnsureEventSystem()
