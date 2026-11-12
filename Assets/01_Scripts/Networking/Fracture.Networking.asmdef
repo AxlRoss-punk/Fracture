@@ -1,0 +1,16 @@
+{
+    "name": "Fracture.Networking",
+    "rootNamespace": "Fracture.Networking",
+    "references": [
+        "Fracture.Contracts"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
