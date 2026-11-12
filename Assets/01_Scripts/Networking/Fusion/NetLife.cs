@@ -23,6 +23,7 @@ namespace Fracture.Networking.FusionAdapter
         private RetryHold _retry;
         private PlayerId _id;
         private bool _targetAvailable = true;
+        private bool _retryLocked; // tras un reinicio común, R debe soltarse antes de volver a contar
         private bool _report;
         private readonly PoseWorld _poseWorld = new PoseWorld();
 
@@ -72,6 +73,11 @@ namespace Fracture.Networking.FusionAdapter
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
             bool completed = mission.Director.Snapshot.IsCompleted;
             bool retryHeld = GetInput(out NetPlayerInput input) && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
+            if (_retryLocked)
+            {
+                if (!retryHeld) _retryLocked = false;
+                retryHeld = false;
+            }
 
             RefreshTargetAvailability(step.Time, completed);
             if (!completed)
@@ -97,6 +103,7 @@ namespace Fracture.Networking.FusionAdapter
         public void ResetForRestart(in SimulationStep step)
         {
             if (!HasStateAuthority || _life == null) return;
+            _retryLocked = true;
             NetMissionWorld mission = NetMissionWorld.Instance;
             _life.RequestCheckpoint(step);
             TryRespawn(step, mission);
@@ -126,7 +133,9 @@ namespace Fracture.Networking.FusionAdapter
             }
             ulong generation = _life.Generation;
             // El origen del avatar está en el centro de la cápsula (1 m sobre los pies).
-            GetComponent<NetworkCharacterController>().Teleport(pose.position + Vector3.up * 1.1f, pose.rotation);
+            var controller = GetComponent<NetworkCharacterController>();
+            controller.Teleport(pose.position + Vector3.up * 1.1f, pose.rotation);
+            controller.Velocity = Vector3.zero; // la reaparición no hereda el movimiento anterior
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);
             _life.TryRespawn(checkpoint, generation, step);

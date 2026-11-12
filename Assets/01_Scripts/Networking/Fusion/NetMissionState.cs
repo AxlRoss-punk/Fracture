@@ -28,7 +28,7 @@ namespace Fracture.Networking.FusionAdapter
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
             NetMissionWorld world = NetMissionWorld.Instance;
-            if (HasStateAuthority && world != null) { world.ResetClock(); world.EnsureHostInitialized(); }
+            if (HasStateAuthority && world != null) world.PrepareNewSession();
         }
 
         public override void FixedUpdateNetwork()

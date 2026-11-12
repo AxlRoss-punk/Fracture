@@ -34,6 +34,16 @@ namespace Fracture.Networking.FusionAdapter
         private void OnDisable() { if (Instance == this) Instance = null; }
 
         /// <summary>Host: inicializa la misión una vez por escena y partida.</summary>
+        /// <summary>Host: sesión nueva. Si la misión venía de una sala anterior (misma escena), se reinicia entera.</summary>
+        public void PrepareNewSession()
+        {
+            if (_director == null) return;
+            if (_director.IsInitialized) _director.RestartMission(); else _director.Initialize();
+            _hasTick = false;
+            _restartTick = null;
+            RestartCount = 0;
+        }
+
         public bool EnsureHostInitialized()
         {
             if (_director == null) return false;
