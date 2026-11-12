@@ -11,13 +11,16 @@ namespace Fracture.Networking.FusionAdapter
     /// <summary>
     /// Adaptador de ISessionGateway sobre Photon Fusion 2 (Host Mode, 2 plazas, F3-02/F3-03).
     /// Solo gestiona sesión: crear, unirse, salir y reportar jugadores. No sincroniza gameplay.
-    /// Usa el hilo principal de Unity; el App ID vive en PhotonAppSettings (fuera del repositorio).
+    /// Cada sesión usa un GameObject propio para el NetworkRunner: Shutdown lo destruye y este
+    /// componente debe sobrevivir. El cierre es único e idempotente (Close).
+    /// El App ID vive en PhotonAppSettings (fuera del repositorio).
     /// </summary>
     public sealed class FusionSessionGateway : MonoBehaviour, ISessionGateway, INetworkRunnerCallbacks
     {
+        private GameObject _runnerObject;
         private NetworkRunner _runner;
+        private Task _closeTask;
         private int _operation;
-        private bool _leaving;
         private SessionSnapshot _current = new SessionSnapshot(SessionState.Inactive, SessionRole.None, string.Empty, 0);
 
         public SessionSnapshot Current => _current;
@@ -28,12 +31,13 @@ namespace Fracture.Networking.FusionAdapter
 
         private async void Begin(SessionRequest request, SessionRole role)
         {
-            if (!request.IsValid || _current.State != SessionState.Inactive || _runner != null) return;
+            if (!request.IsValid || _current.State != SessionState.Inactive || _runner != null || _closeTask != null) return;
             int operation = ++_operation;
-            _leaving = false;
-            Publish(role == SessionRole.Host ? SessionState.Creating : SessionState.Joining, role, request.SessionName, 0);
 
-            NetworkRunner runner = gameObject.AddComponent<NetworkRunner>();
+            // Se prepara antes de notificar: un suscriptor puede cancelar desde el propio evento.
+            _runnerObject = new GameObject("FusionRunner_" + role);
+            _runnerObject.transform.SetParent(transform, false);
+            NetworkRunner runner = _runnerObject.AddComponent<NetworkRunner>();
             _runner = runner;
             runner.ProvideInput = true;
             runner.AddCallbacks(this);
@@ -42,55 +46,65 @@ namespace Fracture.Networking.FusionAdapter
                 GameMode = role == SessionRole.Host ? GameMode.Host : GameMode.Client,
                 SessionName = request.SessionName,
                 PlayerCount = SessionSnapshot.MaximumPlayers,
-                SceneManager = gameObject.AddComponent<NetworkSceneManagerDefault>()
+                SceneManager = _runnerObject.AddComponent<NetworkSceneManagerDefault>()
             };
+
+            Publish(role == SessionRole.Host ? SessionState.Creating : SessionState.Joining, role, request.SessionName, 0);
+            if (operation != _operation) return; // cancelada desde el evento
 
             StartGameResult result;
             try { result = await runner.StartGame(args); }
             catch (Exception exception)
             {
                 Debug.LogWarning("Fusion StartGame falló: " + exception.Message);
-                if (operation == _operation) await Fail(SessionEndReason.ConnectionLost, role, request.SessionName);
+                if (operation == _operation) await Close(SessionEndReason.ConnectionLost);
                 return;
             }
-            if (operation != _operation) return; // cancelada o sustituida mientras conectaba
+            if (operation != _operation) return; // cerrada mientras conectaba; Close ya publicó
 
             if (!result.Ok)
             {
-                await Fail(Map(result.ShutdownReason), role, request.SessionName);
+                await Close(Map(result.ShutdownReason));
                 return;
             }
             Publish(SessionState.Playing, role, request.SessionName, CountPlayers());
         }
 
-        public async void RequestLeave()
+        public Task RequestLeaveAsync() => RequestLeaveInternal();
+        public async void RequestLeave() => await RequestLeaveInternal();
+
+        private Task RequestLeaveInternal()
         {
-            if (_runner == null || _leaving || _current.State == SessionState.Inactive
-                || _current.State == SessionState.Closing) return;
-            _leaving = true;
+            if (_current.State == SessionState.Inactive || _current.State == SessionState.Closing)
+                return _closeTask ?? Task.CompletedTask;
+            return Close(SessionEndReason.Cancelled);
+        }
+
+        /// <summary>Cierre único: invalida la operación, publica Closing, apaga el runner y publica Inactive.</summary>
+        private Task Close(SessionEndReason reason)
+        {
+            if (_closeTask != null) return _closeTask;
+            if (_current.State == SessionState.Inactive) return Task.CompletedTask;
             ++_operation;
-            Publish(SessionState.Closing, _current.Role, _current.SessionName, 0, SessionEndReason.Cancelled);
-            await Teardown();
-            Publish(SessionState.Inactive, SessionRole.None, string.Empty, 0, SessionEndReason.Cancelled);
+            Publish(SessionState.Closing, _current.Role, _current.SessionName, 0, reason);
+            _closeTask = CloseAsync(reason);
+            return _closeTask;
         }
 
-        private async Task Fail(SessionEndReason reason, SessionRole role, string name)
-        {
-            Publish(SessionState.Closing, role, name, 0, reason);
-            await Teardown();
-            Publish(SessionState.Inactive, SessionRole.None, string.Empty, 0, reason);
-        }
-
-        private async Task Teardown()
+        private async Task CloseAsync(SessionEndReason reason)
         {
             NetworkRunner runner = _runner;
+            GameObject runnerObject = _runnerObject;
             _runner = null;
-            if (runner == null) return;
-            try { await runner.Shutdown(); }
+            _runnerObject = null;
+            try
+            {
+                if (runner != null) await runner.Shutdown();
+            }
             catch (Exception exception) { Debug.LogWarning("Shutdown: " + exception.Message); }
-            NetworkSceneManagerDefault sceneManager = GetComponent<NetworkSceneManagerDefault>();
-            if (sceneManager != null) Destroy(sceneManager);
-            if (runner != null) Destroy(runner);
+            if (runnerObject != null) Destroy(runnerObject);
+            _closeTask = null;
+            Publish(SessionState.Inactive, SessionRole.None, string.Empty, 0, reason);
         }
 
         private int CountPlayers()
@@ -116,9 +130,15 @@ namespace Fracture.Networking.FusionAdapter
                 case ShutdownReason.GameIsFull: return SessionEndReason.RoomFull;
                 case ShutdownReason.GameNotFound: return SessionEndReason.SessionNotFound;
                 case ShutdownReason.IncompatibleConfiguration: return SessionEndReason.IncompatibleVersion;
-                case ShutdownReason.GameClosed: return SessionEndReason.HostLeft;
                 default: return SessionEndReason.ConnectionLost;
             }
+        }
+
+        private void OnDestroy()
+        {
+            _operation++;
+            if (_runner != null) { _runner.RemoveCallbacks(this); _runner.Shutdown(); }
+            _runner = null;
         }
 
         // --- Callbacks de Fusion que usamos ---
@@ -134,20 +154,24 @@ namespace Fracture.Networking.FusionAdapter
             Publish(SessionState.Playing, _current.Role, _current.SessionName, CountPlayers());
         }
 
-        public async void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
+        public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
         {
-            if (runner != _runner || _leaving || _current.State == SessionState.Inactive) return;
+            if (runner != _runner || _current.State == SessionState.Inactive) return;
+            // Cierre iniciado por Fusion (no por nosotros): conserva la causa real.
+            Debug.Log("[Sesión] Fusion OnShutdown: " + shutdownReason + " (rol " + _current.Role + ")");
             SessionEndReason reason = shutdownReason == ShutdownReason.Ok
                 ? (_current.Role == SessionRole.Client ? SessionEndReason.HostLeft : SessionEndReason.Cancelled)
                 : Map(shutdownReason);
-            await Fail(reason, _current.Role, _current.SessionName);
+            _ = Close(reason);
         }
 
-        public async void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason)
+        public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason)
         {
-            if (runner != _runner || _leaving || _current.State == SessionState.Inactive) return;
-            await Fail(_current.Role == SessionRole.Client ? SessionEndReason.HostLeft : SessionEndReason.ConnectionLost,
-                _current.Role, _current.SessionName);
+            if (runner != _runner || _current.State == SessionState.Inactive) return;
+            // ByRemote/Requested: el host cerró o nos expulsó; el resto es pérdida de conexión propia.
+            bool hostEnded = _current.Role == SessionRole.Client
+                && (reason == NetDisconnectReason.ByRemote || reason == NetDisconnectReason.Requested);
+            _ = Close(hostEnded ? SessionEndReason.HostLeft : SessionEndReason.ConnectionLost);
         }
 
         // --- Callbacks sin uso en F3-03 ---
