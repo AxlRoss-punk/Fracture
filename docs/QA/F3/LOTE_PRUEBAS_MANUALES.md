@@ -11,3 +11,5 @@ Las pruebas manuales se hacen juntas al cierre de F3. Cada fila nueva se añade 
 | F3-D | F3-07 | Latencia anotada en partida real de 2 clientes | Dos instancias/equipos | Pendiente |
 
 Tras cada prueba: anotar fecha, build/commit, resultado y evidencia en el acta; los fallos abren una tarea de corrección.
+
+**Actualización 2026-11-12:** F3-A a F3-D se unifican en `GUIA_PRUEBA_DOS_EQUIPOS.md` (8 pruebas + latencia), con el programa ya empaquetado. P-28 sigue aplazada.

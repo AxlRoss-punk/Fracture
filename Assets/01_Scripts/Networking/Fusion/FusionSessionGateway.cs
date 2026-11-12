@@ -36,6 +36,8 @@ namespace Fracture.Networking.FusionAdapter
         private SessionSnapshot _current = new SessionSnapshot(SessionState.Inactive, SessionRole.None, string.Empty, 0);
 
         public SessionSnapshot Current => _current;
+        /// <summary>Runner activo (solo lectura para mediciones y diagnósticos).</summary>
+        public NetworkRunner Runner => _runner;
         public event Action<SessionSnapshot> SessionStateChanged;
 
         public void RequestHost(in SessionRequest request) => Begin(request, SessionRole.Host);

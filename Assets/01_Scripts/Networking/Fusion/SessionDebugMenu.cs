@@ -13,10 +13,12 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private string _roomName = "fracture-sala-1";
         private FusionSessionGateway _gateway;
         private string _lastEvent = "Sin sesión";
+        private NetLatencyReport _latency;
 
         private void Awake()
         {
             _gateway = GetComponent<FusionSessionGateway>();
+            _latency = GetComponent<NetLatencyReport>();
             _gateway.SessionStateChanged += OnStateChanged;
         }
 
@@ -47,7 +49,7 @@ namespace Fracture.Networking.FusionAdapter
         private void OnGUI()
         {
             const float width = 420f;
-            GUILayout.BeginArea(new Rect(20, 20, width, 260), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(20, 20, width, 320), GUI.skin.box);
             GUILayout.Label("FRACTURE · Sala cooperativa (prueba F3-03)");
             SessionSnapshot current = _gateway.Current;
             bool inactive = current.State == SessionState.Inactive;
@@ -70,6 +72,7 @@ namespace Fracture.Networking.FusionAdapter
             GUILayout.Label("Estado: " + current.State + " · rol " + current.Role);
             GUILayout.Label("Jugadores en la sala: " + current.PlayerCount + " / " + current.Capacity);
             GUILayout.Label("Último evento: " + _lastEvent);
+            if (_latency != null) GUILayout.Label("Latencia: " + _latency.Summary);
             GUILayout.EndArea();
         }
     }
