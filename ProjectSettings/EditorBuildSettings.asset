@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/00_Scenes/Sala_Prueba_Red.unity
+    guid: f9d842ea76f0ea147acd409abb6854e1
+  - enabled: 1
     path: Assets/00_Scenes/Mision_Laboratorio.unity
     guid: 3462e04c4143c36469235ef4b181653e
   - enabled: 1

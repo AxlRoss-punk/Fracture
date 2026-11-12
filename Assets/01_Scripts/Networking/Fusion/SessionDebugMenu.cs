@@ -1,0 +1,76 @@
+using Fracture.Contracts;
+using UnityEngine;
+
+namespace Fracture.Networking.FusionAdapter
+{
+    /// <summary>
+    /// Menú mínimo de prueba para F3-03 (IMGUI, sin assets): nombre de sala, Crear, Unirse, Salir
+    /// y estado en vivo. El menú definitivo es F4-01 y reutilizará ISessionGateway.
+    /// </summary>
+    [RequireComponent(typeof(FusionSessionGateway))]
+    public sealed class SessionDebugMenu : MonoBehaviour
+    {
+        [SerializeField] private string _roomName = "fracture-sala-1";
+        private FusionSessionGateway _gateway;
+        private string _lastEvent = "Sin sesión";
+
+        private void Awake()
+        {
+            _gateway = GetComponent<FusionSessionGateway>();
+            _gateway.SessionStateChanged += OnStateChanged;
+        }
+
+        private void Start()
+        {
+            // Pruebas de QA sin clic: -fracture-host <sala> | -fracture-join <sala>
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (!SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
+                if (args[i] == "-fracture-host") { _gateway.RequestHost(new SessionRequest(room)); break; }
+                if (args[i] == "-fracture-join") { _gateway.RequestJoin(new SessionRequest(room)); break; }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_gateway != null) _gateway.SessionStateChanged -= OnStateChanged;
+        }
+
+        private void OnStateChanged(SessionSnapshot s)
+        {
+            _lastEvent = $"{s.State} · {s.Role} · «{s.SessionName}» · jugadores {s.PlayerCount}/{s.Capacity}"
+                + (s.LastReason != SessionEndReason.None ? $" · motivo: {s.LastReason}" : string.Empty);
+            Debug.Log("[Sesión] " + _lastEvent);
+        }
+
+        private void OnGUI()
+        {
+            const float width = 420f;
+            GUILayout.BeginArea(new Rect(20, 20, width, 260), GUI.skin.box);
+            GUILayout.Label("FRACTURE · Sala cooperativa (prueba F3-03)");
+            SessionSnapshot current = _gateway.Current;
+            bool inactive = current.State == SessionState.Inactive;
+
+            GUI.enabled = inactive;
+            GUILayout.Label("Nombre de la sala");
+            _roomName = GUILayout.TextField(_roomName, 40);
+            bool valid = SessionRequest.TryNormalizeName(_roomName, out string normalized);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = inactive && valid;
+            if (GUILayout.Button("Crear sala (host)", GUILayout.Height(32))) _gateway.RequestHost(new SessionRequest(normalized));
+            if (GUILayout.Button("Unirse", GUILayout.Height(32))) _gateway.RequestJoin(new SessionRequest(normalized));
+            GUILayout.EndHorizontal();
+
+            GUI.enabled = !inactive && current.State != SessionState.Closing;
+            if (GUILayout.Button("Salir", GUILayout.Height(28))) _gateway.RequestLeave();
+            GUI.enabled = true;
+
+            GUILayout.Space(6);
+            GUILayout.Label("Estado: " + current.State + " · rol " + current.Role);
+            GUILayout.Label("Jugadores en la sala: " + current.PlayerCount + " / " + current.Capacity);
+            GUILayout.Label("Último evento: " + _lastEvent);
+            GUILayout.EndArea();
+        }
+    }
+}
