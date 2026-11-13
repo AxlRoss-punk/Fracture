@@ -13,3 +13,5 @@ Las pruebas manuales se hacen juntas al cierre de F3. Cada fila nueva se añade 
 Tras cada prueba: anotar fecha, build/commit, resultado y evidencia en el acta; los fallos abren una tarea de corrección.
 
 **Actualización 2026-11-12:** F3-A a F3-D se unifican en `GUIA_PRUEBA_DOS_EQUIPOS.md` (8 pruebas + latencia), con el programa ya empaquetado. P-28 sigue aplazada.
+
+**Actualización 2026-11-12 (noche):** el cooperativo pasa al laboratorio (D-034). La prueba vigente es `F3-08_PRUEBAS_MANUALES.md` (parte A en un PC, parte B en dos equipos = F3-07), con la build `Builds/F3-08` y `Builds/Fracture_F3-08_cliente.zip`; sustituye a la tabla de `GUIA_PRUEBA_DOS_EQUIPOS.md`. P-28 queda cubierta por A2.
