@@ -88,6 +88,13 @@ namespace Fracture.Missions
             _registeredPlayers.Add(player);
         }
 
+        public void UnregisterPlayer(PlayerId player)
+        {
+            _session?.UnregisterPlayer(player);
+            _registeredPlayers.Remove(player);
+            _objectives?.UnregisterPlayer(player);
+        }
+
         /// <summary>
         /// Reinicio de misión (D-028): objetivos a cero, salida cerrada, sesión y checkpoints nuevos (todos en el
         /// inicial). Conserva a los jugadores registrados. El conductor restaura el mundo (cuerpos, enemigos, poses).

@@ -62,6 +62,13 @@ namespace Fracture.Missions
         }
         public CheckpointId GetCheckpoint(PlayerId player) => _players.TryGetValue(player, out CheckpointId id) ? id : default;
 
+        /// <summary>D-029: al salir se pierde el checkpoint, incluso si Fusion reutiliza el PlayerRef.</summary>
+        public void UnregisterPlayer(PlayerId player)
+        {
+            _players.Remove(player);
+            _inside.Remove(player);
+        }
+
         public void Advance(in SimulationStep step)
         {
             if (!IsCompleted) MissionTime = Math.Max(MissionTime, Math.Max(0d, step.Time - _startedAt));

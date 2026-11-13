@@ -63,6 +63,8 @@ namespace Fracture.Networking.FusionAdapter
             _runnerObject = new GameObject("FusionRunner_" + role);
             NetworkRunner runner = _runnerObject.AddComponent<NetworkRunner>();
             _runner = runner;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-report") >= 0)
+                _runnerObject.AddComponent<NetWorldReport>().Initialize(runner);
             runner.ProvideInput = true;
             runner.AddCallbacks(this);
             if (_playerPrefab != null)
@@ -122,16 +124,20 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_closeTask != null) return _closeTask;
             if (_current.State == SessionState.Inactive) return Task.CompletedTask;
+            // F3-08d: reservar antes de notificar o ejecutar Shutdown (ambos pueden completar/reentrar sin await).
+            var completion = new TaskCompletionSource<bool>();
+            _closeTask = completion.Task;
             ++_operation;
             Publish(SessionState.Closing, _current.Role, _current.SessionName, 0, reason);
-            _closeTask = CloseAsync(reason);
-            return _closeTask;
+            _ = CloseAsync(reason, completion);
+            return completion.Task;
         }
 
-        private async Task CloseAsync(SessionEndReason reason)
+        private async Task CloseAsync(SessionEndReason reason, TaskCompletionSource<bool> completion)
         {
             NetworkRunner runner = _runner;
             GameObject runnerObject = _runnerObject;
+            PlayerSyncCallbacks players = _players;
             _runner = null;
             _runnerObject = null;
             _players = null;
@@ -140,9 +146,16 @@ namespace Fracture.Networking.FusionAdapter
                 if (runner != null) await runner.Shutdown();
             }
             catch (Exception exception) { Debug.LogWarning("Shutdown: " + exception.Message); }
+            players?.Dispose(); // también si Fusion no alcanzó OnShutdown al cancelar StartGame
+            if (runner != null)
+            {
+                runner.RemoveCallbacks(this);
+                if (players != null) runner.RemoveCallbacks(players);
+            }
             if (runnerObject != null) Destroy(runnerObject);
             _closeTask = null;
             Publish(SessionState.Inactive, SessionRole.None, string.Empty, 0, reason);
+            completion.TrySetResult(true);
         }
 
         private int CountPlayers()
@@ -174,9 +187,8 @@ namespace Fracture.Networking.FusionAdapter
 
         private void OnDestroy()
         {
-            _operation++;
-            if (_runner != null) { _runner.RemoveCallbacks(this); _runner.Shutdown(); }
-            _runner = null;
+            // Salvaguarda; el flujo normal aguarda RequestLeaveAsync antes de descargar la escena.
+            _ = Close(SessionEndReason.Cancelled);
         }
 
         // --- Callbacks de Fusion que usamos ---

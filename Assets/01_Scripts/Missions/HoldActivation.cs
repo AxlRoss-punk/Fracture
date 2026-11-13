@@ -93,6 +93,8 @@ namespace Fracture.Missions
                 hold.Progress = 0f;
         }
 
+        public void UnregisterPlayer(PlayerId player) => _players.Remove(player);
+
         /// <summary>Llamar una vez DESPUÉS de todos los jugadores, incluso si ninguno interactúa.</summary>
         public void EndStep(in SimulationStep step)
         {

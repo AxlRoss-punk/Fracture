@@ -44,14 +44,8 @@ namespace Fracture.UI
                 SceneManager.LoadScene(_individualScene); // QA (F4-05): entra directo a la misión individual
                 return;
             }
-            for (int i = 0; i < args.Length - 1; i++)
-            {
-                SessionRole role = args[i] == "-fracture-host" ? SessionRole.Host : args[i] == "-fracture-join" ? SessionRole.Client : SessionRole.None;
-                if (role == SessionRole.None || !SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
-                SessionLaunch.Set(role, room);
+            if (SessionLaunch.QueueCommandLine(args))
                 SceneManager.LoadScene(_cooperativeScene);
-                break;
-            }
         }
 
         private static void EnsureEventSystem()
@@ -108,7 +102,12 @@ namespace Fracture.UI
             if (_coopMessage != null) _coopMessage.text = valid ? string.Empty : "Escribe un nombre de sala válido.";
         }
 
-        private void OnIndividual() { ProvisionalSounds.Play(SoundCue.Click); SceneManager.LoadScene(_individualScene); }
+        private void OnIndividual()
+        {
+            SessionLaunch.Set(SessionRole.None, null);
+            ProvisionalSounds.Play(SoundCue.Click);
+            SceneManager.LoadScene(_individualScene);
+        }
 
         private void OnCooperative()
         {

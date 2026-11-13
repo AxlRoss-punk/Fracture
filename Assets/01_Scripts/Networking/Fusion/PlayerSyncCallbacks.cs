@@ -13,7 +13,7 @@ namespace Fracture.Networking.FusionAdapter
     /// con el mismo PlayerInputReader y las mismas acciones que el modo individual.
     /// Argumento de QA: -fracture-autowalk hace avanzar al jugador local sin teclado.
     /// </summary>
-    public sealed class PlayerSyncCallbacks : INetworkRunnerCallbacks
+    public sealed class PlayerSyncCallbacks : INetworkRunnerCallbacks, IDisposable
     {
         private readonly NetworkObject _prefab;
         private readonly NetworkObject _boxPrefab;
@@ -34,7 +34,9 @@ namespace Fracture.Networking.FusionAdapter
         private readonly PlayerInputReader _input;
         private readonly NetInputMapper _inputMapper = new NetInputMapper();
         private NetPlayer _local;
-        private bool _inputAllowed = true, _completed, _captureOnResume;
+        private bool _inputAllowed = true, _completed, _captureOnResume = true;
+        private int _lifeGeneration = -1;
+        private bool _disposed;
         /// <summary>Habilidad elegida en este equipo (el HUD local la resalta).</summary>
         public static AbilityKind LocalSelectedAbility { get; private set; } = AbilityKind.Push;
         private readonly Vector3 _spawnOrigin;
@@ -77,7 +79,7 @@ namespace Fracture.Networking.FusionAdapter
         /// <summary>Bloqueo local y cursor con el mismo lector del offline; R sigue disponible tras victoria.</summary>
         public void RefreshLocalInput()
         {
-            if (_input == null) return;
+            if (_disposed) return;
             if (_local == null || _local.Object == null || !_local.Object.IsValid)
             {
                 _local = null;
@@ -85,12 +87,18 @@ namespace Fracture.Networking.FusionAdapter
                     if (player != null && player.Object != null && player.Object.IsValid && player.HasInputAuthority)
                     {
                         _local = player;
-                        _input.ResetOrientation(player.transform.eulerAngles.y, player.Pitch);
+                        _input?.ResetOrientation(player.transform.eulerAngles.y, player.Pitch);
                         break;
                     }
             }
+            if (_input == null) return;
             bool completed = NetMissionState.Current != null && NetMissionState.Current.Completed;
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
+            if (life != null && life.LifeGeneration != _lifeGeneration)
+            {
+                _lifeGeneration = life.LifeGeneration;
+                _input.ResetOrientation(_local.Yaw, _local.Pitch);
+            }
             bool allowed = _local != null && (life == null || !life.IsDowned) && !completed;
             if (_completed && !completed) _captureOnResume = true;
             bool capture = allowed && _captureOnResume;
@@ -117,10 +125,10 @@ namespace Fracture.Networking.FusionAdapter
 
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
-            if (!runner.IsServer || _prefab == null) return;
+            if (_disposed || !runner.IsServer || _prefab == null) return;
             // Relevo A4 (D-029): IsOpen no cancela conexiones ya en vuelo; no crearles un avatar al ganar/reiniciar.
             NetMissionWorld mission = NetMissionWorld.Instance;
-            if (player != runner.LocalPlayer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)
+            if (_boxesSpawned && player != runner.LocalPlayer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)
             {
                 runner.Disconnect(player);
                 return;
@@ -141,7 +149,7 @@ namespace Fracture.Networking.FusionAdapter
         /// <summary>Gateway reintenta las entradas bloqueadas. No reinicia el mundo para una entrada tardía (D-029).</summary>
         public void TrySpawnPending(NetworkRunner runner)
         {
-            if (!runner.IsServer || _pendingPlayers.Count == 0) return;
+            if (_disposed || !runner.IsServer || _pendingPlayers.Count == 0) return;
             for (int i = _pendingPlayers.Count - 1; i >= 0; --i)
             {
                 PlayerRef player = _pendingPlayers[i];
@@ -189,15 +197,25 @@ namespace Fracture.Networking.FusionAdapter
         private void RestartWorld()
         {
             if (_hostRunner == null || !_hostRunner.IsRunning) return;
-            foreach (NetworkObject spawned in _worldObjects) if (spawned != null) _hostRunner.Despawn(spawned);
+            foreach (NetworkObject spawned in _worldObjects)
+            {
+                if (spawned == null) continue;
+                // F3-08d: Destroy puede diferirse hasta fin de frame; no dejar colliders ni gravedad del mundo viejo.
+                spawned.GetComponent<Fracture.Physics.ManipulableBody>()?.RestoreGravity();
+                foreach (Collider collider in spawned.GetComponentsInChildren<Collider>()) collider.enabled = false;
+                _hostRunner.Despawn(spawned);
+            }
             _worldObjects.Clear();
             NetPhysicsWorld.Instance?.RestartForNewSession();
             SpawnWorld(_hostRunner);
+            UnityEngine.Physics.SyncTransforms();
         }
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
             _pendingPlayers.Remove(player);
+            if (runner.IsServer && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady)
+                NetMissionWorld.Instance.Director.UnregisterPlayer(new PlayerId(checked((ulong)player.PlayerId)));
             if (!runner.IsServer || !_avatars.TryGetValue(player, out NetworkObject avatar)) return;
             if (avatar != null) runner.Despawn(avatar);
             _avatars.Remove(player);
@@ -205,9 +223,12 @@ namespace Fracture.Networking.FusionAdapter
 
         public void OnInput(NetworkRunner runner, NetworkInput input)
         {
+            if (_disposed) return;
             RefreshLocalInput();
             PlayerInputFrame frame = _input != null ? _input.ConsumeFrame() : default;
             var data = _inputMapper.Map(frame, _input != null && _input.IsCapturing);
+            NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
+            data.LifeGeneration = life != null ? life.LifeGeneration : 0;
             _gravitySelected = frame.SelectedAbility == AbilityKind.Gravity;
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
             if (_autoFire)
@@ -228,11 +249,22 @@ namespace Fracture.Networking.FusionAdapter
 
         public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
         public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
+            => Dispose();
+
+        public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
+            if (_hostRunner != null && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady)
+                foreach (PlayerRef player in _avatars.Keys)
+                    NetMissionWorld.Instance.Director.UnregisterPlayer(new PlayerId(checked((ulong)player.PlayerId)));
             _avatars.Clear();
             _pendingPlayers.Clear();
+            _worldObjects.Clear();
             NetMissionWorld.WorldRestartRequested -= RestartWorld;
             _hostRunner = null;
+            _input?.SetGameplayEnabled(false, releaseCursor: true);
+            LocalSelectedAbility = AbilityKind.Push;
         }
         public void OnConnectedToServer(NetworkRunner runner) { }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
@@ -240,7 +272,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             // Relevo A4 (D-029): misma guarda para solicitudes que aún no completaron la conexión.
             NetMissionWorld mission = NetMissionWorld.Instance;
-            if (runner.IsServer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers) request.Refuse();
+            if (_boxesSpawned && runner.IsServer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers) request.Refuse();
         }
         public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
         public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }

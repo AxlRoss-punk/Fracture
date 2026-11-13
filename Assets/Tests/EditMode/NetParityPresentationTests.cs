@@ -146,6 +146,27 @@ namespace Fracture.Tests.EditMode
             Assert.That(source.GravityState.IsActive, Is.False);
             Assert.That(source.SimulationTime, Is.Zero);
         }
+
+        [TestCase(false), TestCase(true)]
+        public void RestartHidesAnUnexpiredBriefingAndLateArrivalNeverReplaysIt(bool lateArrival)
+        {
+            var hud = _root.AddComponent(NetType("NetHud"));
+            var presenter = Child("HUD").AddComponent<HudPresenter>();
+            var briefing = Child("Aviso").AddComponent<MissionBriefingView>();
+            var group = briefing.gameObject.AddComponent<CanvasGroup>();
+            Set(briefing, "_group", group);
+            Set(hud, "_presenter", presenter); Set(hud, "_briefing", briefing);
+            _root.SetActive(true);
+            if (!lateArrival)
+            {
+                Call(hud, "ObserveRestart", 0u, 0);
+                Call(hud, "PresentMission", Mission(2));
+                Assert.That(group.alpha, Is.EqualTo(1f));
+            }
+            Call(hud, "ObserveRestart", 1u, 25);
+            Call(hud, "PresentMission", Mission(0));
+            Assert.That(group.alpha, Is.Zero);
+        }
     }
 
     public sealed class ReplicatedGravityTestSource : MonoBehaviour, IGravityStateSource

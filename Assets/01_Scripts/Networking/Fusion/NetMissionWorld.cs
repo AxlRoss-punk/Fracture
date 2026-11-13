@@ -95,8 +95,9 @@ namespace Fracture.Networking.FusionAdapter
             _director.RestartMission(step.Time); // Relevo A5: cero segundos al reiniciar, aun con ticks globales altos.
             _hasTick = false; // la sesión nueva empieza con relojes limpios
             RestartCount++;
-            foreach (NetLife life in NetLife.All) if (life != null) life.ResetForRestart(step);
             WorldRestartRequested?.Invoke();
+            // F3-08d: quitar primero los cuerpos antiguos; ninguna pose se valida contra el mundo descartado.
+            foreach (NetLife life in NetLife.All) if (life != null) life.ResetForRestart(step);
         }
 
         /// <summary>Cliente: presenta el estado replicado en los objetos de la escena.</summary>

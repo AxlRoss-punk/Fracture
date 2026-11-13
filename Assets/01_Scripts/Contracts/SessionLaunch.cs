@@ -8,6 +8,7 @@ namespace Fracture.Contracts
     {
         private static SessionRole _role;
         private static string _room = string.Empty;
+        private static float _joinDelay;
 
         public static bool HasPending => _role != SessionRole.None;
 
@@ -32,19 +33,49 @@ namespace Fracture.Contracts
         public static void SetNotice(string notice) => Notice = notice ?? string.Empty;
         public static string ConsumeNotice() { string notice = Notice; Notice = string.Empty; return notice; }
 
-        public static void Set(SessionRole role, string room)
+        public static void Set(SessionRole role, string room, float joinDelay = 0f)
         {
-            _role = role;
-            _room = room ?? string.Empty;
+            bool valid = (role == SessionRole.Host || role == SessionRole.Client)
+                && SessionRequest.TryNormalizeName(room, out _);
+            _role = valid ? role : SessionRole.None;
+            _room = valid ? room : string.Empty;
+            _joinDelay = valid && role == SessionRole.Client && !float.IsNaN(joinDelay)
+                && !float.IsInfinity(joinDelay) && joinDelay > 0f ? joinDelay : 0f;
+        }
+
+        /// <summary>Una interpretación común para menú y acceso directo a la escena; Individual tiene prioridad.</summary>
+        public static bool QueueCommandLine(string[] args)
+        {
+            if (args == null || HasPending) return false;
+            if (System.Array.IndexOf(args, "-fracture-individual") >= 0) return false;
+            float delay = 0f;
+            for (int i = 0; i < args.Length - 1; ++i)
+                if (args[i] == "-fracture-join-delay")
+                    float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out delay);
+            for (int i = 0; i < args.Length - 1; ++i)
+            {
+                SessionRole role = args[i] == "-fracture-host" ? SessionRole.Host
+                    : args[i] == "-fracture-join" ? SessionRole.Client : SessionRole.None;
+                if (role == SessionRole.None || !SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
+                Set(role, room, delay);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Entrega la petición una sola vez.</summary>
         public static bool TryConsume(out SessionRole role, out string room)
+            => TryConsume(out role, out room, out _);
+
+        public static bool TryConsume(out SessionRole role, out string room, out float joinDelay)
         {
             role = _role;
             room = _room;
+            joinDelay = _joinDelay;
             _role = SessionRole.None;
             _room = string.Empty;
+            _joinDelay = 0f;
             return role != SessionRole.None && SessionRequest.TryNormalizeName(room, out room);
         }
     }

@@ -36,6 +36,25 @@ namespace Fracture.Tests.EditMode
             Assert.That(Button(input, 3), Is.EqualTo(kind == AbilityKind.Gravity));
         }
 
+        [TestCase(0, 3), TestCase(3, 5), TestCase(5, 7)]
+        public void CheckpointRespawnAndCommonRestartRejectThePreviousLifeInputEvenWithHeldActions(int oldLife, int newLife)
+        {
+            object mapper = Activator.CreateInstance(Mapper);
+            object oldInput = Map(mapper, new PlayerInputFrame(Vector2.one, 120, 25, true, true, 1,
+                true, 1, AbilityKind.Gravity, true, true));
+            FieldInfo generation = oldInput.GetType().GetField("LifeGeneration");
+            generation.SetValue(oldInput, oldLife);
+            MethodInfo matches = oldInput.GetType().GetMethod("MatchesLife");
+            Assert.That(matches.Invoke(oldInput, new object[] { oldLife }), Is.True);
+            Assert.That(Button(oldInput, 5), Is.True, "La pulsación antigua puede seguir viajando por la red.");
+            Assert.That(matches.Invoke(oldInput, new object[] { newLife }), Is.False,
+                "No debe sobrescribir la orientación restaurada ni reactivar habilidades/R.");
+            object currentInput = Map(mapper, default);
+            generation.SetValue(currentInput, newLife);
+            Assert.That(matches.Invoke(currentInput, new object[] { newLife }), Is.True);
+            Assert.That(matches.Invoke(currentInput, new object[] { oldLife }), Is.False, "Tampoco se acepta una época futura.");
+        }
+
         [TestCase(0), TestCase(2)]
         public void QuickActionsRemainSeparateEdgesAndCaptureLossDropsQueuedActions(int bit)
         {

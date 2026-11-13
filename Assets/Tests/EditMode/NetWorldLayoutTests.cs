@@ -170,6 +170,45 @@ namespace Fracture.Tests.EditMode
             Assert.That(target.Data, Is.Null);
         }
 
+        [TestCase(0), TestCase(1), TestCase(2), TestCase(3), TestCase(4)]
+        public void RetiringGravityAdapterClearsEffectAndRecreatedBodyKeepsCatalogScaleAndMass(int index)
+        {
+            ManipulableBody target = Target();
+            Assert.That((bool)Call(_layout, "TryApplyBody", index, target), Is.True);
+            Rigidbody body = target.GetComponent<Rigidbody>();
+            body.useGravity = true;
+            body.linearDamping = 0.25f;
+            var raycast = Child("Raycast de reinicio").AddComponent<RaycastManipulationWorld>();
+            // Un mundo nuevo no tiene capas de objetivo (0 por defecto): sin esto el rayo nunca reconoce la caja.
+            typeof(RaycastManipulationWorld).GetField("_targetLayers", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(raycast, (LayerMask)~0);
+            using var registry = new ManipulationRegistry();
+            raycast.Initialize(registry);
+            var id = registry.Register(target);
+            UnityEngine.Physics.SyncTransforms();
+            var query = new TargetQuery(target.transform.position - Vector3.forward * 5, Vector3.forward, 10, ManipulationCapabilities.Gravity);
+            var manipulation = new ValidatedManipulation(new CommandId(new PlayerId(1), 1, 1), id, query,
+                target.transform.position, 80, 12, 80, 1, time: 50, duration: 5,
+                gravityFactor: -0.15f, maxRiseSpeed: 0.5f, additionalDamping: 0.1f);
+            Assert.That(raycast.Apply(manipulation).Accepted, Is.True);
+            Assert.That(target.GravityState.IsActive, Is.True);
+            Component adapter = target.gameObject.AddComponent(NetType("NetGravityState"));
+            Set(adapter, "_body", target);
+            adapter.GetType().GetMethod("Despawned").Invoke(adapter, new object[] { null, false });
+            Assert.That(target.HasGravityEffect, Is.False);
+            Assert.That(target.GravityExpiresAt, Is.Zero);
+            Assert.That(body.useGravity, Is.True);
+            Assert.That(body.linearDamping, Is.EqualTo(0.25f));
+            Assert.That(((IGravityStateSource)adapter).GravityState.IsActive, Is.False);
+            registry.Unregister(target);
+            ManipulableBody recreated = Target();
+            Assert.That((bool)Call(_layout, "TryApplyBody", index, recreated), Is.True);
+            Assert.That(recreated.HasGravityEffect, Is.False);
+            Assert.That(recreated.transform.localScale, Is.EqualTo(Vector3.one * Scales[index]).Using(Vector3EqualityComparer.Instance));
+            Assert.That(recreated.GetComponent<Rigidbody>().mass, Is.EqualTo(Masses[index]));
+            raycast.Release();
+        }
+
         [Test]
         public void MissingOrDuplicateSourceMakesLayoutIncomplete()
         {

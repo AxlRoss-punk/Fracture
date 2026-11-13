@@ -66,7 +66,8 @@ namespace Fracture.Networking.FusionAdapter
             bool completed = NetMissionState.Current != null && NetMissionState.Current.Completed;
             if (GetInput(out NetPlayerInput input))
             {
-                bool valid = float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
+                bool valid = input.MatchesLife(life != null ? life.LifeGeneration : 0)
+                    && float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
                 if (valid && !downed && !completed)
                 {
                     move = Vector2.ClampMagnitude(input.Move, 1f);
@@ -94,6 +95,13 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);
+
+        internal void ResetOrientation(float yaw)
+        {
+            Yaw = yaw;
+            Pitch = 0f;
+            PreviousButtons = GetInput(out NetPlayerInput input) ? input.Buttons : default;
+        }
 
         private void LateUpdate()
         {

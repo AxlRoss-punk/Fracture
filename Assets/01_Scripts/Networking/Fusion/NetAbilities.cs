@@ -75,12 +75,30 @@ namespace Fracture.Networking.FusionAdapter
                 return;
             }
             var player = new PlayerId(checked((ulong)Object.InputAuthority.PlayerId));
+            CreateServices(player, world);
+        }
+
+        private void CreateServices(PlayerId player, NetPhysicsWorld world)
+        {
             _service = new AbilityService(player, world.World, _push, _gravity);
             _interaction = NetMissionWorld.Instance != null ? NetMissionWorld.Instance.CreateService(player) : null;
             _service.AbilityResolved += result =>
             {
                 if (_report) Debug.Log("[Habilidad] jugador " + Object.InputAuthority + " → " + result.Reason + " objetivo " + result.Target);
             };
+        }
+
+        internal void ResetForRestart()
+        {
+            if (!HasStateAuthority || _service == null) return;
+            SetLifeActive(false);
+            CreateServices(_service.State.Player, NetPhysicsWorld.Instance);
+            SetLifeActive(false); // una pose inicial ocupada mantiene bloqueada también la generación nueva
+            _sequence = 0;
+            PreviousButtons = GetInput(out NetPlayerInput input) ? input.Buttons : default;
+            PushReadyTick = GravityReadyTick = LastResultTick = 0;
+            LastResultReason = 0;
+            ClearPresentation();
         }
 
         private void SimulateMission(in NetPlayerInput input)
@@ -138,6 +156,8 @@ namespace Fracture.Networking.FusionAdapter
                 return;
             }
             if (!GetInput(out NetPlayerInput input)) return;
+            NetLife life = GetComponent<NetLife>();
+            if (!input.MatchesLife(life != null ? life.LifeGeneration : 0)) { ClearPresentation(); return; }
             SimulateMission(input);
             UpdateTarget(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);

@@ -62,6 +62,60 @@ namespace Fracture.Tests.EditMode
         [TearDown]
         public void TearDown() { Object.DestroyImmediate(_root); Object.DestroyImmediate(_data); }
 
+        [TestCase(false), TestCase(true)]
+        public void NetworkRestartClosesAdmissionResetsObjectivesAndReopensOnlyOnTheNextTick(bool afterVictory)
+        {
+            Type type = Type.GetType("Fracture.Networking.FusionAdapter.NetMissionWorld, Fracture.Networking.Fusion", true);
+            Component world = _root.AddComponent(type);
+            Set(world, "_director", _director);
+            type.GetMethod("PrepareNewSession").Invoke(world, new object[] { 100d });
+            var player = new PlayerId(1);
+            _director.RegisterPlayer(player);
+            var activation = new ValidatedInteraction(player, 1, new SimulationStep(99, 0.02f, 104), true);
+            _first.TryInteract(activation); _second.TryInteract(activation);
+            if (afterVictory) _director.EvaluatePlayer(player, PlayerLifeState.Active, new Vector3(0, 0, 20), activation.Step);
+            Assert.That(_director.Snapshot.IsCompleted, Is.EqualTo(afterVictory));
+            int restorations = 0;
+            Action observer = () =>
+            {
+                ++restorations;
+                Assert.That((bool)type.GetProperty("CanAcceptPlayers").GetValue(world), Is.False);
+                Assert.That(_director.Snapshot.ActivatedCount, Is.Zero);
+                Assert.That(_gate.IsOpen, Is.False);
+            };
+            EventInfo restartEvent = type.GetEvent("WorldRestartRequested");
+            restartEvent.AddEventHandler(null, observer);
+            var step = new SimulationStep(100, 0.02f, 105);
+            try
+            {
+                type.GetMethod("RestartMission").Invoke(world, new object[] { step });
+                type.GetMethod("RestartMission").Invoke(world, new object[] { step });
+                Assert.That(restorations, Is.EqualTo(1), "R simultánea debe producir un único reinicio.");
+                Assert.That(type.GetProperty("RestartCount").GetValue(world), Is.EqualTo(1u));
+                Assert.That(_director.Snapshot.MissionTime, Is.Zero);
+                Assert.That(_director.GetCheckpoint(player), Is.EqualTo(new CheckpointId(1)));
+                type.GetMethod("EndStepOnce").Invoke(world, new object[] { step });
+                Assert.That((bool)type.GetProperty("CanAcceptPlayers").GetValue(world), Is.False);
+                type.GetMethod("EndStepOnce").Invoke(world, new object[] { new SimulationStep(101, 0.02f, 105.02) });
+                Assert.That((bool)type.GetProperty("CanAcceptPlayers").GetValue(world), Is.True);
+            }
+            finally { restartEvent.RemoveEventHandler(null, observer); }
+        }
+
+        [Test]
+        public void LeavingPlayerIsNotRegisteredAgainByMissionRestart()
+        {
+            _director.Initialize();
+            var host = new PlayerId(1); var client = new PlayerId(2);
+            _director.RegisterPlayer(host); _director.RegisterPlayer(client);
+            _director.UnregisterPlayer(client);
+            _director.RestartMission(10);
+            Assert.That(_director.GetCheckpoint(client).IsValid, Is.False);
+            Assert.That(_director.GetCheckpoint(host), Is.EqualTo(new CheckpointId(1)));
+            _director.RegisterPlayer(client);
+            Assert.That(_director.GetCheckpoint(client), Is.EqualTo(new CheckpointId(1)));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void SubscribeReceivesInitialSnapshotAndExitOpensOnlyAfterBoth(bool withNavigationBlocker)

@@ -53,6 +53,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_body != null) _body.GravityStateChanged -= Publish;
             _spawned = false;
+            if (_body != null) _body.RestoreGravity(); // sin publicar sobre un NetworkObject ya retirado
             Present();
         }
     }

@@ -47,6 +47,11 @@ namespace Fracture.Tests.EditMode
                 var network = (GameObject)Ref(selector, "_networkRoot");
                 var offlineInput = offline.GetComponentInChildren<PlayerInputReader>(true);
                 var gateway = Single(components, "FusionSessionGateway");
+                Assert.That(network.GetComponentsInChildren<MonoBehaviour>(true).Count(c => c && c.GetType().Name == "SessionDebugMenu"), Is.EqualTo(1),
+                    "F10/Escape y la salida esperan Shutdown desde SessionDebugMenu.");
+                Assert.That(network.GetComponentsInChildren<ReturnToMenuHotkey>(true), Is.Empty,
+                    "El atajo que recarga directamente solo pertenece a Offline.");
+                Assert.That(offline.GetComponentsInChildren<ReturnToMenuHotkey>(true).Length, Is.EqualTo(1));
                 var input = (PlayerInputReader)Ref(gateway, "_input");
                 Assert.That(input, Is.Not.Null, "Asignar un PlayerInputReader propio en Composicion_Red.");
                 Assert.That(input.transform.IsChildOf(network.transform), Is.True);

@@ -43,9 +43,10 @@ namespace Fracture.Networking.FusionAdapter
 
         private sealed class PoseWorld : IPlayerPoseWorld
         {
+            public Transform Player;
             public bool IsPoseFree(PlayerId player, in Pose pose)
                 // Relevo A2 (D-016): Avatar_Red tiene altura 2, radio 0,5 y se coloca a 1,1 m de los pies.
-                => NetSpawnSelection.IsFree(pose); // triggers de checkpoint/salida no bloquean
+                => NetSpawnSelection.IsFreeForPlayer(pose, Player); // la cápsula propia no bloquea su pose actual
         }
 
         public override void Spawned()
@@ -53,6 +54,7 @@ namespace Fracture.Networking.FusionAdapter
             All.Add(this);
             _player = GetComponent<NetPlayer>();
             _abilities = GetComponent<NetAbilities>();
+            _poseWorld.Player = transform;
             _report = Application.isEditor;
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
@@ -76,11 +78,13 @@ namespace Fracture.Networking.FusionAdapter
             if (!HasStateAuthority || _life == null) return;
             NetMissionWorld mission = NetMissionWorld.Instance;
             if (mission == null || !mission.IsHostReady) return;
+            if (mission.IsRestarting) return; // F3-08d: el otro avatar no procesa R ni derribos en el tick restaurado.
             bool completed = mission.Director.Snapshot.IsCompleted;
-            bool retryHeld = GetInput(out NetPlayerInput input) && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
+            bool currentInput = GetInput(out NetPlayerInput input) && input.MatchesLife(LifeGeneration);
+            bool retryHeld = currentInput && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
             if (_retryLocked)
             {
-                if (!retryHeld) _retryLocked = false;
+                if (currentInput && !retryHeld) _retryLocked = false;
                 retryHeld = false;
             }
 
@@ -108,6 +112,9 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || _life == null) return;
             _retryLocked = true;
+            _retry = new RetryHold(_lifeData.CheckpointHold, _lifeData.RestartHold);
+            RetryHeldSeconds = 0f;
+            _abilities?.ResetForRestart();
             NetMissionWorld mission = NetMissionWorld.Instance;
             _life.RequestCheckpoint(step);
             TryRespawn(step, mission);
@@ -139,6 +146,7 @@ namespace Fracture.Networking.FusionAdapter
             var controller = GetComponent<NetworkCharacterController>();
             controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
             controller.Velocity = Vector3.zero; // la reaparición no hereda el movimiento anterior
+            _player.ResetOrientation(pose.rotation.eulerAngles.y);
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);
             _life.TryRespawn(checkpoint, generation, step);

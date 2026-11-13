@@ -21,6 +21,8 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private ObjectiveMarkerView[] _markers = new ObjectiveMarkerView[0];
         [SerializeField] private TargetHighlighter _highlighter;
         private bool _briefingOffered;
+        private bool _restartKnown;
+        private uint _restartCount;
         [SerializeField] private float _pushCooldown = 0.6f;
         [SerializeField] private float _gravityCooldown = 1.5f;
 
@@ -111,6 +113,7 @@ namespace Fracture.Networking.FusionAdapter
             AbilityKind selected = PlayerSyncCallbacks.LocalSelectedAbility;
             if (selected != _selected) { _selected = selected; _presenter.SetSelected(selected); }
             NetMissionState mission = NetMissionState.Current;
+            if (mission != null) ObserveRestart(mission.RestartCount, abilities != null ? abilities.LastResultTick : 0);
             bool active = (life == null || !life.IsDowned) && (mission == null || !mission.Completed);
             if (abilities != null)
             {
@@ -169,6 +172,19 @@ namespace Fracture.Networking.FusionAdapter
             if (_markers != null)
                 foreach (ObjectiveMarkerView marker in _markers)
                     if (Available(marker)) marker.Show(snapshot);
+        }
+
+        private void ObserveRestart(uint restart, int resultTick)
+        {
+            if ((!_restartKnown && restart > 0) || (_restartKnown && restart != _restartCount))
+            {
+                _briefingOffered = true;
+                if (_briefing != null) _briefing.Unbind();
+                if (_highlighter != null) _highlighter.SetTarget(null);
+                _lastResultTick = resultTick; // no presentar la confirmación de la misión anterior
+            }
+            _restartKnown = true;
+            _restartCount = restart;
         }
 
         private static bool Available(UnityEngine.Behaviour view) => view && view.enabled && view.gameObject.activeInHierarchy;

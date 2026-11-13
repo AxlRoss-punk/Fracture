@@ -78,5 +78,21 @@ namespace Fracture.Tests.EditMode
             UnityEngine.Physics.SyncTransforms();
             Assert.That(Free(new Pose(Origin, Quaternion.identity)), Is.False);
         }
+
+        [Test]
+        public void RespawnIgnoresOnlyOwnCapsuleAndSeesTheCompanionTeleportWithoutAnExternalSync()
+        {
+            var pose = new Pose(Origin, Quaternion.identity);
+            var own = Block(Origin + Vector3.up * 1.1f, Vector3.one);
+            Type selection = Type.GetType("Fracture.Networking.FusionAdapter.NetSpawnSelection, Fracture.Networking.Fusion", true);
+            Func<bool> free = () => (bool)selection.GetMethod("IsFreeForPlayer").Invoke(null, new object[] { pose, own.transform });
+            Assert.That(free(), Is.True);
+            var companion = Block(Origin + Vector3.right * 4, Vector3.one);
+            UnityEngine.Physics.SyncTransforms();
+            companion.transform.position = Origin + Vector3.up * 1.1f;
+            Assert.That(free(), Is.False);
+            companion.transform.position += Vector3.right * 4;
+            Assert.That(free(), Is.True);
+        }
     }
 }

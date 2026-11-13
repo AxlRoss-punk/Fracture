@@ -25,7 +25,9 @@ namespace Fracture.Offline
 
             // Argumentos de QA una sola vez por proceso, con el mismo consumo que el menú: al volver al menú,
             // Individual sigue siendo Offline aunque el proceso arrancara con -fracture-host/-join.
-            Apply(CompositionModeResolver.Resolve(SessionLaunch.PendingRole, SessionLaunch.TakeCommandLineOnce()));
+            string[] args = SessionLaunch.TakeCommandLineOnce();
+            SessionLaunch.QueueCommandLine(args);
+            Apply(CompositionModeResolver.Resolve(SessionLaunch.PendingRole, null));
         }
 
         public void Apply(CompositionMode mode)

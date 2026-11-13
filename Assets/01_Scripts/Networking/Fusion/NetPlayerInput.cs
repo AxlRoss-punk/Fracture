@@ -20,5 +20,8 @@ namespace Fracture.Networking.FusionAdapter
         public float Yaw;         // grados, absoluto
         public float Pitch;       // grados; el host lo acota
         public NetworkButtons Buttons;
+        // F3-08d: eco de la vida observada; una muestra en vuelo no actúa después de una recolocación.
+        public int LifeGeneration;
+        public bool MatchesLife(int generation) => LifeGeneration == generation;
     }
 }

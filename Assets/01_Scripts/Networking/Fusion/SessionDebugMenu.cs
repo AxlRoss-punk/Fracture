@@ -15,6 +15,8 @@ namespace Fracture.Networking.FusionAdapter
         private string _lastEvent = "Sin sesión";
         private NetLatencyReport _latency;
         private bool _showPanel = true; // se oculta al jugar para no tapar el HUD; F1 lo muestra o lo oculta
+        private bool _returningToMenu;
+        private bool _launchPending;
 
         private void Awake()
         {
@@ -23,29 +25,33 @@ namespace Fracture.Networking.FusionAdapter
             _gateway.SessionStateChanged += OnStateChanged;
         }
 
-        private void Start()
+        private System.Collections.IEnumerator Start()
         {
+            // La Sala de pruebas puede abrirse sin menú ni selector; comparte el mismo consumo único.
+            SessionLaunch.QueueCommandLine(SessionLaunch.TakeCommandLineOnce());
             // Petición del menú principal (F4-01): crear o unirse a la sala elegida
-            if (SessionLaunch.TryConsume(out SessionRole launchRole, out string launchRoom))
+            if (SessionLaunch.TryConsume(out SessionRole launchRole, out string launchRoom, out float joinDelay))
             {
+                _roomName = launchRoom;
+                _launchPending = true;
+                if (joinDelay > 0f) yield return new WaitForSecondsRealtime(joinDelay);
+                if (_returningToMenu) yield break;
+                _launchPending = false;
                 if (launchRole == SessionRole.Host) _gateway.RequestHost(new SessionRequest(launchRoom));
                 else _gateway.RequestJoin(new SessionRequest(launchRoom));
-                _roomName = launchRoom;
-                return;
             }
-            // Pruebas de QA sin clic: -fracture-host <sala> | -fracture-join <sala>
-            string[] args = System.Environment.GetCommandLineArgs();
-            for (int i = 0; i < args.Length - 1; i++)
-            {
-                if (!SessionRequest.TryNormalizeName(args[i + 1], out string room)) continue;
-                if (args[i] == "-fracture-host") { _gateway.RequestHost(new SessionRequest(room)); break; }
-                if (args[i] == "-fracture-join") { _gateway.RequestJoin(new SessionRequest(room)); break; }
-            }
+            // F3-08d: menú/selector ya consumieron QA. Nunca reinterpretar argumentos persistentes al reentrar.
         }
 
         private async void BackToMenu()
         {
-            if (_gateway.Current.State != SessionState.Inactive) await _gateway.RequestLeaveAsync();
+            if (_returningToMenu) return;
+            _returningToMenu = true;
+            SessionLaunch.Set(SessionRole.None, null);
+            await _gateway.RequestLeaveAsync(); // incluye Joining y Closing, incluso si otro flujo inició el cierre
+            await Awaitable.NextFrameAsync(); // deja concluir Destroy del runner y ConnectionHandler antes del menú
+            if (this == null) return;
+            NetWorldReport.ReportCleanup();
             UnityEngine.SceneManagement.SceneManager.LoadScene("Menu_Principal");
         }
 
@@ -62,7 +68,7 @@ namespace Fracture.Networking.FusionAdapter
                 SessionLaunch.SetNotice(s.LastReason == SessionEndReason.HostLeft
                     ? "El host salió de la sala. Has vuelto al menú." : "Se perdió la conexión con la sala. Has vuelto al menú.");
                 Debug.Log("[Sesión] volviendo al menú: " + SessionLaunch.Notice);
-                UnityEngine.SceneManagement.SceneManager.LoadScene("Menu_Principal");
+                BackToMenu();
                 return;
             }
             if (s.State == SessionState.Playing) _showPanel = false;
@@ -76,6 +82,8 @@ namespace Fracture.Networking.FusionAdapter
         {
             UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null && keyboard.f1Key.wasPressedThisFrame) _showPanel = !_showPanel;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) _showPanel = true;
+            if (keyboard != null && keyboard.f10Key.wasPressedThisFrame) BackToMenu();
         }
 
         private void OnGUI()
@@ -85,7 +93,7 @@ namespace Fracture.Networking.FusionAdapter
             GUILayout.BeginArea(new Rect(20, 20, width, 320), GUI.skin.box);
             GUILayout.Label("FRACTURE · Sala cooperativa (prueba F3-03)");
             SessionSnapshot current = _gateway.Current;
-            bool inactive = current.State == SessionState.Inactive;
+            bool inactive = current.State == SessionState.Inactive && !_returningToMenu && !_launchPending;
 
             GUI.enabled = inactive;
             GUILayout.Label("Nombre de la sala");
@@ -97,11 +105,13 @@ namespace Fracture.Networking.FusionAdapter
             if (GUILayout.Button("Unirse", GUILayout.Height(32))) _gateway.RequestJoin(new SessionRequest(normalized));
             GUILayout.EndHorizontal();
 
-            GUI.enabled = !inactive && current.State != SessionState.Closing;
+            GUI.enabled = current.State != SessionState.Inactive && current.State != SessionState.Closing && !_returningToMenu;
             if (GUILayout.Button("Salir", GUILayout.Height(28))) _gateway.RequestLeave();
             GUI.enabled = true;
 
+            GUI.enabled = !_returningToMenu;
             if (GUILayout.Button("Volver al menú", GUILayout.Height(26))) BackToMenu();
+            GUI.enabled = true;
             GUILayout.Space(6);
             GUILayout.Label("Estado: " + current.State + " · rol " + current.Role);
             GUILayout.Label("Jugadores en la sala: " + current.PlayerCount + " / " + current.Capacity);

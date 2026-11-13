@@ -34,6 +34,33 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void ReusedPlayerIdStartsAtInitialAndCannotInheritCheckpointOrInsideState()
+        {
+            MissionSession session = Session();
+            session.ObserveCheckpoint(P2, North, true, true, Step(1, 1));
+            session.UnregisterPlayer(P2);
+            Assert.That(session.GetCheckpoint(P2).IsValid, Is.False);
+            Assert.That(session.TryComplete(P2, true, true, true, Step(2, 2)), Is.False);
+            session.RegisterPlayer(P2);
+            Assert.That(session.GetCheckpoint(P2), Is.EqualTo(Initial));
+            Assert.That(session.GetCheckpoint(P1), Is.EqualTo(Initial));
+            Assert.That(session.ObserveCheckpoint(P2, North, true, true, Step(3, 3)), Is.True);
+        }
+
+        [Test]
+        public void RemovingAnUnknownPlayerTwiceDoesNotChangeTheOtherCheckpointOrClock()
+        {
+            MissionSession session = Session();
+            session.ObserveCheckpoint(P1, North, true, true, Step(1, 7));
+            session.Advance(Step(2, 8));
+            session.UnregisterPlayer(P2); session.UnregisterPlayer(P2);
+            session.UnregisterPlayer(new PlayerId(99));
+            Assert.That(session.GetCheckpoint(P1), Is.EqualTo(North));
+            Assert.That(session.MissionTime, Is.EqualTo(8));
+            Assert.That(session.IsCompleted, Is.False);
+        }
+
+        [Test]
         public void CheckpointsAreIndividualAndOnlyActiveEntryEmitsOnce()
         {
             MissionSession session = Session();

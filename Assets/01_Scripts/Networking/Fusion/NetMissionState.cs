@@ -85,6 +85,7 @@ namespace Fracture.Networking.FusionAdapter
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != world.CanAcceptPlayers)
                 Runner.SessionInfo.IsOpen = world.CanAcceptPlayers;
+            if (world.IsRestarting) Runner.GetComponent<NetWorldReport>()?.Capture("reinicio");
         }
 
         private void CloseAdmission()

@@ -56,6 +56,15 @@ namespace Fracture.Missions
             PublishIfChanged(previous, State(id, hold), _lastTick);
         }
 
+        public void UnregisterPlayer(PlayerId player)
+        {
+            ObjectiveSnapshot first = State(_firstId, _first), second = State(_secondId, _second);
+            _first.UnregisterPlayer(player);
+            _second.UnregisterPlayer(player);
+            PublishIfChanged(first, State(_firstId, _first), _lastTick);
+            PublishIfChanged(second, State(_secondId, _second), _lastTick);
+        }
+
         public void EndStep(in SimulationStep step)
         {
             if (_completed) return;
