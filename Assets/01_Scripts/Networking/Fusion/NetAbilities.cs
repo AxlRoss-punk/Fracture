@@ -21,6 +21,8 @@ namespace Fracture.Networking.FusionAdapter
         private AbilityService _service;
         private InteractionService _interaction;
         private ulong _sequence;
+        // No se reinicia con AbilityService: las identidades magnéticas sobreviven al reinicio común.
+        private ulong _magneticSequence;
         private static bool _reportChecked, _report;
 
         [Networked] private NetworkButtons PreviousButtons { get; set; }
@@ -39,6 +41,25 @@ namespace Fracture.Networking.FusionAdapter
         public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
         public float GravityCooldown => _gravity != null ? _gravity.Cooldown : 1.5f;
         [Networked] public int GravityReadyTick { get; set; }
+        [Networked] public byte MagneticResultReason { get; set; }
+        [Networked] public uint MagneticResultVersion { get; set; }
+        private uint _shownMagneticResult;
+        public event System.Action<MagneticReason> MagnetismResolved;
+        internal bool CanUseMagnetism => _service != null && _service.IsActive
+            && (NetMissionState.Current == null || !NetMissionState.Current.Completed);
+        internal void GetMagnetismAim(out Vector3 origin, out Vector3 forward)
+        {
+            origin = transform.position + Vector3.up * _eyeHeight;
+            forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
+        }
+        internal void CompleteMagnetism(MagneticReason reason)
+        { MagneticResultReason = (byte)reason; ++MagneticResultVersion; }
+        public override void Render()
+        {
+            if (!HasInputAuthority || _shownMagneticResult == MagneticResultVersion) return;
+            _shownMagneticResult = MagneticResultVersion;
+            MagnetismResolved?.Invoke((MagneticReason)MagneticResultReason);
+        }
 
         /// <summary>Derribado: invalida solicitudes pendientes y bloquea habilidades e interacción (generación nueva).</summary>
         public void SetLifeActive(bool active)
@@ -130,6 +151,8 @@ namespace Fracture.Networking.FusionAdapter
             // Relevo 2 R2-04: un jugador inactivo no puede volver a publicar una retícula válida.
             if (!_service.IsActive || world == null || !world.IsReady)
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
+            if (input.Buttons.IsSet(NetPlayerInput.ButtonMagnetism))
+            { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
             AbilityData data = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? _gravity : _push;
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
@@ -161,7 +184,18 @@ namespace Fracture.Networking.FusionAdapter
             SimulateMission(input);
             UpdateTarget(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);
+            bool remove = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonMagneticRemove);
+            bool reset = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonMagneticReset);
             PreviousButtons = input.Buttons;
+            if (input.Buttons.IsSet(NetPlayerInput.ButtonMagnetism))
+            {
+                if (!(fire || remove || reset)) return;
+                var magnetism = NetMagnetismWorld.ForRunner(Runner);
+                if (!CanUseMagnetism || magnetism == null) { CompleteMagnetism(MagneticReason.Unavailable); return; }
+                magnetism.Queue(this, ++_magneticSequence, reset ? MagneticAction.Reset : remove ? MagneticAction.Remove : MagneticAction.Charge,
+                    input.Buttons.IsSet(NetPlayerInput.ButtonMagneticNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive);
+                return;
+            }
             if (!fire) return;
 
             AbilityKind kind = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? AbilityKind.Gravity : AbilityKind.Push;

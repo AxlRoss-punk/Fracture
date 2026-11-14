@@ -50,6 +50,7 @@ namespace Fracture.Networking.FusionAdapter
             NetworkObject missionStatePrefab = null, NetWorldLayout layout = null, PlayerInputReader input = null)
         {
             _input = input;
+            if (_input) _input.SetMagnetismAvailable(Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene) != null);
             LocalSelectedAbility = AbilityKind.Push;
             _layout = layout;
             _missionStatePrefab = missionStatePrefab;
@@ -259,7 +260,9 @@ namespace Fracture.Networking.FusionAdapter
             if (_autoRetry) data.Buttons.Set(NetPlayerInput.ButtonRetry, true);
             if (_forcedYaw.HasValue) data.Yaw = _forcedYaw.Value;
             if (_forcedPitch.HasValue) data.Pitch = _forcedPitch.Value;
-            LocalSelectedAbility = _gravitySelected ? AbilityKind.Gravity : AbilityKind.Push;
+            LocalSelectedAbility = !_autoFire && frame.SelectedAbility != AbilityKind.None
+                ? frame.SelectedAbility : _gravitySelected ? AbilityKind.Gravity : AbilityKind.Push;
+            if (_autoFire) data.Buttons.Set(NetPlayerInput.ButtonMagnetism, false);
             data.Buttons.Set(NetPlayerInput.ButtonGravity, _gravitySelected);
             input.Set(data);
         }
@@ -281,6 +284,7 @@ namespace Fracture.Networking.FusionAdapter
             NetMissionWorld.WorldRestartRequested -= RestartWorld;
             _hostRunner = null;
             _input?.SetGameplayEnabled(false, releaseCursor: true);
+            _input?.SetMagnetismAvailable(false);
             LocalSelectedAbility = AbilityKind.Push;
         }
         public void OnConnectedToServer(NetworkRunner runner) { }

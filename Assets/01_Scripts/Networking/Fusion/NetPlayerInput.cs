@@ -15,6 +15,10 @@ namespace Fracture.Networking.FusionAdapter
         public const int ButtonInteract = 4; // mantener E: activar estabilizador
         public const int ButtonRetry = 5;    // mantener R: checkpoint (1,5 s) / reiniciar (4 s)
         public const int ButtonGravity = 3;  // habilidad seleccionada: activa = Gravedad, inactiva = Empuje
+        public const int ButtonMagnetism = 6;
+        public const int ButtonMagneticNegative = 7;
+        public const int ButtonMagneticRemove = 8;
+        public const int ButtonMagneticReset = 9;
 
         public Vector2 Move;      // x derecha, y adelante; magnitud <= 1
         public float Yaw;         // grados, absoluto

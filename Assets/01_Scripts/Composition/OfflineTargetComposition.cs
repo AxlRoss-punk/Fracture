@@ -45,7 +45,10 @@ namespace Fracture.Offline
         }
 
         private void OnSelectedAbilityChanged(AbilityKind kind)
-            => _selector.SetAbility(kind == AbilityKind.Gravity ? _gravityAbility : _ability);
+        {
+            _selector.SetSuppressed(kind == AbilityKind.Magnetism);
+            _selector.SetAbility(kind == AbilityKind.Gravity ? _gravityAbility : _ability);
+        }
 
         private void OnDisable()
         {

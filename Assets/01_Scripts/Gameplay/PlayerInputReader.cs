@@ -38,6 +38,16 @@ namespace Fracture.Gameplay
         private ulong _producedAbilities, _consumedAbilities;
         private bool _focused;
         private bool _discardLook;
+        private ulong _producedRemovals, _consumedRemovals, _producedMagneticResets, _consumedMagneticResets;
+        public MagneticPolarity SelectedPolarity { get; private set; } = MagneticPolarity.Positive;
+        public bool MagnetismAvailable => _selection.MagnetismAvailable;
+        public event Action<MagneticPolarity> MagneticPolarityChanged;
+        public void SetMagnetismAvailable(bool available)
+        {
+            _selection.SetMagnetismAvailable(available);
+            _consumedRemovals = _producedRemovals;
+            _consumedMagneticResets = _producedMagneticResets;
+        }
         public Vector2 Orientation { get; private set; }
 
         private void Awake()
@@ -135,6 +145,8 @@ namespace Fracture.Gameplay
         {
             _consumedJumps = _producedJumps;
             _consumedAbilities = _producedAbilities;
+            _consumedRemovals = _producedRemovals;
+            _consumedMagneticResets = _producedMagneticResets;
         }
 
         private void Update()
@@ -149,6 +161,16 @@ namespace Fracture.Gameplay
             {
                 DiscardPendingActions();
                 return;
+            }
+            if (_selection.MagnetismAvailable)
+            {
+                if (Keyboard.current?.digit3Key.wasPressedThisFrame == true) SelectMagnetism(MagneticPolarity.Positive);
+                if (Keyboard.current?.digit4Key.wasPressedThisFrame == true) SelectMagnetism(MagneticPolarity.Negative);
+                if (SelectedAbility == AbilityKind.Magnetism)
+                {
+                    if (Mouse.current?.rightButton.wasPressedThisFrame == true) ++_producedRemovals;
+                    if (Keyboard.current?.backspaceKey.wasPressedThisFrame == true) ++_producedMagneticResets;
+                }
             }
             if (_discardLook)
             {
@@ -175,9 +197,19 @@ namespace Fracture.Gameplay
             bool ability = _consumedAbilities < _producedAbilities;
             if (ability)
                 ++_consumedAbilities;
+            bool remove = _consumedRemovals < _producedRemovals;
+            bool reset = _consumedMagneticResets < _producedMagneticResets;
+            if (remove) ++_consumedRemovals;
+            if (reset) ++_consumedMagneticResets;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
                 _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility,
-                _interactAction.IsPressed(), RetryHeld);
+                _interactAction.IsPressed(), RetryHeld, SelectedPolarity, remove, reset);
+        }
+
+        private void SelectMagnetism(MagneticPolarity sign)
+        {
+            if (SelectedPolarity != sign) { SelectedPolarity = sign; MagneticPolarityChanged?.Invoke(sign); }
+            _selection.SelectMagnetism();
         }
 
         public void SetGameplayEnabled(bool active, bool releaseCursor = false, bool captureCursor = false)

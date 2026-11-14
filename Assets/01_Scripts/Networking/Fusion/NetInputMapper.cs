@@ -7,10 +7,14 @@ namespace Fracture.Networking.FusionAdapter
     {
         private int _jumps, _shots;
         private bool _jump, _shot;
+        private int _removals, _resets;
+        private bool _removal, _reset;
 
         public NetPlayerInput Map(PlayerInputFrame frame, bool capturing)
         {
+            bool magnetic = frame.SelectedAbility == AbilityKind.Magnetism;
             if (!capturing) { _jumps = _shots = 0; _jump = _shot = false; }
+            if (!capturing || !magnetic) { _removals = _resets = 0; _removal = _reset = false; }
             var input = new NetPlayerInput { Move = capturing ? frame.Move : default, Yaw = frame.Yaw, Pitch = frame.Pitch };
             input.Buttons.Set(NetPlayerInput.ButtonJump, Pulse(capturing && frame.JumpPressed, ref _jumps, ref _jump));
             input.Buttons.Set(NetPlayerInput.ButtonFire, Pulse(capturing && frame.AbilityPressed, ref _shots, ref _shot));
@@ -18,6 +22,10 @@ namespace Fracture.Networking.FusionAdapter
             input.Buttons.Set(NetPlayerInput.ButtonInteract, capturing && frame.InteractHeld);
             input.Buttons.Set(NetPlayerInput.ButtonRetry, frame.RetryHeld);
             input.Buttons.Set(NetPlayerInput.ButtonGravity, frame.SelectedAbility == AbilityKind.Gravity);
+            input.Buttons.Set(NetPlayerInput.ButtonMagnetism, magnetic);
+            input.Buttons.Set(NetPlayerInput.ButtonMagneticNegative, magnetic && frame.MagneticPolarity == MagneticPolarity.Negative);
+            input.Buttons.Set(NetPlayerInput.ButtonMagneticRemove, Pulse(capturing && magnetic && frame.MagnetismRemovePressed, ref _removals, ref _removal));
+            input.Buttons.Set(NetPlayerInput.ButtonMagneticReset, Pulse(capturing && magnetic && frame.MagnetismResetPressed, ref _resets, ref _reset));
             return input;
         }
 
