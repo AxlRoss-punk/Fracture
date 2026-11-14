@@ -240,8 +240,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 65be8f15e84e6b748af986a045aab78a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.UI::Fracture.UI.MainMenuController
-  _individualScene: Mision_Laboratorio
-  _cooperativeScene: Mision_Laboratorio
+  _individualScene: N1_Experimento
+  _cooperativeScene: N1_Experimento
   _defaultRoom: fracture-sala-1
 --- !u!4 &1914604848
 Transform:
