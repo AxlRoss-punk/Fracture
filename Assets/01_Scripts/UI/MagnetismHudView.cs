@@ -1,0 +1,58 @@
+using Fracture.Contracts;
+using UnityEngine;
+
+namespace Fracture.UI
+{
+    /// <summary>Vista por eventos; no consulta simulación ni entrada en Update.</summary>
+    [DisallowMultipleComponent]
+    public sealed class MagnetismHudView : MonoBehaviour
+    {
+        [SerializeField] private TMPro.TMP_Text _text;
+        private bool _available;
+        private AbilityKind _selected;
+        private MagneticPolarity _sign = MagneticPolarity.Positive;
+        private MagnetismState _state;
+        private string _message = string.Empty;
+
+        public void SetAvailable(bool available) { _available = available; if (!available) _message = string.Empty; Render(); }
+        public void SetSelection(AbilityKind selected, MagneticPolarity sign)
+        { _selected = selected; _sign = sign; Render(); }
+        public void SetState(MagnetismState state)
+        {
+            if (state.Positive == 0 && state.Negative == 0) _message = string.Empty;
+            _state = state; Render();
+        }
+        public void ShowResult(MagneticReason reason) { _message = Message(reason); Render(); }
+        private void Render()
+        {
+            if (!_text) return;
+            _text.text = !_available ? string.Empty
+                : (_selected == AbilityKind.Magnetism ? "MAGNETISMO " + Sign(_sign) : "3/4 Magnetismo")
+                    + "    + " + _state.Positive + "/" + _state.Capacity + "    − " + _state.Negative + "/" + _state.Capacity
+                    + (_state.MechanismActive ? "    ANCLAJE UNIDO · COMPUERTA ABIERTA" : "    Anclaje libre")
+                    + (_state.RecoveryPending ? " · Despeja las posiciones iniciales para recuperar las cajas" : string.Empty)
+                    + (_state.GateClosePending ? " · Cierre pendiente: despeja la compuerta" : string.Empty)
+                    + "\n3: +   4: −   clic: cargar   clic derecho: retirar   Retroceso: reiniciar"
+                    + (_message.Length > 0 ? "\n" + _message : string.Empty);
+        }
+        public static string Sign(MagneticPolarity sign) => sign == MagneticPolarity.Positive ? "+"
+            : sign == MagneticPolarity.Negative ? "−" : "○";
+        public static string Message(MagneticReason reason)
+        {
+            switch (reason)
+            {
+                case MagneticReason.ChargeLimit: return "Límite de cargas del equipo: retira una de ese signo";
+                case MagneticReason.AlreadyCharged: return "Ya tiene ese signo; clic derecho para retirar";
+                case MagneticReason.NotCharged: return "El objeto no tiene carga";
+                case MagneticReason.NoTarget: return "Sin objetivo";
+                case MagneticReason.Blocked: return "Bloqueado por geometría";
+                case MagneticReason.OutOfRange: return "Fuera de alcance";
+                case MagneticReason.NotMetal: return "No es metal manipulable";
+                case MagneticReason.Unavailable: return "Magnetismo no disponible en esta escena";
+                case MagneticReason.ResetInProgress: return "Magnetismo reiniciado por el equipo; repite el disparo";
+                default: return string.Empty;
+            }
+        }
+        private void OnDisable() { if (_text) _text.text = string.Empty; }
+    }
+}

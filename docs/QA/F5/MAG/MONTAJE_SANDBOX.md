@@ -1,0 +1,96 @@
+# F5-MAG — montaje y QA del prototipo
+
+Base: `51646930dbf1b389f6751aa63c93d043c928695a`, rama `codex/F5-MAG-prototipo`.
+**En revisión — No verificado en Unity.** Codex entrega código sin commit. Claude importa, revisa, monta y prueba en Unity 6000.5.6f1 / Fusion 2.1.4 antes de integrar. D-036 (4–8), D-039 (2, 11), D-041 (1, 5).
+
+## Comportamiento propuesto para revisión de Claude
+
+| Acción/dato | Prototipo |
+|---|---|
+| Selección | `1` empuje y `2` gravedad conservados; `3` magnetismo positivo; `4` negativo. Ambos signos por jugador. |
+| Disparo | Clic izquierdo pone/cambia signo. Repetir el mismo signo no retira ni consume otra plaza. |
+| Retirada | Clic derecho apuntando a una caja cargada, con magnetismo seleccionado. Cualquiera retira cargas del equipo. |
+| Reinicio | Retroceso con magnetismo seleccionado: quita todas las cargas, libera el anclaje, cierra la compuerta y recupera las cajas a sus poses iniciales. No reinicia misión, jugador ni reloj. R mantiene su función del MVP. |
+| Cupo | Dos positivas y dos negativas **por mundo/equipo**. Cambiar a un signo lleno se rechaza conservando la carga anterior. El HUD explica el rechazo. |
+| Simultáneos | El host recoge intenciones y consulta rayos desde las poses finales del tick en `AfterTick`. Orden de resolución: PlayerId ascendente, secuencia ascendente; desempates por acción, objeto y signo. Con una plaza libre gana el menor PlayerId. Si ambos cambian una misma caja, el último comando válido de ese orden determina el signo final. Un reinicio válido tiene prioridad sobre todos los disparos de ese tick; esos disparos se rechazan y consumen su secuencia. |
+| Fuerza | Opuestos atraen, iguales repelen. Fuerza lineal decreciente con distancia, cero desde el radio máximo. Cada pareja se visita una vez (`i < j`) y cada caja tiene una pareja adicional con el anclaje. Campos atraviesan geometría; disparos y cuerpos respetan oclusión/colisiones. |
+| Mecanismo | Una caja opuesta al imán, dentro del radio y velocidad de captura y con pose de unión libre, se fija cinemáticamente en el punto de anclaje y abre una compuerta. Una sola pieza unida; desempate por ID de cuerpo ascendente. Retirar, cambiar signo o reiniciar libera la pieza y desactiva el mecanismo. |
+| Recuperación segura | Si hay ocupantes externos en las poses iniciales, se liberan las cargas inmediatamente y se espera a que queden libres para recuperar las cajas juntas. Si alguien ocupa la compuerta, permanece abierta hasta poder cerrar; el HUD avisa. La captura tampoco introduce una caja en una pose ocupada. |
+| Gravedad combinada | La caja conserva gravedad mientras viaja. Una caja capturada queda cinemática: `ManipulableBody` cancela su gravedad temporal por su comportamiento existente. Para empujar/aplicar gravedad a una pieza unida, retirar primero la carga. No se cambia el código ni el balance de gravedad del MVP. |
+| Duración | Persistente: HUD/etiquetas muestran `∞`; vencimiento de red siempre 0. El asset reserva 12 s como alternativa **desactivada**, sin interruptor para habilitarla todavía. |
+
+Valores iniciales de `MagnetismData`: alcance de disparo **10 m**, radio de campo **8 m**, fuerza por pareja **300 N**, fuerza acumulada máxima **450 N/cuerpo**, velocidad máxima **6 m/s**, cupo **2/signo**, captura a **0,65 m** y **≤6 m/s**. El adaptador también limita `Rigidbody.maxLinearVelocity` mientras hay carga y restaura su valor original al retirarla. Son valores de prototipo, pendientes de balance observado; no son cambios de reglas del MVP.
+
+## Montaje común (solo Claude, solo Sandbox)
+
+La escena actual `Assets/00_Scenes/Sandbox_Laboratorio.unity` conserva una composición antigua individual (`Jugador`, `Sistemas_Offline`); no presupone que ya exista la composición de red del laboratorio. Hacer el montaje en esta escena. No guardar modificaciones en `Mision_Laboratorio`, `Campana/N1_Experimento`, prefabs originales ni assets del MVP.
+
+1. Importar los scripts y versionar sus `.meta` junto a cada `.cs` al integrar. Los asmdef existentes ya cubren las carpetas nuevas: Contracts → Gameplay/Physics/UI → Offline/Fusion. No hay dependencias nuevas ni asmdef modificados. Comprobar el weaving de `Fracture.Networking.Fusion`, ya registrado por el MVP.
+2. Reunir jugador individual, `Sistemas_Offline`, cajas y Centinela individual bajo una raíz `Composicion_Offline`. Mantener `Entorno` y NavMesh comunes fuera de ella. Para este banco, desactivar el Centinela y dejar las referencias de misión/vida offline todas vacías, como admite el driver actual; no dejar una configuración parcial. Mantener la recuperación espacial de las cajas y su volumen del mundo de manipulación. Añadir una raíz vacía `Composicion_Red` para el siguiente apartado.
+3. Crear `Selector_Modo` con el `ModeCompositionSelector` existente y asignar ambas raíces; guardarlas **inactivas**. Solo el selector activa una antes de Awake/OnEnable. Mantener el HUD común fuera de ambas raíces y un único `HudPresenter` del MVP.
+4. Crear un asset **nuevo** con `Create > Fracture > Magnetism Data`, por ejemplo `Assets/_SO/Physics/Magnetism_Sandbox.asset`. Dejar los valores de arriba. Crear fuera de ambas raíces `Magnetismo_Sandbox` con `MagnetismSceneConfig`, activo; asignar ese asset, anclaje y mecanismo. `Ray Layers` debe incluir cajas, paredes, suelo y jugadores; inicialmente `Everything` (los rayos ignoran triggers).
+5. Usar cinco cajas de prueba manipulables de 1 m, masa 25 kg, con colliders sólidos y `ManipulableBody` válidos para empuje/gravedad. Pueden ser copias locales de las cajas existentes; evitar duplicados físicos superpuestos. Añadir `MagnetismBody` a esas cinco cajas, ninguna al Centinela. Asignarlas en orden a `MagnetismSceneConfig.Offline Bodies` y a `OfflineTargetComposition.Initial Bodies`. Ejemplo en una zona libre: `(-3;0,5;4)`, `(-1;0,5;4)`, `(1;0,5;4)`, `(3;0,5;4)`, `(5;0,5;4)`. Adaptar el conjunto al suelo libre real del Sandbox si allí hay obstáculos.
+6. Crear `Anclaje_MAG` con `MagnetismAnchor`, signo `Positive`, por ejemplo en `(0;2;9)`. Su Transform es **el centro final de la caja**, no el centro de la geometría visible del imán. Dejar espacio para la mayor caja, sin jugador, suelo ni sólidos en la pose de captura. Colocar un cubo decorativo del imán detrás (p. ej. `(0;2;10,2)`), sin Rigidbody dinámico y fuera del volumen de unión. No mover ni cambiar el signo del anclaje durante la partida.
+7. Crear `Compuerta_MAG` con `MagnetismMechanism` y un hijo `Panel`, cubo con BoxCollider sin Rigidbody. Asignar `Panel`; offset local de apertura `(0;3;0)`. Ejemplo: panel de `(2;2;0,3)` centrado en `(6;1;9)`, con un **rodeo lateral permanente** y suelo fijo. No colocar jugadores ni apoyos obligatorios sobre el panel o la caja capturada. No añadir NavMeshObstacle en este banco sin sincronizarlo aparte.
+8. Añadir etiquetas TMP de mundo, visibles y sin colliders, a cada caja y al imán: `MagnetismSignView` con `Source` = `MagnetismBody`/`MagnetismAnchor`, `Label` = etiqueta; `Fixed Anchor` solo en el imán. Neutral muestra `METAL ○`, cargado muestra signo/color y persistencia, y capturado `UNIDO`. Elegir tamaños/posición legibles desde 10 m; comprobar glifos `−`, `○`, `∞` y `·` en la fuente del proyecto. El indicador es independiente del resaltado y del brillo de gravedad; no sustituye materiales compartidos.
+9. En el Canvas común añadir un TMP uGUI `Estado_MAG` de tamaño no nulo (p. ej. 900×90 a 1280×720, esquina inferior izquierda sobre los controles, tamaño 18, sin Raycast Target), con `MagnetismHudView` y su referencia `Text`. Evitar superponerlo a mensajes existentes. En el **mismo GameObject que tiene `OfflineSimulationDriver`** (`Jugador` en el Sandbox actual), añadir `OfflineMagnetismComposition`, asignando esta vista. El driver lo inicializa, entrega las intenciones y avanza el mundo una sola vez por paso. No añadir otro FixedUpdate para magnetismo.
+
+## Composición Fusion mínima del banco
+
+No exige copiar la misión del MVP a Sandbox. El banco puede usar el mundo sin misión que ya admiten `NetAbilities` y el gateway: sin estabilizadores, Centinela ni coordinador de misión, R no reinicia ese banco; Retroceso sí reinicia magnetismo. Si Claude prefiere una composición completa de misión copiada **localmente**, el evento de reinicio común de `NetMissionWorld` también limpia magnetismo, sin cambiar el progreso del MVP.
+
+| Objeto nuevo/local | Componentes y referencias |
+|---|---|
+| `Composicion_Red/Mundo_Red` | `RaycastManipulationWorld` con oclusores/objetivos y volumen del Sandbox; `NetPhysicsWorld.World` a ese componente. `Layout` vacío para el banco mínimo (usar posiciones explícitas del gateway). |
+| `Composicion_Red/Entrada_Red` | `PlayerInputReader` configurado con las mismas referencias a acciones y datos de movimiento que el individual, sin motor ni escritor físico local. |
+| `Composicion_Red/Sesion` | `FusionSessionGateway` + `SessionDebugMenu`. `Player Prefab` = `Avatar_Red` existente; `Input` = `Entrada_Red`; `Layout` vacío, igual que `NetPhysicsWorld`. `Spawn Origin` = pies en suelo seguro, p. ej. `(0;0;0)`, con espacio para las dos cápsulas. `Sentinel Prefab` vacío. `Box Positions` = las cinco poses de arriba. |
+| `Assets/02_Prefabs/…/Caja_Red_MAG_Sandbox.prefab` (copia nueva de `Manipulables/Caja_Red`) | Conservar `NetworkObject`, `NetworkTransform`, `NetManipulableBody`, `ManipulableBody`, `NetGravityState` y cuerpo/collider de red actuales; añadir `MagnetismBody`, `NetMagnetismBody` y etiqueta/signo como en offline. Escala 1, masa 25 kg y mismos datos/material físico que las cajas offline del banco. Asignar esta copia a `Gateway.Box Prefab`. Los clientes siguen siendo cinemáticos y sin simulación de cajas. |
+| `Assets/02_Prefabs/…/Estado_MAG_Sandbox.prefab` (nuevo) | `NetworkObject` + **un** `NetMagnetismWorld`. Sin `NetworkTransform`: no tiene pose jugable. Asignar a `Gateway.Mission State Prefab`, que el host ya crea una vez por sesión, aunque este banco no tenga misión. No añadir otro mundo a la escena. |
+| `Composicion_Red/Presentacion_MAG` | `NetMagnetismPresentation.Input` = lector de `Entrada_Red`; `Hud` = vista común `Estado_MAG`. Busca el mundo y avatar de su runner, entrega snapshots/resultados por eventos y limpia sus enlaces al salir. |
+| `Composicion_Red/HUD_Red` | Para mantener también las casillas/retícula existentes: `NetHud.Presenter` al `HudPresenter` común. Las referencias de briefing, objetivos y compañero pueden quedar vacías en el banco mínimo. `OfflineHudComposition` debe quedar dentro de la raíz offline. |
+
+Verificar que ambos prefabs nuevos figuran en la tabla de prefabs de Fusion. Rehacer **ambas builds** con los scripts/prefabs nuevos: `NetAbilities` tiene nuevas propiedades `[Networked]`. No mezclar ejecutables anteriores. No se cambia ni se copia ningún App ID. El mundo resuelve la configuración a través de la escena de `NetPhysicsWorld` (los prefabs pueden residir en la escena interna del runner).
+
+El montaje automático se omite: el Sandbox de esta base aún no tiene ambas raíces y hacen falta referencias de entrada, máscaras, prefabs nuevos, tabla de Fusion y una zona físicamente segura. Esas conexiones requieren inspección de Claude en el Editor; no se guardan escenas ni assets desde este diff.
+
+## Prueba corta 1P
+
+1. Arrancar Sandbox en Offline; comprobar movimiento, `1` empuje y `2` gravedad como antes. Seleccionar `3` y `4`: cambia signo y el HUD muestra `+ 0/2 − 0/2`. Cargar dos cajas cercanas con signos opuestos y ver atracción; reiniciar, repetir con signos iguales y ver repulsión. Alejarlas más de 8 m: sin fuerza entre esa pareja.
+2. Cargar dos cajas positivas: tercera positiva rechazada con aviso y recuento intacto. Hacer lo mismo con negativas. Clic derecho libera una plaza; cambiar de signo no borra el anterior si el signo nuevo está lleno. Esperar >15 s: ninguna carga vence.
+3. Reiniciar; elevar una caja con `2` y luego cargarla negativa con `4` cerca del imán positivo. Ver atracción, etiqueta `UNIDO`, caja fija y compuerta abierta. Retirar carga: libera caja/cierra puerta. Retroceso restaura cajas, cargas y mecanismo. Comprobar también que se puede repetir todo el ciclo.
+4. Ocupar una pose inicial y pulsar Retroceso: cargas libres, aviso de recuperación pendiente; salir de esa pose y verificar recuperación sin superposición. Ocupar el paso de la compuerta al retirar la caja: cierre pendiente; despejarlo y verificar cierre. Ocupar el punto de anclaje: no debe capturar encima del ocupante. Mantener siempre el rodeo y suelo seguros.
+
+## Prueba corta host/cliente
+
+1. Incluir Sandbox en una build de QA independiente, conservando el build de respaldo. Desde el menú existente se puede usar `-fracture-scene Sandbox_Laboratorio -fracture-host mag-f5` y, en otro proceso, `-fracture-scene Sandbox_Laboratorio -fracture-join mag-f5`; individual: `-fracture-scene Sandbox_Laboratorio -fracture-individual`. Las tres rutas ya existen. En el Editor Claude puede seleccionar la raíz Network antes de Play y usar `SessionDebugMenu`; nunca dejar ambas raíces activas.
+2. Verificar cinco cajas, un solo mundo, `3/4` en ambos jugadores y mismos signos/recuentos/poses/compuerta en ambas pantallas. Con una plaza libre disparar simultáneamente desde ambos: resultado autoritativo estable y un aviso de límite; nunca tres cargas del mismo signo. Dos disparos sobre la misma caja: resultado conforme al orden definido arriba. Ambos pueden retirar la carga del otro y ambos pueden reiniciar.
+3. Capturar una pieza desde el cliente; comprobar apertura y retirada en ambos. Reiniciar mientras el otro dispara: el disparo del tick del reinicio queda rechazado, el siguiente funciona. Repetir reinicio/carga varias veces para detectar deduplicación o secuencias mal reiniciadas. Comprobar límites de velocidad y que el cliente no recibe doble fuerza.
+4. Salir cliente con una pieza capturada: el host conserva cargas/mecanismo y puede resolver solo. Reentrar: recibe signos, cupos y mecanismo actuales (incluido cierre/recuperación pendiente). Salir y crear otra sesión: sin cargas ni enlaces de la anterior. Si se monta la misión completa, probar además R 4 s y carga nueva después del reinicio común.
+
+Guardar capturas de ambos roles y logs en esta carpeta, con base/HEAD, build y fecha. No marcar PASA sin observarlo.
+
+## Regresión y evidencia de código
+
+- Ejecutar los **1063 EditMode existentes más los nuevos** y los **11 PlayMode existentes**, conservar XML y consola. Los tres archivos nuevos suman 61 casos: 41 de reglas, 7 de entrada y 13 de composición/PhysX/vista. Los tests de red pura existentes conservan su asmdef y código.
+- Ejecutar la regresión de `Mision_Laboratorio` y `Campana/N1_Experimento` en 1P y 2P: sin `MagnetismSceneConfig`, `3/4`, clic derecho y Retroceso no seleccionan ni ejecutan magnetismo; no hay texto nuevo ni cambio de empuje/gravedad/R. No añadir a esas escenas los componentes, etiquetas o prefabs del banco.
+- Validación fuera de Unity por Codex: compilación C# de los nueve assemblies de juego y los tres assemblies de pruebas contra assemblies instalados de Unity 6000.5.6f1/Fusion 2.1.4 y referencias de paquetes ya compiladas, sin abrir Editor, sin weaving y sin build de Unity. Runner .NET: **173/173 pruebas puras** (48 nuevas de magnetismo y 125 de regresión). Las 13 nuevas pruebas de composición, todos los recorridos y la suite completa de Unity quedan pendientes de Claude. Logs locales ignorados en `Temp/F5-MAG-check/compile-final.log` y `pure-results.log`; no equivalen a evidencia de PlayMode ni de red real.
+
+Riesgos por validar: balance con rozamiento y masas reales, legibilidad de etiquetas, orden de captura/publicación de poses de Fusion, cierre/recuperación con cápsulas reales, y carga de CPU/contactos. La regla es determinista con iguales muestras/ticks; **PhysX no se simula en clientes ni se presupone determinista entre máquinas**. Cambiar el anclaje o balance durante una sesión no está soportado por el prototipo.
+
+## Inventario del diff
+
+| Estado | Archivos |
+|---|---|
+| Nuevos, Contracts | `Assets/01_Scripts/Contracts/MagnetismState.cs` |
+| Nuevos, Physics | `Assets/01_Scripts/Physics/MagnetismSettings.cs`, `MagnetismData.cs`, `MagnetismRules.cs`, `MagnetismSimulation.cs`, `MagnetismBody.cs`, `MagnetismAnchor.cs`, `MagnetismMechanism.cs`, `MagnetismSceneConfig.cs`, `MagnetismPoseSafety.cs` |
+| Nuevos, Composition | `Assets/01_Scripts/Composition/OfflineMagnetismComposition.cs` |
+| Nuevos, Fusion | `Assets/01_Scripts/Networking/Fusion/NetMagnetismWorld.cs`, `NetMagnetismBody.cs`, `NetMagnetismPresentation.cs` |
+| Nuevos, UI | `Assets/01_Scripts/UI/MagnetismHudView.cs`, `MagnetismSignView.cs` |
+| Nuevos, pruebas | `Assets/Tests/EditMode/MagnetismRulesTests.cs`, `MagnetismInputTests.cs`, `MagnetismCompositionTests.cs` |
+| Nuevos, documentación | `docs/QA/F5/MAG/MONTAJE_SANDBOX.md` |
+| Modificados, Contracts | `Assets/01_Scripts/Contracts/AbilityKind.cs`, `PlayerInputFrame.cs` |
+| Modificados, Gameplay | `Assets/01_Scripts/Gameplay/AbilitySelection.cs`, `PlayerInputReader.cs`, `LocalTargetSelector.cs` |
+| Modificados, Composition | `Assets/01_Scripts/Composition/OfflineSimulationDriver.cs`, `OfflineTargetComposition.cs` |
+| Modificados, Fusion | `Assets/01_Scripts/Networking/Fusion/NetAbilities.cs`, `NetPlayerInput.cs`, `NetInputMapper.cs`, `PlayerSyncCallbacks.cs` |
+
+Sin commits, escenas, prefabs, assets, `.meta`, asmdef, configuración de paquetes, registros de avance ni documentos de decisiones modificados por Codex.

@@ -25,11 +25,16 @@ namespace Fracture.Contracts
         /// <summary>Botón de interacción mantenido; el tiempo lo cuenta la autoridad.</summary>
         public bool InteractHeld { get; }
         public bool RetryHeld { get; }
+        public MagneticPolarity MagneticPolarity { get; }
+        public bool MagnetismRemovePressed { get; }
+        public bool MagnetismResetPressed { get; }
 
         /// <summary>Crea un frame; yaw y pitch deben ser finitos.</summary>
         public PlayerInputFrame(Vector2 move, float yaw, float pitch, bool sprintHeld,
             bool jumpPressed, ulong jumpSequence, bool abilityPressed = false, ulong abilitySequence = 0,
-            AbilityKind selectedAbility = AbilityKind.Push, bool interactHeld = false, bool retryHeld = false)
+            AbilityKind selectedAbility = AbilityKind.Push, bool interactHeld = false, bool retryHeld = false,
+            MagneticPolarity magneticPolarity = MagneticPolarity.Positive,
+            bool magnetismRemovePressed = false, bool magnetismResetPressed = false)
         {
             Move = Vector2.ClampMagnitude(move, 1f);
             Yaw = yaw;
@@ -42,6 +47,9 @@ namespace Fracture.Contracts
             SelectedAbility = selectedAbility;
             InteractHeld = interactHeld;
             RetryHeld = retryHeld;
+            MagneticPolarity = magneticPolarity;
+            MagnetismRemovePressed = magnetismRemovePressed;
+            MagnetismResetPressed = magnetismResetPressed;
         }
     }
 }

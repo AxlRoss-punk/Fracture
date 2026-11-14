@@ -11,6 +11,8 @@ namespace Fracture.Gameplay
         private IManipulationWorld _world;
         private Transform _cameraPivot;
         private AbilityData _ability;
+        private bool _suppressed;
+        public void SetSuppressed(bool suppressed) { _suppressed = suppressed; if (suppressed) SetCurrent(default); }
         public TargetQueryResult Current { get; private set; }
         public IManipulable CurrentTarget => Current.Target;
         public event Action<TargetSelectionChanged> TargetSelectionChanged;
@@ -38,7 +40,7 @@ namespace Fracture.Gameplay
         /// <summary>Actualiza presentación; también permite verificar transiciones sin simular frames.</summary>
         public void RefreshSelection()
         {
-            if (!isActiveAndEnabled || _world == null || !_cameraPivot || !_ability || !_ability.IsValid
+            if (_suppressed || !isActiveAndEnabled || _world == null || !_cameraPivot || !_ability || !_ability.IsValid
                 || (_world is UnityEngine.Object unityWorld && !unityWorld))
             {
                 SetCurrent(default);

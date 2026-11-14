@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using Fracture.Contracts;
+using Fracture.Physics;
+using Fusion;
+using UnityEngine;
+
+namespace Fracture.Networking.FusionAdapter
+{
+    /// <summary>Mundo de equipo, solo en Sandbox. Cierra la cola tras TODOS los FixedUpdateNetwork.</summary>
+    [DisallowMultipleComponent]
+    public sealed class NetMagnetismWorld : NetworkBehaviour, IAfterTick
+    {
+        private static readonly List<NetMagnetismWorld> Worlds = new List<NetMagnetismWorld>();
+        private readonly List<Pending> _pending = new List<Pending>();
+        private readonly Dictionary<int, NetAbilities> _sources = new Dictionary<int, NetAbilities>();
+        private MagnetismSceneConfig _config;
+        private MagnetismSimulation _simulation;
+        private MagnetismState _shown;
+        private bool _hasShown;
+        [Networked] public int PositiveCount { get; set; }
+        [Networked] public int NegativeCount { get; set; }
+        [Networked] public int Capacity { get; set; }
+        [Networked] public int LatchedBody { get; set; }
+        [Networked] public NetworkBool MechanismActive { get; set; }
+        [Networked] public NetworkBool GateOpen { get; set; }
+        [Networked] public NetworkBool GateClosePending { get; set; }
+        [Networked] public NetworkBool RecoveryPending { get; set; }
+        public MagnetismState State => new MagnetismState(PositiveCount, NegativeCount, Capacity, LatchedBody, RecoveryPending, GateClosePending);
+        public UnityEngine.SceneManagement.Scene ConfigScene => _config ? _config.gameObject.scene : default;
+        public bool IsReady => _config && _config.IsConfigured && (!HasStateAuthority || _simulation != null);
+        public event Action<MagnetismState> StateChanged;
+        private readonly struct Pending
+        {
+            public readonly NetAbilities Source;
+            public readonly ulong Sequence;
+            public readonly MagneticAction Action;
+            public readonly MagneticPolarity Sign;
+            public readonly int LifeGeneration;
+            public Pending(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
+            {
+                Source = source; Sequence = sequence; Action = action; Sign = sign;
+                var life = source.GetComponent<NetLife>(); LifeGeneration = life ? life.LifeGeneration : 0;
+            }
+        }
+        public static NetMagnetismWorld ForRunner(NetworkRunner runner)
+        { foreach (var world in Worlds) if (world && world.Runner == runner && world.IsReady) return world; return null; }
+
+        public override void Spawned()
+        {
+            // Los prefabs Fusion pueden vivir en la escena del runner, distinta de la escena de juego.
+            var physics = NetPhysicsWorld.Instance;
+            _config = physics ? MagnetismSceneConfig.FindFor(physics.gameObject.scene) : null;
+            if (!_config) return;
+            foreach (var world in Worlds)
+                if (world && world.Runner == Runner)
+                { Debug.LogError("[Magnetismo] Solo puede existir un mundo por runner.", this); _config = null; return; }
+            Worlds.Add(this);
+            if (!HasStateAuthority) return;
+            _simulation = new MagnetismSimulation(_config);
+            _simulation.Resolved += OnResolved;
+            _simulation.StateChanged += Publish;
+            NetMissionWorld.WorldRestartRequested += ResetForMission;
+            Publish(_simulation.Rules.State);
+        }
+        public void Register(NetMagnetismBody body)
+        { if (HasStateAuthority && IsReady && body.Runner == Runner) _simulation.Register(body.MagneticId, body.Body, runnerOwned: true); }
+        public void Unregister(int id) { if (_simulation != null) _simulation.Unregister(id); }
+        public void Queue(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
+        {
+            if (HasStateAuthority && IsReady && source && source.Runner == Runner)
+                _pending.Add(new Pending(source, sequence, action, sign));
+        }
+        public void AfterTick()
+        {
+            if (HasStateAuthority && _simulation != null && !IsReady)
+            { _simulation.Dispose(); _simulation = null; _pending.Clear(); }
+            if (!HasStateAuthority || !IsReady || !Runner.IsForward) return;
+            _sources.Clear();
+            foreach (var request in _pending)
+            {
+                var source = request.Source;
+                if (!source || source.Object == null || !source.Object.IsValid) continue;
+                var life = source.GetComponent<NetLife>();
+                if (!source.CanUseMagnetism || (life ? life.LifeGeneration : 0) != request.LifeGeneration)
+                { source.CompleteMagnetism(MagneticReason.Unavailable); continue; }
+                int target = 0;
+                source.GetMagnetismAim(out var origin, out var forward);
+                if (request.Action != MagneticAction.Reset
+                    && !_simulation.TryQuery(origin, forward, out target, out var reason))
+                { source.CompleteMagnetism(reason); continue; }
+                int player = source.Object.InputAuthority.PlayerId;
+                _sources[player] = source;
+                _simulation.Enqueue(new MagneticCommand(player, request.Sequence, target, request.Action, request.Sign));
+            }
+            _pending.Clear();
+            _simulation.Step((ulong)Runner.Tick.Raw, Runner.DeltaTime);
+            foreach (var body in NetMagnetismBody.All)
+                if (body && body.Runner == Runner && body.HasStateAuthority)
+                    body.Publish(_simulation.Rules.Polarity(body.MagneticId), LatchedBody == body.MagneticId);
+        }
+        private void Publish(MagnetismState state)
+        {
+            PositiveCount = state.Positive; NegativeCount = state.Negative; Capacity = state.Capacity;
+            LatchedBody = state.LatchedBody; MechanismActive = state.MechanismActive;
+            GateOpen = _config.Mechanism.IsOpen; GateClosePending = state.GateClosePending;
+            RecoveryPending = state.RecoveryPending;
+        }
+        private void OnResolved(MagneticResolution result)
+        { if (_sources.TryGetValue(result.Command.Player, out var source) && source) source.CompleteMagnetism(result.Reason); }
+        private void ResetForMission()
+        { _pending.Clear(); _sources.Clear(); _simulation?.Reset(); }
+        public override void Render()
+        {
+            if (!IsReady) return;
+            if (!HasStateAuthority) _config.Mechanism.PresentReplicated(MechanismActive, GateOpen, GateClosePending);
+            var state = State;
+            if (_hasShown && state.Positive == _shown.Positive && state.Negative == _shown.Negative
+                && state.Capacity == _shown.Capacity && state.LatchedBody == _shown.LatchedBody
+                && state.RecoveryPending == _shown.RecoveryPending && state.GateClosePending == _shown.GateClosePending) return;
+            _hasShown = true; _shown = state; StateChanged?.Invoke(state);
+        }
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            Worlds.Remove(this);
+            NetMissionWorld.WorldRestartRequested -= ResetForMission;
+            _simulation?.Dispose(); _simulation = null;
+            _pending.Clear(); _sources.Clear();
+            if (_config && _config.Mechanism) _config.Mechanism.Present(false);
+        }
+    }
+}
