@@ -19,7 +19,12 @@ namespace Fracture.Physics
                     || own is MeshCollider mesh && mesh.convex)) return false;
                 Vector3 targetPosition = position + delta * (own.transform.position - root.position);
                 Quaternion targetRotation = delta * own.transform.rotation;
-                Vector3 center = position + delta * (own.bounds.center - root.position);
+                // Centro desde el Transform de destino, no desde Collider.bounds: los bounds siguen la
+                // pose física del Rigidbody, que puede diferir del Transform (interpolación o una pose
+                // escrita en Rigidbody.position sin simular) y desplazaría la consulta.
+                Vector3 localCenter = own is BoxCollider box ? box.center : own is SphereCollider sphere ? sphere.center
+                    : own is CapsuleCollider capsule ? capsule.center : own.transform.InverseTransformPoint(own.bounds.center);
+                Vector3 center = targetPosition + targetRotation * Vector3.Scale(localCenter, own.transform.lossyScale);
                 foreach (var other in UnityEngine.Physics.OverlapSphere(center,
                     own.bounds.extents.magnitude + 0.01f, ~0, QueryTriggerInteraction.Ignore))
                 {

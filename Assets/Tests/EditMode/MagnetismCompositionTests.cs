@@ -26,7 +26,9 @@ namespace Fracture.Tests.EditMode
         [SetUp]
         public void SetUp()
         {
-            _scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            // El Test Runner de EditMode trabaja en una escena sin título: una escena aditiva
+            // no se puede crear ahí. Escena vacía propia (el runner restaura la original al terminar).
+            _scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             _root = new GameObject("F5-MAG test");
             SceneManager.MoveGameObjectToScene(_root, _scene);
             // Evita colisiones con la escena que estuviera abierta al lanzar el Test Runner.
@@ -48,7 +50,6 @@ namespace Fracture.Tests.EditMode
         {
             _simulation?.Dispose(); _simulation = null;
             Object.DestroyImmediate(_root); Object.DestroyImmediate(_data);
-            EditorSceneManager.CloseScene(_scene, true);
         }
         private GameObject Child(string name)
         {
