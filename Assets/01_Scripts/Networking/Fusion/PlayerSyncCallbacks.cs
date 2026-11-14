@@ -242,9 +242,12 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_disposed) return;
             RefreshLocalInput();
-            PlayerInputFrame frame = _input != null ? _input.ConsumeFrame() : default;
-            var data = _inputMapper.Map(frame, _input != null && _input.IsCapturing);
+            PlayerInputFrame frame = _input != null ? _input.ConsumeFrame(new SimulationStep((ulong)runner.Tick.Raw, runner.DeltaTime,
+                (double)runner.Tick.Raw * runner.DeltaTime)) : default;
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
+            var data = _input != null && _input.ScriptedInput != null
+                ? _inputMapper.MapScripted(frame, _input.IsCapturing, (ulong)runner.Tick.Raw, life != null ? life.LifeGeneration : 0)
+                : _inputMapper.Map(frame, _input != null && _input.IsCapturing);
             data.LifeGeneration = life != null ? life.LifeGeneration : 0;
             _gravitySelected = frame.SelectedAbility == AbilityKind.Gravity;
             if (_autoWalk) data.Move = new Vector2(0f, 1f);

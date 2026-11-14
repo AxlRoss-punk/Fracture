@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using Fracture.Contracts;
+using UnityEngine;
+
+namespace Fracture.QA
+{
+    /// <summary>Plan N1 acotado. No espera hitos: si una acción no funciona se conserva la falta de evidencia.</summary>
+    public static class EquivalenceSequence
+    {
+        public static readonly string[] Cases = { "T1", "T2", "T3", "T4", "T5", "T6", "T10", "T12a", "T12b", "T12c", "Quieto" };
+        public static bool IsScenario(string id) => Array.IndexOf(Cases, id) >= 0;
+
+        public readonly struct Leg
+        {
+            public readonly string Name, Target;
+            public readonly double Seconds;
+            public readonly Vector3 Feet;
+            public readonly AbilityKind Ability;
+            public readonly bool Fire, Interact, Retry, Jump;
+            public readonly int Pulses;
+            // Dejar tiempo de aproximación al punto; la ráfaga conserva espacio entre pulsos.
+            public double FireAt => Pulses > 1 || Seconds < 2 ? .8 : Seconds - .8;
+            public Leg(string name, double seconds, Vector3 feet, string target = "", AbilityKind ability = AbilityKind.Push,
+                bool fire = false, bool interact = false, bool retry = false, bool jump = false, int pulses = 1)
+            { Name = name; Seconds = seconds; Feet = feet; Target = target; Ability = ability;
+                Fire = fire; Interact = interact; Retry = retry; Jump = jump; Pulses = pulses; }
+        }
+
+        public static Leg[] Plan(string id)
+        {
+            if (!IsScenario(id)) throw new ArgumentException("Guion N1 desconocido", nameof(id));
+            var legs = new List<Leg>();
+            var start = new Vector3(-2, 0, 3);
+            var a = new Vector3(-6, 0, 34);
+            var b = new Vector3(0, 0, 47.4f);
+            var cp = new Vector3(-10.5f, 1, 40.5f);
+            var exit = new Vector3(0, 0, 54.8f);
+            var pit = new Vector3(8, 0, 30);
+            if (id == "Quieto") return new[] { new Leg("observador", 120, new Vector3(2, 0, 3)) };
+            if (id == "T12b")
+            {
+                for (int i = 0; i < 10; ++i)
+                {
+                    legs.Add(new Leg("gravedad_" + i, 3, new Vector3(0, 0, 9), "C1", AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("empuje_" + i, 3, new Vector3(0, 0, 9), "C1", fire: true));
+                }
+            }
+            else if (id == "T12c")
+            {
+                for (int i = 0; i < 4; ++i)
+                {
+                    legs.Add(new Leg("expulsar_" + i, 4, new Vector3(3.5f, 0, 29), "C2", fire: true));
+                    legs.Add(new Leg("recuperar_" + i, 5, start));
+                    legs.Add(new Leg("caida_" + i, 3, pit));
+                    legs.Add(new Leg("reaparicion_" + i, 3, start));
+                }
+            }
+            else if (id == "T6")
+            {
+                legs.Add(new Leg("inicio", 2, start));
+                legs.Add(new Leg("R_corta", 1, start, retry: true));
+                legs.Add(new Leg("soltar_corta", 1, start));
+                legs.Add(new Leg("R_intermedia", 2, start, retry: true));
+                legs.Add(new Leg("soltar_intermedia", 3, start));
+                legs.Add(new Leg("R_larga", 4.3, start, retry: true));
+                legs.Add(new Leg("soltar_larga", 6, start));
+            }
+            else if (id == "T4")
+            {
+                foreach (string box in new[] { "C1", "C2", "C3", "C4", "C5" })
+                {
+                    if (box == "C4" || box == "C5")
+                        legs.Add(new Leg("expulsar_" + box + "_gravedad", 1.5, new Vector3(3.5f, 0, 29), box, AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("expulsar_" + box, 3, new Vector3(3.5f, 0, 29), box, fire: true));
+                    legs.Add(new Leg("esperar_" + box, 5, start));
+                }
+            }
+            else if (id == "T5")
+            {
+                legs.Add(new Leg("caida_antes_A", 4, pit));
+                legs.Add(new Leg("recuperar_antes_A", 3, start));
+                legs.Add(new Leg("A", 8, a, "A", interact: true));
+                legs.Add(new Leg("CP1", 5, cp, jump: true));
+                legs.Add(new Leg("caida_CP1", 4, pit));
+                legs.Add(new Leg("recuperar_CP1", 4, cp));
+                legs.Add(new Leg("captura", 4, new Vector3(0, 0, 28), "S1"));
+                legs.Add(new Leg("recuperar_captura", 4, cp));
+            }
+            else
+            {
+                bool gravity = id == "T3";
+                if (id == "T10")
+                {
+                    legs.Add(new Leg("salida_0", 4, exit));
+                    legs.Add(new Leg("A", 6, a, "A", interact: true));
+                    legs.Add(new Leg("salida_1", 4, exit));
+                    legs.Add(new Leg("salida_abre_sin_jugador", 2, b));
+                }
+                else
+                {
+                    if (gravity) legs.Add(new Leg("C1_gravedad", 3, new Vector3(0, 0, 9), "C1", AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("C1", 5, new Vector3(0, 0, 9), "C1", fire: id != "T2"));
+                    legs.Add(new Leg("rodeo_Z1", 5, new Vector3(-8.5f, 0, 16)));
+                    legs.Add(new Leg("Z2", 4, new Vector3(-8.5f, 0, 22)));
+                    if (id != "T2") legs.Add(new Leg("C2_impacto", 5, new Vector3(-1, 0, 21.5f), "C2", fire: !gravity));
+                    if (gravity)
+                    {
+                        legs.Add(new Leg("S_gravedad", 1.5, new Vector3(-2.5f, 0, 28), "S1", AbilityKind.Gravity, fire: true));
+                        legs.Add(new Leg("S_empuje_vacio", 3, new Vector3(-2.5f, 0, 28), "S1", fire: true, pulses: 3));
+                        legs.Add(new Leg("C4_gravedad", 3, new Vector3(-5, 0, 22), "C4", AbilityKind.Gravity, fire: true));
+                        legs.Add(new Leg("C4_empuje", 3, new Vector3(-5, 0, 22), "C4", fire: true));
+                        legs.Add(new Leg("C5_gravedad", 3, new Vector3(7, 0, 7), "C5", AbilityKind.Gravity, fire: true));
+                        legs.Add(new Leg("C5_empuje", 3, new Vector3(7, 0, 7), "C5", fire: true));
+                    }
+                    legs.Add(new Leg("rodeo_Z2", 4, new Vector3(-9, 0, 33)));
+                    if (id != "T2") legs.Add(new Leg("A", 5, a, "A", interact: true));
+                    legs.Add(new Leg("CP1", 4, cp, jump: true));
+                    if (gravity) legs.Add(new Leg("C3_gravedad", 3, new Vector3(0, 0, 41), "C3", AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("C3", 4, new Vector3(0, 0, 41), "C3", fire: id != "T2"));
+                    legs.Add(new Leg("rodeo_Z3", 4, new Vector3(8, 0, 48)));
+                }
+                legs.Add(new Leg("B", 6, b, "B", interact: true));
+                if (id == "T2")
+                {
+                    legs.Add(new Leg("volver_oeste", 6, new Vector3(-9, 0, 38)));
+                    legs.Add(new Leg("A_despues_B", 6, a, "A", interact: true));
+                    legs.Add(new Leg("volver_salida", 6, new Vector3(8, 0, 48)));
+                }
+                legs.Add(new Leg("salida", 5, exit));
+                if (id == "T10")
+                {
+                    legs.Add(new Leg("acciones_tras_victoria", 2, exit, "C3", fire: true, interact: true, jump: true));
+                    legs.Add(new Leg("R_tras_victoria", .2, exit, retry: true));
+                    legs.Add(new Leg("soltar_victoria", 5, start));
+                }
+                if (id == "T12a") legs.Add(new Leg("ventana_completa", 60 - Sum(legs), exit));
+            }
+            return legs.ToArray();
+        }
+
+        private static double Sum(List<Leg> legs) { double sum = 0; foreach (var leg in legs) sum += leg.Seconds; return sum; }
+        public static double Duration(string id) { double sum = 0; foreach (var leg in Plan(id)) sum += leg.Seconds; return sum; }
+        // Corrección 3986d85: mismo épsilon a ambos lados para no duplicar flancos en 0,39999…
+        public static bool Crossed(double before, double now, double at) => before + 1e-7 < at && now + 1e-7 >= at;
+    }
+
+    public sealed class EquivalenceInputSequence : IScriptedPlayerInput
+    {
+        public readonly string Scenario;
+        public readonly EquivalenceSequence.Leg[] Legs;
+        public float Yaw, Pitch;
+        public Vector2 Move;
+        public double Time { get; private set; }
+        public int Index { get; private set; }
+        public bool Finished => Time >= _duration;
+        private readonly double _duration;
+        private double _epoch = double.NaN, _offset, _previous = -1;
+        private ulong _tick, _jumps, _shots;
+        private bool _sampled;
+        private PlayerInputFrame _last;
+        public EquivalenceInputSequence(string scenario, double quietSeconds = 120)
+        {
+            Scenario = scenario; Legs = scenario == "Quieto"
+                ? new[] { new EquivalenceSequence.Leg("observador", quietSeconds, new Vector3(2, 0, 3)) }
+                : EquivalenceSequence.Plan(scenario);
+            foreach (var leg in Legs) _duration += leg.Seconds;
+        }
+
+        public void ResumeAt(double seconds)
+        {
+            if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+            _offset = seconds; _epoch = double.NaN; _sampled = false; _previous = seconds;
+        }
+
+        public void ResumeAfterRestart()
+        {
+            double end = 0;
+            for (int i = 0; i <= Index; ++i) end += Legs[i].Seconds;
+            ResumeAt(Legs[Index].Retry ? end + 1e-5 : Time + .02);
+        }
+
+        public double Clock(in SimulationStep step)
+        {
+            if (double.IsNaN(_epoch)) _epoch = step.Time;
+            Time = _offset + Math.Max(0, step.Time - _epoch);
+            double end = Legs[0].Seconds; Index = 0;
+            while (Index < Legs.Length - 1 && Time + 1e-7 >= end) end += Legs[++Index].Seconds;
+            return end - Legs[Index].Seconds;
+        }
+
+        public PlayerInputFrame Sample(in SimulationStep step)
+        {
+            if (_sampled && _tick == step.Tick) return _last;
+            double begin = Clock(step);
+            var leg = Legs[Index];
+            bool fire = false;
+            if (!Finished && leg.Fire)
+                for (int pulse = 0; pulse < leg.Pulses; ++pulse)
+                    fire |= EquivalenceSequence.Crossed(_previous, Time, begin + leg.FireAt + pulse * .8);
+            bool jump = !Finished && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
+            if (fire) ++_shots;
+            if (jump) ++_jumps;
+            _last = new PlayerInputFrame(Finished ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,
+                fire, _shots, leg.Ability, !Finished && leg.Interact, !Finished && leg.Retry);
+            _previous = Time; _tick = step.Tick; _sampled = true;
+            return _last;
+        }
+    }
+}

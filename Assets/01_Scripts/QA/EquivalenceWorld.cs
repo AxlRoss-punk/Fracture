@@ -1,0 +1,334 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Fracture.AI;
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.Missions;
+using Fracture.Networking.FusionAdapter;
+using Fracture.Offline;
+using Fracture.Physics;
+using Fusion;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Fracture.QA
+{
+    // Assembly-CSharp: no añade dependencias entre assemblies de producción.
+    // La reflexión lee puertos privados, nunca escribe campos de juego.
+    internal sealed class EquivalenceWorld : IDisposable
+    {
+        public OfflineSimulationDriver Offline;
+        public NetPlayer Avatar;
+        public PlayerInputReader Input;
+        public NetworkRunner Runner => Avatar ? Avatar.Runner : null;
+        public string Role => !Avatar ? "Offline" : Runner.IsServer ? "Host" : "Cliente";
+        public bool Authority => !Avatar || Runner.IsServer;
+        public Transform Player => Avatar ? Avatar.transform : Input.transform;
+        public ulong LocalId => Avatar ? (ulong)Avatar.Object.InputAuthority.PlayerId : Offline.Life.Snapshot.Player.Value;
+        public MissionDirector Director;
+        private readonly Action<string, string, string, string, Vector3, string> _emit;
+        private readonly List<Action> _unsubscribe = new List<Action>();
+        private readonly Dictionary<string, string> _states = new Dictionary<string, string>();
+        private readonly Dictionary<ulong, AbilityService> _services = new Dictionary<ulong, AbilityService>();
+        private readonly Dictionary<ulong, PlayerLife> _lives = new Dictionary<ulong, PlayerLife>();
+        private readonly Dictionary<ulong, AbilityKind> _kinds = new Dictionary<ulong, AbilityKind>();
+        private readonly Dictionary<int, int> _legs = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
+        private readonly Dictionary<EntityId, string> _ids = new Dictionary<EntityId, string>();
+        private readonly Dictionary<EntityId, string> _logicalIds = new Dictionary<EntityId, string>();
+        private readonly Dictionary<ManipulableBody, string> _bodyIds = new Dictionary<ManipulableBody, string>();
+        private readonly Dictionary<string, Transform> _targets = new Dictionary<string, Transform>();
+        private ManipulableBody[] _bodies;
+        private SentinelController[] _sentinels;
+        private NetWorldLayout _layout;
+        private Transform _pivot;
+        private bool _observed;
+
+        public EquivalenceWorld(Action<string, string, string, string, Vector3, string> emit) { _emit = emit; }
+        public static T Read<T>(object target, string field) => target == null ? default
+            : (T)target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(target);
+
+        public bool Bind()
+        {
+            Avatar = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.HasInputAuthority);
+            Input = Object.FindFirstObjectByType<PlayerInputReader>();
+            if (!Input || !Input.isActiveAndEnabled) return false;
+            if (Avatar)
+            {
+                if (!NetMissionState.Current) return false;
+                if (Runner.IsServer && (!NetMissionWorld.Instance || !NetMissionWorld.Instance.IsHostReady)) return false;
+                Director = Runner.IsServer ? NetMissionWorld.Instance.Director : null;
+            }
+            else
+            {
+                Offline = Object.FindFirstObjectByType<OfflineSimulationDriver>();
+                if (!Offline || Offline.Life == null || !Offline.Mission || !Offline.Mission.IsInitialized) return false;
+                Director = Offline.Mission;
+                _pivot = Object.FindFirstObjectByType<OfflineTargetComposition>().CameraPivot;
+            }
+            _layout = Object.FindFirstObjectByType<NetWorldLayout>(FindObjectsInactive.Include);
+            var templates = Read<ManipulableBody[]>(_layout, "_bodyTemplates");
+            if (templates == null || templates.Length != 5) throw new InvalidOperationException("N1 requiere catálogo de 5 cajas.");
+            if (templates.Distinct().Count() != 5) throw new InvalidOperationException("Catálogo QA duplicado.");
+            _bodies = Avatar ? Object.FindObjectsByType<NetManipulableBody>(FindObjectsSortMode.None)
+                .Where(b => b.Object && b.Object.IsValid && b.Runner == Runner).OrderBy(b => b.CatalogId)
+                .Select(b => b.GetComponent<ManipulableBody>()).ToArray() : templates;
+            if (_bodies.Length != 5) return false;
+            if (Avatar && (_bodies.Select(b => b.GetComponent<NetManipulableBody>().CatalogId).Distinct().Count() != 5
+                || _bodies.Any(b => b.GetComponent<NetManipulableBody>().CatalogId < 1 || b.GetComponent<NetManipulableBody>().CatalogId > 5))) return false;
+            foreach (var body in _bodies)
+            {
+                int index = Avatar ? body.GetComponent<NetManipulableBody>().CatalogId : Array.IndexOf(templates, body) + 1;
+                // C1..C5 son nombres lógicos: el catálogo actual del MVP no está ordenado por zona.
+                string label = LabelFor(Avatar && _layout.TryGetBody(index - 1, out var entry)
+                    ? entry.Pose.position : body.transform.position);
+                _targets[label] = body.transform;
+                _ids[body.Id] = "C" + index;
+                _logicalIds[body.Id] = label;
+                _bodyIds[body] = "C" + index;
+            }
+            var stabilizers = Object.FindObjectsByType<Stabilizer>(FindObjectsSortMode.None).OrderBy(s => s.Id.Value).ToArray();
+            if (stabilizers.Length != 2) return false;
+            _targets["A"] = stabilizers[0].transform; _targets["B"] = stabilizers[1].transform;
+            _sentinels = Object.FindObjectsByType<SentinelController>(FindObjectsSortMode.None).OrderBy(s => s.Id.Value).ToArray();
+            if (_sentinels.Length != 2) return false;
+            foreach (var s in _sentinels)
+            {
+                var net = s.GetComponent<NetSentinel>();
+                int index = net ? net.CatalogId : Array.IndexOf(_sentinels, s) + 1;
+                _targets["S" + index] = s.transform; _ids[s.Id] = "S" + index;
+                var manipulated = s.GetComponent<ManipulableBody>();
+                if (manipulated && manipulated.Id.IsValid) _ids[manipulated.Id] = "S" + index;
+                if (!Authority) continue;
+                Action<SentinelStateChanged> transition = e => _emit("sentinel_transition", "", "S" + index, e.Current.ToString(),
+                    s.transform.position, "previous=" + e.Previous + ";source_tick=" + e.Tick);
+                s.StateChanged += transition; _unsubscribe.Add(() => { if (s) s.StateChanged -= transition; });
+                Action<SentinelNeutralized> neutralized = e => _emit("neutralized_cause", "", Id(e.Sentinel), e.Cause.ToString(),
+                    s.transform.position, "impactor=" + Id(e.Impactor) + ";impactor_logical=" + LogicalId(e.Impactor) + ";source_tick=" + e.Tick);
+                s.Neutralized += neutralized; _unsubscribe.Add(() => { if (s) s.Neutralized -= neutralized; });
+            }
+            if (Authority)
+            {
+                Action<CheckpointReached> checkpoint = e => _emit("checkpoint", Actor(e.Player.Value), "", e.Checkpoint.Value.ToString(),
+                    Vector3.zero, "source_tick=" + e.Tick);
+                Director.CheckpointReached += checkpoint;
+                _unsubscribe.Add(() => { if (Director) Director.CheckpointReached -= checkpoint; });
+                Action<ObjectiveStateChanged> objective = e =>
+                {
+                    if (e.Previous.IsActivated != e.Current.IsActivated)
+                        _emit("objective_confirmed", "", e.Current.Id == stabilizers[0].Id ? "A" : "B",
+                            e.Current.IsActivated ? "1" : "0", Vector3.zero, "source_tick=" + e.Tick);
+                };
+                Action<MissionCompleted> victory = e => _emit("victory_confirmed", Actor(e.Player.Value), "", "1",
+                    Vector3.zero, "source_tick=" + e.Tick);
+                Director.ObjectiveStateChanged += objective; Director.MissionCompleted += victory;
+                _unsubscribe.Add(() => { if (Director) { Director.ObjectiveStateChanged -= objective; Director.MissionCompleted -= victory; } });
+                RaycastManipulationWorld world = Avatar ? NetPhysicsWorld.Instance.World as RaycastManipulationWorld
+                    : Object.FindFirstObjectByType<RaycastManipulationWorld>();
+                if (world)
+                {
+                    Action<BodyRecovered> recovered = e => _emit("recovered", "", Id(e.EntityId), e.Reason.ToString(),
+                        Vector3.zero, "source_tick=" + e.Tick);
+                    world.BodyRecovered += recovered; _unsubscribe.Add(() => { if (world) world.BodyRecovered -= recovered; });
+                }
+            }
+            RefreshServices();
+            return true;
+        }
+
+        private static string LabelFor(Vector3 position) => position.z > 38 ? "C3" : position.x > 3 ? "C5"
+            : position.x < -3 ? "C4" : position.z > 18 ? "C2" : "C1";
+        public string Actor(ulong id) => !Avatar || (Avatar && id == (ulong)Runner.LocalPlayer.PlayerId) ? "local" : "peer";
+        private string Id(EntityId id) => _ids.TryGetValue(id, out string name) ? name : "entity:" + id.Value;
+        private string LogicalId(EntityId id) => _logicalIds.TryGetValue(id, out string name) ? name : Id(id);
+        public void Consumed(PlayerInputFrame input, ulong id) { _kinds[id] = input.SelectedAbility; }
+
+        public void RefreshServices()
+        {
+            if (!Authority) return;
+            if (Avatar)
+            {
+                foreach (var player in NetPlayer.All)
+                {
+                    if (!player || !player.Object || !player.Object.IsValid || player.Runner != Runner) continue;
+                    ulong id = (ulong)player.Object.InputAuthority.PlayerId;
+                    Subscribe(id, Read<AbilityService>(player.GetComponent<NetAbilities>(), "_service"),
+                        Read<PlayerLife>(player.GetComponent<NetLife>(), "_life"));
+                }
+            }
+            else Subscribe(LocalId, Offline.Abilities, Offline.Life);
+        }
+
+        private void Subscribe(ulong id, AbilityService service, PlayerLife life)
+        {
+            if (service != null && (!_services.TryGetValue(id, out var old) || old != service))
+            {
+                _services[id] = service;
+                Action<ActionResult> result = e => _emit("ability_result", Actor(id), Id(e.Target), e.Reason.ToString(), Vector3.zero,
+                    "ability=" + (_kinds.TryGetValue(id, out var kind) ? kind.ToString() : "unknown")
+                    + ";logical_target=" + LogicalId(e.Target) + ";command=" + e.Command.Sequence
+                    + ";generation=" + e.Command.Generation + ";source_tick=" + e.Tick);
+                service.AbilityResolved += result; _unsubscribe.Add(() => service.AbilityResolved -= result);
+            }
+            if (life == null || (_lives.TryGetValue(id, out var previous) && previous == life)) return;
+            _lives[id] = life;
+            Action<PlayerDowned> down = e => _emit("downed_cause", Actor(id), "", e.Cause.ToString(), Vector3.zero, "source_tick=" + e.Tick);
+            Action<PlayerRespawned> respawn = e => _emit("respawn_checkpoint", Actor(id), "", e.Checkpoint.Value.ToString(), Vector3.zero,
+                "generation=" + e.Generation + ";source_tick=" + e.Tick);
+            life.PlayerDowned += down; life.PlayerRespawned += respawn;
+            _unsubscribe.Add(() => { life.PlayerDowned -= down; life.PlayerRespawned -= respawn; });
+        }
+
+        /// <summary>Solo la autoridad coloca cuerpos; el cliente nunca modifica snapshots ni física.</summary>
+        public void Prepare(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote = null, bool place = true)
+        {
+            source.Clock(step);
+            if (source.Finished) return;
+            var leg = source.Legs[source.Index];
+            Transform player = remote ? remote.transform : Player;
+            int actorKey = remote ? remote.Object.InputAuthority.PlayerId : -1;
+            bool changed = !_legs.TryGetValue(actorKey, out int last) || last != source.Index;
+            bool waiting = source.Scenario == "Quieto" || leg.Name.StartsWith("recuperar", StringComparison.Ordinal)
+                || leg.Name.StartsWith("reaparicion", StringComparison.Ordinal) || leg.Name.StartsWith("esperar", StringComparison.Ordinal)
+                || leg.Name.StartsWith("soltar", StringComparison.Ordinal) || leg.Name.StartsWith("R_", StringComparison.Ordinal)
+                || leg.Name == "ventana_completa" || leg.Name == "acciones_tras_victoria";
+            if (changed)
+            {
+                _legs[actorKey] = source.Index;
+                _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position, source.Scenario);
+            }
+            // OnInput solo prepara la intención; las escrituras de QA ocurren en BeforeStep de la autoridad.
+            if (place && teleport && Authority && !waiting
+                && (!_placements.TryGetValue(actorKey, out int placed) || placed != source.Index))
+                {
+                    _placements[actorKey] = source.Index;
+                    var avatar = remote ? remote : Avatar;
+                    var pose = new Pose(leg.Feet, Quaternion.identity);
+                    if (avatar)
+                    {
+                        var controller = avatar.GetComponent<NetworkCharacterController>();
+                        controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
+                        controller.Velocity = Vector3.zero; controller.Grounded = false;
+                    }
+                    else Player.GetComponent<FpsMotor>().Relocate(pose, Input, _pivot);
+                    UnityEngine.Physics.SyncTransforms();
+                    _emit("qa_teleport", remote ? "peer" : "local", leg.Name, "1", leg.Feet, "preparacion_artificial");
+                    if (leg.Name.StartsWith("expulsar", StringComparison.Ordinal) && _targets.TryGetValue(leg.Target, out var box))
+                    {
+                        var body = box.GetComponent<Rigidbody>();
+                        body.position = new Vector3(5.1f, body.mass > 50 ? 1 : .7f, 29);
+                        box.position = body.position; body.linearVelocity = body.angularVelocity = Vector3.zero;
+                        UnityEngine.Physics.SyncTransforms();
+                        _emit("qa_body_place", remote ? "peer" : "local", leg.Target, "1", body.position, "junto_al_foso;sin_fuerza_inyectada");
+                    }
+                    else if (source.Scenario == "T12b" && _targets.TryGetValue(leg.Target, out var loadBox))
+                    {
+                        var body = loadBox.GetComponent<Rigidbody>();
+                        body.position = new Vector3(0, .55f, 12); loadBox.position = body.position;
+                        body.linearVelocity = body.angularVelocity = Vector3.zero;
+                        UnityEngine.Physics.SyncTransforms();
+                        _emit("qa_body_place", remote ? "peer" : "local", leg.Target, "1", body.position,
+                            "carga_sintetica;sin_restaurar_gravedad_ni_inyectar_fuerza");
+                    }
+                }
+            // Tras una preparación no se avanza al foso ni se cancela una reaparición natural.
+            Vector3 feet = Avatar ? player.position - Vector3.up * NetSpawnSelection.AvatarCenterHeight : player.position;
+            Vector3 delta = leg.Feet - feet; delta.y = 0;
+            bool walking = !waiting && !teleport && delta.magnitude > .3f;
+            source.Move = walking ? Vector2.up : Vector2.zero;
+            Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            Vector3 direction = walking ? delta : player.forward;
+            if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
+            {
+                Collider collider = target.GetComponentInChildren<Collider>();
+                direction = (collider ? collider.bounds.center : target.position) - eye;
+            }
+            if (direction.sqrMagnitude > .0001f)
+            {
+                source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+                source.Pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
+            }
+        }
+
+        private void State(string name, string actor, string target, string value, Vector3 position, string detail = "")
+        {
+            string key = name + ":" + actor + ":" + target;
+            if (_states.TryGetValue(key, out string previous) && previous == value) return;
+            _states[key] = value;
+            _emit(_observed ? name : "initial_" + name, actor, target, value, position, detail);
+        }
+
+        public void Capture()
+        {
+            if (Avatar && (!NetMissionState.Current || !Avatar.Object || !Avatar.Object.IsValid)) return;
+            bool a = Avatar ? (bool)NetMissionState.Current.FirstActivated : Director.Snapshot.First.IsActivated;
+            bool b = Avatar ? (bool)NetMissionState.Current.SecondActivated : Director.Snapshot.Second.IsActivated;
+            bool win = Avatar ? (bool)NetMissionState.Current.Completed : Director.Snapshot.IsCompleted;
+            State("objective", "", "A", a ? "1" : "0", _targets["A"].position);
+            State("objective", "", "B", b ? "1" : "0", _targets["B"].position);
+            State("victory", "", "", win ? "1" : "0", Vector3.zero);
+            foreach (var body in _bodies)
+            {
+                if (!body) continue;
+                string id = _bodyIds[body];
+                var rb = body.GetComponent<Rigidbody>();
+                var net = body.GetComponent<NetGravityState>();
+                bool gravity = net ? net.GravityState.IsActive : body.GravityState.IsActive;
+                State("gravity", "", id, gravity ? "1" : "0", body.transform.position);
+                _emit("body_pose", "", id, "", body.transform.position,
+                    "rotation=" + Rotation(body.transform.rotation) + ";velocity=" + Vector(rb.linearVelocity)
+                    + ";authority=" + Authority + ";mass=" + EquivalenceCsv.N(rb.mass));
+            }
+            foreach (var s in _sentinels)
+            {
+                if (!s) continue;
+                var net = s.GetComponent<NetSentinel>();
+                string state = net ? ((SentinelState)net.State).ToString() : s.State.ToString();
+                State("sentinel", "", Id(s.Id), state, s.transform.position);
+                State("neutralized", "", Id(s.Id), state == "Neutralized" ? "1" : "0", s.transform.position,
+                    Authority ? "causa_en_evento_autoritativo" : "causa_no_replicada");
+                _emit("sentinel_pose", "", Id(s.Id), state, s.transform.position, "rotation=" + Rotation(s.transform.rotation));
+            }
+            if (Avatar)
+            {
+                foreach (var p in NetPlayer.All)
+                {
+                    if (!p || !p.Object || !p.Object.IsValid || p.Runner != Runner) continue;
+                    var life = p.GetComponent<NetLife>();
+                    string actor = Actor((ulong)p.Object.InputAuthority.PlayerId);
+                    State("downed", actor, "", life.IsDowned ? "1" : "0", p.transform.position);
+                    _emit("player_pose", actor, "", "", Feet(p.transform),
+                        "velocity=" + Vector(p.GetComponent<NetworkCharacterController>().Velocity));
+                    if (!Authority)
+                    {
+                        var ability = p.GetComponent<NetAbilities>();
+                        State("result_snapshot", actor, "", ability.LastResultTick + ":" + (ActionReason)ability.LastResultReason,
+                            p.transform.position, "puede_omitir_eventos_entre_snapshots;habilidad_y_causa_no_replicadas");
+                    }
+                }
+            }
+            else
+            {
+                State("downed", "local", "", Offline.Life.State == PlayerLifeState.Downed ? "1" : "0", Player.position);
+                _emit("player_pose", "local", "", "", Feet(Player), "");
+            }
+            _observed = true;
+        }
+
+        public static string Vector(Vector3 v) => EquivalenceCsv.N(v.x) + ";" + EquivalenceCsv.N(v.y) + ";" + EquivalenceCsv.N(v.z);
+        private static Vector3 Feet(Transform player)
+        {
+            var capsule = player.GetComponent<CharacterController>();
+            return player.TransformPoint(capsule.center) - Vector3.up * (capsule.height * player.lossyScale.y * .5f);
+        }
+        private static string Rotation(Quaternion q) => EquivalenceCsv.N(q.x) + ";" + EquivalenceCsv.N(q.y) + ";"
+            + EquivalenceCsv.N(q.z) + ";" + EquivalenceCsv.N(q.w);
+        public void Dispose()
+        {
+            foreach (var unsubscribe in _unsubscribe) unsubscribe();
+            _unsubscribe.Clear();
+        }
+    }
+}

@@ -112,13 +112,15 @@ namespace Fracture.Offline
             if (Abilities == null || !_targets || !_targets.IsReady)
                 return;
             var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
+            SimulationInstrumentation.Observer?.BeforeStep(step);
             bool completed = _mission && _mission.Snapshot.IsCompleted;
             bool canAct = Available(_motorComponent) && Available(_input) && Abilities.IsActive
                 && (Life == null || Life.State == PlayerLifeState.Active) && !completed
                 && (Interactions == null || Available(_mission));
             Interactions?.SetActive(canAct);
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
-            PlayerInputFrame input = _input ? _input.ConsumeFrame() : default;
+            PlayerInputFrame input = _input ? _input.ConsumeFrame(step) : default;
+            SimulationInstrumentation.Observer?.InputConsumed(input, step, _playerId);
             if (canAct)
             {
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
@@ -156,6 +158,7 @@ namespace Fracture.Offline
                     TryRespawn(step);
                 }
             }
+            SimulationInstrumentation.Observer?.AfterStep(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
         }

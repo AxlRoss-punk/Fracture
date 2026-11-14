@@ -1,4 +1,5 @@
 using Fusion;
+using Fracture.Contracts;
 using Fracture.Gameplay;
 using UnityEngine;
 
@@ -66,6 +67,16 @@ namespace Fracture.Networking.FusionAdapter
             bool completed = NetMissionState.Current != null && NetMissionState.Current.Completed;
             if (GetInput(out NetPlayerInput input))
             {
+                // QA registra la entrada que recibió el host, antes del bloqueo de vida/victoria.
+                if (HasStateAuthority && !Runner.IsResimulation && SimulationInstrumentation.Observer != null)
+                    SimulationInstrumentation.Observer.InputConsumed(new PlayerInputFrame(input.Move, input.Yaw,
+                        input.Pitch, input.Buttons.IsSet(NetPlayerInput.ButtonSprint),
+                        input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonJump), 0,
+                        input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire), 0,
+                        input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? AbilityKind.Gravity : AbilityKind.Push,
+                        input.Buttons.IsSet(NetPlayerInput.ButtonInteract), input.Buttons.IsSet(NetPlayerInput.ButtonRetry)),
+                        new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime),
+                        (ulong)Object.InputAuthority.PlayerId);
                 bool valid = input.MatchesLife(life != null ? life.LifeGeneration : 0)
                     && float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
                 if (valid && !downed && !completed)

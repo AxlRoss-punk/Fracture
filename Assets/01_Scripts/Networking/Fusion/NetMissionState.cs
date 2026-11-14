@@ -86,11 +86,20 @@ namespace Fracture.Networking.FusionAdapter
             if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != world.CanAcceptPlayers)
                 Runner.SessionInfo.IsOpen = world.CanAcceptPlayers;
             if (world.IsRestarting) Runner.GetComponent<NetWorldReport>()?.Capture("reinicio");
+            if (!Runner.IsResimulation) SimulationInstrumentation.Observer?.AfterStep(step);
         }
 
         private void CloseAdmission()
         {
             if (Runner.SessionInfo.IsValid) Runner.SessionInfo.IsOpen = false;
+        }
+
+        /// <summary>Relé causal exclusivo de QA. El arnés es el único emisor; no hay tráfico en juego normal.</summary>
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All, InvokeLocal = false)]
+        public void RPC_QaObservation(string name, string actor, string target, string value,
+            Vector3 position, string detail, int sourceTick, int sequence)
+        {
+            SimulationInstrumentation.Observer?.AuthorityEvent(name, actor, target, value, position, detail, sourceTick, sequence);
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
