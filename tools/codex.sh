@@ -54,5 +54,12 @@ export GIT_PAGER=cat PAGER=cat
 # el Editor (D-006: solo Claude lo hace).
 args=(exec -s "$sandbox" -C "$destino" -c "mcp_servers.unityMCP.enabled=false")
 [[ -n "$salida" ]] && args+=(-o "$salida")
+# Esfuerzo de razonamiento opcional: CODEX_EFFORT=low|medium|high|xhigh tools/codex.sh ...
+if [[ -n "${CODEX_EFFORT:-}" ]]; then
+  case "$CODEX_EFFORT" in
+    low|medium|high|xhigh) args+=(-c "model_reasoning_effort=\"$CODEX_EFFORT\"") ;;
+    *) echo "CODEX_EFFORT inválido: $CODEX_EFFORT (low | medium | high | xhigh)" >&2; exit 1 ;;
+  esac
+fi
 
 "$codex_bin" "${args[@]}" "Lee AGENTS.md antes de responder. $prompt"
