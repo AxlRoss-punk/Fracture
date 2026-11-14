@@ -42,7 +42,7 @@
 | B3 | A7 en dos equipos | Sí | Cubierta por A1–A15 en dos laptops |
 | B4 | A10 en dos equipos | Sí | Cubierta por A1–A15 en dos laptops |
 | B5 | A13 y A14 en dos equipos | Sí | Cubierta por A1–A15 en dos laptops |
-| B6 | Latencia (RTT medio/máx., Direct o Relay) | — | Pendiente: el usuario no la anotó |
+| B6 | Latencia (RTT medio/máx., Direct o Relay) | — | RTT medio 24 ms, mín 7, máx 46, Direct (53 muestras del host; reentrada: medio 25, máx 32); `docs/QA/F3/evidencias/F3-07_latencia_dos_laptops_2026-11-14.txt` |
 
 ## Qué devolverme
 1. Las dos tablas con Sí/No y lo raro que veas (qué hiciste justo antes).
@@ -52,4 +52,4 @@
 Con esto se cierran F3-08b/c/d, F3-07 y la parte cooperativa de F4-06.
 
 ## Resultado (2026-11-14, prueba del usuario)
-A1–A15: **Sí, las 15**, hechas con dos laptops (host `Builds/F3-08`, cliente `Fracture_F3-08_cliente.zip`), un jugador en cada equipo. A16 omitida (audio a cargo del usuario). B1–B5 cubiertas por esa partida; **falta B6 (latencia)** para cerrar F3-07. Sin fallos, así que no se pidió `Player.log`.
+A1–A15: **Sí, las 15**, hechas con dos laptops (host `Builds/F3-08`, cliente `Fracture_F3-08_cliente.zip`), un jugador en cada equipo. A16 omitida (audio a cargo del usuario). B1–B5 cubiertas por esa partida; B6 sacada del `Player.log` del host: RTT medio 24 ms, mín 7, máx 46, Direct (53 muestras del host; reentrada: medio 25, máx 32). Sin fallos, así que no se pidió `Player.log`.
