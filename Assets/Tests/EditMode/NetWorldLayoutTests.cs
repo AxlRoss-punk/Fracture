@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Fracture.AI;
 using Fracture.Contracts;
@@ -21,7 +22,7 @@ namespace Fracture.Tests.EditMode
         private Component _layout, _world;
         private ManipulableBody[] _bodies;
         private ManipulableData _data;
-        private SentinelData _sentinelData;
+        private SentinelData _sentinelData, _otherSentinelData;
         private BoxCollider _volume, _pit;
         private Transform[] _patrol;
 
@@ -88,6 +89,7 @@ namespace Fracture.Tests.EditMode
             Object.DestroyImmediate(_root);
             Object.DestroyImmediate(_data);
             if (_sentinelData) Object.DestroyImmediate(_sentinelData);
+            if (_otherSentinelData) Object.DestroyImmediate(_otherSentinelData);
             UnityEngine.Physics.SyncTransforms();
         }
 
@@ -247,6 +249,13 @@ namespace Fracture.Tests.EditMode
 
         private SentinelController Sentinel()
         {
+            SentinelController controller = CreateSentinel(1000);
+            Assert.That((bool)Call(_layout, "ConfigureSentinel", controller), Is.True);
+            return controller;
+        }
+
+        private SentinelController CreateSentinel(ulong id)
+        {
             GameObject go = Child("Centinela", false);
             go.transform.position = Origin + Vector3.forward * 4;
             go.layer = 10;
@@ -255,15 +264,196 @@ namespace Fracture.Tests.EditMode
             go.AddComponent<BoxCollider>();
             go.AddComponent<ManipulableBody>(); // Sin datos de recuperación de cajas, igual que el prefab.
             var controller = go.AddComponent<SentinelController>();
-            _sentinelData = ScriptableObject.CreateInstance<SentinelData>();
+            if (!_sentinelData) _sentinelData = ScriptableObject.CreateInstance<SentinelData>();
             Set(_sentinelData, "_occluderMask", (LayerMask)1);
             Set(controller, "_data", _sentinelData);
-            Set(controller, "_entityId", 1000UL);
+            Set(controller, "_entityId", id);
             Set(controller, "_patrolPoints", _patrol);
+            Set(controller, "_neutralizationZones", new[] { _pit });
             go.SetActive(true);
             controller.GetType().GetMethod("Awake", PrivateInstance).Invoke(controller, null);
-            Assert.That((bool)Call(_layout, "ConfigureSentinel", controller), Is.True);
             return controller;
+        }
+
+        private object SentinelEntry(int index, Component layout = null)
+        {
+            object[] args = { index, null };
+            Assert.That((bool)Call(layout ? layout : _layout, "TryGetSentinel", args), Is.True);
+            return args[1];
+        }
+
+        private List<Pose> SentinelSpawns(Component layout, bool suppress = false)
+        {
+            var callbacks = Activator.CreateInstance(NetType("PlayerSyncCallbacks"), new object[]
+                { null, Vector3.zero, null, null, null, Origin, null, layout, null });
+            try
+            {
+                Set(callbacks, "_noSentinel", suppress);
+                var poses = new List<Pose>();
+                Action<int, Pose> spawn = (catalogId, pose) =>
+                {
+                    Assert.That(catalogId, Is.EqualTo(poses.Count + 1));
+                    poses.Add(pose);
+                };
+                callbacks.GetType().GetMethod("ForEachSentinelSpawn", PrivateInstance).Invoke(callbacks, new object[] { spawn });
+                return poses;
+            }
+            finally { ((IDisposable)callbacks).Dispose(); }
+        }
+
+        [TestCase(0), TestCase(1), TestCase(2)]
+        public void OrderedSentinelTemplatesSupportZeroOneAndTwo(int count)
+        {
+            Set(_layout, "_sentinelTemplate", null);
+            var templates = new SentinelController[count];
+            for (int i = 0; i < count; ++i)
+            {
+                templates[i] = CreateSentinel((ulong)(1000 + i));
+                templates[i].transform.position = Origin + Vector3.right * (i * 4);
+            }
+            Set(_layout, "_sentinelTemplates", templates);
+            if (count == 0)
+            {
+                Set(_layout, "_patrolPoints", null);
+                Set(_layout, "_neutralizationZones", null);
+            }
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.True);
+            Assert.That(Property<int>(_layout, "SentinelCount"), Is.EqualTo(count));
+            Assert.That(Body(0), Is.Not.Null, "Capturar cajas también debe permitir cero Centinelas.");
+            List<Pose> spawns = SentinelSpawns(_layout);
+            Assert.That(spawns.Count, Is.EqualTo(count));
+            for (int i = 0; i < count; ++i)
+            {
+                Assert.That(Entry<Fracture.Contracts.EntityId>(SentinelEntry(i), "Id"), Is.EqualTo(templates[i].Id));
+                Assert.That(Entry<Pose>(SentinelEntry(i), "Pose").position, Is.EqualTo(templates[i].transform.position));
+                Assert.That(spawns[i], Is.EqualTo(Entry<Pose>(SentinelEntry(i), "Pose")));
+            }
+            Assert.That((bool)Call(_layout, "TryGetSentinel", new object[] { count, null }), Is.False);
+            Assert.That((bool)Call(_layout, "TryGetSentinel", new object[] { -1, null }), Is.False);
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void EmptyListUsesLegacyPosePatrolAndIdentityWithoutSceneMigration(bool nullList)
+        {
+            if (nullList) Set(_layout, "_sentinelTemplates", null);
+            Assert.That(Property<int>(_layout, "SentinelCount"), Is.EqualTo(1));
+            object entry = SentinelEntry(0);
+            Assert.That(Entry<Pose>(entry, "Pose"), Is.EqualTo(Property<Pose>(_layout, "SentinelPose")));
+            SentinelController target = Sentinel();
+            Assert.That(target.Id.Value, Is.EqualTo(1000));
+            Assert.That(target.CapturePatrolPoints(), Is.EqualTo(_patrol));
+            Assert.That(SentinelSpawns(_layout), Is.EqualTo(new[] { Entry<Pose>(entry, "Pose") }));
+        }
+
+        [Test]
+        public void NoLayoutKeepsLegacyGatewayPosition()
+        {
+            List<Pose> spawns = SentinelSpawns(null);
+            Assert.That(spawns.Count, Is.EqualTo(1));
+            Assert.That(spawns[0].position, Is.EqualTo(Origin));
+            Assert.That(spawns[0].rotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        [Test]
+        public void NoSentinelQAFlagSuppressesAllNetworkSpawnsIncludingLegacyFallback()
+        {
+            Set(_layout, "_sentinelTemplates", new[] { CreateSentinel(1000), CreateSentinel(1001) });
+            Assert.That(SentinelSpawns(_layout, true), Is.Empty);
+            Assert.That(SentinelSpawns(null, true), Is.Empty);
+        }
+
+        [Test]
+        public void NewListOverridesLegacyAndKeepsIndependentPatrolDataAndIdentityOnBothPeers()
+        {
+            SentinelController first = CreateSentinel(1001), second = CreateSentinel(1000);
+            first.transform.position = Origin + Vector3.left * 5;
+            second.transform.position = Origin + Vector3.right * 5;
+            Transform[] secondPatrol = { Child("Patrulla Z3").transform };
+            Set(second, "_patrolPoints", secondPatrol);
+            Set(second, "_neutralizationZones", Array.Empty<BoxCollider>());
+            _otherSentinelData = ScriptableObject.CreateInstance<SentinelData>();
+            Set(_otherSentinelData, "_occluderMask", (LayerMask)1);
+            Set(_otherSentinelData, "_chaseSpeed", 4.5f);
+            Set(second, "_data", _otherSentinelData);
+            Set(_layout, "_sentinelTemplates", new[] { first, second });
+            Set(_layout, "_patrolPoints", null);
+            Set(_layout, "_neutralizationZones", null);
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.True, "La lista reemplaza los campos antiguos completos.");
+            // Otro catálogo, como en un cliente que carga la misma escena al entrar tarde.
+            Component peer = Child("Disposición cliente").AddComponent(NetType("NetWorldLayout"));
+            foreach (FieldInfo field in _layout.GetType().GetFields(PrivateInstance))
+                if (field.IsDefined(typeof(SerializeField), false)) field.SetValue(peer, field.GetValue(_layout));
+            foreach (Component layout in new[] { _layout, peer })
+            {
+                Assert.That(Property<int>(layout, "SentinelCount"), Is.EqualTo(2));
+                for (int i = 0; i < 2; ++i)
+                {
+                    var target = CreateSentinel(9999);
+                    Vector3 replicatedPose = target.transform.position;
+                    Assert.That((bool)Call(layout, "TryApplySentinel", i, target), Is.True);
+                    Assert.That(target.Id, Is.EqualTo(i == 0 ? first.Id : second.Id), "El orden de IDs no se ordena numéricamente.");
+                    Assert.That(target.CapturePatrolPoints(), Is.EqualTo(i == 0 ? _patrol : secondPatrol));
+                    Assert.That(target.Data, Is.SameAs(i == 0 ? _sentinelData : _otherSentinelData));
+                    Assert.That(target.CaptureNeutralizationZones(), Is.EqualTo(i == 0 ? new[] { _pit } : Array.Empty<BoxCollider>()));
+                    Assert.That(target.transform.position, Is.EqualTo(replicatedPose), "Nunca restaurar la pose al entrar tarde.");
+                }
+            }
+            Assert.That(Entry<Pose>(SentinelEntry(1), "Pose"), Is.EqualTo(Entry<Pose>(SentinelEntry(1, peer), "Pose")));
+        }
+
+        [TestCase("duplicate"), TestCase("identity"), TestCase("null"), TestCase("patrol"), TestCase("data")]
+        public void InvalidSentinelListIsRejectedInsteadOfSpawningAmbiguousInstances(string invalid)
+        {
+            SentinelController first = CreateSentinel(1000), second = CreateSentinel(1001);
+            var templates = new[] { first, second };
+            if (invalid == "duplicate") templates[1] = first;
+            if (invalid == "identity") Set(second, "_entityId", 1000UL);
+            if (invalid == "null") templates[1] = null;
+            if (invalid == "patrol") Set(second, "_patrolPoints", null);
+            if (invalid == "data") Set(second, "_data", null);
+            Set(_layout, "_sentinelTemplates", templates);
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.False);
+        }
+
+        [Test]
+        public void NeutralizationAndForgettingAreIndependentAndRecreationUsesBothInitialPoses()
+        {
+            SentinelController first = CreateSentinel(1000), second = CreateSentinel(1001);
+            first.transform.SetPositionAndRotation(Origin + Vector3.left * 4, Quaternion.Euler(0, 30, 0));
+            second.transform.SetPositionAndRotation(Origin + Vector3.right * 4, Quaternion.Euler(0, 150, 0));
+            Set(_layout, "_sentinelTemplates", new[] { first, second });
+            Pose[] initial = { Entry<Pose>(SentinelEntry(0), "Pose"), Entry<Pose>(SentinelEntry(1), "Pose") };
+            // Como el host en NetSentinel.Spawned: la plantilla de escena configura cada instancia y crea su cerebro.
+            Assert.That((bool)Call(_layout, "TryApplySentinel", 0, first), Is.True);
+            Assert.That((bool)Call(_layout, "TryApplySentinel", 1, second), Is.True);
+            Fracture.Contracts.EntityId neutralizedId = default;
+            first.Neutralized += change => neutralizedId = change.Sentinel;
+            first.transform.position = _pit.bounds.center; // SyncTransforms copia el Transform al cuerpo: moverlo a él
+            UnityEngine.Physics.SyncTransforms();
+            first.Simulate(new SimulationStep(1, 0.02f, 0.02));
+            Assert.That(first.State, Is.EqualTo(SentinelState.Neutralized), "tras la caída");
+            Assert.That(neutralizedId, Is.EqualTo(first.Id));
+            Assert.That(second.State, Is.EqualTo(SentinelState.Patrol));
+            foreach (var sentinel in new[] { first, second })
+                sentinel.ForgetTarget(_root.transform, new SimulationStep(2, 0.02f, 0.04));
+            Assert.That(first.State, Is.EqualTo(SentinelState.Neutralized), "D-018: olvidar al derribado no resucita al neutralizado.");
+            Assert.That(second.PrepareForManipulation(ManipulationCapabilities.Push), Is.True);
+            second.transform.position += Vector3.forward * 10;
+            Assert.That(SentinelSpawns(_layout), Is.EqualTo(initial), "El reinicio selecciona ambas poses iniciales, sin omitir al neutralizado.");
+            // D-028: SpawnWorld recrea todos; la entrada tardía solo aplica configuración, sin moverlos.
+            for (int i = 0; i < 2; ++i)
+            {
+                Pose spawn = Entry<Pose>(SentinelEntry(i), "Pose");
+                Assert.That(spawn, Is.EqualTo(initial[i]));
+                SentinelController recreated = CreateSentinel(9999);
+                recreated.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+                Assert.That((bool)Call(_layout, "TryApplySentinel", i, recreated), Is.True);
+                Assert.That(recreated.Id.Value, Is.EqualTo((ulong)(1000 + i)));
+                Assert.That(recreated.State, Is.EqualTo(SentinelState.Patrol));
+                Assert.That(recreated.transform.position, Is.EqualTo(initial[i].position));
+                Assert.That(recreated.transform.rotation, Is.EqualTo(initial[i].rotation));
+                Assert.That(recreated.GetComponent<Rigidbody>().isKinematic, Is.True);
+            }
         }
 
         [Test]

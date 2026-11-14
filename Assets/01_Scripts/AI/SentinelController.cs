@@ -35,6 +35,9 @@ namespace Fracture.AI
         public SentinelState State => _neutralized ? SentinelState.Neutralized
             : _manipulated ? SentinelState.Manipulated : _brain != null ? _brain.State : SentinelState.Patrol;
         public EntityId Id => new EntityId(_entityId);
+        public SentinelData Data => _data;
+        public Transform[] CapturePatrolPoints() => _patrolPoints == null ? null : (Transform[])_patrolPoints.Clone();
+        public BoxCollider[] CaptureNeutralizationZones() => _neutralizationZones == null ? null : (BoxCollider[])_neutralizationZones.Clone();
         public int TargetIndex => !_manipulated && !_neutralized && _brain != null ? _brain.TargetIndex : -1;
         public event Action<SentinelStateChanged> StateChanged;
         public event Action<SentinelNeutralized> Neutralized;
@@ -179,10 +182,14 @@ namespace Fracture.AI
         }
 
         /// <summary>F3-08b: sustituye el diseño del prefab por el de la escena antes del primer paso del host.</summary>
-        public bool ConfigureWorld(Transform[] patrolPoints, BoxCollider[] neutralizationZones, in Pose initialPose)
+        public bool ConfigureWorld(Transform[] patrolPoints, BoxCollider[] neutralizationZones, in Pose initialPose,
+            SentinelData data = null, EntityId id = default)
         {
-            if (_hasStep || !_data || !_data.IsValid || !ValidPoints(patrolPoints) || neutralizationZones == null) return false;
+            SentinelData selectedData = data ? data : _data;
+            if (_hasStep || !selectedData || !selectedData.IsValid || !ValidPoints(patrolPoints) || neutralizationZones == null) return false;
             foreach (BoxCollider zone in neutralizationZones) if (!zone) return false;
+            _data = selectedData;
+            if (id.IsValid) _entityId = id.Value;
             _patrolPoints = (Transform[])patrolPoints.Clone();
             _neutralizationZones = (BoxCollider[])neutralizationZones.Clone();
             var points = new Vector3[_patrolPoints.Length];

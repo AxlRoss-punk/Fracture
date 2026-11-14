@@ -42,6 +42,7 @@ namespace Fracture.Offline
 
         private void Awake()
         {
+            DisableSentinelsForQA(System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fracture-nosentinel") >= 0);
             _motor = _motorComponent as IPlayerMotor;
             // El sandbox puede omitir el bloque completo; una asignación parcial es un error.
             bool hasMission = _interactionData || _interactionWorld || _mission || _lifeData
@@ -87,6 +88,14 @@ namespace Fracture.Offline
             _retry = new RetryHold(_lifeData.CheckpointHold, _lifeData.RestartHold);
             _pitBounds = new Bounds[_fallZones.Length];
             _mission.MissionCompleted += OnMissionCompleted;
+        }
+
+        // Desactivar el objeto completo retira también colisiones y presentación, no solo el cerebro.
+        private void DisableSentinelsForQA(bool disable)
+        {
+            if (!disable || _sentinels == null) return;
+            foreach (SentinelController sentinel in _sentinels)
+                if (sentinel) sentinel.gameObject.SetActive(false);
         }
 
         private static bool Available(Behaviour component) => component && component.enabled && component.gameObject.activeInHierarchy;

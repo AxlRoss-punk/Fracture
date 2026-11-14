@@ -29,6 +29,18 @@ namespace Fracture.Networking.FusionAdapter
             public float graceUntil, retry;
         }
 
+        [Serializable] public sealed class Sentinel
+        {
+            public int catalog, state;
+            public ulong entityId;
+            public uint networkId;
+            public Vector3 position, initialPosition;
+            public Quaternion rotation, initialRotation;
+            public bool neutralized, gravity;
+            public double expires;
+            public float duration;
+        }
+
         [Serializable] public sealed class Snapshot
         {
             public string role, room, reason;
@@ -39,6 +51,8 @@ namespace Fracture.Networking.FusionAdapter
             public float missionTime, firstProgress, secondProgress;
             public Body[] bodies;
             public Player[] players;
+            public int expectedSentinels;
+            public Sentinel[] sentinelEntries;
             public int sentinels, sentinelState;
             public Vector3 sentinelPosition, initialSentinelPosition;
             public Quaternion sentinelRotation, initialSentinelRotation;
@@ -102,7 +116,8 @@ namespace Fracture.Networking.FusionAdapter
                 restart = mission.RestartCount, first = mission.FirstActivated, second = mission.SecondActivated,
                 completed = mission.Completed, missionTime = mission.MissionTime,
                 firstProgress = mission.FirstProgress, secondProgress = mission.SecondProgress,
-                bodies = bodies.ToArray(), players = players.ToArray(), sentinelState = -1
+                bodies = bodies.ToArray(), players = players.ToArray(), sentinelState = -1,
+                expectedSentinels = layout != null ? layout.SentinelCount : 1
             };
             if (layout != null)
             {
@@ -112,19 +127,42 @@ namespace Fracture.Networking.FusionAdapter
                 snapshot.initialSpawns = new Vector3[poses.Length];
                 for (int i = 0; i < poses.Length; ++i) snapshot.initialSpawns[i] = NetSpawnSelection.AvatarPosition(poses[i]);
             }
+            var sentinels = new List<Sentinel>();
             foreach (var sentinel in NetSentinel.All)
             {
                 if (sentinel == null) continue;
                 NetSentinel net = sentinel.GetComponent<NetSentinel>();
                 if (net.Object == null || !net.Object.IsValid || net.Runner != _runner) continue;
-                ++snapshot.sentinels;
-                snapshot.sentinelState = net.State;
-                snapshot.sentinelPosition = sentinel.transform.position;
-                snapshot.sentinelRotation = sentinel.transform.rotation;
                 NetGravityState gravity = sentinel.GetComponent<NetGravityState>();
-                snapshot.sentinelGravity = gravity != null && gravity.GravityState.IsActive;
-                snapshot.sentinelExpires = gravity != null ? gravity.GravityExpiresAt : 0d;
-                snapshot.sentinelDuration = gravity != null ? gravity.GravityDuration : 0f;
+                var entry = new Sentinel
+                {
+                    catalog = net.CatalogId, entityId = sentinel.Id.Value, networkId = net.Object.Id.Raw,
+                    state = net.State, neutralized = net.Neutralized,
+                    position = sentinel.transform.position, rotation = sentinel.transform.rotation,
+                    gravity = gravity != null && gravity.GravityState.IsActive,
+                    expires = gravity != null ? gravity.GravityExpiresAt : 0d,
+                    duration = gravity != null ? gravity.GravityDuration : 0f
+                };
+                if (layout != null && layout.TryGetSentinel(entry.catalog - 1, out NetWorldLayout.SentinelEntry initial))
+                {
+                    entry.initialPosition = initial.Pose.position;
+                    entry.initialRotation = initial.Pose.rotation;
+                }
+                sentinels.Add(entry);
+            }
+            sentinels.Sort((a, b) => a.catalog != b.catalog ? a.catalog.CompareTo(b.catalog) : a.networkId.CompareTo(b.networkId));
+            snapshot.sentinelEntries = sentinels.ToArray();
+            snapshot.sentinels = sentinels.Count;
+            // Campos del laboratorio conservados para las herramientas F3-08: siempre la primera plantilla.
+            if (sentinels.Count > 0)
+            {
+                Sentinel first = sentinels[0];
+                snapshot.sentinelState = first.state;
+                snapshot.sentinelPosition = first.position;
+                snapshot.sentinelRotation = first.rotation;
+                snapshot.sentinelGravity = first.gravity;
+                snapshot.sentinelExpires = first.expires;
+                snapshot.sentinelDuration = first.duration;
             }
             Debug.Log("[Mundo] " + JsonUtility.ToJson(snapshot));
         }

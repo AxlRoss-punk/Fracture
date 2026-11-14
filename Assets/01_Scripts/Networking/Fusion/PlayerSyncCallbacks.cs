@@ -187,10 +187,27 @@ namespace Fracture.Networking.FusionAdapter
                 else if (_boxPositions != null)
                     foreach (Vector3 boxPosition in _boxPositions) _worldObjects.Add(runner.Spawn(_boxPrefab, boxPosition, Quaternion.identity));
             }
-            if (_sentinelPrefab != null && !_noSentinel)
+            if (_sentinelPrefab != null)
+                ForEachSentinelSpawn((catalogId, pose) =>
+                    _worldObjects.Add(runner.Spawn(_sentinelPrefab, pose.position, pose.rotation,
+                        onBeforeSpawned: (r, obj) => obj.GetComponent<NetSentinel>().CatalogId = catalogId)));
+        }
+
+        // La misma selección ordenada se usa al comenzar y en cada reinicio global.
+        private void ForEachSentinelSpawn(Action<int, Pose> spawn)
+        {
+            if (_noSentinel) return;
+            int count = _layout != null ? _layout.SentinelCount : 1;
+            for (int i = 0; i < count; ++i)
             {
-                Pose pose = _layout != null ? _layout.SentinelPose : new Pose(_sentinelPosition, Quaternion.identity);
-                _worldObjects.Add(runner.Spawn(_sentinelPrefab, pose.position, pose.rotation));
+                Pose pose;
+                if (_layout != null)
+                {
+                    if (!_layout.TryGetSentinel(i, out NetWorldLayout.SentinelEntry entry)) continue;
+                    pose = entry.Pose;
+                }
+                else pose = new Pose(_sentinelPosition, Quaternion.identity);
+                spawn(i + 1, pose);
             }
         }
 

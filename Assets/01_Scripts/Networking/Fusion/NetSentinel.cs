@@ -27,10 +27,28 @@ namespace Fracture.Networking.FusionAdapter
         /// <summary>Estado replicado (SentinelState) para presentación en los clientes.</summary>
         [Networked] public byte State { get; set; }
         [Networked] public NetworkBool Neutralized { get; set; }
+        /// <summary>Índice de plantilla + 1; se replica antes de Spawned, también al entrar tarde.</summary>
+        [Networked] public int CatalogId { get; set; }
 
         public override void Spawned()
         {
             _controller = GetComponent<SentinelController>();
+            // Incluso una plantilla inválida deja al cliente sin escritores de física o navegación.
+            if (!HasStateAuthority)
+            {
+                _controller.enabled = false;
+                NavMeshAgent agent = GetComponent<NavMeshAgent>();
+                if (agent != null) agent.enabled = false;
+                Rigidbody body = GetComponent<Rigidbody>();
+                if (body != null) { body.isKinematic = true; body.detectCollisions = false; }
+            }
+            NetPhysicsWorld world = NetPhysicsWorld.Instance;
+            if (world != null && world.Layout != null && !world.Layout.TryApplySentinel(CatalogId - 1, _controller))
+            {
+                Debug.LogError("[Red] No se pudo aplicar la plantilla del Centinela " + CatalogId + ".", this);
+                _controller.enabled = false;
+                return;
+            }
             _presenter = GetComponent<SentinelStatePresenter>();
             if (_presenter != null) _presenter.SetState((SentinelState)State);
             All.Add(_controller);
@@ -38,23 +56,10 @@ namespace Fracture.Networking.FusionAdapter
                 if (argument == "-fracture-report") _report = true;
             if (HasStateAuthority)
             {
-                NetPhysicsWorld world = NetPhysicsWorld.Instance;
-                if (world != null && world.Layout != null && !world.Layout.ConfigureSentinel(_controller))
-                {
-                    Debug.LogError("[Red] No se pudo aplicar la patrulla y las zonas del laboratorio al Centinela.", this);
-                    _controller.enabled = false;
-                    return;
-                }
                 // F3-08b: capa 10 y máscara 1280 no bastan; Query exige pertenecer al registro del host.
                 world?.Register(GetComponent<ManipulableBody>());
                 return;
             }
-            // Los clientes no simulan: sin navegación, sin cerebro, cuerpo cinemático.
-            _controller.enabled = false;
-            NavMeshAgent agent = GetComponent<NavMeshAgent>();
-            if (agent != null) agent.enabled = false;
-            Rigidbody body = GetComponent<Rigidbody>();
-            if (body != null) { body.isKinematic = true; body.detectCollisions = false; }
         }
 
         // Relevo A1 (D-017): el coordinador lo resuelve tras habilidades/movimiento y antes de los derribos.
@@ -69,7 +74,7 @@ namespace Fracture.Networking.FusionAdapter
                 if (life != null) _controller.SetTargetAvailable(life.transform, life.IsTargetAvailable(step.Time, completed));
             _controller.Simulate(step);
             byte state = (byte)_controller.State;
-            if (_report && state != State) Debug.Log("[Centinela] estado " + (SentinelState)State + " → " + (SentinelState)state);
+            if (_report && state != State) Debug.Log("[Centinela " + CatalogId + "] estado " + (SentinelState)State + " → " + (SentinelState)state);
             State = state;
             Neutralized = _controller.State == SentinelState.Neutralized;
         }
@@ -91,7 +96,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!_report || Object == null || !Object.IsValid || Time.unscaledTime < _nextReport) return;
             _nextReport = Time.unscaledTime + 1f;
-            Debug.Log("[Centinela] " + (HasStateAuthority ? "host" : "cliente") + " pos " + transform.position.ToString("F2")
+            Debug.Log("[Centinela " + CatalogId + "] " + (HasStateAuthority ? "host" : "cliente") + " pos " + transform.position.ToString("F2")
                 + " estado " + (SentinelState)State);
         }
 

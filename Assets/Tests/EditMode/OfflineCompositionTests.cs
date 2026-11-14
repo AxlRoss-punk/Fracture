@@ -400,6 +400,96 @@ namespace Fracture.Tests.EditMode
             for (int i = 0; i < steps; ++i) Call(_driver, "FixedUpdate");
         }
 
+        [TestCase(0), TestCase(1), TestCase(2)]
+        public void OfflineTargetCompositionRegistersEverySentinelBody(int count)
+        {
+            Call(_targets, "OnDisable");
+            var bodies = new ManipulableBody[count];
+            for (int i = 0; i < count; ++i)
+            {
+                SentinelController sentinel = ConfigureSentinel(true);
+                Set(sentinel, "_entityId", (ulong)(1000 + i));
+                bodies[i] = sentinel.gameObject.AddComponent<ManipulableBody>();
+            }
+            Set(_targets, "_initialBodies", bodies);
+            Call(_targets, "OnEnable");
+            _registry = Field<ManipulationRegistry>(_targets, "_registry");
+            var ids = new HashSet<Fracture.Contracts.EntityId>();
+            foreach (ManipulableBody body in bodies)
+            {
+                Assert.That(body.Id.IsValid, Is.True);
+                Assert.That(ids.Add(body.Id), Is.True);
+                Assert.That(_registry.Register(body), Is.EqualTo(body.Id));
+            }
+        }
+
+        [Test]
+        public void TwoSentinelsHaveIndependentBrainsAndBothReceiveRespawnGrace()
+        {
+            ConfigureMission();
+            SentinelController first = ConfigureSentinel(true), second = ConfigureSentinel(false);
+            Set(second, "_entityId", 2UL);
+            Set(_driver, "_sentinels", new[] { first, second });
+            Call(_driver, "Awake");
+            Assert.That(Field<object>(first, "_brain"), Is.Not.SameAs(Field<object>(second, "_brain")));
+            AdvanceDriver(0);
+            Assert.That(first.State, Is.EqualTo(SentinelState.Chase));
+            Assert.That(second.State, Is.EqualTo(SentinelState.Patrol), "La demora de visión del segundo no usa el estado del primero.");
+            PlayerLife life = Property<PlayerLife>(_driver, "Life");
+            life.RequestCheckpoint(new SimulationStep(1, 0.02f, 0.02));
+            first.ForgetTarget(_input.transform, new SimulationStep(2, 0.02f, 10));
+            second.ForgetTarget(_input.transform, new SimulationStep(2, 0.02f, 10));
+            life.TryRespawn(new CheckpointId(1), life.Generation, new SimulationStep(2, 0.02f, 10));
+            AdvanceDriver(10, 20);
+            foreach (var sentinel in new[] { first, second })
+            {
+                Assert.That(Field<HashSet<Transform>>(sentinel, "_unavailableTargets"), Does.Contain(_input.transform));
+                Assert.That(sentinel.State, Is.EqualTo(SentinelState.Patrol));
+                Assert.That(sentinel.TargetIndex, Is.EqualTo(-1));
+            }
+            AdvanceDriver(13.02, 20);
+            foreach (var sentinel in new[] { first, second })
+            {
+                Assert.That(Field<HashSet<Transform>>(sentinel, "_unavailableTargets").Contains(_input.transform), Is.False);
+                Assert.That(sentinel.State, Is.EqualTo(SentinelState.Chase));
+            }
+        }
+
+        [Test]
+        public void NeutralizingOneOfflineSentinelPreservesTheOtherAcrossPlayerRespawn()
+        {
+            ConfigureMission();
+            // La barrera provisional del fixture está en el origen: usar una pose realmente libre.
+            Field<Checkpoint[]>(_mission, "_checkpoints")[0].transform.position = Vector3.right * 20;
+            SentinelController first = ConfigureSentinel(true), second = ConfigureSentinel(true);
+            Set(second, "_entityId", 2UL);
+            Set(_driver, "_sentinels", new[] { first, second });
+            Call(_driver, "Awake");
+            typeof(SentinelController).GetMethod("Neutralize", PrivateInstance).Invoke(first,
+                new object[] { NeutralizationCause.Fall, default(Fracture.Contracts.EntityId), 0UL });
+            AdvanceDriver(0);
+            Assert.That(first.State, Is.EqualTo(SentinelState.Neutralized));
+            Assert.That(second.State, Is.EqualTo(SentinelState.Chase));
+            PlayerLife life = Property<PlayerLife>(_driver, "Life");
+            life.RequestCheckpoint(new SimulationStep(1, 0.02f, 0.02));
+            // El mismo método que llama el driver al encontrar una pose de checkpoint libre.
+            _driver.GetType().GetMethod("TryRespawn", PrivateInstance).Invoke(_driver,
+                new object[] { new SimulationStep(2, 0.02f, 10) });
+            Assert.That(life.State, Is.EqualTo(PlayerLifeState.Active));
+            Assert.That(first.State, Is.EqualTo(SentinelState.Neutralized));
+            Assert.That(second.State, Is.EqualTo(SentinelState.Patrol));
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void NoSentinelQAFlagDisablesBothOfflineObjects(bool disable)
+        {
+            SentinelController first = ConfigureSentinel(true), second = ConfigureSentinel(true);
+            Set(_driver, "_sentinels", new[] { first, second });
+            _driver.GetType().GetMethod("DisableSentinelsForQA", PrivateInstance).Invoke(_driver, new object[] { disable });
+            Assert.That(first.gameObject.activeSelf, Is.EqualTo(!disable));
+            Assert.That(second.gameObject.activeSelf, Is.EqualTo(!disable));
+        }
+
         [TestCase(false), TestCase(true)]
         public void RespawnGraceExcludesVisionAndProximityUntilExpiry(bool proximity)
         {

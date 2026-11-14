@@ -12632,6 +12632,9 @@ MonoBehaviour:
   - {fileID: 1261176691}
   - {fileID: 1342049709}
   _sentinelTemplate: {fileID: 3981803819111612549}
+  _sentinelTemplates:
+  - {fileID: 778474705}
+  - {fileID: 2076057087}
   _patrolPoints:
   - {fileID: 2087118884}
   - {fileID: 2027671792}

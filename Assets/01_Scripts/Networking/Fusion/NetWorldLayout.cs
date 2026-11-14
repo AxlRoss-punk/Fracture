@@ -14,6 +14,8 @@ namespace Fracture.Networking.FusionAdapter
     {
         [SerializeField] private ManipulableBody[] _bodyTemplates = Array.Empty<ManipulableBody>();
         [SerializeField] private Transform _sentinelTemplate;
+        [Tooltip("Lista ordenada de Centinelas offline (EntityId únicos). Vacía usa la plantilla antigua, si existe.")]
+        [SerializeField] private SentinelController[] _sentinelTemplates = Array.Empty<SentinelController>();
         [SerializeField] private Transform[] _patrolPoints = Array.Empty<Transform>();
         [SerializeField] private BoxCollider[] _neutralizationZones = Array.Empty<BoxCollider>();
         [SerializeField] private BoxCollider _playableVolume;
@@ -22,7 +24,7 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private Transform[] _spawnPoints = Array.Empty<Transform>();
 
         private BodyEntry[] _catalog;
-        private Pose _sentinelPose;
+        private SentinelEntry[] _sentinelCatalog;
         private Bounds[] _fallBounds;
 
         public readonly struct BodyEntry
@@ -42,22 +44,45 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public int BodyCount => _bodyTemplates?.Length ?? 0;
+        public int SentinelCount => _sentinelCatalog != null ? _sentinelCatalog.Length
+            : (_sentinelTemplates != null && _sentinelTemplates.Length > 0 ? _sentinelTemplates.Length : _sentinelTemplate ? 1 : 0);
         public BoxCollider PlayableVolume => _playableVolume;
         public Bounds PlayableBounds => _playableVolume.bounds;
-        public Pose SentinelPose { get { Capture(); return _sentinelPose; } }
+        public Pose SentinelPose => TryGetSentinel(0, out SentinelEntry entry) ? entry.Pose : new Pose(Vector3.zero, Quaternion.identity);
+
+        public readonly struct SentinelEntry
+        {
+            public readonly Pose Pose;
+            public readonly Fracture.Contracts.EntityId Id;
+            public readonly SentinelData Data;
+            private readonly Transform[] _patrol;
+            private readonly BoxCollider[] _zones;
+
+            public SentinelEntry(Transform template, Fracture.Contracts.EntityId id, SentinelData data,
+                Transform[] patrol, BoxCollider[] zones)
+            {
+                Pose = new Pose(template.position, template.rotation);
+                Id = id;
+                Data = data;
+                _patrol = (Transform[])patrol.Clone();
+                _zones = (BoxCollider[])zones.Clone();
+            }
+
+            // ConfigureWorld copia las referencias y crea un cerebro propio. Nunca cambia la pose replicada.
+            public bool Apply(SentinelController controller)
+                => controller && controller.ConfigureWorld(_patrol, _zones, Pose, Data, Id);
+        }
 
         // No exige activeInHierarchy en las plantillas: la composición offline debe estar apagada.
         public bool IsComplete
         {
             get
             {
-                if (BodyCount == 0 || !_sentinelTemplate || !SameScene(_sentinelTemplate)
-                    || !ValidReferences(_patrolPoints, 1) || !ValidReferences(_neutralizationZones, 1)
+                if (BodyCount == 0 || !ValidSentinels()
                     || !_playableVolume || !SameScene(_playableVolume)
                     || !ValidReferences(_fallZones, 1) || !ValidReferences(_spawnPoints, 3)) return false;
                 if (!ValidVolume(_playableVolume)) return false;
                 foreach (BoxCollider zone in _fallZones) if (!ValidVolume(zone)) return false;
-                foreach (BoxCollider zone in _neutralizationZones) if (!ValidVolume(zone)) return false;
                 for (int i = 0; i < BodyCount; ++i)
                 {
                     ManipulableBody template = _bodyTemplates[i];
@@ -72,6 +97,28 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         private bool SameScene(Component component) => component.gameObject.scene == gameObject.scene;
+        private bool ValidSentinels()
+        {
+            if (_sentinelTemplates == null || _sentinelTemplates.Length == 0)
+                return !_sentinelTemplate || (SameScene(_sentinelTemplate)
+                    && ValidReferences(_patrolPoints, 1) && ValidSentinelZones(_neutralizationZones, 1));
+            for (int i = 0; i < _sentinelTemplates.Length; ++i)
+            {
+                SentinelController template = _sentinelTemplates[i];
+                if (!template || !SameScene(template) || !template.Id.IsValid || !template.Data || !template.Data.IsValid
+                    || !ValidReferences(template.CapturePatrolPoints(), 1)
+                    || !ValidSentinelZones(template.CaptureNeutralizationZones(), 0)) return false;
+                for (int j = 0; j < i; ++j)
+                    if (_sentinelTemplates[j] == template || _sentinelTemplates[j].Id == template.Id) return false;
+            }
+            return true;
+        }
+        private bool ValidSentinelZones(BoxCollider[] zones, int minimum)
+        {
+            if (!ValidReferences(zones, minimum)) return false;
+            foreach (BoxCollider zone in zones) if (!ValidVolume(zone)) return false;
+            return true;
+        }
         private static bool ValidVolume(BoxCollider volume)
             => volume.enabled && volume.isTrigger && volume.gameObject.activeInHierarchy;
         private bool ValidReferences<T>(T[] references, int minimum) where T : Component
@@ -84,10 +131,20 @@ namespace Fracture.Networking.FusionAdapter
         private void Capture()
         {
             if (_catalog != null) return;
-            if (!IsComplete) throw new InvalidOperationException("NetWorldLayout requiere catálogo, Centinela, patrulla, zonas, volumen y apariciones de su escena.");
+            if (!IsComplete) throw new InvalidOperationException("NetWorldLayout requiere catálogos válidos, patrullas, zonas, volumen y apariciones de su escena.");
             _catalog = new BodyEntry[BodyCount];
             for (int i = 0; i < _catalog.Length; ++i) _catalog[i] = new BodyEntry(_bodyTemplates[i]);
-            _sentinelPose = new Pose(_sentinelTemplate.position, _sentinelTemplate.rotation);
+            _sentinelCatalog = new SentinelEntry[SentinelCount];
+            for (int i = 0; i < _sentinelCatalog.Length; ++i)
+            {
+                bool legacy = _sentinelTemplates == null || _sentinelTemplates.Length == 0;
+                SentinelController template = legacy ? _sentinelTemplate.GetComponent<SentinelController>() : _sentinelTemplates[i];
+                _sentinelCatalog[i] = new SentinelEntry(legacy ? _sentinelTemplate : template.transform,
+                    template && template.Id.IsValid ? template.Id : new Fracture.Contracts.EntityId(1000),
+                    template ? template.Data : null,
+                    legacy ? _patrolPoints : template.CapturePatrolPoints(),
+                    legacy ? _neutralizationZones : template.CaptureNeutralizationZones());
+            }
         }
 
         public bool TryGetBody(int index, out BodyEntry entry)
@@ -111,7 +168,19 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public bool ConfigureSentinel(SentinelController controller)
-            => controller && controller.ConfigureWorld(_patrolPoints, _neutralizationZones, SentinelPose);
+            => TryApplySentinel(0, controller);
+
+        public bool TryGetSentinel(int index, out SentinelEntry entry)
+        {
+            entry = default;
+            if (index < 0 || index >= SentinelCount) return false;
+            Capture();
+            entry = _sentinelCatalog[index];
+            return true;
+        }
+
+        public bool TryApplySentinel(int index, SentinelController controller)
+            => TryGetSentinel(index, out SentinelEntry entry) && entry.Apply(controller);
 
         public Pose[] CaptureSpawnPoses()
         {
