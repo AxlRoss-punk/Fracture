@@ -1,0 +1,1 @@
+etiqueta=fps_offline_3_20261114_101309 escena=Mision_Laboratorio N=54825 duracion_s=60.001 fps_medio=913.7 peor_ms=15.87 fps_min=63.0 p99_ms=7.80 frames_mas_20ms=0 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720 foco_inicial=si cambios_escena=0 escena_inicial=Mision_Laboratorio

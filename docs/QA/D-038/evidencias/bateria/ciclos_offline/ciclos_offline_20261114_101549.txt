@@ -1,0 +1,18 @@
+﻿etiqueta=ciclos_offline_20261114_101549
+tipo=cycles
+modo=Offline
+exe=D:\RV\Fracture\Builds\D038_Single\Fracture.exe
+errores=0
+single_autoridad=
+photon=
+sockets=
+[Ciclo] i=1 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2596864 total=153639846 privados=946298880
+[Ciclo] i=2 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2658304 total=153689782 privados=956956672
+[Ciclo] i=3 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2703360 total=153699038 privados=953798656
+[Ciclo] i=4 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2748416 total=153703182 privados=962195456
+[Ciclo] i=5 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2785280 total=153703334 privados=949448704
+[Ciclo] i=6 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2838528 total=153704310 privados=972644352
+[Ciclo] i=7 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2871296 total=153706542 privados=972697600
+[Ciclo] i=8 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2924544 total=153705998 privados=960249856
+[Ciclo] i=9 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=2969600 total=153707550 privados=975835136
+[Ciclo] i=10 modo=Offline objetos=GameObject:30,NetworkRunner:0,NetworkObject:0,NetPlayer:0,NetSentinel:0,NetManipulableBody:0,Camera:1,AudioListener:1,EventSystem:1,Canvas:1 mono=3006464 total=153296726 privados=977674240

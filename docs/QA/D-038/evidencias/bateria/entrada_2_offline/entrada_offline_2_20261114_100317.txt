@@ -1,0 +1,10 @@
+﻿etiqueta=entrada_offline_2_20261114_100317
+tipo=entry
+modo=Offline
+exe=D:\RV\Fracture\Builds\D038_Single\Fracture.exe
+entrada_externa_s=4.17
+marcador=[Entrada] jugable modo=Offline t=2.898 dt=2.898
+errores=0
+single_autoridad=
+photon=
+sockets=

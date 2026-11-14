@@ -1,0 +1,1 @@
+etiqueta=fps_respaldo_1_20261114_100349 escena=Mision_Laboratorio N=55795 duracion_s=60.000 fps_medio=929.9 peor_ms=15.74 fps_min=63.5 p99_ms=7.83 frames_mas_20ms=0 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720 foco_inicial=si cambios_escena=0 escena_inicial=Mision_Laboratorio

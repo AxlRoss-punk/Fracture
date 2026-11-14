@@ -1,0 +1,11 @@
+﻿etiqueta=fps_respaldo_2_20261114_100750
+tipo=fps
+modo=Offline
+exe=D:\RV\Fracture\Builds\MVP_Respaldo\Fracture.exe
+resumen=etiqueta=fps_respaldo_2_20261114_100750 escena=Mision_Laboratorio N=55879 duracion_s=60.001 fps_medio=931.3 peor_ms=16.28 fps_min=61.4 p99_ms=7.76 frames_mas_20ms=0 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720 foco_inicial=si cambios_escena=0 escena_inicial=Mision_Laboratorio
+p95_ms=1.334
+p50_ms=0.879
+errores=0
+single_autoridad=
+photon=
+sockets=

@@ -1,0 +1,57 @@
+# D-038 · Valores efectivos serializados (Editor, Mision_Laboratorio, rama claude/D038-single-prueba sobre da43918, 2026-11-14)
+# Red: NetWorldLayout usa como plantillas las cajas y el Centinela de Composicion_Offline (masas 10/10/10/25/60 compartidas).
+# Diferencia estática: CharacterController Offline h=1,8 r=0,35 skin=0,05 / Avatar_Red h=2 r=0,5 skin=0,08 (diferencia conocida 2 de TOLERANCIAS).
+[RED] Sesion_Red/FusionSessionGateway _playerPrefab=prefab:Avatar_Red _boxPrefab=prefab:Caja_Red _sentinelPrefab=prefab:Centinela_Red _missionStatePrefab=prefab:Mision_Estado_Red 
+[RED] Sesion_Red/NetLatencyReport _interval=5 
+[RED] Entrada_Red/PlayerInputReader _movementData=PlayerMovementData_Default _move=Player/Move _look=Player/Look _jump=Player/Jump _sprint=Player/Sprint _attack=Player/Attack _interact=Player/Interact _retry=Player/Retry _previous=Player/Previous _next=Player/Next 
+[RED] Mundo_Fisica_Red/RaycastManipulationWorld _solidLayers=mask-2565 _targetLayers=mask1280 
+[RED] Mision_Red/RaycastInteractionWorld _occlusionMask=mask-2565 
+[RED] Mision_Red/NetMissionWorld _interactionData=InteractionData_Default 
+[RED] HUD_Red/NetHud _pushCooldown=0,6 _gravityCooldown=1,5 
+[OFF] Caja_01/Rigidbody m=10 ld=0 ad=0,05 g=True interp=Interpolate cd=ContinuousDynamic
+[OFF] Caja_01/ManipulableBody _data=ManipulableData_Caja 
+[OFF] Caja_02/Rigidbody m=10 ld=0 ad=0,05 g=True interp=Interpolate cd=ContinuousDynamic
+[OFF] Caja_02/ManipulableBody _data=ManipulableData_Caja 
+[OFF] Caja_03/Rigidbody m=10 ld=0 ad=0,05 g=True interp=Interpolate cd=ContinuousDynamic
+[OFF] Caja_03/ManipulableBody _data=ManipulableData_Caja 
+[OFF] Caja_04/Rigidbody m=25 ld=0 ad=0,05 g=True interp=Interpolate cd=ContinuousDynamic
+[OFF] Caja_04/ManipulableBody _data=ManipulableData_Caja 
+[OFF] Caja_Grande/Rigidbody m=60 ld=0 ad=0,05 g=True interp=Interpolate cd=ContinuousDynamic
+[OFF] Caja_Grande/ManipulableBody _data=ManipulableData_Caja 
+[OFF] Jugador/CharacterController h=1,8 r=0,35 step=0,3 slope=45 skin=0,05
+[OFF] Jugador/FpsMotor _movementData=PlayerMovementData_Default 
+[OFF] Jugador/PlayerInputReader _movementData=PlayerMovementData_Default _move=Player/Move _look=Player/Look _jump=Player/Jump _sprint=Player/Sprint _attack=Player/Attack _interact=Player/Interact _retry=Player/Retry _previous=Player/Previous _next=Player/Next 
+[OFF] Jugador/OfflineSimulationDriver _playerId=1 _interactionData=InteractionData_Default _lifeData=PlayerLifeData_Default 
+[OFF] Sistemas_Offline/RaycastManipulationWorld _solidLayers=mask-2565 _targetLayers=mask1280 
+[OFF] Sistemas_Offline/OfflineTargetComposition _ability=AbilityData_Empuje _gravityAbility=AbilityData_Gravedad 
+[OFF] Sistemas_Offline/RaycastInteractionWorld _occlusionMask=mask-2565 
+[OFF] Sistemas_Offline/CapsulePoseWorld _playerId=1 
+[OFF] Centinela/CapsuleCollider h=1,9 r=0,45 c=(0.00, 0.95, 0.00)
+[OFF] Centinela/Rigidbody m=60 ld=0 ad=0,05 g=True interp=None cd=ContinuousSpeculative
+[OFF] Centinela/NavMeshAgent speed=2,5 acc=12 r=0,45 h=1,9 base=0
+[OFF] Centinela/SentinelController _data=SentinelData_Default _entityId=1000 
+[PRE:Avatar_Red] Avatar_Red/CharacterController h=2 r=0,5 step=0,3 slope=45 skin=0,08
+[PRE:Avatar_Red] Avatar_Red/NetworkObject SendPriority=1 
+[PRE:Avatar_Red] Avatar_Red/NetworkCharacterController _stateAuthorityChangeErrorCorrectionDelta=0 gravity=-20 jumpImpulse=8 acceleration=10 braking=10 maxSpeed=2 rotationSpeed=15 
+[PRE:Avatar_Red] Avatar_Red/NetPlayer _movementData=PlayerMovementData_Default _eyeHeight=0,5 _Yaw=0 _Pitch=0 
+[PRE:Avatar_Red] Avatar_Red/NetAbilities _push=AbilityData_Empuje _gravity=AbilityData_Gravedad _eyeHeight=0,5 _PushReadyTick=0 _TargetReason=0 _LastResultReason=0 _LastResultTick=0 _FocusObjective=0 _FocusProgress=0 _GravityReadyTick=0 
+[PRE:Avatar_Red] Avatar_Red/NetLife _lifeData=PlayerLifeData_Default _RespawnAt=0 _GraceUntil=0 _LifeGeneration=0 _RetryHeldSeconds=0 
+[PRE:Centinela_Red] Centinela_Red/CapsuleCollider h=1,9 r=0,45 c=(0.00, 0.95, 0.00)
+[PRE:Centinela_Red] Centinela_Red/Rigidbody m=60 ld=0 ad=0,05 g=True interp=None cd=ContinuousSpeculative
+[PRE:Centinela_Red] Centinela_Red/NavMeshAgent speed=2,5 acc=12 r=0,45 h=1,9 base=0
+[PRE:Centinela_Red] Centinela_Red/SentinelController _data=SentinelData_Default _entityId=1000 
+[PRE:Centinela_Red] Centinela_Red/SentinelStatePresenter _controller=prefab:Centinela_Red _visor=prefab:Visor 
+[PRE:Centinela_Red] Centinela_Red/NetworkObject SendPriority=1 
+[PRE:Centinela_Red] Centinela_Red/NetworkTransform _stateAuthorityChangeErrorCorrectionDelta=0 
+[PRE:Centinela_Red] Centinela_Red/NetSentinel _State=0 
+[PRE:Centinela_Red] Centinela_Red/NetGravityState _GravityExpiresAt=0 _GravityDuration=0 
+[PRE:Centinela_Red] Centinela_Red/GravityGlowPresenter _body=prefab:Centinela_Red _clockSource=prefab:Centinela_Red 
+[PRE:Caja_Red] Caja_Red/Rigidbody m=10 ld=0 ad=0,05 g=True interp=Interpolate cd=ContinuousDynamic
+[PRE:Caja_Red] Caja_Red/ManipulableBody _data=ManipulableData_Caja 
+[PRE:Caja_Red] Caja_Red/NetworkObject SendPriority=1 
+[PRE:Caja_Red] Caja_Red/NetworkTransform _stateAuthorityChangeErrorCorrectionDelta=0 
+[PRE:Caja_Red] Caja_Red/NetManipulableBody _CatalogId=0 
+[PRE:Caja_Red] Caja_Red/NetGravityState _GravityExpiresAt=0 _GravityDuration=0 
+[PRE:Caja_Red] Caja_Red/GravityGlowPresenter _body=prefab:Caja_Red _clockSource=prefab:Caja_Red 
+[PRE:Mision_Estado_Red] Mision_Estado_Red/NetworkObject SendPriority=1 
+[PRE:Mision_Estado_Red] Mision_Estado_Red/NetMissionState _Revision=0 _FirstProgress=0 _SecondProgress=0 _RestartCount=0 _MissionTime=0 

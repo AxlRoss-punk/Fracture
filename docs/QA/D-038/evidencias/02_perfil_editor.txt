@@ -1,0 +1,96 @@
+# D-038 · Perfil del Editor en reposo, media de 401 frames por modo (Mision_Laboratorio, mismo Play, ruta del menú). ms/frame.
+## Single
+frames=401
+1,7053 ms  /PlayerLoop
+1,1056 ms  /PlayerLoop/RenderPlayModeViewCameras
+1,0669 ms  /PlayerLoop/RenderPlayModeViewCameras/UnityEngine.CoreModule.dll!UnityEngine.Rendering::RenderPipelineManager.DoRenderLoop_Internal() [Invoke]
+1,0510 ms  /PlayerLoop/RenderPlayModeViewCameras/UnityEngine.CoreModule.dll!UnityEngine.Rendering::RenderPipelineManager.DoRenderLoop_Internal() [Invoke]/Inl_UniversalRenderTotal
+0,5991 ms  /PlayerLoop/UpdateScene
+0,1605 ms  /Profiler.FlushCounters
+0,1337 ms  /Profiler.FlushCounters/Profiler.FlushMemoryCounters
+0,0801 ms  /PlayerLoop/UpdateScene/PreUpdate.AIUpdate
+0,0743 ms  /PlayerLoop/UpdateScene/PreUpdate.AIUpdate/NavMeshManager
+0,0717 ms  /PlayerLoop/UpdateScene/NetworkRunnerUpdate
+0,0700 ms  /PlayerLoop/UpdateScene/NetworkRunnerUpdate/UnityEngine.CoreModule.dll!::UpdateFunction.Invoke() [Invoke]
+0,0594 ms  /PlayerLoop/UpdateScene/Update.ScriptRunBehaviourUpdate
+0,0588 ms  /PlayerLoop/UpdateScene/Update.ScriptRunBehaviourUpdate/BehaviourUpdate
+0,0329 ms  /PlayerLoop/UpdateScene/FixedUpdate.PhysicsFixedUpdate
+0,0313 ms  /PlayerLoop/UpdateScene/PreUpdate.PhysicsUpdate
+0,0303 ms  /PlayerLoop/UpdateScene/PreLateUpdate.ScriptRunBehaviourLateUpdate
+0,0301 ms  /PlayerLoop/UpdateScene/PreLateUpdate.ScriptRunBehaviourLateUpdate/LateBehaviourUpdate
+0,0298 ms  /PlayerLoop/UpdateScene/PreUpdate.PhysicsUpdate/Physics.Interpolation
+0,0259 ms  /PlayerLoop/UpdateScene/NetworkRunnerRender
+0,0257 ms  /PlayerLoop/UpdateScene/EarlyUpdate.PollPlayerConnection
+0,0256 ms  /PlayerLoop/UpdateScene/NetworkRunnerRender/UnityEngine.CoreModule.dll!::UpdateFunction.Invoke() [Invoke]
+0,0254 ms  /PlayerLoop/UpdateScene/EarlyUpdate.PollPlayerConnection/PlayerConnection.Poll
+0,0247 ms  /PlayerLoop/UpdateScene/FixedUpdate.PhysicsFixedUpdate/Physics.RunSimulationStage
+0,0233 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAllRenderers
+0,0191 ms  /PlayerLoop/UpdateScene/PostLateUpdate.PlayerUpdateCanvases
+0,0169 ms  /Profiler.CollectEditorStats
+0,0167 ms  /PlayerLoop/UpdateScene/PostLateUpdate.PlayerUpdateCanvases/UIEvents.WillRenderCanvases
+0,0164 ms  /Profiler.FlushCounters/Profiler.CollectLegacyStats
+0,0163 ms  /PlayerLoop/UpdateScene/UnityEngine.IMGUIModule.dll!UnityEngine::GUIUtility.SetSkin() [Invoke]
+0,0154 ms  /Profiler.CollectEditorStats/Profiler.CollectUIStats
+0,0136 ms  /PlayerLoop/UpdateScene/PreUpdate.NewInputUpdate
+0,0121 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAudio
+0,0110 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAudio/AudioManager.Update
+0,0104 ms  /PlayerLoop/UpdateScene/PostUpdateScreenManagerAndInput
+0,0100 ms  /PlayerLoop/UpdateScene/UpdateScreenManagerAndInput
+0,0096 ms  /Profiler.FlushCounters/Profiler.FlushCountersWithFlushOnEndOfFrame
+0,0095 ms  /PlayerLoop/UpdateScene/UnityEngine.IMGUIModule.dll!UnityEngine::GUIUtility.SetSkin() [Invoke]/EditorResources.Load
+0,0093 ms  /PlayerLoop/RenderPlayModeViewCameras/PlayerEndOfFrame
+0,0076 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAllRenderers/FinalizeUpdateRendererBoundingVolumes
+0,0069 ms  /PlayerLoop/RenderPlayModeViewCameras/PlayerEndOfFrame/Profiler.ScreenshotUpdate
+0,0068 ms  /Profiler.FlushCounters/Profiler.CollectLegacyStats/Profiler.Collect2DStats
+0,0063 ms  /Profiler.FlushCounters/Profiler.CollectLegacyStats/Profiler.Collect2DStats/Profiler2D.CaptureFrame
+0,0062 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAllRenderers/ScheduleUpdateRendererBoundingVolumes
+0,0062 ms  /PlayerLoop/UpdateScene/TimeUpdate.WaitForLastPresentationAndUpdateTime
+0,0057 ms  /PlayerLoop/UpdateScene/FixedUpdate.PhysicsFixedUpdate/Physics.PrepareSimulationStage
+
+## Offline
+frames=401
+1,5667 ms  /PlayerLoop
+1,0651 ms  /PlayerLoop/RenderPlayModeViewCameras
+1,0234 ms  /PlayerLoop/RenderPlayModeViewCameras/UnityEngine.CoreModule.dll!UnityEngine.Rendering::RenderPipelineManager.DoRenderLoop_Internal() [Invoke]
+1,0079 ms  /PlayerLoop/RenderPlayModeViewCameras/UnityEngine.CoreModule.dll!UnityEngine.Rendering::RenderPipelineManager.DoRenderLoop_Internal() [Invoke]/Inl_UniversalRenderTotal
+0,5010 ms  /PlayerLoop/UpdateScene
+0,1549 ms  /Profiler.FlushCounters
+0,1296 ms  /Profiler.FlushCounters/Profiler.FlushMemoryCounters
+0,0667 ms  /PlayerLoop/UpdateScene/PreUpdate.AIUpdate
+0,0617 ms  /PlayerLoop/UpdateScene/PreUpdate.AIUpdate/NavMeshManager
+0,0516 ms  /PlayerLoop/UpdateScene/PreLateUpdate.ScriptRunBehaviourLateUpdate
+0,0514 ms  /PlayerLoop/UpdateScene/PreLateUpdate.ScriptRunBehaviourLateUpdate/LateBehaviourUpdate
+0,0375 ms  /PlayerLoop/UpdateScene/PreUpdate.PhysicsUpdate
+0,0365 ms  /PlayerLoop/UpdateScene/PreUpdate.PhysicsUpdate/Physics.Interpolation
+0,0318 ms  /PlayerLoop/UpdateScene/EarlyUpdate.PollPlayerConnection
+0,0315 ms  /PlayerLoop/UpdateScene/EarlyUpdate.PollPlayerConnection/PlayerConnection.Poll
+0,0232 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAllRenderers
+0,0216 ms  /PlayerLoop/UpdateScene/FixedUpdate.ScriptRunBehaviourFixedUpdate
+0,0216 ms  /PlayerLoop/UpdateScene/FixedUpdate.ScriptRunBehaviourFixedUpdate/FixedBehaviourUpdate
+0,0213 ms  /PlayerLoop/UpdateScene/Update.ScriptRunBehaviourUpdate
+0,0208 ms  /PlayerLoop/UpdateScene/Update.ScriptRunBehaviourUpdate/BehaviourUpdate
+0,0204 ms  /PlayerLoop/UpdateScene/FixedUpdate.PhysicsFixedUpdate
+0,0203 ms  /PlayerLoop/UpdateScene/PostLateUpdate.PlayerUpdateCanvases
+0,0186 ms  /Profiler.CollectEditorStats
+0,0178 ms  /PlayerLoop/UpdateScene/FixedUpdate.PhysicsFixedUpdate/Physics.RunSimulationStage
+0,0177 ms  /PlayerLoop/UpdateScene/PostLateUpdate.PlayerUpdateCanvases/UIEvents.WillRenderCanvases
+0,0169 ms  /Profiler.CollectEditorStats/Profiler.CollectUIStats
+0,0153 ms  /Profiler.FlushCounters/Profiler.CollectLegacyStats
+0,0149 ms  /PlayerLoop/UpdateScene/UnityEngine.IMGUIModule.dll!UnityEngine::GUIUtility.SetSkin() [Invoke]
+0,0145 ms  /PlayerLoop/UpdateScene/PreUpdate.NewInputUpdate
+0,0115 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAudio
+0,0111 ms  /PlayerLoop/RenderPlayModeViewCameras/PlayerEndOfFrame
+0,0104 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAudio/AudioManager.Update
+0,0091 ms  /Profiler.FlushCounters/Profiler.FlushCountersWithFlushOnEndOfFrame
+0,0089 ms  /PlayerLoop/UpdateScene/UnityEngine.IMGUIModule.dll!UnityEngine::GUIUtility.SetSkin() [Invoke]/EditorResources.Load
+0,0087 ms  /PlayerLoop/UpdateScene/PostUpdateScreenManagerAndInput
+0,0076 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAllRenderers/FinalizeUpdateRendererBoundingVolumes
+0,0067 ms  /PlayerLoop/UpdateScene/UpdateScreenManagerAndInput
+0,0066 ms  /PlayerLoop/RenderPlayModeViewCameras/PlayerEndOfFrame/Profiler.ScreenshotUpdate
+0,0064 ms  /PlayerLoop/UpdateScene/PreLateUpdate.AIUpdatePostScript
+0,0064 ms  /Profiler.FlushCounters/Profiler.CollectLegacyStats/Profiler.Collect2DStats
+0,0063 ms  /PlayerLoop/UpdateScene/PreLateUpdate.AIUpdatePostScript/NavMeshManager
+0,0062 ms  /PlayerLoop/UpdateScene/PostLateUpdate.UpdateAllRenderers/ScheduleUpdateRendererBoundingVolumes
+0,0060 ms  /Profiler.FlushCounters/Profiler.CollectLegacyStats/Profiler.Collect2DStats/Profiler2D.CaptureFrame
+0,0057 ms  /PlayerLoop/UpdateScene/PreLateUpdate.UIElementsUpdatePanels
+0,0053 ms  /PlayerLoop/UpdateScene/PreLateUpdate.ParticleSystemBeginUpdateAll

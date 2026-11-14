@@ -1,0 +1,11 @@
+﻿etiqueta=fps_offline_2_20261114_100910
+tipo=fps
+modo=Offline
+exe=D:\RV\Fracture\Builds\D038_Single\Fracture.exe
+resumen=etiqueta=fps_offline_2_20261114_100910 escena=Mision_Laboratorio N=56060 duracion_s=60.001 fps_medio=934.3 peor_ms=16.71 fps_min=59.8 p99_ms=7.50 frames_mas_20ms=0 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720 foco_inicial=si cambios_escena=0 escena_inicial=Mision_Laboratorio
+p95_ms=1.318
+p50_ms=0.878
+errores=0
+single_autoridad=
+photon=
+sockets=

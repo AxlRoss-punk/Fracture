@@ -1,0 +1,8 @@
+# D-038 · Recuento durante el juego en Single (Editor, Play, menú -> Individual con EditorSingle, jugable=True), total/activos
+NetworkRunner=1/1
+NetworkObject=8/8   (1 avatar + 5 cajas + 1 Centinela + 1 NetMissionState)
+NetPlayer=1/1 · NetSentinel=1/1 · NetManipulableBody=5/5 · NetMissionState=1/1
+OfflineSimulationDriver=1/0 · FpsMotor=1/0 (plantillas Offline inactivas, sin simulador Offline activo)
+SentinelController=2/1 · ManipulableBody=12/6 (plantillas inactivas + instancias de red activas)
+Camera=3/1 · AudioListener=2/1 · Canvas=1/1 · CharacterController=2/1
+Resultado: cumple «exactamente 1 runner, 1 avatar, 5 cajas, 1 Centinela, 1 NetMissionState; sin simuladores Offline activos».

@@ -1,0 +1,11 @@
+﻿etiqueta=fps_single_1_20261114_100630
+tipo=fps
+modo=Single
+exe=D:\RV\Fracture\Builds\D038_Single\Fracture.exe
+resumen=etiqueta=fps_single_1_20261114_100630 escena=Mision_Laboratorio N=49460 duracion_s=60.000 fps_medio=824.3 peor_ms=15.11 fps_min=66.2 p99_ms=7.98 frames_mas_20ms=0 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720 foco_inicial=si cambios_escena=0 escena_inicial=Mision_Laboratorio
+p95_ms=1.452
+p50_ms=0.923
+errores=0
+single_autoridad=[Single] IsServer=True IsClient=False HasStateAuthority=True HasInputAuthority=True IsResimulation=False
+photon=<color=#144078>[Fusion]</color> [Single] [StartGame] SDK: 2.1.4, CloudConnectionLostMode=MoveSessionToNewRoom, [StartGameArgs: GameMode=Single, SessionName=fracture-single-local, IsVisible=, IsOpen=, Address=, CustomPublicAddress=, SessionProperties=, CustomSTUNServer=, AuthValues=, CustomPhotonAppSettings=, SessionNameGenerator=, ObjectProvider=, SceneManager=FusionRunner_Single (Fusion.NetworkSceneManagerDefault), PlayerCount=1, Scene=, DisableNATPunchthrough=False, DisableRelayFallback=False, DisableServerOffCloudShutdown=False, CustomCallbackInterfaces=, ConnectionToken=, CustomLobbyName=, EnableClientSessionCreation=, HostMigrationToken=, StartGameCancellationToken=System.Threading.CancellationToken, UseCachedRegions=, MatchmakingMode=]
+sockets=

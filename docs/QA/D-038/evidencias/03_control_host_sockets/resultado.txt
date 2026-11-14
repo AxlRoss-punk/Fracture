@@ -1,0 +1,1 @@
+control Host: playing=True udp=2 tcp=3 (método de sockets válido; Single y Offline: 0)

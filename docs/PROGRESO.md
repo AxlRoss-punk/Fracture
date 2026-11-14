@@ -4,7 +4,7 @@
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-14  
 **Estado real:** **MVP F0–F4 cerrado (38/38)** el 2026-11-14: F4-06 aprobada 10/10 (demostración humana en 1P y en dos laptops con el paquete de respaldo) y F4-07 completada. Respaldo (D-039, p. 10, no se sobrescribe): `Builds/Fracture_MVP_Respaldo_02f8517.zip` (39,9 MB, SHA-256 `2756218C15D306D0B6CD5024528374D91EEE5D161625D276384946EA13AD25C4`, commit `02f8517`, código de `915f6f0`). Campaña de 3 niveles (D-039) sin empezar.  
-**Siguiente tarea:** prueba corta de Fusion Single (D-038/D-039, 16-nov; decisión hasta el 18-nov), en su propio chat.  
+**Siguiente tarea:** campaña N1 «El Experimento» (D-039), en su propio chat. Fusion Single decidido el 2026-11-14 (**D-041**: se mantienen las dos composiciones; prototipo en la rama `claude/D038-single-prueba`, sin integrar).  
 **Bloqueos:** ninguno. Pendiente en otro chat: GDD v1.1, `CLAUDE.md`, `AGENTS.md` y `CAMPANA_F5.md` con el alcance de D-039.
 
 ## Resumen de avance
@@ -108,6 +108,7 @@
 | 2026-11-14 | F4-06 (demostración) | Usuario (1P y dos laptops) + Claude (guion y acta) | `docs/QA/F4/ACTA_F4-06.md` | 10/10 Aprobado («Todo Sí»); sin latencia ni logs de esa partida | Completado | este |
 | 2026-11-14 | F4-07 (cierre del MVP) + F2-07, F3-02..F3-06 | Claude (registros) + Codex (revisión) | Checklist `.md`/`.docx` (38/38), PROGRESO, actas F2-07 (P-28) y F4-06 | Coherencia GDD v1.0 / MVP / checklist / PROGRESO; revisión de Codex | Completado | este |
 | 2026-11-14 | D-040 + 2.ª revisión de Codex | Claude y Codex (posturas) + usuario (aprueba la de Claude) | `docs/DECISIONES.md` D-040; `tools/Measure-NetFps.ps1` corregido; host 2P repetido con 2/2 antes de medir | Host 788,6 / 793,1 FPS, 0 errores | Completado | este |
+| 2026-11-14 | D-038 prueba corta de Fusion Single (rama `claude/D038-single-prueba`) | Codex (tolerancias, prototipo, arnés, revisión) + Claude (integración, Unity, mediciones, acta) | `GameMode.Single` tras `-fracture-single` (Offline por defecto); arnés de ciclos y de equivalencia; `tools/Measure-SingleD038.ps1`, `tools/Compare-Equiv.ps1` | EditMode 1084/1084; 0 errores; 0 sockets; ≥820 FPS; entrada +0,85 s; ciclos limpios; equivalencia 239 PASA/0 FALLA/8 conocidas; **p95 111–112 % (> 110 %)**; acta `docs/QA/D-038/ACTA_D-038_SINGLE.md` | Decisión cerrada: el usuario elige (a), **D-041** (se mantienen las dos composiciones); recorrido continuo no realizado, pendiente si se retoma la migración | rama |
 
 ## Mapa de responsables (F0-06)
 Detalle completo y contratos en `docs/CONTRATOS.md` (§2 y §10). Ejecutores según D-015: Claude opera el Editor, integra y mantiene registros; Codex implementa `.cs` delegados en su worktree.
