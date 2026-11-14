@@ -49,6 +49,14 @@ namespace Fracture.Networking.FusionAdapter
                 _controller.enabled = false;
                 return;
             }
+            // Spawned ya recibe la pose de Runner.Spawn, tanto con catálogo como en el banco sin layout.
+            // Cada reinicio global crea otra instancia y pasa por aquí. Nunca recolocar un proxy tardío.
+            if (HasStateAuthority && !_controller.InitializeNavigation(new Pose(transform.position, transform.rotation), externalPosePresentation: true))
+            {
+                Debug.LogError("[Red] No se pudo situar el agente del Centinela " + CatalogId + " en su NavMesh de aparición.", this);
+                _controller.enabled = false;
+                return;
+            }
             _presenter = GetComponent<SentinelStatePresenter>();
             if (_presenter != null) _presenter.SetState((SentinelState)State);
             All.Add(_controller);
@@ -98,6 +106,19 @@ namespace Fracture.Networking.FusionAdapter
             _nextReport = Time.unscaledTime + 1f;
             Debug.Log("[Centinela " + CatalogId + "] " + (HasStateAuthority ? "host" : "cliente") + " pos " + transform.position.ToString("F2")
                 + " estado " + (SentinelState)State);
+            if (!HasStateAuthority) return;
+            NavMeshAgent agent = GetComponent<NavMeshAgent>();
+            bool navigating = agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh;
+            // Solo QA: distinguir avance del agente, pose interpolada y estrangulamiento del reloj de Unity.
+            Debug.Log("[Navegacion " + CatalogId + "] tick=" + Runner.Tick.Raw + " frame=" + Time.frameCount
+                + " unityTime=" + Time.timeAsDouble.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                + " unscaled=" + Time.unscaledTimeAsDouble.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                + " dt=" + Time.deltaTime.ToString("F4", System.Globalization.CultureInfo.InvariantCulture)
+                + " foco=" + Application.isFocused + " cinematico=" + GetComponent<Rigidbody>().isKinematic
+                + " nav=" + navigating + (navigating ? " detenido=" + agent.isStopped
+                    + " speed=" + agent.speed.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+                    + " velocity=" + agent.velocity.magnitude.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+                    + " next=" + agent.nextPosition.ToString("F2") : ""));
         }
 
         private readonly List<Transform> _valid = new List<Transform>();

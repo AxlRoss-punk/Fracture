@@ -69,6 +69,7 @@ namespace Fracture.AI
         {
             if (!isActiveAndEnabled || _brain == null || _neutralized) return false;
             if (_manipulated) return !_body.isKinematic;
+            SynchronizeNavigationPose();
             SentinelState previous = State;
             _agent.enabled = false;
             _body.isKinematic = false;
@@ -88,6 +89,7 @@ namespace Fracture.AI
         {
             if (!isActiveAndEnabled || _brain == null || _neutralized || step.DeltaTime <= 0f
                 || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime))) return;
+            SynchronizeNavigationPose();
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
@@ -199,6 +201,48 @@ namespace Fracture.AI
             _initialRotation = initialPose.rotation;
             _destinationApplied = false;
             return true;
+        }
+
+        /// <summary>
+        /// El host llama tras aplicar la pose de aparición y antes de simular. Instanciar un prefab activo
+        /// puede registrar el agente en otra posición: mover solo Transform no recoloca su simulación.
+        /// ConfigureWorld sigue siendo solo configuración, también para clientes que entran tarde.
+        /// </summary>
+        public bool InitializeNavigation(in Pose initialPose, bool externalPosePresentation = false)
+        {
+            if (!isActiveAndEnabled || _brain == null || _hasStep || _manipulated || _neutralized) return false;
+            _agent.enabled = false;
+            // En red Render interpola Transform también en el host cinemático. El agente debe conservar
+            // su posición simulada independiente; el conductor la copia antes de percepción/captura.
+            _agent.updatePosition = !externalPosePresentation;
+            _body.position = initialPose.position;
+            _body.rotation = initialPose.rotation;
+            transform.SetPositionAndRotation(initialPose.position, initialPose.rotation);
+            _agent.enabled = true;
+            if (!_agent.Warp(initialPose.position))
+            {
+                _agent.enabled = false;
+                return false;
+            }
+            // Warp puede ajustar la altura al NavMesh; PhysX debe comenzar en esa misma pose.
+            _body.position = _agent.nextPosition;
+            _body.rotation = initialPose.rotation;
+            transform.SetPositionAndRotation(_agent.nextPosition, initialPose.rotation);
+            _initialPosition = initialPose.position;
+            _initialRotation = initialPose.rotation;
+            _destinationApplied = false;
+            return true;
+        }
+
+        private void SynchronizeNavigationPose()
+        {
+            if (_manipulated || _neutralized || !_body.isKinematic || _agent.updatePosition
+                || !_agent.isActiveAndEnabled || !_agent.isOnNavMesh) return;
+            Vector3 position = _agent.nextPosition;
+            Quaternion rotation = transform.rotation;
+            _body.position = position;
+            _body.rotation = rotation;
+            transform.SetPositionAndRotation(position, rotation);
         }
 
         public void SetTargetAvailable(Transform target, bool available)
