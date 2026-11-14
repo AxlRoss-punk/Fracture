@@ -3,13 +3,13 @@
 **GDD referenciado:** v1.0 (`docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx`)  
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-14  
-**Estado real:** **MVP F0–F4 cerrado (38/38)** el 2026-11-14: F4-06 aprobada 10/10 (demostración humana en 1P y en dos laptops con el paquete de respaldo) y F4-07 completada. Respaldo (D-039, p. 10, no se sobrescribe): `Builds/Fracture_MVP_Respaldo_02f8517.zip` (39,9 MB, SHA-256 `2756218C15D306D0B6CD5024528374D91EEE5D161625D276384946EA13AD25C4`, commit `02f8517`, código de `915f6f0`). Campaña de 3 niveles (D-039) sin empezar.  
-**Siguiente tarea:** campaña N1 «El Experimento» (D-039), en su propio chat. Fusion Single decidido el 2026-11-14 (**D-041**: se mantienen las dos composiciones; prototipo en la rama `claude/D038-single-prueba`, sin integrar).  
-**Bloqueos:** ninguno. Pendiente en otro chat: GDD v1.1, `CLAUDE.md`, `AGENTS.md` y `CAMPANA_F5.md` con el alcance de D-039.
+**Estado real:** **MVP F0–F4 cerrado (38/38)** el 2026-11-14: F4-06 aprobada 10/10 (demostración humana en 1P y en dos laptops con el paquete de respaldo) y F4-07 completada. Respaldo (D-039, p. 10, no se sobrescribe): `Builds/Fracture_MVP_Respaldo_02f8517.zip` (39,9 MB, SHA-256 `2756218C15D306D0B6CD5024528374D91EEE5D161625D276384946EA13AD25C4`, commit `02f8517`, código de `915f6f0`). Campaña de 3 niveles (D-039) empezada: N1 en la rama `claude/F5-N1`.  
+**Siguiente tarea:** lote 14–20 nov aprobado (D-027, D-042; `docs/LevelDesign/F5-N1_LOTE_PROPUESTO.md`), rama `claude/F5-N1`. Hecho: diseño de N1 (Codex, revisado), D-042 (2 Centinelas), escena `Campana/N1_Experimento` (F5-1.a/b/c), varios Centinelas en ambas composiciones (EditMode 1061/1061; 2 procesos: 2 Centinelas en host y cliente). En curso: Codex corrige dos defectos de red **previos al MVP** (el Centinela salta al origen al aparecer y patrulla a ≈0,25 m/s en el host). Falta: F5-1.d, arnés, recorridos 1P/2P, regresión, magnetismo y documentos de D-039.  
+**Bloqueos:** ninguno. Pendiente (fila 1 del lote, Codex): GDD v1.1, `CLAUDE.md`, `AGENTS.md`, `CAMPANA_F5.md` y checklist F5 con el alcance de D-039.
 
 ## Resumen de avance
 - MVP (F0–F4): 38/38 tareas completadas (2026-11-14).
-- Campaña ampliada (F5): 0 tareas completadas.
+- Campaña ampliada (F5): 0 completadas; N1 en curso (F5-1.a/b/c en pruebas, 2026-11-14, Claude; código D-042 de Codex).
 - Último commit comprobado: ver la columna Commit de la bitácora (F1-07 integrado en `main`).
 
 ## Punto de retorno (2026-11-10, el usuario puede cambiar de cuenta de Claude)
