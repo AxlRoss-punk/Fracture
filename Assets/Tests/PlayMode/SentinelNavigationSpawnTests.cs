@@ -143,8 +143,16 @@ namespace Fracture.Tests.PlayMode
                 yield return WaitForAgentAtProviderOrigin(controller);
                 var agent = controller.GetComponent<NavMeshAgent>();
                 var body = controller.GetComponent<Rigidbody>();
-                // Como Runner.Spawn: se mueve el Transform después de activar el prefab.
+                // En PlayMode updatePosition=true sigue al Transform y no reproduce el desfase de Fusion.
+                // Desacoplar como en el host fuerza el estado previo; InitializeNavigation debe corregirlo
+                // y establecer después la modalidad de presentación solicitada en ambos casos.
+                agent.updatePosition = false;
+                Vector3 providerPosition = agent.nextPosition;
+                body.position = spawn.position;
+                body.rotation = spawn.rotation;
                 controller.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+                Assert.That(Vector3.Distance(agent.nextPosition, providerPosition), Is.LessThan(0.001f),
+                    "Recolocar el cuerpo y el Transform debe conservar la posición interna del proveedor.");
                 Assert.That(Vector3.Distance(agent.nextPosition, spawn.position), Is.GreaterThan(1f),
                     "La prueba debe reproducir una posición interna distinta antes de corregirla.");
                 Assert.That(controller.InitializeNavigation(spawn, externalPresentation), Is.True);
