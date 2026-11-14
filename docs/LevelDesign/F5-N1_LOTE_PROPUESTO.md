@@ -1,4 +1,4 @@
-# Lote propuesto 14–20 nov (F5, N1 + prototipo del magnetismo) — pendiente de aprobación del usuario (D-027)
+# Lote propuesto 14–20 nov (F5, N1 + prototipo del magnetismo) — aprobado 2026-11-14 (D-027, D-042)
 
 Rama de Claude `claude/F5-N1`; Codex en `codex/F5-<ID>-...`. Diseño base: `F5-N1_DISENO.md` (Codex, revisado por Claude). Integración a `main` por unidad revisada por Codex y probada en Unity (D-019/D-027).
 
@@ -16,4 +16,4 @@ Rama de Claude `claude/F5-N1`; Codex en `codex/F5-<ID>-...`. Diseño base: `F5-N
 | 10 | F5-1.h | Prueba manual del usuario sin guía: N1 en 1P y en dos laptops | Usuario | 8 | Acta corta; orientación, duración y bloqueos |
 
 Control del 20-nov (D-039 p. 8): filas 2–8 y 9 en prueba; la 10 al cierre del nivel. Fuera del lote: transición N1→N2 y progreso (P-023, 21–27 nov), objetivos genéricos (P-020, con el diseño de N2).
-Decisiones que necesitan al usuario antes de construir: P-024 (uno o dos Centinelas en N1).
+**Aprobado por el usuario el 2026-11-14** con dos Centinelas (D-042).
