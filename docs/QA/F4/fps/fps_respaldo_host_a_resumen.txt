@@ -1,0 +1,1 @@
+etiqueta=respaldo_host_a escena=Mision_Laboratorio N=40135 duracion_s=60.001 fps_medio=668.9 peor_ms=28.48 fps_min=35.1 p99_ms=10.12 frames_mas_20ms=3 perdidas_foco=0 valida=si vsync=0 target=-1 resolucion=1280x720 foco_inicial=si cambios_escena=0 escena_inicial=Mision_Laboratorio

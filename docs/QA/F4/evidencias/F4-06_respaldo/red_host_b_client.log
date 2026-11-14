@@ -1,0 +1,82 @@
+Mono path[0] = '<scratch>/zip_test/Fracture_Data/Managed'
+Mono config path = '<scratch>/zip_test/MonoBleedingEdge/etc'
+CodeReloadManager initialized
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.5.6f1 (0e0577a1a2ac)
+[Subsystems] Discovering subsystems at path <scratch>/zip_test/Fracture_Data/UnitySubsystems
+[D3D12 Device Filter] Vendor Name: NVIDIA
+[D3D12 Device Filter] Device Name: NVIDIA GeForce RTX 5060 Laptop GPU
+[D3D12 Device Filter] Driver Version: 32.0.15.9215
+[D3D12 Device Filter] Feature Level: 12.2
+[D3D12 Device Filter] Graphics Memory: 7899 MB
+[D3D12 Device Filter] Processor Count: 28
+[D3D12 Device Filter] Device Type: Discrete
+GfxDevice: creating device client; kGfxThreadingModeSplitJobs
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        NVIDIA GeForce RTX 5060 Laptop GPU (ID=0x2d19)
+    Vendor:          NVIDIA
+    VRAM:            7899 MB
+    App VRAM Budget: 7131 MB
+    Driver:          32.0.15.9215
+Begin MonoManager ReloadAssembly
+- Finished resetting the current domain, in  0.071 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+<RI> Initializing input.
+Using Windows.Gaming.Input
+UnloadTime: 2.469100 ms
+Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 4.228600 ms
+[Modo] Network
+Unloading 14 unused Assets to reduce memory usage. Loaded Objects now: 2316.
+Total: 2.581900 ms (FindLiveObjects: 0.108300 ms CreateObjectMapping: 0.522100 ms MarkObjects: 1.927300 ms  DeleteObjects: 0.023600 ms)
+... [extracto: solo líneas Sesión/Latencia/FPS/Habilidad/Red/Mision/Vida/Modo/errores; el resto ([Mundo], [Caja], [HUD], [Centinela]) se omite por tamaño] ...
+[Modo] Network
+[Sesión] Joining · Client · «f406-8b61d98318» · jugadores 0/2
+[Sesión] Playing · Client · «f406-8b61d98318» · jugadores 2/2
+[Latencia] cliente jugador 2 RTT 100 ms (mín 100 · medio 100 · máx 100 · 1 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 1 muestras) · conexión None
+[Red] Avatar remoto visible (jugador [Player:1])
+[Red] Avatar local creado (jugador [Player:2])
+[Vida] cliente jugador [Player:1] activo en (3.0, 1.1, -14.0)
+[Vida] cliente jugador [Player:2] activo en (5.0, 1.1, -14.0)
+[Mision] cliente rev 0 | A 0,0 | B 0,0 | salida cerrada | victoria false | reinicios 0
+[Latencia] cliente jugador 2 RTT 15 ms (mín 5 · medio 30 · máx 100 · 6 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 6 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 1 ms (mín 1 · medio 21 · máx 100 · 10 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 10 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 28 ms (mín 1 · medio 24 · máx 100 · 15 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 15 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 28 ms (mín 1 · medio 25 · máx 100 · 20 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 20 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 27 ms (mín 1 · medio 25 · máx 100 · 25 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 25 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 27 ms (mín 1 · medio 25 · máx 100 · 30 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 30 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 27 ms (mín 1 · medio 25 · máx 100 · 35 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 35 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 26 ms (mín 1 · medio 25 · máx 100 · 40 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 40 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 27 ms (mín 1 · medio 26 · máx 100 · 45 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 45 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 7 ms (mín 1 · medio 24 · máx 100 · 50 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 50 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 6 ms (mín 1 · medio 22 · máx 100 · 55 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 55 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 6 ms (mín 1 · medio 21 · máx 100 · 60 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 60 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 7 ms (mín 1 · medio 20 · máx 100 · 65 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 65 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 8 ms (mín 1 · medio 19 · máx 100 · 70 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 70 muestras) · conexión None
+[Latencia] cliente jugador 2 RTT 7 ms (mín 1 · medio 18 · máx 100 · 75 muestras) · conexión None
+[Latencia] cliente jugador 1 RTT 0 ms (mín 0 · medio 0 · máx 0 · 75 muestras) · conexión None
+[Habilidad] total: 0
