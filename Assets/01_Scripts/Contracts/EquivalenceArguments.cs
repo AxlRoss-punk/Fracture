@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+
+namespace Fracture.QA
+{
+    /// <summary>No consume SessionLaunch ni activa QA por argumentos de sesión.</summary>
+    public sealed class EquivalenceArguments
+    {
+        public string Scenario { get; private set; }
+        public string PeerScenario { get; private set; } = "Quieto";
+        public string Output { get; private set; }
+        public string Run { get; private set; } = "n1";
+        public bool Teleport { get; private set; }
+
+        public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
+        {
+            config = null; error = null;
+            if (args == null || Array.IndexOf(args, "-fracture-qa-run") < 0)
+            {
+                if (args != null && Array.Exists(args, a => a != null && a.StartsWith("-fracture-qa-", StringComparison.Ordinal)))
+                    error = "QA requiere -fracture-qa-run y -fracture-qa-out.";
+                return false;
+            }
+            var result = new EquivalenceArguments();
+            var seen = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < args.Length; ++i)
+            {
+                string key = args[i];
+                if (key == null || !key.StartsWith("-fracture-qa-", StringComparison.Ordinal)) continue;
+                if (!seen.Add(key)) { error = "Argumento QA duplicado: " + key; return false; }
+                if (key == "-fracture-qa-teleport") { result.Teleport = true; continue; }
+                if (key != "-fracture-qa-run" && key != "-fracture-qa-out" && key != "-fracture-qa-id"
+                    && key != "-fracture-qa-peer-run") { error = "Argumento QA desconocido: " + key; return false; }
+                if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("-", StringComparison.Ordinal))
+                { error = "Falta valor: " + key; return false; }
+                if (key == "-fracture-qa-run") result.Scenario = args[i];
+                else if (key == "-fracture-qa-peer-run") result.PeerScenario = args[i];
+                else if (key == "-fracture-qa-out") result.Output = args[i];
+                else result.Run = args[i];
+            }
+            if (!EquivalenceSequence.IsScenario(result.Scenario) || !EquivalenceSequence.IsScenario(result.PeerScenario))
+            { error = "Guion QA desconocido."; return false; }
+            if (string.IsNullOrWhiteSpace(result.Output)) { error = "Falta -fracture-qa-out."; return false; }
+            if (result.Run.Length == 0 || result.Run.Length > 80 || Array.Exists(result.Run.ToCharArray(), c => !char.IsLetterOrDigit(c) && c != '-' && c != '_'))
+            { error = "QA id admite letras, dígitos, guion y subrayado (1..80)."; return false; }
+            try { result.Output = Path.GetFullPath(result.Output); }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            { error = "Carpeta QA inválida."; return false; }
+            config = result;
+            return true;
+        }
+    }
+}

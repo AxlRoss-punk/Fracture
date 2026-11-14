@@ -34,7 +34,8 @@ namespace Fracture.Gameplay
         private InputAction _retryAction;
         private bool _gameplayEnabled = true;
         public bool HasRetryBinding => Valid(_retry, "Retry", "Button");
-        public bool RetryHeld => enabled && gameObject.activeInHierarchy && _focused && _retryAction != null && _retryAction.IsPressed();
+        public bool RetryHeld => enabled && gameObject.activeInHierarchy && (_scriptedInput != null
+            ? _scriptedRetry : _focused && _retryAction != null && _retryAction.IsPressed());
         private ulong _producedAbilities, _consumedAbilities;
         private bool _focused;
         private bool _discardLook;
@@ -49,10 +50,25 @@ namespace Fracture.Gameplay
             _consumedMagneticResets = _producedMagneticResets;
         }
         public Vector2 Orientation { get; private set; }
+        private IScriptedPlayerInput _scriptedInput;
+        private bool _scriptedRetry;
+
+        /// <summary>QA explícito. No serializado; null conserva la ruta de dispositivos íntegra.</summary>
+        public IScriptedPlayerInput ScriptedInput
+        {
+            get => _scriptedInput;
+            set
+            {
+                DiscardPendingActions();
+                _scriptedRetry = false;
+                _scriptedInput = value;
+            }
+        }
 
         private void Awake()
         {
             Orientation = new Vector2(transform.eulerAngles.y, 0f);
+            _scriptedInput = SimulationInstrumentation.BootInput;
         }
 
         private void OnEnable()
@@ -112,9 +128,10 @@ namespace Fracture.Gameplay
             return action;
         }
 
-        private bool Capturing => isActiveAndEnabled && _focused && _gameplayEnabled
+        private bool Capturing => _scriptedInput == null && isActiveAndEnabled && _focused && _gameplayEnabled
             && Cursor.lockState == CursorLockMode.Locked && _moveAction != null;
-        public bool IsCapturing => Capturing;
+        public bool IsCapturing => _scriptedInput != null
+            ? isActiveAndEnabled && _gameplayEnabled : Capturing;
 
         private void OnJump(InputAction.CallbackContext context)
         {
@@ -151,6 +168,7 @@ namespace Fracture.Gameplay
 
         private void Update()
         {
+            if (_scriptedInput != null) return;
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 SetCursorCaptured(false);
             else if (_gameplayEnabled && _focused && Cursor.lockState != CursorLockMode.Locked
@@ -210,6 +228,22 @@ namespace Fracture.Gameplay
         {
             if (SelectedPolarity != sign) { SelectedPolarity = sign; MagneticPolarityChanged?.Invoke(sign); }
             _selection.SelectMagnetism();
+        }
+
+        /// <summary>Ambos conductores suministran su paso. Sin guion no cambia ni el frame ni los flancos.</summary>
+        public PlayerInputFrame ConsumeFrame(in SimulationStep step)
+        {
+            if (_scriptedInput == null) return ConsumeFrame();
+            if (!isActiveAndEnabled) return default;
+            PlayerInputFrame frame = _scriptedInput.Sample(step);
+            Orientation = new Vector2(frame.Yaw, frame.Pitch);
+            if (frame.SelectedAbility == AbilityKind.Gravity) _selection.SelectNext();
+            else _selection.SelectPrevious();
+            _scriptedRetry = frame.RetryHeld;
+            // R sigue operativa en derribo/victoria. Los demás controles respetan el bloqueo del juego.
+            return _gameplayEnabled ? frame : new PlayerInputFrame(Vector2.zero, frame.Yaw, frame.Pitch,
+                false, false, frame.JumpSequence, abilitySequence: frame.AbilitySequence,
+                selectedAbility: frame.SelectedAbility, retryHeld: frame.RetryHeld);
         }
 
         public void SetGameplayEnabled(bool active, bool releaseCursor = false, bool captureCursor = false)

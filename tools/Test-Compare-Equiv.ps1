@@ -1,0 +1,123 @@
+param([string]$ToolsDirectory=$PSScriptRoot)
+# Fixtures sinteticas: prueban la herramienta; nunca son evidencia de Unity ni cambian ExecutionPolicy.
+$ErrorActionPreference='Stop'
+. ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $ToolsDirectory 'Compare-Equiv.ps1')))) -LibraryOnly
+$checks=[pscustomobject]@{Count=0}
+function Assert-Equal($Actual,$Expected,$Message) {
+    if ($Actual -cne $Expected) { throw "$Message`: esperado=$Expected; obtenido=$Actual" }
+    $checks.Count++
+}
+function Synthetic([string]$Role) {
+    $rows=[Collections.Generic.List[object]]::new()
+    function Add($Time,$Event,$Actor='',$Target='',$Value='',$Detail='',$Type='event') {
+        $rows.Add([pscustomobject]@{schema='1';run='test';scenario='T2';peer='Quieto';role=$Role;scene='N1_Experimento';
+            seq='0';epoch='0';t="$Time";tick="$([math]::Round(50*$Time))";dt='0.02';type=$Type;event=$Event;
+            actor=$Actor;target=$Target;value=$Value;x='0';y='0';z='0';detail=$Detail})
+    }
+    Add 0 'run_start' '' '' '1' 'teleport=False;duration=59'
+    Add 0 'epoch_start' '' '' '0'
+    Add 0 'initial_objective' '' 'A' '0'; Add 0 'initial_objective' '' 'B' '0'
+    Add 0 'initial_victory' '' '' '0'; Add 0 'initial_downed' 'local' '' '0'
+    Add 0 'initial_neutralized' '' 'S1' '0'; Add 0 'initial_neutralized' '' 'S2' '0'
+    foreach ($id in 1..5) { Add 0 'body_pose' '' "C$id" '' '' 'pose' }
+    $height='2'; $radius='.5'; if ($Role -eq 'Offline') {$height='1.8';$radius='.35'}
+    Add 0 'capsule_height' 'local' '' $height; Add 0 'capsule_radius' 'local' '' $radius
+    Add .1 'frame' '' '' '50' 'focus=1;wall=100' 'frame'
+    foreach ($t in @(1,2)) {
+        Add $t 'input_submitted' 'local' '' 'Push' 'move=0;1;yaw=0;pitch=0;fire=0;jump=0;E=1;R=0'
+        if ($Role -ne 'Cliente') { Add $t 'input_consumed' 'local' '' 'Push' 'move=0;1;yaw=0;pitch=0;fire=0;jump=0;E=1;R=0' }
+    }
+    Add 20 'objective' '' 'B' '1'; Add 40 'objective' '' 'A' '1'; Add 55 'victory' '' '' '1'
+    Add 58.9 'frame' '' '' '50' 'focus=1;wall=158.8' 'frame'
+    Add 59 'run_end' '' '' '1'
+    $seq=0; foreach ($r in $rows) { ++$seq; $r.seq=[string]$seq; $r }
+}
+function Status($A,$B,$Metric,$Ra='Offline',$Rb='Host') {
+    $row=@(Compare-EquivData $A $B $Ra $Rb | Where-Object Magnitud -eq $Metric)
+    if (!$row.Count) { throw "Falta fila $Metric" }; $row[0].Resultado
+}
+$a=@(Synthetic 'Offline'); $b=@(Synthetic 'Host'); $c=@(Synthetic 'Cliente')
+Assert-Equal (Test-EquivData $a 'Offline') '' 'fixture valida'
+Assert-Equal (Status $a $b 'hitos_Offline') 'PASA' 'hitos observados'
+Assert-Equal (Status $a $b 'secuencia_eventos') 'PASA' 'secuencia ordenada'
+Assert-Equal (Status $a $b 'capsule_height') 'CONOCIDA' 'capsula D-041'
+Assert-Equal (Status $b $c 'capsule_height' 'Host' 'Cliente') 'PASA' 'misma capsula red'
+Assert-Equal (Status $a $b 'neutralized_cause') 'SIN EVIDENCIA' 'causa ausente no inventada'
+Assert-Equal (Status $a $b 'T9') 'SIN EVIDENCIA' 'dos comandos requiere ensayo dedicado'
+Assert-Equal (Merge-EquivStatus @('PASA','CONOCIDA','SIN EVIDENCIA')) 'SIN EVIDENCIA' 'ausencia prevalece'
+Assert-Equal (Merge-EquivStatus @('SIN EVIDENCIA','FALLA')) 'FALLA' 'fallo no desaparece'
+Assert-Equal (Status @() @() 'integridad') 'SIN EVIDENCIA' 'vacio'
+$bad=@(Synthetic 'Host'); $bad[-1].event='abort'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'abortada'
+$bad=@(Synthetic 'Host'); $bad=$bad[0..($bad.Length-2)]
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'truncada'
+$bad=@(Synthetic 'Host'); $bad[1].t='NaN'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'NaN'
+$bad=@(Synthetic 'Host'); $bad[1].dt='Infinity'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'Infinity'
+$bad=@(Synthetic 'Host'); $bad[1].seq='1'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'seq duplicada'
+$bad=@(Synthetic 'Host'); $bad[1].role='Cliente'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'rol mezclado'
+$bad=@(Synthetic 'Host'); $bad[1].scene='Mision_Laboratorio'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'escena distinta'
+$bad=@(Synthetic 'Host'); foreach ($r in $bad) {$r.run='otra'}
+Assert-Equal (Status $a $bad 'identidad') 'SIN EVIDENCIA' 'run distinto'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'capsule_height').value='3'
+Assert-Equal (Status $a $bad 'capsule_height') 'FALLA' 'no ampliar conocida'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'A' }).t='40.3'
+Assert-Equal (Status $a $bad 'secuencia_eventos') 'FALLA' 'fuera de tolerancia de tiempo'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'B' }).target='A'
+Assert-Equal (Status $a $bad 'hitos_Host') 'FALLA' 'orden B antes A'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'B' }).event='omitido'
+Assert-Equal (Status $a $bad 'hitos_Host') 'SIN EVIDENCIA' 'hito ausente'
+Assert-Equal (Status $a $bad 'reglas_Host') 'FALLA' 'victoria sin B'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'capsule_radius').event='qa_teleport'
+Assert-Equal (Status $a $bad 'recorrido_continuo_Host') 'SIN EVIDENCIA' 'teleport no demuestra recorrido'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object type -eq 'frame' | Select-Object -First 1).value='0'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'FPS invalido'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'run_start').detail='duration=1'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'duracion falsa'
+$bad=@(Synthetic 'Host'); $input=@($bad | Where-Object event -eq 'input_submitted'); $input[1].tick=$input[0].tick
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'poll duplicado'
+$poseA=[pscustomobject]@{x='0';y='0';z='0'}
+$poseB=[pscustomobject]@{x='.1';y='.1';z='0'}
+Assert-Equal (Test-EquivPosition $poseA $poseB $true) 'CONOCIDA' 'pies de capsula heredados'
+Assert-Equal (Test-EquivPosition $poseA $poseB $false) 'FALLA' 'Host-Cliente no hereda diferencia de pies'
+$poseB.y='1'
+Assert-Equal (Test-EquivPosition $poseA $poseB $true) 'FALLA' 'pose grande no exenta'
+Assert-Equal (Test-EquivPosition $null $poseB $true) 'SIN EVIDENCIA' 'pose no asentada no aprueba'
+$frames=@(1..600 | ForEach-Object { [pscustomobject]@{type='frame';scenario='T12b';dt='.1';t=($_/10.0).ToString([Globalization.CultureInfo]::InvariantCulture);detail='focus=1'} })
+Assert-Equal ((Get-EquivFrames $frames) -split ':',2)[0] 'PASA' '60 segundos con foco'
+$frames[0].detail='focus=0'
+Assert-Equal ((Get-EquivFrames $frames) -split ':',2)[0] 'SIN EVIDENCIA' 'falta foco invalida ventana'
+$netA=@(Synthetic 'Host'); $netB=@(Synthetic 'Cliente')
+($netB | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'A' }).tick='2025'
+Assert-Equal (Status $netA $netB 'secuencia_eventos' 'Host' 'Cliente') 'PASA' '0.5 s observacion de red'
+($netB | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'A' }).tick='2030'
+Assert-Equal (Status $netA $netB 'secuencia_eventos' 'Host' 'Cliente') 'FALLA' 'red fuera de tolerancia'
+$bad=@(Synthetic 'Host'); foreach ($row in $bad) { $row.peer='desconocido' }
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'guion remoto desconocido'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'run_end').value='0'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'fin no confirmado'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'input_consumed' | Select-Object -First 1).event='omitido'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'sin consumo suficiente'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'capsule_radius').value='NaN'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'NaN en metrica tambien invalida CSV'
+# CSV real con coma, comillas y salto de linea; importar no rompe las columnas.
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('fracture-equiv-'+[guid]::NewGuid().ToString('N')+'.csv')
+try {
+    $a[0].detail="teleport=False;duration=59;texto=coma, comillas `"x`"`nsalto"
+    $a | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+    $read=@(Import-Equiv $temp)
+    Assert-Equal $read[0].detail $a[0].detail 'CSV escape roundtrip'
+    Assert-Equal (Test-EquivData $read 'Offline') '' 'CSV importado valido'
+    [IO.File]::WriteAllText($temp,"columna,columna`n1,2")
+    $invalid=@(Import-Equiv $temp)
+    Assert-Equal ([bool](Test-EquivData $invalid 'Offline')) $true 'CSV ilegible conserva falta de evidencia'
+} finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
+$source=Join-Path (Split-Path -Parent $ToolsDirectory) 'Assets/01_Scripts/Contracts/EquivalenceSequence.cs'
+$block=[regex]::Match([IO.File]::ReadAllText($source),'Cases = \{(.*?)\}').Groups[1].Value
+$cases=@([regex]::Matches($block,'"([^"]+)"') | ForEach-Object {$_.Groups[1].Value})
+Assert-Equal (@(Compare-Object $cases $script:EquivCases).Count) 0 'catalogo C# y comparador iguales'
+"PASA: $($checks.Count) comprobaciones sinteticas; sin evidencia de Unity."

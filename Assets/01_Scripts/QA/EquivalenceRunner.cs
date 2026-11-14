@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.Networking.FusionAdapter;
+using Fusion;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using LogType = UnityEngine.LogType;
+
+namespace Fracture.QA
+{
+    /// <summary>Solo nace por CLI explícita. Persiste a R Offline; nunca selecciona composición ni carga escenas.</summary>
+    public sealed class EquivalenceRunner : MonoBehaviour, ISimulationObserver, IScriptedPlayerInput
+    {
+        private EquivalenceArguments _config;
+        private EquivalenceInputSequence _source, _peer;
+        private EquivalenceWorld _world;
+        private EquivalenceCsv _csv;
+        private EquivalenceFusionProbe _probe;
+        private NetworkRunner _probeRunner;
+        private SimulationStep _step;
+        private bool _ready, _finished, _submitted;
+        private ulong _submittedTick;
+        private int _epoch;
+        private int _broadcastSequence;
+        private readonly HashSet<int> _authorityEvents = new HashSet<int>();
+        private float _nextBind, _lastFlush, _started, _bindStarted;
+        private readonly Dictionary<ulong, bool> _retry = new Dictionary<ulong, bool>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Boot()
+        {
+            if (!EquivalenceArguments.TryParse(Environment.GetCommandLineArgs(), out var config, out string error))
+            { if (error != null) Debug.LogError("[QA-N1] " + error); return; }
+            var go = new GameObject("QA-ARN-Campana");
+            DontDestroyOnLoad(go);
+            go.AddComponent<EquivalenceRunner>().Initialize(config);
+        }
+
+        private void Initialize(EquivalenceArguments config)
+        {
+            _config = config; _source = new EquivalenceInputSequence(config.Scenario,
+                EquivalenceSequence.Duration(config.PeerScenario) + 1);
+            _step = new SimulationStep(0, Time.fixedDeltaTime, 0);
+            _started = Time.realtimeSinceStartup;
+            _bindStarted = _started;
+            SimulationInstrumentation.BootInput = this;
+            SceneManager.sceneLoaded += SceneLoaded;
+            Application.logMessageReceived += Log;
+        }
+
+        private void SceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (_finished || _world == null) return;
+            Emit("epoch_end", "", "", "", Vector3.zero, "recarga_escena");
+            Emit("restart", "", "", (_epoch + 1).ToString(), Vector3.zero, "Offline");
+            _source.ResumeAfterRestart();
+            Detach(); ++_epoch; _submitted = false;
+        }
+
+        private void Update()
+        {
+            if (_config == null || _finished) return;
+            if (!_ready)
+            {
+                if (Time.realtimeSinceStartup - _bindStarted > 120) { Stop(false, "timeout_arranque_o_recarga"); return; }
+                if (Time.unscaledTime < _nextBind) return;
+                _nextBind = Time.unscaledTime + .2f;
+                if (SceneManager.GetActiveScene().name != "N1_Experimento") return;
+                TryBind();
+                return;
+            }
+            if (_world == null || !_world.Input || (_probeRunner && !_probeRunner.IsRunning))
+            { Stop(false, "composicion_perdida"); return; }
+            if (Time.unscaledTime - _lastFlush >= 1) { _csv.Flush(); _lastFlush = Time.unscaledTime; }
+            // Watchdog de pared separado del reloj de simulación: un runner sin ticks no bloquea el proceso QA.
+            if (Time.realtimeSinceStartup - _started > EquivalenceSequence.Duration(_config.Scenario) + 180)
+                Stop(false, "timeout_simulacion");
+        }
+
+        private void TryBind()
+        {
+            var world = new EquivalenceWorld(Emit);
+            try
+            {
+                if (!world.Bind()) { world.Dispose(); return; }
+                if (world.Runner && NetPlayer.All.Count < 2) { world.Dispose(); return; }
+                _world = world;
+                if (_csv == null)
+                {
+                    Directory.CreateDirectory(_config.Output);
+                    string file = Path.Combine(_config.Output, "equiv_" + _config.Run + "_" + world.Role + ".csv");
+                    _csv = new EquivalenceCsv(file, _config.Run, _config.Scenario, _config.PeerScenario,
+                        world.Role, SceneManager.GetActiveScene().name);
+                    Emit("run_start", "", "", "1", Vector3.zero, "teleport=" + _config.Teleport
+                        + ";duration=" + EquivalenceCsv.N(_config.Scenario == "Quieto"
+                            ? EquivalenceSequence.Duration(_config.PeerScenario) + 1 : EquivalenceSequence.Duration(_config.Scenario))
+                        + ";unity=" + Application.unityVersion + ";platform=" + Application.platform);
+                }
+                _ready = true;
+                world.Input.ScriptedInput = this;
+                SimulationInstrumentation.Observer = this;
+                SimulationInstrumentation.BootInput = this;
+                if (world.Runner)
+                {
+                    _probeRunner = world.Runner;
+                    _probe = _probeRunner.gameObject.AddComponent<EquivalenceFusionProbe>();
+                    _probeRunner.AddGlobal(_probe);
+                }
+                Emit("epoch_start", "", "", _epoch.ToString(), Vector3.zero, "");
+                var capsule = world.Player.GetComponent<CharacterController>();
+                Emit("capsule_height", "local", "", EquivalenceCsv.N(capsule.height), Vector3.zero, "");
+                Emit("capsule_radius", "local", "", EquivalenceCsv.N(capsule.radius), Vector3.zero, "");
+                world.Capture();
+                Debug.Log("[QA-N1] activo rol=" + world.Role + " guion=" + _config.Scenario + " salida=" + _config.Output);
+            }
+            catch (Exception error)
+            { world.Dispose(); Stop(false, "bind: " + error.GetType().Name + ": " + error.Message); }
+        }
+
+        public PlayerInputFrame Sample(in SimulationStep step)
+        {
+            if (!_ready || _finished) return default;
+            // OnInput de Fusion puede preceder BeforeTick; preparar aquí también es idempotente por etapa.
+            // El cliente solo orienta entrada. Las colocaciones de su avatar se hacen en el host con peer-run.
+            _step = step;
+            _world.Prepare(_source, step, _config.Teleport, place: false);
+            PlayerInputFrame frame = _source.Sample(step);
+            if (!_submitted || _submittedTick != step.Tick)
+            {
+                _submitted = true; _submittedTick = step.Tick;
+                WriteInput("input_submitted", frame, "local");
+            }
+            return frame;
+        }
+
+        public void BeforeStep(in SimulationStep step)
+        {
+            if (!_ready || _finished) return;
+            _step = step;
+            _world.RefreshServices();
+            _world.Prepare(_source, step, _config.Teleport);
+            if (_world.Runner && _world.Runner.IsServer && _peer != null)
+                foreach (var player in NetPlayer.All)
+                    if (player && player.Object && player.Object.IsValid && player.Runner == _world.Runner && !player.HasInputAuthority)
+                        _world.Prepare(_peer, step, _config.Teleport, player);
+        }
+
+        public void InputConsumed(in PlayerInputFrame input, in SimulationStep step, ulong player)
+        {
+            if (!_ready || _finished) return;
+            _step = step;
+            _world.Consumed(input, player);
+            string actor = _world.Actor(player);
+            // El reloj remoto empieza al recibir su primera entrada, no al cargar el host.
+            if (actor == "peer" && _peer == null)
+            {
+                _peer = new EquivalenceInputSequence(_config.PeerScenario);
+                _peer.Clock(step);
+                Emit("peer_epoch", "peer", "", "1", Vector3.zero, _config.PeerScenario);
+            }
+            WriteInput("input_consumed", input, actor);
+            if (input.AbilityPressed) Emit("ability_used", actor, "", input.SelectedAbility.ToString(), Vector3.zero, "entrada_recibida");
+            if (!_retry.TryGetValue(player, out bool previous) || previous != input.RetryHeld)
+            {
+                _retry[player] = input.RetryHeld;
+                Emit("retry", actor, "", input.RetryHeld ? "1" : "0", Vector3.zero, "entrada_recibida");
+            }
+        }
+
+        public void AfterStep(in SimulationStep step)
+        {
+            if (!_ready || _finished) return;
+            _step = step;
+            try
+            {
+                _source.Clock(step);
+                // El mundo antiguo puede desaparecer en este paso al procesar R Offline.
+                if (_world.Player && (_world.Avatar || _world.Director)) _world.Capture();
+                if (_source.Finished) Stop(true, "fin_guion;los_hitos_se_validan_en_comparador");
+                else if (_world.Avatar && NetMissionState.Current
+                    && NetMissionState.Current.RestartCount > (uint)_epoch)
+                {
+                    Emit("restart", "", "", NetMissionState.Current.RestartCount.ToString(), Vector3.zero, "Fusion");
+                    _source.ResumeAfterRestart();
+                    Detach(); ++_epoch; _submitted = false;
+                }
+            }
+            catch (Exception error) { Stop(false, "capture: " + error.GetType().Name + ": " + error.Message); }
+        }
+
+        private void LateUpdate()
+        {
+            if (!_ready || _finished || _csv == null || Time.unscaledDeltaTime <= 0) return;
+            _csv.Row(_epoch, _source.Time, _step.Tick, Time.unscaledDeltaTime, "frame", "frame", value: EquivalenceCsv.N(1d / Time.unscaledDeltaTime),
+                detail: "focus=" + (Application.isFocused ? "1" : "0") + ";wall=" + EquivalenceCsv.N(Time.realtimeSinceStartupAsDouble));
+        }
+
+        private void WriteInput(string name, PlayerInputFrame input, string actor)
+        {
+            Emit(name, actor, "", input.SelectedAbility.ToString(), Vector3.zero,
+                "move=" + EquivalenceCsv.N(input.Move.x) + ";" + EquivalenceCsv.N(input.Move.y)
+                + ";yaw=" + EquivalenceCsv.N(input.Yaw) + ";pitch=" + EquivalenceCsv.N(input.Pitch)
+                + ";fire=" + (input.AbilityPressed ? "1" : "0") + ";jump=" + (input.JumpPressed ? "1" : "0")
+                + ";E=" + (input.InteractHeld ? "1" : "0") + ";R=" + (input.RetryHeld ? "1" : "0"));
+        }
+
+        private void Emit(string name, string actor, string target, string value, Vector3 position, string detail)
+        {
+            if (_csv == null || _finished) return;
+            string type = name.EndsWith("_pose", StringComparison.Ordinal) ? "pose" : "event";
+            _csv.Row(_epoch, _source.Time, _step.Tick, _step.DeltaTime, type, name, actor, target,
+                value, position.x, position.y, position.z, detail);
+            if (_world != null && _world.Avatar && _world.Authority && NetMissionState.Current
+                && (name == "ability_result" || name == "ability_used" || name == "neutralized_cause" || name == "downed_cause"
+                    || name == "checkpoint" || name == "recovered" || name == "respawn_checkpoint" || name == "retry"))
+                Broadcast(name, actor, target, value, position, detail);
+            else if (_world != null && _world.Avatar && _world.Authority && NetMissionState.Current
+                && (name == "qa_teleport" || name == "qa_body_place" || name == "sentinel_transition"
+                    || name == "objective_confirmed" || name == "victory_confirmed"))
+                Broadcast(name, actor, target, value, position, detail);
+        }
+
+        private void Broadcast(string name, string actor, string target, string value, Vector3 position, string detail)
+        {
+                NetMissionState.Current.RPC_QaObservation(name, actor, target, value, position, detail,
+                    (int)_step.Tick, ++_broadcastSequence);
+        }
+
+        public void AuthorityEvent(string name, string actor, string target, string value,
+            Vector3 position, string detail, int sourceTick, int sequence)
+        {
+            if (!_ready || _finished || _world == null || _world.Authority || !_authorityEvents.Add(sequence)) return;
+            string localActor = actor == "local" ? "peer" : actor == "peer" ? "local" : actor;
+            Emit(name, localActor, target, value, position, detail + ";relay=host;source_tick=" + sourceTick
+                + ";source_seq=" + sequence + ";arrival_tick=" + _step.Tick);
+        }
+        private void Log(string message, string stack, LogType type)
+        {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                Emit("error", "", "", type.ToString(), Vector3.zero, message);
+        }
+        private void Stop(bool complete, string reason)
+        {
+            if (_finished) return;
+            Emit(complete ? "run_end" : "abort", "", "", complete ? "1" : "0", Vector3.zero, reason);
+            _finished = true; Detach();
+            _csv?.Dispose(); _csv = null;
+            SimulationInstrumentation.BootInput = null;
+            Debug.Log("[QA-N1] " + (complete ? "fin" : "SIN EVIDENCIA") + " " + reason);
+        }
+        private void Detach()
+        {
+            _ready = false;
+            _bindStarted = Time.realtimeSinceStartup;
+            if (ReferenceEquals(SimulationInstrumentation.Observer, this)) SimulationInstrumentation.Observer = null;
+            if (_world != null)
+            {
+                if (_world.Input && ReferenceEquals(_world.Input.ScriptedInput, this)) _world.Input.ScriptedInput = null;
+                _world.Dispose(); _world = null;
+            }
+            if (_probeRunner && _probeRunner.IsRunning && _probe) _probeRunner.RemoveGlobal(_probe);
+            if (_probe) Destroy(_probe);
+            _probe = null; _probeRunner = null;
+        }
+        private void OnDestroy()
+        {
+            if (_config == null) return;
+            Stop(false, "objeto_QA_destruido");
+            SceneManager.sceneLoaded -= SceneLoaded;
+            Application.logMessageReceived -= Log;
+            if (ReferenceEquals(SimulationInstrumentation.BootInput, this)) SimulationInstrumentation.BootInput = null;
+        }
+        private void OnApplicationQuit() { if (_config != null) Stop(false, "salida_antes_de_fin"); }
+    }
+}

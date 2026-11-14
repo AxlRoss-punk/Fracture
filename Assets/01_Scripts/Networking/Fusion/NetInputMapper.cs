@@ -9,6 +9,20 @@ namespace Fracture.Networking.FusionAdapter
         private bool _jump, _shot;
         private int _removals, _resets;
         private bool _removal, _reset;
+        private bool _scriptedCached, _scriptedCapturing;
+        private ulong _scriptedTick;
+        private NetPlayerInput _scriptedLast;
+
+        /// <summary>QA: un poll repetido no vuelve a encolar el mismo flanco en Pulse.</summary>
+        public NetPlayerInput MapScripted(PlayerInputFrame frame, bool capturing, ulong tick, int lifeGeneration)
+        {
+            if (_scriptedCached && _scriptedTick == tick && _scriptedCapturing == capturing
+                && _scriptedLast.LifeGeneration == lifeGeneration) return _scriptedLast;
+            _scriptedLast = Map(frame, capturing);
+            _scriptedLast.LifeGeneration = lifeGeneration;
+            _scriptedCached = true; _scriptedTick = tick; _scriptedCapturing = capturing;
+            return _scriptedLast;
+        }
 
         public NetPlayerInput Map(PlayerInputFrame frame, bool capturing)
         {
