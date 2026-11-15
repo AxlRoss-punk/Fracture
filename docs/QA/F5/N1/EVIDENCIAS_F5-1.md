@@ -1,0 +1,14 @@
+# F5-1 (N1) y F5-MAG — evidencias (registro corto, D-030)
+
+Rama `claude/F5-N1`; build `Builds/F5-N1/Fracture.exe` (N1, laboratorio y banco del magnetismo), 0 errores. Evidencia bruta en `Temp/QA-N1/` (no versionada).
+
+| Fecha | Prueba | Resultado | Notas |
+|---|---|---|---|
+| 2026-11-14 | EditMode (Unity) | **1152/1152** | 1063 previas + 61 magnetismo + 28 arnés |
+| 2026-11-14 | PlayMode (Unity, XML) | **11/11** | `TestResults.xml` 21:13 |
+| 2026-11-14 | Comparador sintético (`Test-Compare-Equiv.ps1`) | PASA 43/43 | Sin Unity |
+| 2026-11-14 | F5-MAG 1P en Play (`Pruebas/Sandbox_Magnetismo`, órdenes inyectadas) | PASA | Atracción 3,6→1,0 m; cupo 2/signo, 3.ª carga `ChargeLimit`; retirada libera plaza; captura en el anclaje → compuerta abierta; retirada → suelta y cierra; reinicio → poses iniciales. Balance: a 6 m (~71 N) una caja de 10 kg apoyada no se mueve |
+| 2026-11-14 | F5-MAG host/cliente | **SIN EVIDENCIA** | Falta `-fracture-automag` (Codex) o prueba con teclado |
+| 2026-11-14 | T1 1P y 2P (arnés, teletransporte QA) | **FALLA (guion)** | Offline y host idénticos: A sí; tiro de impacto a C2 sin objetivo; S2 derriba antes de B; sin victoria. Relé QA al cliente roto (`RPC_QaObservation` → `MethodAccessException` en build). Comparador: 14 PASA / 1 FALLA / 19 SIN EVIDENCIA |
+| 2026-11-14 | T11 laboratorio 2P (`-fracture-scene Mision_Laboratorio`) | PASA (humo) | 2/2 Direct, RTT medio 12–24 ms, 1 Centinela a 2,5 m/s, 0 errores, sin magnetismo |
+| 2026-11-14 | T11 laboratorio 1P | PASA (humo) | Modo Offline, 0 errores en 40 s; el log no nombra la escena |

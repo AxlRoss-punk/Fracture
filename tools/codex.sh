@@ -48,6 +48,23 @@ case "$modo" in
       echo "El destino de escritura coincide con la carpeta principal; operación rechazada." >&2
       exit 1
     fi
+    # Contención: sin enlaces, físicamente bajo .worktrees, del mismo repositorio y registrado
+    # como worktree (un enlace o junction a otro repositorio en una rama codex/... se rechaza).
+    if [[ -L "$destino" || "$(cd "$destino" && pwd -P)" != "$(cd "$raiz/.worktrees" && pwd -P)/$wt" ]]; then
+      echo "El worktree de Codex no está físicamente en .worktrees/$wt (enlace o ruta externa); operación rechazada." >&2
+      exit 1
+    fi
+    comun_raiz="$(cd "$raiz" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+    comun_dest="$(cd "$destino" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+    if [[ "$comun_raiz" != "$comun_dest" ]]; then
+      echo "El worktree de Codex pertenece a otro repositorio; operación rechazada." >&2
+      exit 1
+    fi
+    top_dest="$(git -C "$destino" rev-parse --show-toplevel)"
+    if ! git -C "$raiz" worktree list --porcelain | grep -qixF "worktree $top_dest"; then
+      echo "El destino no está registrado como worktree de este repositorio; operación rechazada." >&2
+      exit 1
+    fi
     ;;
   *) echo "Modo inválido: $modo (usar review | write)" >&2; exit 1 ;;
 esac
