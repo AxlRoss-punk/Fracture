@@ -157,6 +157,7 @@ namespace Fracture.Tests.PlayMode
                     "La prueba debe reproducir una posición interna distinta antes de corregirla.");
                 Assert.That(controller.InitializeNavigation(spawn, externalPresentation), Is.True);
                 Assert.That(agent.updatePosition, Is.EqualTo(!externalPresentation));
+                Assert.That(agent.updateRotation, Is.EqualTo(!externalPresentation));
                 Assert.That(agent.isOnNavMesh, Is.True);
                 Assert.That(Vector3.Distance(agent.nextPosition, spawn.position), Is.LessThan(0.2f));
                 Assert.That(Vector3.Distance(body.position, agent.nextPosition), Is.LessThan(0.001f));
@@ -240,6 +241,40 @@ namespace Fracture.Tests.PlayMode
             controller.transform.position = Origin;
             controller.Simulate(new SimulationStep(3, 0.02f, 0.06));
             Assert.That(Vector3.Distance(body.position, simulated), Is.LessThan(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator ExternalPresentationCannotSteerNavigationOrItsManipulationHandoff()
+        {
+            SentinelController controller = CreateAtProviderOrigin();
+            yield return WaitForAgentAtProviderOrigin(controller);
+            Quaternion south = Quaternion.Euler(0, 180, 0);
+            Assert.That(controller.InitializeNavigation(new Pose(Origin, south), true), Is.True);
+            var agent = controller.GetComponent<NavMeshAgent>();
+            var body = controller.GetComponent<Rigidbody>();
+            agent.isStopped = true;
+            // Reproduce el giro observado en Host, con un escritor de presentación entre pasos.
+            controller.transform.rotation = Quaternion.Euler(0, 124, 0);
+            controller.Simulate(new SimulationStep(1, 1f / 64, 1d / 64));
+            Assert.That(Quaternion.Angle(body.rotation, south), Is.LessThanOrEqualTo(agent.angularSpeed / 64 + 0.01f));
+            Quaternion simulated = body.rotation;
+            for (int i = 0; i < 10; ++i)
+            {
+                controller.transform.rotation = Quaternion.Euler(0, 124, 0);
+                yield return null;
+            }
+            Vector3 navigable = agent.nextPosition;
+            Assert.That(controller.PrepareForManipulation(ManipulationCapabilities.Push), Is.True);
+            Assert.That(Quaternion.Angle(body.rotation, simulated), Is.LessThan(0.01f),
+                "Ceder a PhysX restaura el giro simulado sin avanzar otro tick ni leer presentación.");
+            Quaternion recovered = Quaternion.Euler(0, 90, 0);
+            typeof(SentinelController).GetMethod("ResumeNavigation", PrivateInstance).Invoke(controller,
+                new object[] { navigable, recovered, new SimulationStep(2, 1f / 64, 2d / 64) });
+            Assert.That(agent.enabled, Is.True);
+            controller.transform.rotation = Quaternion.Euler(0, 124, 0);
+            Assert.That(controller.PrepareForManipulation(ManipulationCapabilities.Push), Is.True);
+            Assert.That(Quaternion.Angle(body.rotation, recovered), Is.LessThan(0.01f),
+                "Recuperar navegación debe empezar desde el giro físico recuperado.");
         }
 
         [UnityTest]
