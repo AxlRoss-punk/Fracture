@@ -202,12 +202,45 @@ namespace Fracture.QA
                 _bVisits.Remove(actorKey);
                 _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position, source.Scenario);
             }
+            bool sentinelWindow = (leg.Name != "C2_impacto" || leg.Fire)
+                && (EquivalenceSequence.NeedsSentinelWindow(leg.Name) || leg.Target == "B");
+            if (sentinelWindow)
+            {
+                Transform threat = _targets[leg.Target == "B" ? "S2" : "S1"];
+                var sentinel = threat.GetComponent<SentinelController>();
+                var net = threat.GetComponent<NetSentinel>();
+                // El host consulta al controlador vivo: State replicado se publica después de simular.
+                SentinelState state = Authority || !net ? sentinel.State : (SentinelState)net.State;
+                Vector3 observedPosition = threat.position, observedForward = threat.forward;
+                if (Authority)
+                {
+                    var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    // NetworkTransform puede interpolar Transform en el host entre pasos de simulación.
+                    observedPosition = agent && agent.isActiveAndEnabled && agent.isOnNavMesh
+                        ? agent.nextPosition : threat.GetComponent<Rigidbody>().position;
+                    if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh && agent.velocity.sqrMagnitude > .0001f)
+                        observedForward = agent.velocity.normalized;
+                }
+                Vector3 separation = observedPosition - leg.Feet; separation.y = 0;
+                bool ready = leg.Target == "B" ? state == SentinelState.Neutralized || separation.magnitude >= 6.9f
+                    : EquivalenceSequence.SentinelWindow(leg.Name, observedPosition, observedForward, state);
+                string transition = source.ObserveSentinelWindow(step, ready, leg.Target == "B" ? 21 : EquivalenceSequence.SentinelWaitLimit);
+                if (transition != null)
+                    _emit(Authority ? "stage_wait" : "stage_wait_snapshot", remote ? "peer" : "local", leg.Name, transition,
+                        observedPosition, "sentinel=" + (leg.Target == "B" ? "S2" : "S1") + ";state=" + state
+                        + ";forward=" + Vector(observedForward) + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
+            }
+            // Esperar fuera de la exposición a S1. El timeout conserva al operador aquí y suprime acciones.
+            Vector3 destination = source.StageBlocked ? (leg.Name == "captura" || leg.Target == "B"
+                ? new Vector3(-10.5f, 1, 40.5f) : new Vector3(-8.5f, 0, 22)) : leg.Feet;
+            int placement = source.Index * 2 + (source.StageBlocked ? 0 : 1);
             // OnInput solo prepara la intención; las escrituras de QA ocurren en BeforeStep de la autoridad.
             if (place && teleport && Authority && !waiting
-                && (!_placements.TryGetValue(actorKey, out int placed) || placed != source.Index))
+                && (!_placements.TryGetValue(actorKey, out int placed) || placed != placement))
                 {
-                    _placements[actorKey] = source.Index;
-                    PlacePlayer(remote, leg.Target == "B" ? new Vector3(-10.5f, 1, 40.5f) : leg.Feet, leg.Name);
+                    _placements[actorKey] = placement;
+                    PlacePlayer(remote, leg.Target == "B" ? new Vector3(-10.5f, 1, 40.5f) : destination, leg.Name);
                     if (leg.Name.StartsWith("expulsar", StringComparison.Ordinal) && _targets.TryGetValue(leg.Target, out var box))
                     {
                         var body = box.GetComponent<Rigidbody>();
@@ -226,7 +259,7 @@ namespace Fracture.QA
                             "carga_sintetica;sin_restaurar_gravedad_ni_inyectar_fuerza");
                     }
                 }
-            if (place && teleport && Authority && leg.Target == "B")
+            if (place && teleport && Authority && leg.Target == "B" && !source.StageBlocked)
             {
                 // Esperar en CP1 protegido por Z3_Paso_A (z=44.5), entrar solo con separación
                 // suficiente para E=1 s y salir antes de que S2 llegue. Ventana acotada: si no
@@ -253,7 +286,7 @@ namespace Fracture.QA
             }
             // Tras una preparación no se avanza al foso ni se cancela una reaparición natural.
             Vector3 feet = Avatar ? player.position - Vector3.up * NetSpawnSelection.AvatarCenterHeight : player.position;
-            Vector3 delta = leg.Feet - feet; delta.y = 0;
+            Vector3 delta = destination - feet; delta.y = 0;
             bool walking = !waiting && !teleport && delta.magnitude > .3f;
             source.Move = walking ? Vector2.up : Vector2.zero;
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
@@ -320,7 +353,7 @@ namespace Fracture.QA
                 var net = s.GetComponent<NetSentinel>();
                 string state = net ? ((SentinelState)net.State).ToString() : s.State.ToString();
                 State("sentinel", "", Id(s.Id), state, s.transform.position);
-                State("neutralized", "", Id(s.Id), state == "Neutralized" ? "1" : "0", s.transform.position,
+                State(!Authority && _observed ? "neutralized_snapshot" : "neutralized", "", Id(s.Id), state == "Neutralized" ? "1" : "0", s.transform.position,
                     Authority ? "causa_en_evento_autoritativo" : "causa_no_replicada");
                 _emit("sentinel_pose", "", Id(s.Id), state, s.transform.position, "rotation=" + Rotation(s.transform.rotation));
             }

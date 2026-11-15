@@ -45,7 +45,7 @@ namespace Fracture.QA
         private void Initialize(EquivalenceArguments config)
         {
             _config = config; _source = new EquivalenceInputSequence(config.Scenario,
-                EquivalenceSequence.Duration(config.PeerScenario) + 1);
+                EquivalenceSequence.Duration(config.PeerScenario) + EquivalenceSequence.WaitBudget(config.PeerScenario) + 1);
             _step = new SimulationStep(0, Time.fixedDeltaTime, 0);
             _started = Time.realtimeSinceStartup;
             _bindStarted = _started;
@@ -79,7 +79,8 @@ namespace Fracture.QA
             { Stop(false, "composicion_perdida"); return; }
             if (Time.unscaledTime - _lastFlush >= 1) { _csv.Flush(); _lastFlush = Time.unscaledTime; }
             // Watchdog de pared separado del reloj de simulación: un runner sin ticks no bloquea el proceso QA.
-            if (Time.realtimeSinceStartup - _started > EquivalenceSequence.Duration(_config.Scenario) + 180)
+            if (Time.realtimeSinceStartup - _started > EquivalenceSequence.Duration(_config.Scenario)
+                + EquivalenceSequence.WaitBudget(_config.Scenario == "Quieto" ? _config.PeerScenario : _config.Scenario) + 180)
                 Stop(false, "timeout_simulacion");
         }
 
@@ -197,7 +198,7 @@ namespace Fracture.QA
         private void LateUpdate()
         {
             if (!_ready || _finished || _csv == null || Time.unscaledDeltaTime <= 0) return;
-            _csv.Row(_epoch, _source.Time, _step.Tick, Time.unscaledDeltaTime, "frame", "frame", value: EquivalenceCsv.N(1d / Time.unscaledDeltaTime),
+            _csv.Row(_epoch, _source.ElapsedTime, _step.Tick, Time.unscaledDeltaTime, "frame", "frame", value: EquivalenceCsv.N(1d / Time.unscaledDeltaTime),
                 detail: "focus=" + (Application.isFocused ? "1" : "0") + ";wall=" + EquivalenceCsv.N(Time.realtimeSinceStartupAsDouble));
         }
 
@@ -214,15 +215,10 @@ namespace Fracture.QA
         {
             if (_csv == null || _finished) return;
             string type = name.EndsWith("_pose", StringComparison.Ordinal) ? "pose" : "event";
-            _csv.Row(_epoch, _source.Time, _step.Tick, _step.DeltaTime, type, name, actor, target,
+            _csv.Row(_epoch, _source.ElapsedTime, _step.Tick, _step.DeltaTime, type, name, actor, target,
                 value, position.x, position.y, position.z, detail);
             if (_world != null && _world.Avatar && _world.Authority && NetMissionState.Current
-                && (name == "ability_result" || name == "ability_used" || name == "neutralized_cause" || name == "downed_cause"
-                    || name == "checkpoint" || name == "recovered" || name == "respawn_checkpoint" || name == "retry"))
-                Broadcast(name, actor, target, value, position, detail);
-            else if (_world != null && _world.Avatar && _world.Authority && NetMissionState.Current
-                && (name == "qa_teleport" || name == "qa_body_place" || name == "sentinel_transition"
-                    || name == "objective_confirmed" || name == "victory_confirmed"))
+                && QaObservationMessage.IsAuthorityEvent(name))
                 Broadcast(name, actor, target, value, position, detail);
         }
 
@@ -231,7 +227,7 @@ namespace Fracture.QA
             NetworkRunner runner = _world.Runner;
             if (!runner || !runner.IsServer) return;
             var message = new QaObservationMessage(name, actor, target, value, position, detail,
-                (int)_step.Tick, ++_broadcastSequence);
+                QaObservationMessage.EventTick(detail, (int)_step.Tick), ++_broadcastSequence);
             byte[] data = message.Encode();
             var key = ReliableKey.FromInts(QaObservationMessage.Magic, QaObservationMessage.Version,
                 message.Sequence, message.SourceTick);

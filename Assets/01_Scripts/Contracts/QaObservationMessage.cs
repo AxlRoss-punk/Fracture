@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Globalization;
 using System.Text;
 using UnityEngine;
 
@@ -13,6 +14,18 @@ namespace Fracture.QA
         public readonly string Name, Actor, Target, Value, Detail;
         public readonly Vector3 Position;
         public readonly int SourceTick, Sequence;
+        public static bool IsAuthorityEvent(string name) => name == "ability_result" || name == "ability_used"
+            || name == "neutralized" || name == "neutralized_cause" || name == "downed_cause"
+            || name == "checkpoint" || name == "recovered" || name == "respawn_checkpoint" || name == "retry"
+            || name == "qa_teleport" || name == "qa_body_place" || name == "sentinel_transition" || name == "stage_wait"
+            || name == "objective_confirmed" || name == "victory_confirmed";
+        public static int EventTick(string detail, int fallback)
+        {
+            foreach (string field in (detail ?? "").Split(';'))
+                if (field.StartsWith("source_tick=", StringComparison.Ordinal)
+                    && int.TryParse(field.Substring(12), NumberStyles.None, CultureInfo.InvariantCulture, out int tick)) return tick;
+            return fallback;
+        }
         public QaObservationMessage(string name, string actor, string target, string value, Vector3 position,
             string detail, int sourceTick, int sequence)
         { Name = name; Actor = actor; Target = target; Value = value; Position = position;

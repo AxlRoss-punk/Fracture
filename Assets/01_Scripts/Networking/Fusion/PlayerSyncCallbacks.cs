@@ -46,7 +46,7 @@ namespace Fracture.Networking.FusionAdapter
         private readonly Dictionary<PlayerRef, NetworkObject> _avatars = new Dictionary<PlayerRef, NetworkObject>();
         private readonly bool _autoWalk;
         private readonly bool _qaRelay;
-        private readonly Queue<(QaObservationMessage Message, int Tick)> _qaMessages;
+        private readonly Queue<(QaObservationMessage Message, int Tick, string Source)> _qaMessages;
         private readonly MagnetismQaSequence _autoMag;
         private readonly bool _autoMagPrepare;
 
@@ -76,7 +76,7 @@ namespace Fracture.Networking.FusionAdapter
                 }
             string[] all = Environment.GetCommandLineArgs();
             _qaRelay = EquivalenceArguments.TryParse(all, out _, out _);
-            if (_qaRelay) _qaMessages = new Queue<(QaObservationMessage, int)>();
+            if (_qaRelay) _qaMessages = new Queue<(QaObservationMessage, int, string)>();
             for (int i = 0; i < all.Length - 1; i++)
             {
                 if (all[i] == "-fracture-yaw" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float yawArg)) _forcedYaw = yawArg;
@@ -358,14 +358,15 @@ namespace Fracture.Networking.FusionAdapter
         public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
         public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
         {
-            // Host Mode: el cliente solo acepta observaciones del servidor; nunca procesa intenciones aquí.
-            if (_disposed || !_qaRelay || !runner.IsClient || runner.IsServer || player != PlayerRef.None
+            // En Host Mode el callback cliente llega por la conexión del servidor. El PlayerRef del
+            // callback lo resuelve Connection2Player; no tiene por contrato que ser None (servidor dedicado).
+            if (_disposed || !_qaRelay || !runner.IsClient || runner.IsServer
                 || !QaObservationMessage.TryDecode(data, out var message)
                 || !key.Equals(ReliableKey.FromInts(QaObservationMessage.Magic, QaObservationMessage.Version,
                     message.Sequence, message.SourceTick))) return;
             // El host puede emitir antes del primer Bind del observador cliente. No perder seq=1
             // en esa ventana: conservarla también durante la reconexión local tras un reinicio.
-            _qaMessages.Enqueue((message, runner.Tick.Raw));
+            _qaMessages.Enqueue((message, runner.Tick.Raw, player.ToString()));
             FlushQaObservations();
         }
         private void FlushQaObservations()
@@ -376,7 +377,8 @@ namespace Fracture.Networking.FusionAdapter
             {
                 var received = _qaMessages.Dequeue(); var message = received.Message;
                 observer.AuthorityEvent(message.Name, message.Actor, message.Target, message.Value, message.Position,
-                    message.Detail + ";transport_arrival_tick=" + received.Tick, message.SourceTick, message.Sequence);
+                    message.Detail + ";transport_arrival_tick=" + received.Tick + ";transport_source_player=" + received.Source,
+                    message.SourceTick, message.Sequence);
             }
         }
         public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
