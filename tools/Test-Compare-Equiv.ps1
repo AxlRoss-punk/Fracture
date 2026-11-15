@@ -158,6 +158,75 @@ Assert-Equal $indexed.Frames.Count 2 'indice conserva todos los frames'
 Assert-Equal $indexed.Poses.Count 5 'indice conserva poses por caja'
 Assert-Equal @($indexed.Evidence | Where-Object event -eq 'body_pose').Count 5 'indice conserva catalogo inicial'
 Assert-Equal (Get-EquivStablePose $null 'body_pose' 'C1' '' $false 58.5) $null 'grupo de poses ausente no aprueba'
+# T1 medido: diferencias SOLO en preparación; el reloj real nunca se presenta como PASA.
+function Prepared-T1([string]$Role,[double]$S1Wait,[double]$BWait) {
+    function Event($Name,$Target,$Value,$Tick,$Detail='',$Actor='') {
+        [pscustomobject]@{role=$Role;scenario='T1';peer='Quieto';epoch='0';event=$Name;target=$Target;value=$Value;
+            actor=$Actor;tick=[string]$Tick;dt='.02';t=([string]($Tick*.02));seq=[string]$Tick;type='event';detail=$Detail}
+    }
+    Event 'run_start' '' '1' 0
+    Event 'stage_wait' 'C2_impacto' 'waiting' 600 'logical_t=12;wait_s=0;source_tick=600' 'local'
+    $ready1=600+50*$S1Wait
+    Event 'stage_wait' 'C2_impacto' 'ready' $ready1 "logical_t=12;wait_s=$S1Wait;source_tick=$ready1" 'local'
+    Event 'neutralized' 'S1' '1' ($ready1+30)
+    Event 'objective_confirmed' 'A' '1' ($ready1+350) ('source_tick='+($ready1+350))
+    Event 'objective' 'A' '1' ($ready1+350)
+    $startB=$ready1+650
+    Event 'stage_wait' 'B' 'waiting' $startB "logical_t=25;wait_s=0;source_tick=$startB" 'local'
+    $readyB=$startB+50*$BWait
+    Event 'stage_wait' 'B' 'ready' $readyB "logical_t=25;wait_s=$BWait;source_tick=$readyB" 'local'
+    Event 'objective_confirmed' 'B' '1' ($readyB+50) ('source_tick='+($readyB+50))
+    Event 'objective' 'B' '1' ($readyB+50)
+    Event 'victory_confirmed' '' '1' ($readyB+1050) ('source_tick='+($readyB+1050))
+    Event 'victory' '' '1' ($readyB+1050)
+}
+$preparedA=@(Prepared-T1 'Offline' 11.52 3.26); $preparedB=@(Prepared-T1 'Host' .82 2.68)
+Assert-Equal (Compare-EquivSequence $preparedA $preparedB 'local' 'local' $false) 'CONOCIDA' 'T1 solo espera explica los cuatro tiempos distintos'
+$preparedB=@(Prepared-T1 'Host' .82 2.68)
+($preparedB | Where-Object event -eq 'victory_confirmed').detail='source_tick=2420'
+Assert-Equal (Compare-EquivSequence $preparedA $preparedB 'local' 'local' $false) 'FALLA' 'retardo de juego residual no queda exento'
+$preparedB=@(Prepared-T1 'Host' .82 2.68); ($preparedB | Where-Object event -eq 'neutralized').target='S2'
+Assert-Equal (Compare-EquivSequence $preparedA $preparedB 'local' 'local' $false) 'FALLA' 'identidad distinta nunca conocida'
+$preparedB=@(Prepared-T1 'Host' .82 2.68); ($preparedB | Where-Object { $_.event -eq 'stage_wait' -and $_.target -eq 'B' -and $_.value -eq 'ready' }).value='timeout'
+Assert-Equal (Compare-EquivSequence $preparedA $preparedB 'local' 'local' $false) 'FALLA' 'timeout no entra en excepcion temporal'
+$preparedB=@(Prepared-T1 'Host' .82 2.68 | Where-Object event -ne 'objective_confirmed')
+Assert-Equal (Compare-EquivSequence $preparedA $preparedB 'local' 'local' $false) 'FALLA' 'sin confirmacion no se reconstruye reloj'
+$preparedB=@(Prepared-T1 'Host' .82 2.68); foreach ($r in $preparedB) { $r.scenario='T5' }
+Assert-Equal (Compare-EquivSequence $preparedA $preparedB 'local' 'local' $false) 'FALLA' 'T5 no hereda excepcion de T1'
+$preparedC=@(Prepared-T1 'Cliente' .82 2.68)
+foreach ($r in $preparedC) {
+    $r.scenario='Quieto'; $r.peer='T1'; if ($r.actor -eq 'local') { $r.actor='peer' }
+    # El origen es anterior al reloj/arribo del cliente; simula transporte con desfase grande.
+    if ($r.event -eq 'neutralized') { $r.detail='source_tick='+$r.tick }
+    $r.tick=[string]([int]$r.tick+7); $r.t=[string]([double]$r.t-.1)
+}
+Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'CONOCIDA' 'cliente usa tick original y confirmaciones, no llegada'
+($preparedC | Where-Object event -eq 'neutralized').detail='relay=host'
+Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'FALLA' 'cliente sin origen no es conocido'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'capsule_radius').event='downed'; ($bad | Where-Object event -eq 'downed').value='1'
+Assert-Equal (Test-EquivMilestones $bad 'T2' 'local') 'FALLA: derribo durante evasion' 'T2 no pasa con captura aunque haya victoria'
+Assert-Equal (Test-EquivMilestones $bad 'T4' 'local') 'FALLA: derribo durante recuperacion de cajas' 'T4 no pasa con captura aunque recupere cajas'
+function T5-Milestones {
+    $rows=@(Synthetic 'Host')
+    foreach ($pair in @(@('checkpoint','2'),@('downed_cause','Fall'),@('respawn_checkpoint','1'),
+        @('downed_cause','Fall'),@('respawn_checkpoint','2'),@('downed_cause','Sentinel'),@('respawn_checkpoint','2'))) {
+        $row=$rows[0].PSObject.Copy(); $row.event=$pair[0]; $row.value=$pair[1]; $row.actor='local'; $rows+=,$row
+        if ($pair[0] -eq 'downed_cause') {
+            foreach ($value in @('1','0')) { $down=$row.PSObject.Copy(); $down.event='downed'; $down.value=$value; $rows+=,$down }
+        }
+    }
+    $rows
+}
+$t5=@(T5-Milestones)
+Assert-Equal (Test-EquivMilestones $t5 'T5' 'local') 'PASA' 'T5 caidas y captura deliberadas son esperables'
+$extra=$t5[-1].PSObject.Copy(); $extra.event='downed_cause'; $extra.value='Sentinel'
+Assert-Equal ((Test-EquivMilestones @($t5+$extra) 'T5' 'local') -split ':',2)[0] 'FALLA' 'captura adicional en A no es esperable'
+$t5=@(T5-Milestones); ($t5 | Where-Object event -eq 'respawn_checkpoint' | Select-Object -Last 1).value='1'
+Assert-Equal ((Test-EquivMilestones $t5 'T5' 'local') -split ':',2)[0] 'FALLA' 'captura debe volver a CP1'
+$t5=@(T5-Milestones | Where-Object event -ne 'downed_cause')
+Assert-Equal ((Test-EquivMilestones $t5 'T5' 'local') -split ':',2)[0] 'SIN EVIDENCIA' 'causas ausentes no se infieren del derribo'
+$bad=@(Synthetic 'Host'); $bad[-1].event='abort'; $bad[-1].detail='capture: InvalidOperationException: NetSentinel.State'
+Assert-Equal (Test-EquivData $bad 'Host') 'Corrida abortada: capture: InvalidOperationException: NetSentinel.State' 'integridad conserva la causa del aborto'
 function With-WaitAndFinalPoses([string]$Role) {
     $rows=@(Synthetic $Role)
     $rows[1].event='stage_wait'; $rows[1].target='B'; $rows[1].value='ready'

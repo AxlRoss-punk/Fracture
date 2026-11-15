@@ -20,7 +20,8 @@ namespace Fracture.QA
             public readonly bool Fire, Interact, Retry, Jump;
             public readonly int Pulses;
             // Dejar tiempo de aproximación al punto; la ráfaga conserva espacio entre pulsos.
-            public double FireAt => Name == "C2_impacto" ? .3 : Pulses > 1 || Seconds < 2 ? .8 : Seconds - .8;
+            public double FireAt => Name == "C2_impacto" || Name.StartsWith("expulsar_seguro_", StringComparison.Ordinal)
+                ? .3 : Pulses > 1 || Seconds < 2 ? .8 : Seconds - .8;
             public Leg(string name, double seconds, Vector3 feet, string target = "", AbilityKind ability = AbilityKind.Push,
                 bool fire = false, bool interact = false, bool retry = false, bool jump = false, int pulses = 1)
             { Name = name; Seconds = seconds; Feet = feet; Target = target; Ability = ability;
@@ -69,19 +70,23 @@ namespace Fracture.QA
             }
             else if (id == "T4")
             {
+                // Orilla este: el foso separa al operador de S1. Preparación QA, no ruta continua.
+                var bank = new Vector3(11.4f, 0, 30);
                 foreach (string box in new[] { "C1", "C2", "C3", "C4", "C5" })
                 {
                     if (box == "C4" || box == "C5")
-                        legs.Add(new Leg("expulsar_" + box + "_gravedad", 1.5, new Vector3(3.5f, 0, 29), box, AbilityKind.Gravity, fire: true));
-                    legs.Add(new Leg("expulsar_" + box, 3, new Vector3(3.5f, 0, 29), box, fire: true));
-                    legs.Add(new Leg("esperar_" + box, 5, start));
+                        legs.Add(new Leg("expulsar_seguro_" + box + "_gravedad", 1.5, bank, box, AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("expulsar_seguro_" + box, 3, bank, box, fire: true));
+                    // 'esperar' conserva la pose anterior por diseño; refugio sí recoloca al entrar.
+                    legs.Add(new Leg("refugio_" + box, 5, start));
                 }
             }
             else if (id == "T5")
             {
                 legs.Add(new Leg("caida_antes_A", 4, pit));
                 legs.Add(new Leg("recuperar_antes_A", 3, start));
-                legs.Add(new Leg("A", 8, a, "A", interact: true));
+                legs.Add(new Leg("A", 1.25, a, "A", interact: true));
+                legs.Add(new Leg("refugio_A", 6.75, start));
                 legs.Add(new Leg("CP1", 5, cp, jump: true));
                 legs.Add(new Leg("caida_CP1", 4, pit));
                 legs.Add(new Leg("recuperar_CP1", 4, cp));
@@ -131,11 +136,14 @@ namespace Fracture.QA
                 legs.Add(new Leg("B", 21, b, "B", interact: true));
                 if (id == "T2")
                 {
-                    legs.Add(new Leg("volver_oeste", 4, new Vector3(-9, 0, 38)));
-                    legs.Add(new Leg("A_despues_B", 4, a, "A", interact: true));
-                    legs.Add(new Leg("volver_salida", 4, cp));
+                    // El regreso anterior a (-9,0,38) atraía a S1 antes de poder pulsar E.
+                    legs.Add(new Leg("refugio_antes_A", 4, cp));
+                    // A desde el norte, protegido de S2 por Z2Z3_B (z=38); visita breve y retirada.
+                    legs.Add(new Leg("A_despues_B", 4, new Vector3(-6, 0, 37.2f), "A", interact: true));
+                    legs.Add(new Leg("volver_salida_este", 2, new Vector3(8.5f, 0, 42)));
+                    legs.Add(new Leg("rodeo_este_norte", 2, new Vector3(8.5f, 0, 54)));
                 }
-                legs.Add(new Leg("salida", 5, exit));
+                legs.Add(new Leg(id == "T2" ? "salida_evasion" : "salida", 5, exit));
                 if (id == "T10")
                 {
                     legs.Add(new Leg("acciones_tras_victoria", 2, exit, "C3", fire: true, interact: true, jump: true));
@@ -151,16 +159,24 @@ namespace Fracture.QA
         public static double Duration(string id) { double sum = 0; foreach (var leg in Plan(id)) sum += leg.Seconds; return sum; }
         // Presupuesto QA, no balance de IA: cubre el ciclo nominal de S1 (20 m / 2.5 + 4 esperas).
         public const double SentinelWaitLimit = 16;
-        public static double WaitBudget(string id) => (id == "T3" ? 2 * SentinelWaitLimit
+        public static double WaitBudget(string id) => (id == "T4" ? 7 * SentinelWaitLimit : id == "T3" ? 2 * SentinelWaitLimit
             : id == "T1" || id == "T5" || id == "T12a" ? SentinelWaitLimit : 0)
-            + (id == "T1" || id == "T2" || id == "T3" || id == "T10" || id == "T12a" ? 21 : 0);
+            + (id == "T2" ? 3 * 21 : id == "T1" || id == "T3" || id == "T10" || id == "T12a" ? 21 : 0);
+
+        public static bool NeedsEvasionWindow(string stage) => stage == "A_despues_B" || stage == "salida_evasion";
 
         public static bool NeedsSentinelWindow(string stage) => stage == "C2_impacto"
-            || stage == "S_gravedad" || stage == "S_empuje_vacio" || stage == "captura";
+            || stage == "S_gravedad" || stage == "S_empuje_vacio" || stage == "captura"
+            || stage.StartsWith("expulsar_seguro_", StringComparison.Ordinal);
 
         /// <summary>Ventana del tramo de vuelta de S1, leída del mundo; nunca escribe su estado.</summary>
         public static bool SentinelWindow(string stage, Vector3 position, Vector3 forward, SentinelState state)
         {
+            if (stage.StartsWith("expulsar_seguro_", StringComparison.Ordinal))
+            {
+                Vector3 distance = position - new Vector3(11.4f, 0, 30); distance.y = 0;
+                return state == SentinelState.Patrol && distance.magnitude >= 6.9f;
+            }
             if (stage == "S_empuje_vacio")
                 return state == SentinelState.Manipulated && position.x >= -.5f && position.x <= 4.5f
                     && position.z >= 26 && position.z <= 30;

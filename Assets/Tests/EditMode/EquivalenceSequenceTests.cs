@@ -95,12 +95,12 @@ namespace Fracture.Tests.EditMode
             Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", position, Vector3.back, SentinelState.Neutralized), Is.False);
         }
 
-        [TestCase("T1"), TestCase("T2"), TestCase("T3"), TestCase("T5"), TestCase("T10"), TestCase("T12a")]
+        [TestCase("T1"), TestCase("T2"), TestCase("T3"), TestCase("T4"), TestCase("T5"), TestCase("T10"), TestCase("T12a")]
         public void QuietObserverBudgetCoversEveryPatrolWaitOfPartner(string scenario)
         {
             int s1 = EquivalenceSequence.Plan(scenario).Count(l => EquivalenceSequence.NeedsSentinelWindow(l.Name)
                 && (l.Name != "C2_impacto" || l.Fire));
-            int s2 = EquivalenceSequence.Plan(scenario).Count(l => l.Target == "B");
+            int s2 = EquivalenceSequence.Plan(scenario).Count(l => l.Target == "B" || EquivalenceSequence.NeedsEvasionWindow(l.Name));
             Assert.That(EquivalenceSequence.WaitBudget(scenario), Is.EqualTo(s1 * EquivalenceSequence.SentinelWaitLimit + s2 * 21));
         }
 
@@ -169,6 +169,52 @@ namespace Fracture.Tests.EditMode
                 if (action != RetryAction.None) actions.Add(action);
             }
             Assert.That(actions, Is.EqualTo(new[] { RetryAction.Checkpoint, RetryAction.RestartMission }));
+        }
+
+        [Test]
+        public void EvasionWaitsCoverReturnToAAndExitWithoutFiring()
+        {
+            var plan = EquivalenceSequence.Plan("T2");
+            Assert.That(plan.Any(l => l.Fire), Is.False);
+            var a = plan.Single(l => l.Name == "A_despues_B");
+            Assert.That(a.Feet, Is.EqualTo(new Vector3(-6, 0, 37.2f)));
+            Assert.That(EquivalenceSequence.NeedsEvasionWindow(a.Name), Is.True);
+            Assert.That(EquivalenceSequence.NeedsEvasionWindow(plan.Last().Name), Is.True);
+            Assert.That(EquivalenceSequence.WaitBudget("T2"), Is.EqualTo(63));
+            Assert.That(plan.Any(l => l.Name == "rodeo_este_norte"), Is.True);
+            Assert.That(plan.Single(l => l.Name == "refugio_antes_A").Feet, Is.EqualTo(new Vector3(-10.5f, 1, 40.5f)));
+            Assert.That(EquivalenceSequence.Duration("T2"), Is.EqualTo(59));
+        }
+
+        [Test]
+        public void RecoveryShotsUseTheEastBankAndExplicitRefugesForAllFiveBoxes()
+        {
+            var plan = EquivalenceSequence.Plan("T4");
+            Assert.That(plan.Count(l => l.Name.StartsWith("refugio_", StringComparison.Ordinal)), Is.EqualTo(5));
+            foreach (var shot in plan.Where(l => l.Fire))
+            {
+                Assert.That(shot.Feet, Is.EqualTo(new Vector3(11.4f, 0, 30)));
+                Assert.That(shot.FireAt, Is.EqualTo(.3));
+                Assert.That(EquivalenceSequence.NeedsSentinelWindow(shot.Name), Is.True);
+                Assert.That(EquivalenceSequence.SentinelWindow(shot.Name, new Vector3(4, 0, 30), Vector3.forward, SentinelState.Patrol), Is.True);
+                Assert.That(EquivalenceSequence.SentinelWindow(shot.Name, new Vector3(4, 0, 30), Vector3.forward, SentinelState.Chase), Is.False);
+                Assert.That(EquivalenceSequence.SentinelWindow(shot.Name, new Vector3(11, 0, 30), Vector3.forward, SentinelState.Patrol), Is.False);
+            }
+            Assert.That(plan.Count(l => l.Ability == AbilityKind.Gravity), Is.EqualTo(2));
+            Assert.That(EquivalenceSequence.Duration("T4"), Is.EqualTo(43));
+            Assert.That(EquivalenceSequence.WaitBudget("T4"), Is.EqualTo(112));
+        }
+
+        [Test]
+        public void CheckpointRouteLeavesAAfterActivationWithoutExtendingTheScenario()
+        {
+            var plan = EquivalenceSequence.Plan("T5");
+            int a = Array.FindIndex(plan, l => l.Name == "A");
+            Assert.That(plan[a].Seconds, Is.EqualTo(1.25));
+            Assert.That(plan[a + 1].Name, Is.EqualTo("refugio_A"));
+            Assert.That(plan[a + 1].Feet, Is.EqualTo(new Vector3(-2, 0, 3)));
+            Assert.That(plan.TakeWhile(l => l.Name != "CP1").Sum(l => l.Seconds), Is.EqualTo(15));
+            Assert.That(EquivalenceSequence.Duration("T5"), Is.EqualTo(36));
         }
 
         [Test]
