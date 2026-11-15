@@ -10,7 +10,11 @@ Este proyecto se desarrolla con **dos agentes de IA en colaboración**: Claude C
 5. `docs/DECISIONES.md` y `docs/RESPONSABLES.md` — decisiones aprobadas y dueños de cada carpeta.
 
 ## Alcance innegociable
-FPS 3D para PC (teclado y mouse, **no VR**). «Disparas al mundo, no al enemigo»: sin daño directo; los enemigos se neutralizan con colisiones, caídas y elementos del entorno. MVP: empuje cinético, gravedad por objeto, un Centinela, una misión, HUD, 1 jugador offline y cooperativo online de 2 con **Photon Fusion 2 (Host Mode)**. Fuera del MVP: fricción, viento, 5 niveles, NEXUS, 4 jugadores, dificultades, tienda, clases.
+FPS 3D para PC (teclado y mouse, **no VR**). «Disparas al mundo, no al enemigo»: sin daño directo; los enemigos se neutralizan con colisiones, caídas y elementos del entorno. MVP: empuje cinético, gravedad por objeto, un Centinela, una misión, HUD, 1 jugador offline y cooperativo online de 2 con **Photon Fusion 2 (Host Mode)**.
+
+**Entrega del 2026-12-10 (D-039): MVP F0–F4 más tres niveles de campaña, en 1P y 2P**: N1 «El Experimento» (empuje; gravedad disponible como alternativa), N2 «Campo Magnético» (magnetismo y un encuentro obligatorio de gravedad + magnetismo), N3 «Acceso al Núcleo» (viento sobre objetos, un encuentro combinado y NEXUS con dos fases ambientales). Controles el **20 y el 27 de noviembre**; **congelación de contenido el 3 de diciembre**. D-039 sustituye el alcance y calendario anteriores de D-027. La campaña de cinco niveles se conserva como visión del GDD v1.0: tres comprometidos con desenlace en N3 y dos ampliaciones opcionales, 4 y 5, fuera de esta entrega, al igual que la fricción (D-035/D-036/D-039).
+
+**Dos composiciones (D-041): individual offline y cooperativo Fusion, con lógica pura compartida; sin migración a `GameMode.Single` para esta entrega.** Las habilidades y mecánicas nuevas deben funcionar en ambas, con reglas y datos compartidos y adaptadores mínimos. No se comprometen 4 jugadores, dificultades, tienda ni clases.
 
 ## Rol de Codex
 | | Claude (coordinador) | Codex |

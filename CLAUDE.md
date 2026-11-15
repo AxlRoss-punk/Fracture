@@ -6,7 +6,11 @@
 3. El GDD define visión y compromiso de campaña; MVP.md define alcance de prototipo; checklist define tareas verificables; progreso refleja realidad comprobada.
 
 ## Alcance innegociable
-FPS 3D PC; «disparas al mundo, no al enemigo»; solo y dos jugadores online; combatir con fuerzas físicas; campaña 5 niveles como meta posterior. MVP: empuje, gravedad, Centinela, 1 misión/escena, HUD, 1–2 jugadores. Sin comprometer 4 jugadores, dificultades triples, nuevos mapas o habilidades hasta terminar MVP.
+FPS 3D para PC (teclado y mouse, **no VR**). «Disparas al mundo, no al enemigo»: sin daño directo; los enemigos se neutralizan con colisiones, caídas y elementos del entorno. MVP: empuje cinético, gravedad por objeto, un Centinela, una misión, HUD, 1 jugador offline y cooperativo online de 2 con **Photon Fusion 2 (Host Mode)**.
+
+**Entrega del 2026-12-10 (D-039): MVP F0–F4 más tres niveles de campaña, en 1P y 2P**: N1 «El Experimento» (empuje; gravedad disponible como alternativa), N2 «Campo Magnético» (magnetismo y un encuentro obligatorio de gravedad + magnetismo), N3 «Acceso al Núcleo» (viento sobre objetos, un encuentro combinado y NEXUS con dos fases ambientales). Controles el **20 y el 27 de noviembre**; **congelación de contenido el 3 de diciembre**. D-039 sustituye el alcance y calendario anteriores de D-027. La campaña de cinco niveles se conserva como visión del GDD v1.0: tres comprometidos con desenlace en N3 y dos ampliaciones opcionales, 4 y 5, fuera de esta entrega, al igual que la fricción (D-035/D-036/D-039).
+
+**Dos composiciones (D-041): individual offline y cooperativo Fusion, con lógica pura compartida; sin migración a `GameMode.Single` para esta entrega.** Las habilidades y mecánicas nuevas deben funcionar en ambas, con reglas y datos compartidos y adaptadores mínimos. No se comprometen 4 jugadores, dificultades, tienda ni clases.
 
 ## Responsabilidades
 Claude principal: dirección, arquitectura, planificación y consolidación. Delegar por especialidad a archivos de `.claude/agents/` disponibles. No suponer que los subagentes colaboran directamente; centralizar decisiones y cambios compartidos. Paralelismo solo entre áreas sin archivos en conflicto. Consultar `docs/RESPONSABLES.md`.

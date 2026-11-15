@@ -1,67 +1,119 @@
-# Campaña F5 — estructura por nivel (P1, D-031)
+# Campaña F5 — tres niveles comprometidos (DOC-D039)
 
-Plantilla común y mapa de niveles. Las tareas por nivel viven aquí (D-030: el checklist conserva una fila por nivel). Cada nivel se desglosa en detalle **al llegar a él**; los niveles 1 y 2 ya están detallados abajo (2026-11-11, D-032); los niveles 3 a 5 tienen un borrador breve (abajo) que se afina al llegar a ellos. P1 es progresivo: el MVP (F0–F4) se entrega primero.
+Actualización: 2026-11-14. Fuentes: [DECISIONES.md](../DECISIONES.md), D-035/D-036/D-039/D-040/D-041/D-042. Tareas y estados: [CHECKLIST_F5.md](../CHECKLIST_F5.md); realidad comprobada: [PROGRESO.md](../PROGRESO.md). Diseño de montaje y pruebas de N1: [F5-N1_DISENO.md](F5-N1_DISENO.md); asignaciones aprobadas: [F5-N1_LOTE_PROPUESTO.md](F5-N1_LOTE_PROPUESTO.md).
 
-## Reglas de campaña (instrucción de niveles, 2026-11-11)
-1. Identidad visual, ambiental y jugable propia por nivel.
-2. Una mecánica física principal por nivel; las habilidades previas siguen disponibles.
-3. Desafíos con combinaciones de habilidades y varias soluciones.
-4. Todos los niveles se completan en solitario y en cooperativo de 2, y su física se sincroniza online.
-5. Reutilizar el sistema físico principal; sin sistemas independientes por nivel.
-6. Sin bloqueos permanentes ni rutas imposibles.
-7. Escenarios, biomas, físicas o habilidades fuera del GDD son P2 (`docs/BACKLOG_P2.md`).
+**Entrega del 2026-12-10: MVP F0–F4 más campaña compacta de tres niveles en individual y cooperativo de dos** (D-039). La historia termina en N3 con NEXUS. La campaña de cinco niveles se conserva como visión del GDD v1.0; los niveles 4 y 5 son ampliaciones opcionales posteriores, sin contenido necesario para entender o terminar la historia (D-035). Fricción fuera de esta entrega (D-036/D-039).
 
-## Mapa
-| Nivel | Nombre | Física principal | Fila del checklist |
+## Reglas y aceptación comunes
+
+Se conservan los seis pilares: combate indirecto, manipulación física, varias soluciones, cooperación sin exigir compañero, enemigos estratégicos y progresión. Una física principal por nivel; las habilidades previas siguen disponibles. Empuje, gravedad, magnetismo y viento son las cuatro comprometidas; fricción es la quinta física, opcional (D-035/D-036). No hay daño directo.
+
+Cada nivel tiene identidad visual, ambiental y jugable propia, reutiliza el sistema físico y se puede terminar en solitario y cooperativo de dos, con varias soluciones y recuperación sin bloqueos (D-035/D-039). Se conserva la paleta de ciencia ficción del GDD v1.0: negros/grises, azul eléctrico y violeta, alerta naranja/rojo. Se construye con primitivas y módulos existentes; ProBuilder solo si está disponible (D-039, punto 7).
+
+La aceptación común es **menú→N1→N2→N3→final en 1P y 2P**, con transiciones autoritativas, checkpoints y **reanudar al inicio del último nivel alcanzado** (D-039, punto 5). Los detalles de aviso/tiempo de transición, R tras victoria y quién conserva progreso son **Pendiente de decisión (P-023)**, [F5-N1_DISENO.md §9](F5-N1_DISENO.md#9-decisiones-o-reglas-nuevas-propuestas). El cierre provisional de N1 no acredita una transición real a N2.
+
+Se mantienen **dos composiciones: individual offline y cooperativo Photon Fusion 2 Host Mode**, con lógica pura compartida. Toda habilidad y mecánica nueva funciona en ambas, con reglas y datos compartidos y adaptadores mínimos. No se migra a `GameMode.Single` para la entrega ni se unifican las diferencias heredadas entre composiciones sin decisión propia (D-041).
+
+El respaldo del MVP se conserva sin sobrescribirlo; la campaña se desarrolla en ramas propias y solo se integra lo revisado y probado. **Regresión de `Mision_Laboratorio` en cada cambio de simulación** (D-039, punto 10). El arnés de equivalencia se reutiliza por piezas, con revisión y prueba propias, sin integrar Single (D-041, punto 3). Las ventanas b/c de carga sintética —gravedad/empuje alternados y expulsión/derribo— se miden en el ejecutable de N1–N3; FPS informativos, sin umbral nuevo aprobado (D-040).
+
+## Mapa e IDs conservados
+
+| Nivel | Nombre | Física / contenido principal | ID de campaña |
 |---|---|---|---|
-| 1 | El Experimento (escenario Laboratorio; distinto de `Mision_Laboratorio` del MVP) | Empuje cinético | F5-03 |
-| 2 | Gravedad Rota | Manipulación gravitacional | F5-04 |
-| 3 | Superficies Inestables | Alteración de fricción (F5-01) | F5-05 |
-| 4 | Caos Dimensional | Viento (F5-02) y combinación | F5-06 |
-| 5 | El Núcleo | Las cuatro físicas y NEXUS | F5-07 |
+| N1 | El Experimento | Empuje; gravedad como alternativa; dos Centinelas en Z2/Z3 | F5-03 |
+| N2 | Campo Magnético | Magnetismo; encuentro obligatorio de gravedad + magnetismo | F5-04; depende de F5-MAG |
+| N3 | Acceso al Núcleo | Viento sobre objetos, encuentro combinado y NEXUS con dos fases ambientales | F5-05; depende de F5-02 y F5-04 |
+| Ampliación 4 | Opcional, fuera de la entrega; contenido a evaluar después de cerrar y probar N1–N3 | El viento ya se incorpora a N3; sin contenido necesario para el desenlace | F5-06 |
+| Ampliación 5 | Opcional, fuera de la entrega; contenido a evaluar después de cerrar y probar N1–N3 | NEXUS y el desenlace ya están en N3 | F5-07 |
 
-## Subtareas por nivel (N = número de nivel; estado y evidencia en PROGRESO)
-| ID | Contenido | Responsable típico |
+Origen del mapa: D-035/D-036/D-039; dos Centinelas N1: D-042. F5-01 conserva la trazabilidad de fricción aplazada. F5-02 (viento) deja de depender de F5-01. F5-08 conserva progresión, checkpoints y enemigos; F5-09 valida los tres niveles y no depende de ampliaciones ni fricción (D-035).
+
+## Subtareas comunes
+
+Se conservan F5-N.a–g de D-035. F5-1.h es la prueba manual separada aprobada en el lote de N1. Las pruebas manuales del usuario se agrupan al cierre de cada nivel (D-039, punto 11).
+
+| ID | Contenido | Ejecución |
 |---|---|---|
-| F5-N.a | Escenario y ambientación | DES |
-| F5-N.b | Física predominante | GMP |
-| F5-N.c | Objetivos y obstáculos | DES |
-| F5-N.d | Enemigos e interacciones | AIA |
-| F5-N.e | Pruebas individuales | QA |
-| F5-N.f | Pruebas cooperativas (2 participantes) | QA / NET |
-| F5-N.g | Validación de funcionamiento | QA |
+| F5-N.a | Escenario y ambientación | Claude; diseño Codex |
+| F5-N.b | Física predominante | Codex código/pruebas asignados; Claude configuración/integración |
+| F5-N.c | Objetivos y obstáculos | Codex lógica asignada; Claude montaje/pruebas |
+| F5-N.d | Enemigos e interacciones | Codex IA/pruebas; Claude montaje/pruebas Unity |
+| F5-N.e | Pruebas individuales | Claude ejecuta; Codex revisa |
+| F5-N.f | Pruebas cooperativas | Claude ejecuta; Codex revisa; usuario dos laptops |
+| F5-N.g | Validación, regresión y build | Claude; revisión Codex |
 
-## Detalle activo
-Criterios comunes (aplican a ambos niveles): 1 escena por nivel con ruta principal en solitario; todo objeto necesario tiene recuperación (D-011, GDD 4.6); objetivos, derribo y reinicio según D-011, D-016 y P-010 a P-013; **la victoria se define por nivel** (D-017 vale solo para el MVP: aquí basta que un jugador activo llegue a la salida con las condiciones del nivel cumplidas, sin esperar al compañero). `MissionDirector` y `MissionSnapshot` hoy solo modelan 2 estabilizadores: **Requiere** extenderlos a objetivos genéricos al abrir cada nivel; los aciertos de física los aplica el host una vez (F3-02). Piezas nuevas solo con el sistema físico y de misión del MVP; lo que exija código nuevo se lista como «Requiere» y se asigna al abrir el nivel. Dimensiones, tiempos y cifras son referencias a medir, no requisitos.
+## N1 — El Experimento (F5-03; F5-1.a–h)
 
-### Nivel 1 — El Experimento (F5-03; F5-1.a–g)
-Escenario nuevo (no `Mision_Laboratorio`, que sigue siendo el MVP). Física principal: **empuje**. **P-014 → D-032: la gravedad está disponible desde el nivel 1; ningún objetivo obligatorio la exige.**
-| ID | Detalle |
+Fuente: D-039, punto 1; D-042; diseño y lote enlazados arriba. Laboratorio ampliado en **escena derivada** `Campana/N1_Experimento`, con GUID y NavMesh propios; se conserva el laboratorio original del MVP. Tres zonas: llegada, contención y núcleo de pruebas. La ruta obligatoria se resuelve con empuje, movimiento, salto e interacción; gravedad disponible como alternativa, sin exigirla. No se añaden mecanismos, placas de presión, paneles de impacto ni terminales obligatorias a esta base (D-039, punto 1; resolución del diseño de N1).
+
+El diseño de N1 conserva menciones históricas a uno/cinco Centinelas y P-024: **prevalece D-042**, que resuelve esa propuesta con **dos**, uno en Z2 y otro en Z3. No se modifica aquel documento dentro de DOC-D039.
+
+| ID | Contenido vigente / aceptación |
 |---|---|
-| F5-1.a Escenario | Laboratorio parcialmente destruido, 3 zonas en línea con atajos: (1) vestíbulo de llegada con paneles caídos, (2) sala de contención con jaulas y consola, (3) núcleo de pruebas con la puerta de salida. Paleta GDD (negros/grises, azul eléctrico, violeta; alerta naranja/rojo). Trama: investigar el accidente mediante 3 terminales de registro (texto corto, opcionales salvo la última). Primitivas Unity, sin assets comprados |
-| F5-1.b Física | Empuje cinético con las reglas del MVP. Enseñanza escalonada en cada zona: mover un objeto, golpear un mecanismo, derribar al Centinela por impacto. La gravedad se ve y funciona en objetos marcados como modificables, solo para atajos u otras soluciones |
-| F5-1.c Objetivos y obstáculos | Objetivo: llegar a la sala del núcleo, activar la consola final y salir (la consola solo exige la terminal final; las otras 2 son opcionales y omitirlas permite terminar). Obstáculos: (1) cajas que bloquean un pasillo, resuelto con empuje (alternativa: gravedad para subirlas y saltarlas); (2) placa de presión pulsada empujando una caja encima (alternativa: lanzar una caja con empuje desde lejos); (3) puerta con panel de impacto que se activa al golpearlo con un objeto empujado. Sin objeto obligatorio sin solución en solitario. **Requiere:** placa de presión y panel de impacto como mecanismos nuevos, con estado autoritativo del host persistente (una puerta abierta sigue abierta para quien entra tarde y se restablece al reiniciar); pruebas de entrada tardía y reinicio con mecanismos activados |
-| F5-1.d Enemigos | Solo Centinelas (2 en zona 2, 3 en zona 3), con las reglas D-011/D-012/D-026. Solución esperada: empujar un objeto contra él, empujarlo al vacío o encerrarlo. Requiere: nada nuevo; patrullas y zonas seguras para que cada encuentro tenga ≥2 soluciones |
-| F5-1.e Pruebas individuales | Recorrido automático completo con arnés (como F2-06), uno esquivando y otro neutralizando; ruta solo con empuje (sin usar la gravedad); caja expulsada o atascada y recuperación; derribo y reaparición; prueba manual sin guía (orientarse ≈30 s, completar ≈8–15 min, a medir) |
-| F5-1.f Pruebas cooperativas | 2 jugadores: ambos completan zonas 1–3; uno activa la placa mientras el otro avanza; ambos empujan el mismo objeto a la vez (autoridad única); reaparición y reinicio por cualquiera (P-012); entrada tardía (P-013); salida de un jugador (D-014); victoria con D-017 |
-| F5-1.g Validación | Consola limpia, EditMode completo, FPS según el criterio que fije F4-05, matriz de bloqueos sin estados imposibles, ambos modos terminados; evidencia en `docs/QA/F5/` |
+| F5-1.a | Tres zonas conectadas con rodeos, montadas con primitivas y módulos existentes; escena y NavMesh propios, sin modificar los del laboratorio. |
+| F5-1.b | Cinco cajas y empuje/gravedad con los datos del MVP en ambas composiciones; catálogo coincidente. Ruta obligatoria solo con empuje, gravedad para alternativas. |
+| F5-1.c | Dos estabilizadores A/B, checkpoints y recuperación del MVP; salida con A+B, sin exigir neutralización. Cierre provisional hasta implementar la transición real N1→N2 (P-023). |
+| F5-1.d | Dos Centinelas Z2/Z3, identidad estable por instancia, soporte de varias plantillas Offline/Fusion y pruebas. Reglas de neutralización y recuperación del MVP; el laboratorio conserva uno (D-042). |
+| F5-1.e | Recorridos individuales del diseño: ruta solo empuje, evasión, alternativas con gravedad, recuperación de objetos, derribo/checkpoints, R y bordes de victoria. |
+| F5-1.f | Recorridos 2P: ambos roles, acciones simultáneas, persistencia de neutralización, entrada tardía, desconexión, reinicio y victoria; T1–T10 del diseño. |
+| F5-1.g | Regresión del laboratorio T11 tras cada cambio de simulación; carga en ejecutable T12, ventanas b/c incluidas; EditMode completo, logs sin errores bloqueantes y build de N1. |
+| F5-1.h | Prueba manual del usuario sin guía en 1P y dos laptops; acta de orientación, duración y bloqueos. |
 
-### Nivel 2 — Gravedad Rota (F5-04; F5-2.a–g; depende de F5-03)
-Física principal: **manipulación gravitacional** (primera enseñanza guiada y primer obstáculo obligatorio; GDD §7: elevar objetos, abrir rutas, recuperar un núcleo). Se mantiene el empuje y se combina con la gravedad.
-| ID | Detalle |
+Estados a fecha de esta transcripción: F5-1.a/b/c/d **En pruebas**, integradas en `main` según PROGRESO/base `5164693`; no se declara completado el recorrido del nivel. F5-1.e–h **Pendiente**. QA-ARN y F5-MAG **En pruebas** por la asignación actual; Claude ejecuta sus pruebas. No hay evidencia nueva de Unity producida por DOC-D039.
+
+## N2 — Campo Magnético (F5-04; F5-2.a–g)
+
+Sustituye «Gravedad Rota». **Magnetismo como física principal**, sin retirar la gravedad disponible desde N1; al menos un encuentro obligatorio combina gravedad y magnetismo (D-036, puntos 1–3; D-039, punto 2). F5-04 depende de la tarea técnica propia **F5-MAG**, de N1 y de la transición/progreso comprometidos. La forma genérica de objetivos es **Pendiente de decisión (P-020)**, [F5-N1_DISENO.md §9](F5-N1_DISENO.md#9-decisiones-o-reglas-nuevas-propuestas); no se hereda como requisito el transporte de un núcleo del borrador gravitacional anterior.
+
+| ID | Contenido comprometido / aceptación |
 |---|---|
-| F5-2.a Escenario | Instalaciones gravitacionales: 3 zonas: (1) sala de anillos con piezas flotando y plataformas inclinadas, (2) torre de contrapesos vertical con vacíos, (3) cámara del núcleo gravitacional. Misma paleta; el violeta marca lo manipulable y los anillos giran para dar identidad. Trama: recuperar el núcleo para estabilizar la instalación |
-| F5-2.b Física | Gravedad local en objetos o zonas pequeñas (nunca global; GDD 4.6 y la guía técnica de gravedad local), efecto temporal con recuperación. Enseñanza en 3 pasos: elevar una caja para formar un puente o escalón; bajar un objeto para crear una rampa o aplastar un mecanismo; combinar con empuje (elevar y empujar para cruzar un vacío). Reutiliza el sistema de MVP; sin gravedad por jugador |
-| F5-2.c Objetivos y obstáculos | Objetivo: recuperar el núcleo (objeto de misión con reaparición si cae) y llevarlo a la salida; el núcleo se manipula con gravedad y empuje. Obstáculos: (1) ruta bloqueada que exige elevar un contrapeso (obligatorio, con ≥2 soluciones: elevar la caja o elevar la plataforma); (2) vacío que exige elevar una pieza, con alternativa por la ruta lateral; (3) paso con duración limitada de un efecto: en solitario el efecto dura lo suficiente para la secuencia (GDD 4.5). Sin bloqueos permanentes |
-| F5-2.d Enemigos | Centinelas con vulnerabilidades por gravedad: elevarlos y soltarlos sobre un contrapeso, derribarlos al vacío; 2–3 por zona. Sin Guardián ni Anulador (el Guardián es del nivel 3 y el Anulador se decide en F5-08). Requiere: confirmar que el Centinela admite gravedad elevada (D-012 ya lo permite) |
-| F5-2.e Pruebas individuales | Recorrido automático completo (solo gravedad+empuje); ruta por cada solución de los 3 obstáculos; núcleo caído y reaparición; efecto de gravedad que expira en pleno uso; límites de alcance y recuperación; prueba manual sin guía |
-| F5-2.f Pruebas cooperativas | Uno eleva y el otro empuja a la vez; dos gravedades sobre el mismo objeto (resolución del host); núcleo transportado y soltado por distinto jugador; entrada tardía con efectos activos; desconexión a mitad de efecto; resincronización de objetos elevados |
-| F5-2.g Validación | Como F5-1.g, más matriz de estados de gravedad (activa/expirada/superpuesta) y comprobación de que el nivel 1 sigue pasando con la gravedad disponible |
+| F5-2.a | Montaje del prototipo acotado de D-036: cajas, un anclaje fijo y un mecanismo, con apoyos seguros. Grúa, rieles, cerraduras y placas levitantes solo tras validar el prototipo; no son requisitos añadidos a la entrega. |
+| F5-2.b | Polaridad +/− sobre metal, atracción/repulsión entre objetos; cada jugador usa ambos signos. Dos cargas por signo compartidas por el equipo, persistentes hasta retirada explícita, con aviso al límite. 10–15 s solo como alternativa de balance a probar. Radio/fuerza acumulada/velocidad acotados, cada pareja una vez; host resuelve simultaneidad y replica poses, polaridad, vencimiento por tick y estado del mecanismo (D-036, puntos 5–6). |
+| F5-2.c | Encuentro obligatorio de gravedad + magnetismo, viable en 1P. Varias soluciones, recuperación local y reinicio del mecanismo. Señales de signo, silueta, duración y relación activa; distinguir metal decorativo, manipulable e imán fijo (D-036, puntos 2, 7–8). |
+| F5-2.d | Integración de enemigos conforme a F5-08 y al objetivo recortable D-039, punto 4; adherir un Centinela solo lo inmoviliza temporalmente. Recolector como variante del Anulador, con pulsos anunciados que no anulan permanentemente la solución (D-036, punto 9). No se conserva la exclusión antigua de Guardián/Anulador de la campaña comprometida. |
+| F5-2.e | Recorrido completo 1P y encuentro obligatorio combinado; ambas polaridades por el mismo jugador, límite compartido y retirada explícita. Pruebas de caducidad: persistencia sin vencimiento en el prototipo actual, vencimiento de efectos temporales y, si se ensaya la alternativa de duración, su expiración/recuperación sin convertirla en regla aprobada. Objetos perdidos/atascados, recuperación local y reinicio. |
+| F5-2.f | Cargas simultáneas y límite compartido resueltos por host; desconexión durante interacción, entrada tardía con cargas/mecanismo activos y recuperación. Estado convergente de poses, polaridad, vencimiento por tick y mecanismo; quien queda solo puede terminar con ambos signos disponibles (D-036, puntos 1 y 5–8). |
+| F5-2.g | Validación conjunta de encuentro combinado, legibilidad, recuperación y estados magnéticos; regresión N1/laboratorio, ventanas b/c en ejecutable N2, pruebas 1P/2P y prueba manual del usuario al cierre. |
 
-## Borrador niveles 3–5 (a afinar al llegar a ellos; D-031: P1 progresivo)
-Mismas reglas de campaña y criterios comunes de arriba. Cada fila resume F5-N.a–g; lo que exija código nuevo se marca «Requiere».
-| Nivel | Escenario y física | Objetivos y obstáculos | Enemigos | Pruebas (1P / 2P / validación) |
-|---|---|---|---|---|
-| 3 · Superficies Inestables (F5-05; depende de F5-01 y F5-04) | Complejo industrial: cintas, rampas y charcos de aceite; **fricción** (superficies marcadas) combinada con empuje | Activar 2 sistemas (válvulas o generadores) y salir; deslizar cajas por rampas para pulsar mecanismos; ≥2 soluciones por obstáculo; sin superficie resbaladiza permanente (efecto temporal) | Centinelas y primer **Guardián** (pesado, resistente al empuje): se vence deslizándolo hacia un foso o contra un mecanismo con fricción + empuje. Requiere: Guardián (F5-08) | 1P: ruta solo con fricción+empuje, deslizamiento sin salida y recuperación; 2P: uno prepara la superficie y el otro empuja, dos efectos de fricción sobre el mismo objeto (host decide); validación como F5-1.g |
-| 4 · Caos Dimensional (F5-06; depende de F5-02 y F5-05) | Instalación fragmentada: islas en pasillos con **viento** y combinación de las cuatro físicas | Cruzar islas con corrientes (viento + salto/gravedad), llevar un objeto de misión por 3 sectores; rutas alternativas para cada sector | Centinelas, Guardianes y primer **Anulador** (interfiere temporalmente con una alteración; se neutraliza con elementos del escenario). Requiere: Anulador (F5-08) | 1P: cada sector con 2 soluciones; 2P: viento sincronizado, objeto llevado por distinto jugador, entrada tardía con viento activo; el Anulador no deja el nivel imposible (siempre queda una física disponible) |
-| 5 · El Núcleo (F5-07; depende de F5-06) | Centro de NEXUS; las cuatro físicas; jefe con fases | Desactivar los mecanismos que protegen el núcleo (gravedad, barreras, defensas), 3 fases; nada de ataques directos, ni vida de jefe: se vence con el entorno | NEXUS (jefe por fases) con Centinelas, Guardianes y Anuladores como apoyo. Requiere: máquina de fases de NEXUS | 1P: fase por fase y reinicio de fase sin bloqueos; 2P: mecanismos simultáneos (jugador A prepara, B ejecuta) pero viables en solitario por duración del efecto; resincronización de fase; validación final de campaña (checklist F5-07: jefe vencible en 1P y 2P sin ataques directos) |
+## N3 — Acceso al Núcleo (F5-05; F5-3.a–g)
+
+Concentra el viento y NEXUS antes situados en niveles 4 y 5. **Viento sobre objetos, un encuentro combinado y NEXUS mínimo de dos fases ambientales**, todo viable para una persona, sin daño directo (D-035; D-039, punto 3). No se conservan las tres fases del borrador anterior ni se exige fricción.
+
+| ID | Contenido comprometido / aceptación |
+|---|---|
+| F5-3.a | Acceso al núcleo y desenlace en N3, con primitivas y módulos existentes; sin depender de las ampliaciones 4/5. |
+| F5-3.b | Viento sobre objetos con reglas/datos compartidos y adaptadores mínimos Offline/Fusion (F5-02; D-039/D-041). |
+| F5-3.c | Viento sobre objetos y un encuentro combinado; varias soluciones, checkpoints y recuperación sin bloqueos. Objetivos genéricos: Pendiente de decisión (P-020). |
+| F5-3.d | NEXUS con dos fases de neutralización ambiental viables en 1P y 2P, conservando el desenlace; enemigos nuevos conforme al objetivo y recortes de F5-08. |
+| F5-3.e | Recorrido individual hasta el final, encuentro combinado y ambas fases ambientales; recuperación y reintento sin bloqueo. |
+| F5-3.f | Recorrido cooperativo y estado compartido del viento, mecanismos y fases; final verificable en 2P sin exigir un compañero para soluciones indispensables. |
+| F5-3.g | Regresión del laboratorio tras cambios de simulación, ventanas b/c en ejecutable N3, recorrido completo de campaña 1P/dos laptops y prueba manual al cierre; congelación el 3-dic. |
+
+## Enemigos de campaña (F5-08)
+
+Se intenta integrar **Centinela, Guardián, Anulador y Recolector** dentro de los tres niveles comprometidos, con IA y pruebas de Codex (D-039, punto 4). Guardián y Anulador dejan de estar reservados a los antiguos niveles que ya no forman parte de la entrega. Se conserva su identidad del GDD: Guardián pesado y resistente al desplazamiento; Anulador con interferencia temporal. Recolector es una variante del Anulador, con pulsos anunciados y sin anular permanentemente la solución ambiental (D-036, punto 9).
+
+Guardián, Anulador y Recolector son objetivos planificados y presupuestados, **recortables solo si fallan los controles del 20 o 27-nov y después de Blender/decoración/salas opcionales**. Los tres niveles terminables tienen prioridad. NEXUS conserva sus dos fases y el desenlace (D-039, puntos 4 y 9). La única cantidad y ubicación de enemigos fijada aquí es la de N1, dos Centinelas en Z2/Z3 (D-042).
+
+## Calendario y recorte
+
+Fuente: D-039, puntos 7–11; decisión final de composiciones D-041.
+
+| Periodo | Resultado / control |
+|---|---|
+| 14–20 nov | Cierre F4-06/F4-07 y respaldo; decisión Single resuelta por D-041; N1 terminable y prototipo magnético. Control 20-nov. |
+| 21–27 nov | N2, transición N1→N2, progreso y viento en ambos modos. Control 27-nov; si falla, N3 se reduce al mínimo. |
+| 28 nov–3 dic | N3 y NEXUS; recorrido completo 1P/dos laptops; congelación de contenido 3-dic. |
+| 4–9 dic | Defectos, regresión, rendimiento, demostración y paquete final; candidato 9-dic. |
+| 10 dic | Entrega del MVP más tres niveles, 1P/2P. |
+
+Orden: **Blender, decoración y música adicional → salas y encuentros opcionales → enemigos nuevos (Guardián, Anulador, Recolector) → mecanismos nuevos → repeticiones del jefe**, manteniendo dos fases. Piloto Blender opcional después de F4-06, media jornada y aplazable si retrasa integración. No se recortan pruebas, recuperación, 1P/2P, cuatro habilidades, combinación obligatoria gravedad+magnetismo, NEXUS ni desenlace. Si no cabe el mínimo, Claude presenta al usuario la renegociación de fecha o alcance; este documento no la aprueba.
+
+## Decisiones pendientes que no se transcriben como reglas
+
+| Referencia existente | Estado / límite |
+|---|---|
+| P-020 — F5-N1_DISENO.md §9 | **Pendiente de decisión (P-020)**: objetivos genéricos de N2/N3; se decide con el diseño de N2. N1 mantiene dos estabilizadores. |
+| P-023 — F5-N1_DISENO.md §9 | **Pendiente de decisión (P-023)**: detalles de transición, aviso/tiempo, R tras victoria y quién conserva progreso; transición autoritativa y reanudar al inicio del último nivel ya comprometidos por D-039, punto 5. |
+
+P-024 está resuelta por D-042 con dos Centinelas. P-021/P-022 no se incorporan a N1; el diseño revisado y D-039, punto 1, mantienen la base sin mecanismos nuevos. Esta actualización no autoriza reglas, valores de balance ni alcance adicionales.
