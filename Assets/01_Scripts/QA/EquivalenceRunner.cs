@@ -5,6 +5,7 @@ using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fracture.Networking.FusionAdapter;
 using Fusion;
+using Fusion.Sockets;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using LogType = UnityEngine.LogType;
@@ -25,7 +26,9 @@ namespace Fracture.QA
         private ulong _submittedTick;
         private int _epoch;
         private int _broadcastSequence;
-        private readonly HashSet<int> _authorityEvents = new HashSet<int>();
+        private readonly SortedDictionary<int, (QaObservationMessage Message, ulong Arrival)> _authorityEvents
+            = new SortedDictionary<int, (QaObservationMessage, ulong)>();
+        private int _nextAuthoritySequence = 1;
         private float _nextBind, _lastFlush, _started, _bindStarted;
         private readonly Dictionary<ulong, bool> _retry = new Dictionary<ulong, bool>();
 
@@ -225,17 +228,35 @@ namespace Fracture.QA
 
         private void Broadcast(string name, string actor, string target, string value, Vector3 position, string detail)
         {
-                NetMissionState.Current.RPC_QaObservation(name, actor, target, value, position, detail,
-                    (int)_step.Tick, ++_broadcastSequence);
+            NetworkRunner runner = _world.Runner;
+            if (!runner || !runner.IsServer) return;
+            var message = new QaObservationMessage(name, actor, target, value, position, detail,
+                (int)_step.Tick, ++_broadcastSequence);
+            byte[] data = message.Encode();
+            var key = ReliableKey.FromInts(QaObservationMessage.Magic, QaObservationMessage.Version,
+                message.Sequence, message.SourceTick);
+            foreach (PlayerRef player in runner.ActivePlayers)
+                if (player != runner.LocalPlayer) runner.SendReliableDataToPlayer(player, key, data);
         }
 
         public void AuthorityEvent(string name, string actor, string target, string value,
             Vector3 position, string detail, int sourceTick, int sequence)
         {
-            if (!_ready || _finished || _world == null || _world.Authority || !_authorityEvents.Add(sequence)) return;
-            string localActor = actor == "local" ? "peer" : actor == "peer" ? "local" : actor;
-            Emit(name, localActor, target, value, position, detail + ";relay=host;source_tick=" + sourceTick
-                + ";source_seq=" + sequence + ";arrival_tick=" + _step.Tick);
+            if (!_ready || _finished || _world == null || _world.Authority || sequence < _nextAuthoritySequence
+                || _authorityEvents.ContainsKey(sequence)) return;
+            _authorityEvents.Add(sequence, (new QaObservationMessage(name, actor, target, value, position, detail,
+                sourceTick, sequence), (ulong)_world.Runner.Tick.Raw));
+            // Cada ReliableKey identifica una transferencia independiente; conservar el orden causal
+            // aunque dos transferencias terminen de recibirse en orden inverso.
+            while (_authorityEvents.TryGetValue(_nextAuthoritySequence, out var received))
+            {
+                _authorityEvents.Remove(_nextAuthoritySequence++);
+                var message = received.Message;
+                string localActor = message.Actor == "local" ? "peer" : message.Actor == "peer" ? "local" : message.Actor;
+                Emit(message.Name, localActor, message.Target, message.Value, message.Position,
+                    message.Detail + ";relay=host;source_tick=" + message.SourceTick
+                    + ";source_seq=" + message.Sequence + ";arrival_tick=" + received.Arrival);
+            }
         }
         private void Log(string message, string stack, LogType type)
         {
@@ -245,6 +266,8 @@ namespace Fracture.QA
         private void Stop(bool complete, string reason)
         {
             if (_finished) return;
+            if (_authorityEvents.Count > 0)
+                Emit("relay_incomplete", "", "", _nextAuthoritySequence.ToString(), Vector3.zero, "falta_secuencia_causal");
             Emit(complete ? "run_end" : "abort", "", "", complete ? "1" : "0", Vector3.zero, reason);
             _finished = true; Detach();
             _csv?.Dispose(); _csv = null;

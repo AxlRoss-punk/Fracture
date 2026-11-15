@@ -37,6 +37,7 @@ namespace Fracture.QA
         private readonly Dictionary<ulong, AbilityKind> _kinds = new Dictionary<ulong, AbilityKind>();
         private readonly Dictionary<int, int> _legs = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
+        private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
         private readonly Dictionary<EntityId, string> _ids = new Dictionary<EntityId, string>();
         private readonly Dictionary<EntityId, string> _logicalIds = new Dictionary<EntityId, string>();
         private readonly Dictionary<ManipulableBody, string> _bodyIds = new Dictionary<ManipulableBody, string>();
@@ -185,7 +186,7 @@ namespace Fracture.QA
         /// <summary>Solo la autoridad coloca cuerpos; el cliente nunca modifica snapshots ni física.</summary>
         public void Prepare(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote = null, bool place = true)
         {
-            source.Clock(step);
+            double begin = source.Clock(step);
             if (source.Finished) return;
             var leg = source.Legs[source.Index];
             Transform player = remote ? remote.transform : Player;
@@ -198,6 +199,7 @@ namespace Fracture.QA
             if (changed)
             {
                 _legs[actorKey] = source.Index;
+                _bVisits.Remove(actorKey);
                 _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position, source.Scenario);
             }
             // OnInput solo prepara la intención; las escrituras de QA ocurren en BeforeStep de la autoridad.
@@ -205,17 +207,7 @@ namespace Fracture.QA
                 && (!_placements.TryGetValue(actorKey, out int placed) || placed != source.Index))
                 {
                     _placements[actorKey] = source.Index;
-                    var avatar = remote ? remote : Avatar;
-                    var pose = new Pose(leg.Feet, Quaternion.identity);
-                    if (avatar)
-                    {
-                        var controller = avatar.GetComponent<NetworkCharacterController>();
-                        controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
-                        controller.Velocity = Vector3.zero; controller.Grounded = false;
-                    }
-                    else Player.GetComponent<FpsMotor>().Relocate(pose, Input, _pivot);
-                    UnityEngine.Physics.SyncTransforms();
-                    _emit("qa_teleport", remote ? "peer" : "local", leg.Name, "1", leg.Feet, "preparacion_artificial");
+                    PlacePlayer(remote, leg.Target == "B" ? new Vector3(-10.5f, 1, 40.5f) : leg.Feet, leg.Name);
                     if (leg.Name.StartsWith("expulsar", StringComparison.Ordinal) && _targets.TryGetValue(leg.Target, out var box))
                     {
                         var body = box.GetComponent<Rigidbody>();
@@ -234,6 +226,31 @@ namespace Fracture.QA
                             "carga_sintetica;sin_restaurar_gravedad_ni_inyectar_fuerza");
                     }
                 }
+            if (place && teleport && Authority && leg.Target == "B")
+            {
+                // Esperar en CP1 protegido por Z3_Paso_A (z=44.5), entrar solo con separación
+                // suficiente para E=1 s y salir antes de que S2 llegue. Ventana acotada: si no
+                // aparece oportunidad, B queda sin evidencia; no se cambia ni congela la IA.
+                if (!_bVisits.TryGetValue(actorKey, out double entered))
+                {
+                    Transform s2 = _targets["S2"];
+                    var sentinel = s2.GetComponent<SentinelController>();
+                    var net = s2.GetComponent<NetSentinel>();
+                    bool neutral = net ? (SentinelState)net.State == SentinelState.Neutralized
+                        : sentinel.State == SentinelState.Neutralized;
+                    Vector3 distance = s2.position - leg.Feet; distance.y = 0;
+                    if (leg.Seconds - (source.Time - begin) > 1.35 && (neutral || distance.magnitude >= 6.9f))
+                    {
+                        _bVisits[actorKey] = source.Time;
+                        PlacePlayer(remote, leg.Feet, "B_entrada_desde_refugio");
+                    }
+                }
+                else if (source.Time - entered >= 1.25 && !double.IsPositiveInfinity(entered))
+                {
+                    _bVisits[actorKey] = double.PositiveInfinity;
+                    PlacePlayer(remote, new Vector3(-10.5f, 1, 40.5f), "B_retirada_al_refugio");
+                }
+            }
             // Tras una preparación no se avanza al foso ni se cancela una reaparición natural.
             Vector3 feet = Avatar ? player.position - Vector3.up * NetSpawnSelection.AvatarCenterHeight : player.position;
             Vector3 delta = leg.Feet - feet; delta.y = 0;
@@ -251,6 +268,21 @@ namespace Fracture.QA
                 source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
                 source.Pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
             }
+        }
+
+        private void PlacePlayer(NetPlayer remote, Vector3 feet, string stage)
+        {
+            var avatar = remote ? remote : Avatar;
+            var pose = new Pose(feet, Quaternion.identity);
+            if (avatar)
+            {
+                var controller = avatar.GetComponent<NetworkCharacterController>();
+                controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
+                controller.Velocity = Vector3.zero; controller.Grounded = false;
+            }
+            else Player.GetComponent<FpsMotor>().Relocate(pose, Input, _pivot);
+            UnityEngine.Physics.SyncTransforms();
+            _emit("qa_teleport", remote ? "peer" : "local", stage, "1", feet, "preparacion_artificial");
         }
 
         private void State(string name, string actor, string target, string value, Vector3 position, string detail = "")

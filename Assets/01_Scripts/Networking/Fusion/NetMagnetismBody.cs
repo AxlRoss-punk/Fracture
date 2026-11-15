@@ -18,11 +18,15 @@ namespace Fracture.Networking.FusionAdapter
         public int MagneticId { get; private set; }
         public MagnetismBody Body { get; private set; }
         private NetMagnetismWorld _world;
+        internal bool IsRegistered => _world != null;
+        private bool _report, _reported, _shownAttached;
+        private MagneticPolarity _shownPolarity;
         public override void Spawned()
         {
             MagneticId = checked((int)Object.Id.Raw);
             Body = GetComponent<MagnetismBody>();
             All.Add(this);
+            _report = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fracture-report") >= 0;
             TryRegister();
             Body.Present(Polarity, Attached);
         }
@@ -35,7 +39,14 @@ namespace Fracture.Networking.FusionAdapter
         public override void FixedUpdateNetwork() => TryRegister();
         internal void Publish(MagneticPolarity sign, bool attached)
         { if (HasStateAuthority) { Polarity = sign; Attached = attached; ExpiresTick = 0; } }
-        public override void Render() { if (Body) Body.Present(Polarity, Attached); }
+        public override void Render()
+        {
+            if (Body) Body.Present(Polarity, Attached);
+            if (!_report || (_reported && _shownPolarity == Polarity && _shownAttached == (bool)Attached)) return;
+            _reported = true; _shownPolarity = Polarity; _shownAttached = Attached;
+            UnityEngine.Debug.Log("[Magnetismo] " + (HasStateAuthority ? "host" : "cliente") + " cuerpo=" + MagneticId
+                + " catalogo=" + GetComponent<NetManipulableBody>().CatalogId + " polaridad=" + Polarity + " unido=" + (bool)Attached);
+        }
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             All.Remove(this);

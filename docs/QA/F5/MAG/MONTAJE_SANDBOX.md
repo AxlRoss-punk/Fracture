@@ -3,6 +3,41 @@
 Base: `51646930dbf1b389f6751aa63c93d043c928695a`, rama `codex/F5-MAG-prototipo`.
 **En revisión — No verificado en Unity.** Codex entrega código sin commit. Claude importa, revisa, monta y prueba en Unity 6000.5.6f1 / Fusion 2.1.4 antes de integrar. D-036 (4–8), D-039 (2, 11), D-041 (1, 5).
 
+Actualización F5-fix1: la base actual `b77a1ba` ya contiene el banco montado en **`Assets/00_Scenes/Pruebas/Sandbox_Magnetismo.unity`**, copia de Mision_Laboratorio. Las instrucciones de montaje siguientes son históricas; no volver a montarlo en `Sandbox_Laboratorio`. Anclaje `+ (0;1;-9)`, compuerta `(-3,5;0;-12)`, aparición host `(3;0;-14)` / cliente `(5;0;-14)`, cajas por `NetWorldLayout` y prefab `Caja_Red_MAG_Sandbox`. Las correcciones se entregan en `codex/F5-fix1`, sin commit, escenas ni assets modificados.
+
+## Banco de red sin teclado (F5-fix1; ejecutar por Claude)
+
+Rehacer la build en `Builds/F5-fix1/Fracture.exe` e incluir el banco, el menú y los prefabs MAG actuales. No usar el ejecutable b77a1ba para probar código nuevo. Importar los `.cs` nuevos con sus `.meta`; no hacen falta componentes ni referencias nuevas. Ejecutar desde la raíz del proyecto, con directorio de evidencia nuevo:
+
+```powershell
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Start-CoopLab.ps1')))) `
+  -Build ./Builds/F5-fix1/Fracture.exe -JoinDelay 6 -Seconds 45 `
+  -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host','-fracture-automag-prepare') `
+  -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente') `
+  -OutputDirectory ./Temp/QA-MAG/F5-fix1-r1
+
+Select-String -Path ./Temp/QA-MAG/F5-fix1-r1/host.log,./Temp/QA-MAG/F5-fix1-r1/client.log -Pattern '\[Magnetismo\]'
+```
+
+`Start-CoopLab` añade `-fracture-report` a ambos procesos y guarda logs/manifiesto; no requiere foco. El flag QA existente `-fracture-nosentinel` evita crear la amenaza del laboratorio copiado; no cambia IA ni el montaje. Quitar `-Seconds 45` y usar `-Seconds 0 -Visible` solo para inspección interactiva. Cada reloj automag se arma al tener avatar, mundo magnético y dos jugadores; puede existir desfase de llegada entre procesos, por eso las acciones están separadas varios segundos.
+
+`-fracture-automag-prepare` solo actúa en el host y exige `-fracture-automag`: mueve **una vez** la caja de `CatalogId=1` a `(0;0,5;-11,5)`, tras registrarse su pose original para reinicio; pone sus velocidades a cero y emite `[Magnetismo] QA_PREP ... preparacion_artificial`. Distancia al anclaje ≈2,55 m. Las otras cajas conservan sus poses de escena. Es un microcaso preparado: no demuestra transporte natural desde los 6+ m iniciales. Sin ese flag, el mismo tiro no se reorienta a la caja original lejana. El cliente nunca coloca cajas ni aplica fuerzas.
+
+Los ángulos son yaw/pitch absolutos (pitch positivo mira abajo); ojos a 1,6 m sobre los pies. La secuencia pasa por `IScriptedPlayerInput → PlayerInputReader → NetInputMapper → NetAbilities → NetMagnetismWorld`, con deduplicación de polls y bloqueo normal por vida/victoria. No se llama a cargar/capturar/retirar/reiniciar directamente.
+
+| Tiempo local | Operador / entrada | Pose y apuntado fijo | Resultado que hay que observar |
+|---|---|---|---|
+| 0–3 s | Ambos seleccionan `+`; host se aproxima por movimiento normal y ambos seleccionan `−` a los 3 s | Host converge desde `(3;0;-14)` a `(3;0;-10)`, yaw=0 durante la aproximación. Cliente permanece `(5;0;-14)` | Selección +/− por el lector; ningún disparo previo |
+| 4 s | Cliente carga `−` | Caja preparada `(0;0,5;-11,5)`; yaw=−63,435°, pitch=11,13° | `Accepted`, cuerpo negativo; después `unido=True`, mundo `-=1`, mecanismo/puerta abiertos en ambos logs |
+| 10 s | Host carga una segunda `−` | Caja de catálogo 4 `(6,5;0,75;-2)`; yaw=23,629°, pitch=5,56° | `Accepted`, `-=2`. Está fuera del campo del anclaje; no se fuerza su movimiento |
+| 12 s | Host intenta la tercera `−` | Caja de catálogo 3 `(4,5;0,5;-1,7)`; yaw=10,244°, pitch=7,43° | `ChargeLimit` y `-=2`; esa caja continúa neutra |
+| 14 s | Host pulsa retirada | Caja capturada `(0;1;-9)`; yaw=−71,565°, pitch=10,743° | `Accepted`, cuerpo libre/neutro, `-=1`, mecanismo cerrado en ambos |
+| 17 s | Host pulsa reinicio magnético | Mismos ángulos; el reinicio no requiere objetivo | `Accepted`, `+=0`, `-=0`, `unido=0`, mecanismo cerrado; cajas recuperadas a poses registradas |
+
+Si el host no llega a la pose en 3 s, un rayo queda obstruido o la caja no captura, conservar el fallo; no corregir automáticamente signos, fuerza, IA o resultados. Los logs `[Magnetismo]` publican mundo (recuentos/cupo/cuerpo unido/mecanismo/puerta/pendientes), cuerpo (ID/catálogo/polaridad/unión) y resultados por versión. Las versiones del resultado también se ven en los avatares remotos del cliente con `-fracture-report`. Comparar **la secuencia de estados**, no los tiempos de Render; no hay logs por frame ni tráfico adicional sin QA. No existe un comparador MAG que certifique automáticamente el banco: adjuntar logs y capturas de ambos roles.
+
+La seguridad de poses ya no usa `Collider.bounds` del cuerpo propio. Usa geometría local y matrices; rechaza con resultado ocupado las jerarquías con cizallamiento (escala no uniforme + hijo rotado no ortogonal), incluso sin ocupantes. Esas jerarquías pueden dejar captura/recuperación pendientes: normalizar su montaje en el Editor. El banco actual con escala uniforme conserva su configuración. No se cambia el balance observado; véase [informe y comandos](../F5_FIX1.md).
+
 ## Comportamiento propuesto para revisión de Claude
 
 | Acción/dato | Prototipo |

@@ -49,6 +49,8 @@ Assert-Equal (Merge-EquivStatus @('SIN EVIDENCIA','FALLA')) 'FALLA' 'fallo no de
 Assert-Equal (Status @() @() 'integridad') 'SIN EVIDENCIA' 'vacio'
 $bad=@(Synthetic 'Host'); $bad[-1].event='abort'
 Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'abortada'
+$bad=@(Synthetic 'Host'); $bad[1].event='relay_incomplete'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'hueco causal del rele invalida evidencia'
 $bad=@(Synthetic 'Host'); $bad=$bad[0..($bad.Length-2)]
 Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'truncada'
 $bad=@(Synthetic 'Host'); $bad[1].t='NaN'
@@ -87,6 +89,33 @@ Assert-Equal (Test-EquivPosition $poseA $poseB $false) 'FALLA' 'Host-Cliente no 
 $poseB.y='1'
 Assert-Equal (Test-EquivPosition $poseA $poseB $true) 'FALLA' 'pose grande no exenta'
 Assert-Equal (Test-EquivPosition $null $poseB $true) 'SIN EVIDENCIA' 'pose no asentada no aprueba'
+function Stable-Samples {
+    @(0..15 | ForEach-Object {
+        [pscustomobject]@{event='body_pose';target='C1';actor='';epoch='0';t=($_*.02).ToString('R',[Globalization.CultureInfo]::InvariantCulture);
+            tick=[string](1000+$_);dt='.02';x='0';y='0';z='0'}
+    })
+}
+foreach ($network in @($false,$true)) {
+    $end=.3; if ($network) { $end=20.3 }
+    $samples=Stable-Samples
+    Assert-Equal ([bool](Get-EquivStablePose $samples 'body_pose' 'C1' '' $network $end)) $true 'ventana completa asentada'
+    $samples[8].x='.2'
+    Assert-Equal (Test-EquivPosition (Get-EquivStablePose $samples 'body_pose' 'C1' '' $network $end) $poseA $false) 'SIN EVIDENCIA' 'ida y vuelta no asienta'
+    $samples=Stable-Samples; $samples[8].z='.019'; $samples[9].z='-.019'
+    Assert-Equal ([bool](Get-EquivStablePose $samples 'body_pose' 'C1' '' $network $end)) $false 'diametro de oscilacion completo'
+    $samples=Stable-Samples; $samples=@($samples | Where-Object tick -ne '1008')
+    Assert-Equal ([bool](Get-EquivStablePose $samples 'body_pose' 'C1' '' $network $end)) $false 'hueco de un paso no es cobertura continua'
+    $samples=Stable-Samples; $samples[8].epoch='1'
+    Assert-Equal ([bool](Get-EquivStablePose $samples 'body_pose' 'C1' '' $network $end)) $false 'no cruzar epocas'
+    $samples=Stable-Samples
+    Assert-Equal ([bool](Get-EquivStablePose $samples 'body_pose' 'C1' '' $network ($end+.1))) $false 'pose obsoleta'
+    Assert-Equal ([bool](Get-EquivStablePose @($samples[0],$samples[-1]) 'body_pose' 'C1' '' $network $end)) $false 'solo extremos sin muestras intermedias'
+    Assert-Equal ([bool](Get-EquivStablePose $samples[5..15] 'body_pose' 'C1' '' $network $end)) $false 'menos de 0.25 segundos'
+    $samples=Stable-Samples; foreach ($sample in $samples) { $sample.t='99' }
+    if ($network) {
+        Assert-Equal ([bool](Get-EquivStablePose $samples 'body_pose' 'C1' '' $network $end)) $true 'red usa tick por dt en toda la ventana'
+    }
+}
 $frames=@(1..600 | ForEach-Object { [pscustomobject]@{type='frame';scenario='T12b';dt='.1';t=($_/10.0).ToString([Globalization.CultureInfo]::InvariantCulture);detail='focus=1'} })
 Assert-Equal ((Get-EquivFrames $frames) -split ':',2)[0] 'PASA' '60 segundos con foco'
 $frames[0].detail='focus=0'

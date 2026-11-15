@@ -20,7 +20,7 @@ namespace Fracture.QA
             public readonly bool Fire, Interact, Retry, Jump;
             public readonly int Pulses;
             // Dejar tiempo de aproximación al punto; la ráfaga conserva espacio entre pulsos.
-            public double FireAt => Pulses > 1 || Seconds < 2 ? .8 : Seconds - .8;
+            public double FireAt => Name == "C2_impacto" ? .3 : Pulses > 1 || Seconds < 2 ? .8 : Seconds - .8;
             public Leg(string name, double seconds, Vector3 feet, string target = "", AbilityKind ability = AbilityKind.Push,
                 bool fire = false, bool interact = false, bool retry = false, bool jump = false, int pulses = 1)
             { Name = name; Seconds = seconds; Feet = feet; Target = target; Ability = ability;
@@ -33,7 +33,8 @@ namespace Fracture.QA
             var legs = new List<Leg>();
             var start = new Vector3(-2, 0, 3);
             var a = new Vector3(-6, 0, 34);
-            var b = new Vector3(0, 0, 47.4f);
+            // Interacción desde el norte; el sur (z=47.4) está en la patrulla de S2.
+            var b = new Vector3(0, 0, 50.8f);
             var cp = new Vector3(-10.5f, 1, 40.5f);
             var exit = new Vector3(0, 0, 54.8f);
             var pit = new Vector3(8, 0, 30);
@@ -92,40 +93,47 @@ namespace Fracture.QA
                 bool gravity = id == "T3";
                 if (id == "T10")
                 {
-                    legs.Add(new Leg("salida_0", 4, exit));
-                    legs.Add(new Leg("A", 6, a, "A", interact: true));
-                    legs.Add(new Leg("salida_1", 4, exit));
-                    legs.Add(new Leg("salida_abre_sin_jugador", 2, b));
+                    legs.Add(new Leg("salida_0", 1, exit));
+                    legs.Add(new Leg("refugio_salida_0", 3, cp));
+                    legs.Add(new Leg("A", 2, a, "A", interact: true));
+                    legs.Add(new Leg("salida_1", 1, exit));
+                    legs.Add(new Leg("refugio_salida_1", 3, cp));
+                    legs.Add(new Leg("salida_abre_sin_jugador", 2, cp));
                 }
                 else
                 {
                     if (gravity) legs.Add(new Leg("C1_gravedad", 3, new Vector3(0, 0, 9), "C1", AbilityKind.Gravity, fire: true));
-                    legs.Add(new Leg("C1", 5, new Vector3(0, 0, 9), "C1", fire: id != "T2"));
+                    legs.Add(new Leg("C1", 3, new Vector3(0, 0, 9), "C1", fire: id != "T2"));
                     legs.Add(new Leg("rodeo_Z1", 5, new Vector3(-8.5f, 0, 16)));
                     legs.Add(new Leg("Z2", 4, new Vector3(-8.5f, 0, 22)));
-                    if (id != "T2") legs.Add(new Leg("C2_impacto", 5, new Vector3(-1, 0, 21.5f), "C2", fire: !gravity));
+                    // La pared Muro_Cobertura ocupa z=21.7..22.3: disparar desde su lado norte.
+                    if (id != "T2") legs.Add(new Leg("C2_impacto", 2, new Vector3(-1.5f, 0, 23), "C2", fire: !gravity));
                     if (gravity)
                     {
-                        legs.Add(new Leg("S_gravedad", 1.5, new Vector3(-2.5f, 0, 28), "S1", AbilityKind.Gravity, fire: true));
-                        legs.Add(new Leg("S_empuje_vacio", 3, new Vector3(-2.5f, 0, 28), "S1", fire: true, pulses: 3));
+                        legs.Add(new Leg("S_gravedad", 1.5, new Vector3(-4.5f, 0, 28), "S1", AbilityKind.Gravity, fire: true));
+                        legs.Add(new Leg("S_empuje_vacio", 3, new Vector3(-4.5f, 0, 28), "S1", fire: true, pulses: 3));
                         legs.Add(new Leg("C4_gravedad", 3, new Vector3(-5, 0, 22), "C4", AbilityKind.Gravity, fire: true));
                         legs.Add(new Leg("C4_empuje", 3, new Vector3(-5, 0, 22), "C4", fire: true));
-                        legs.Add(new Leg("C5_gravedad", 3, new Vector3(7, 0, 7), "C5", AbilityKind.Gravity, fire: true));
-                        legs.Add(new Leg("C5_empuje", 3, new Vector3(7, 0, 7), "C5", fire: true));
+                        legs.Add(new Leg("C5_gravedad", 3, new Vector3(7, 0, 5), "C5", AbilityKind.Gravity, fire: true));
+                        legs.Add(new Leg("C5_empuje", 3, new Vector3(7, 0, 5), "C5", fire: true));
                     }
                     legs.Add(new Leg("rodeo_Z2", 4, new Vector3(-9, 0, 33)));
-                    if (id != "T2") legs.Add(new Leg("A", 5, a, "A", interact: true));
-                    legs.Add(new Leg("CP1", 4, cp, jump: true));
-                    if (gravity) legs.Add(new Leg("C3_gravedad", 3, new Vector3(0, 0, 41), "C3", AbilityKind.Gravity, fire: true));
-                    legs.Add(new Leg("C3", 4, new Vector3(0, 0, 41), "C3", fire: id != "T2"));
-                    legs.Add(new Leg("rodeo_Z3", 4, new Vector3(8, 0, 48)));
+                    if (id != "T2") legs.Add(new Leg("A", 2, a, "A", interact: true));
+                    legs.Add(new Leg("CP1", 2, cp, jump: true));
+                    // CP1 tiene suelo a y=1. Desde su borde este el rayo a C3 entra por
+                    // el hueco x=-0.8..0.8; la pared sigue ocultando al jugador de S2.
+                    var c3 = new Vector3(-8.5f, 1, 40.5f);
+                    if (gravity) legs.Add(new Leg("C3_gravedad", 3, c3, "C3", AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("C3", 2, c3, "C3", fire: id != "T2"));
+                    legs.Add(new Leg("rodeo_Z3", 1, cp));
                 }
-                legs.Add(new Leg("B", 6, b, "B", interact: true));
+                // >= un ciclo completo de patrulla de S2 (33 m / 2.5 m/s + cuatro esperas).
+                legs.Add(new Leg("B", 21, b, "B", interact: true));
                 if (id == "T2")
                 {
-                    legs.Add(new Leg("volver_oeste", 6, new Vector3(-9, 0, 38)));
-                    legs.Add(new Leg("A_despues_B", 6, a, "A", interact: true));
-                    legs.Add(new Leg("volver_salida", 6, new Vector3(8, 0, 48)));
+                    legs.Add(new Leg("volver_oeste", 4, new Vector3(-9, 0, 38)));
+                    legs.Add(new Leg("A_despues_B", 4, a, "A", interact: true));
+                    legs.Add(new Leg("volver_salida", 4, cp));
                 }
                 legs.Add(new Leg("salida", 5, exit));
                 if (id == "T10")
