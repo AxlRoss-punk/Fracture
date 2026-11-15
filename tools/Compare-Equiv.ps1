@@ -79,8 +79,9 @@ function Test-EquivData([object[]]$Rows, [string]$Role) {
         }
     } catch { return $_.Exception.Message }
     if ($counts['relay_incomplete']) { return 'Rele causal incompleto' }
+    if ($counts['abort']) { return 'Corrida abortada: '+($Rows | Where-Object event -eq 'abort' | Select-Object -First 1).detail }
     if ($counts['run_start'] -ne 1 -or $counts['run_end'] -ne 1 -or
-        $Rows[-1].event -ne 'run_end' -or $counts['abort']) { return 'Corrida incompleta/abortada' }
+        $Rows[-1].event -ne 'run_end') { return 'Corrida incompleta: falta cierre unico run_start/run_end' }
     if ($Rows[-1].value -ne '1') { return 'Fin no confirmado' }
     if ($frameCount -lt 2 -or $counts['input_submitted'] -lt 2) {
         return 'Sin frames o entrada efectiva'
@@ -156,6 +157,7 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
     if ($Case -eq 'T2') {
         if ($objectives.Count -ge 2 -and ($objectives[0].target -ne 'B' -or $objectives[1].target -ne 'A')) { return 'FALLA: orden distinto de B,A' }
         if (@($events | Where-Object { $_.event -eq 'neutralized' -and $_.value -eq '1' }).Count) { return 'FALLA: Centinela neutralizado en evasion' }
+        if (@($events | Where-Object { $_.event -eq 'downed' -and $_.value -eq '1' }).Count) { return 'FALLA: derribo durante evasion' }
     }
     if ($Case -in @('T3','T12b')) {
         foreach ($kind in @('Push','Gravity')) {
@@ -172,6 +174,14 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
         if (@($events | Where-Object event -eq 'recovered').Count -lt $minimum) { $issues.Add("$minimum recuperaciones confirmadas") }
         if ($Case -eq 'T4' -and @($events | Where-Object event -eq 'recovered' | Select-Object -ExpandProperty target -Unique).Count -ne 5) { $issues.Add('5 cajas distintas recuperadas') }
         if ($accepted.Count -lt $minimum) { $issues.Add("$minimum habilidades aceptadas") }
+        if ($Case -eq 'T4' -and @($events | Where-Object { $_.event -eq 'downed' -and $_.value -eq '1' }).Count) { return 'FALLA: derribo durante recuperacion de cajas' }
+        if ($Case -eq 'T4') {
+            foreach ($box in @('C1','C2','C3','C4','C5')) {
+                if (!@($accepted | Where-Object { $_.detail -match 'ability=Push;' -and $_.detail -match "logical_target=$box;" }).Count) { $issues.Add("expulsion de $box con empuje") }
+            }
+            if (@($events | Where-Object { $_.event -eq 'recovered' -and $_.value -eq 'BelowVolume' } |
+                Select-Object -ExpandProperty target -Unique).Count -ne 5) { $issues.Add('5 recuperaciones BelowVolume distintas') }
+        }
     }
     if ($Case -in @('T5','T12c')) {
         $minimum=2; if ($Case -eq 'T12c') { $minimum=4 }
@@ -179,6 +189,15 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
             @($events | Where-Object { $_.event -eq 'downed' -and $_.value -eq '0' }).Count -lt $minimum) { $issues.Add("$minimum derribos/reapariciones") }
         if (!@($events | Where-Object event -eq 'downed_cause').Count) { $issues.Add('causa de derribo') }
         if ($Case -eq 'T5' -and !@($events | Where-Object { $_.event -eq 'checkpoint' -and $_.value -eq '2' }).Count) { $issues.Add('CP1 adquirido') }
+        if ($Case -eq 'T5') {
+            $causes=@($events | Where-Object event -eq 'downed_cause' | Select-Object -ExpandProperty value)
+            $respawns=@($events | Where-Object event -eq 'respawn_checkpoint' | Select-Object -ExpandProperty value)
+            if ($causes.Count -gt 3 -or ($causes.Count -eq 3 -and ($causes -join ',') -cne 'Fall,Fall,Sentinel')) { return 'FALLA: T5 exige Fall,Fall,Sentinel sin capturas adicionales' }
+            if ($respawns.Count -gt 3 -or ($respawns.Count -eq 3 -and ($respawns -join ',') -cne '1,2,2')) { return 'FALLA: reapariciones T5 distintas de CP0,CP1,CP1' }
+            if ($causes.Count -lt 3 -or $respawns.Count -lt 3) { $issues.Add('3 causas/reapariciones T5 confirmadas') }
+            if (!@($objectives | Where-Object target -eq 'A').Count) { $issues.Add('A activado antes de CP1') }
+            if (@($events | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'A' -and $_.value -eq '0' }).Count) { return 'FALLA: A perdido tras reaparicion T5' }
+        }
     }
     if ($Case -eq 'T6') {
         if (@($events | Where-Object { $_.event -eq 'retry' -and $_.value -eq '1' }).Count -ne 3) { $issues.Add('3 pulsaciones R recibidas') }
@@ -194,29 +213,97 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
     if ($issues.Count) { return 'SIN EVIDENCIA: ' + ($issues -join ', ') }
     'PASA'
 }
-function Compare-EquivSequence($A, $B, $ActorA, $ActorB, [bool]$NetworkPair) {
+function Get-EquivPreparedEventTime($Rows, $Row, $Actor) {
+    # Excepción acotada T1: solo preparación observable, con ambas esperas completas.
+    # No se infiere un reloj del cliente a partir de la llegada del relé/snapshot.
+    if ($Row.epoch -ne '0') { return $null }
+    $origin=$Row
+    if ($Row.event -in @('objective','victory')) {
+        $confirm=@($Rows | Where-Object { $_.event -eq ($Row.event+'_confirmed') -and $_.epoch -eq $Row.epoch -and
+            $_.target -ceq $Row.target -and $_.value -ceq $Row.value })
+        if ($confirm.Count -ne 1) { return $null }
+        $origin=$confirm[0]
+    }
+    $tick=Convert-EquivNumber $origin.tick
+    if ($origin.detail -match '(^|;)source_tick=([0-9]+)(;|$)') { $tick=Convert-EquivNumber $Matches[2] }
+    elseif ($origin.role -eq 'Cliente') { return $null }
+    $latest=$null
+    foreach ($stage in @('C2_impacto','B')) {
+        $wait=@($Rows | Where-Object { $_.event -eq 'stage_wait' -and $_.target -eq $stage -and $_.actor -eq $Actor -and $_.epoch -eq '0' })
+        if ($wait.Count -ne 2 -or $wait[0].value -ne 'waiting' -or $wait[1].value -ne 'ready') { return $null }
+        $ready=$wait[1]; $started=$wait[0]
+        if ($ready.detail -notmatch '(^|;)wait_s=([0-9.Ee+-]+)(;|$)') { return $null }
+        $seconds=Convert-EquivNumber $Matches[2]
+        $limit=16; if ($stage -eq 'B') { $limit=21 }
+        if ($seconds -lt 0 -or $seconds -ge $limit) { return $null }
+        if ($started.detail -notmatch '(^|;)source_tick=([0-9]+)(;|$)') { return $null }
+        $startTick=Convert-EquivNumber $Matches[2]
+        if ($ready.detail -notmatch '(^|;)source_tick=([0-9]+)(;|$)') { return $null }
+        $readyTick=Convert-EquivNumber $Matches[2]
+        $dt=Convert-EquivNumber $ready.dt
+        if ($readyTick -lt $startTick -or [math]::Abs(($readyTick-$startTick)*$dt-$seconds) -gt 2*$dt) { return $null }
+        if ($ready.detail -notmatch '(^|;)logical_t=([0-9.Ee+-]+)(;|$)') { return $null }
+        $logical=Convert-EquivNumber $Matches[2]
+        $expected=12; if ($stage -eq 'B') { $expected=25 }
+        if ([math]::Abs($logical-$expected) -gt 2*$dt) { return $null }
+        if ($started.detail -notmatch '(^|;)logical_t=([0-9.Ee+-]+)(;|$)' -or
+            [math]::Abs((Convert-EquivNumber $Matches[2])-$logical) -gt 1e-6) { return $null }
+        if ($tick -ge $readyTick) { $latest=[pscustomobject]@{Tick=$readyTick;Logical=$logical;Dt=$dt} }
+    }
+    if ($null -eq $latest) { return $null }
+    $latest.Logical+($tick-$latest.Tick)*$latest.Dt
+}
+function Get-EquivSequenceComparison($A, $B, $ActorA, $ActorB, [bool]$NetworkPair) {
+    function Result($State,$Detail) { [pscustomobject]@{State=$State;Detail=$Detail} }
     $names=@('objective','victory','neutralized','downed','gravity','restart')
     $left=@($A | Where-Object { $_.event -in $names -and (!$_.actor -or $_.actor -eq $ActorA) -and
         ($_.event -notin @('objective','neutralized') -or $_.value -eq '1') })
     $right=@($B | Where-Object { $_.event -in $names -and (!$_.actor -or $_.actor -eq $ActorB) -and
         ($_.event -notin @('objective','neutralized') -or $_.value -eq '1') })
-    if (!$left.Count -or !$right.Count) { return 'SIN EVIDENCIA' }
+    if (!$left.Count -or !$right.Count) { return (Result 'SIN EVIDENCIA' 'Sin eventos en uno de los roles') }
     if ($left.Count -ne $right.Count) {
-        if ($NetworkPair -and $right.Count -lt $left.Count) { return 'SIN EVIDENCIA' }
-        return 'FALLA'
+        if ($NetworkPair -and $right.Count -lt $left.Count) { return (Result 'SIN EVIDENCIA' "Recuento $($left.Count)/$($right.Count)") }
+        return (Result 'FALLA' "Recuento $($left.Count)/$($right.Count); revisar eventos extra/ausentes")
     }
     $dtA=($A | Where-Object type -eq 'event' | Select-Object -First 1).dt
     $dtB=($B | Where-Object type -eq 'event' | Select-Object -First 1).dt
     $tau=[math]::Max(.05, 2 * [math]::Max((Convert-EquivNumber $dtA),(Convert-EquivNumber $dtB)))
     if ($NetworkPair) { $tau=.5 + $tau }
+    $timing=[Collections.Generic.List[string]]::new()
+    $prepared=$true
+    $preparedDelta=0.0
+    # Solo el caso medido T1, host operador y cliente Quieto. No exime T5, física, reglas ni hitos.
+    $knownEligible=!$NetworkPair -and $A[0].scenario -eq 'T1' -and
+        (($B[0].role -eq 'Host' -and $B[0].scenario -eq 'T1') -or ($B[0].role -eq 'Cliente' -and $B[0].scenario -eq 'Quieto' -and $B[0].peer -eq 'T1'))
+    foreach ($row in @($left)+@($right)) {
+        if ($row.event -notin @('neutralized','objective','victory')) { $knownEligible=$false }
+    }
+    if (($left | ForEach-Object { "$($_.event)/$($_.target)/$($_.value)" }) -join ',' -cne
+        'neutralized/S1/1,objective/A/1,objective/B/1,victory//1') { $knownEligible=$false }
     for ($i=0; $i -lt $left.Count; ++$i) {
         $x=$left[$i]; $y=$right[$i]
-        if ("$($x.event)/$($x.target)/$($x.value)" -cne "$($y.event)/$($y.target)/$($y.value)") { return 'FALLA' }
+        $identity="$($x.event)/$($x.target)/$($x.value)"
+        if ($x.epoch -cne $y.epoch -or $identity -cne "$($y.event)/$($y.target)/$($y.value)") {
+            return (Result 'FALLA' "Evento $i distinto: $identity / $($y.event)/$($y.target)/$($y.value); seq=$($x.seq)/$($y.seq)")
+        }
         $tx=Convert-EquivNumber $x.t; $ty=Convert-EquivNumber $y.t
         if ($NetworkPair) { $tx=(Convert-EquivNumber $x.tick)*(Convert-EquivNumber $x.dt); $ty=(Convert-EquivNumber $y.tick)*(Convert-EquivNumber $y.dt) }
-        if ([math]::Abs($tx-$ty) -gt $tau) { return 'FALLA' }
+        if ([math]::Abs($tx-$ty) -gt $tau) { $timing.Add("$identity seq=$($x.seq)/$($y.seq) t=$tx/$ty") }
+        if ($knownEligible) {
+            $logicalX=Get-EquivPreparedEventTime $A $x $ActorA
+            $logicalY=Get-EquivPreparedEventTime $B $y $ActorB
+            if ($null -eq $logicalX -or $null -eq $logicalY -or [math]::Abs($logicalX-$logicalY) -gt $tau) { $prepared=$false }
+            else { $preparedDelta=[math]::Max($preparedDelta,[math]::Abs($logicalX-$logicalY)) }
+        }
     }
-    'PASA'
+    if (!$timing.Count) { return (Result 'PASA' 'Orden, identidad, epoca y tiempos dentro de tolerancia') }
+    if ($knownEligible -and $prepared) {
+        return (Result 'CONOCIDA' ('T1 preparado: arranque de patrulla anterior al guion 2P; tiempos reales distintos por stage_wait. Reloj logico desde ready/source_tick coincide con la tolerancia original; desfase_logico_max_s='+$preparedDelta.ToString('R',[Globalization.CultureInfo]::InvariantCulture)+'; no certifica duracion ni recorrido continuo. '+($timing -join ' | ')))
+    }
+    Result 'FALLA' ("Tolerancia_s=$tau; "+($timing -join ' | '))
+}
+function Compare-EquivSequence($A, $B, $ActorA, $ActorB, [bool]$NetworkPair) {
+    (Get-EquivSequenceComparison $A $B $ActorA $ActorB $NetworkPair).State
 }
 function Compare-EquivCapsule($A, $B, $Metric, [bool]$NetworkPair) {
     $a=@($A | Where-Object event -eq $Metric); $b=@($B | Where-Object event -eq $Metric)
@@ -333,7 +420,8 @@ function Compare-EquivPrepared($PreparedA,$PreparedB) {
         $frame=Get-EquivFrames $data.Data.Frames $case
         Equiv-Row $pair "frames_$role" ($frame -split ':',2)[0] $frame
     }
-    Equiv-Row $pair 'secuencia_eventos' (Compare-EquivSequence $A $B $actorA $actorB $network) 'Orden, identidad y tiempo; no igualar trayectorias por fuerza'
+    $sequence=Get-EquivSequenceComparison $A $B $actorA $actorB $network
+    Equiv-Row $pair 'secuencia_eventos' $sequence.State $sequence.Detail
     foreach ($metric in @('capsule_height','capsule_radius')) {
         Equiv-Row $pair $metric (Compare-EquivCapsule $A $B $metric $network) 'D-041.5: solo 1.8/2 y 0.35/0.5'
     }

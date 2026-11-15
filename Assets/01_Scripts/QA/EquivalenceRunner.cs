@@ -181,16 +181,20 @@ namespace Fracture.QA
             try
             {
                 _source.Clock(step);
+                // R retira los NetworkObjects antes de este callback. Cambiar de época antes
+                // de capturar evita leer propiedades tejidas de Centinelas ya despawned.
+                if (_world.Avatar && NetMissionState.Current
+                    && NetMissionState.Current.RestartCount > (uint)_epoch)
+                {
+                    Emit("epoch_end", "", "", "", Vector3.zero, "reinicio_Fusion");
+                    Emit("restart", "", "", NetMissionState.Current.RestartCount.ToString(), Vector3.zero, "Fusion");
+                    _source.ResumeAfterRestart(); _peer?.ResumeAfterRestart();
+                    Detach(); ++_epoch; _submitted = false;
+                    return;
+                }
                 // El mundo antiguo puede desaparecer en este paso al procesar R Offline.
                 if (_world.Player && (_world.Avatar || _world.Director)) _world.Capture();
                 if (_source.Finished) Stop(true, "fin_guion;los_hitos_se_validan_en_comparador");
-                else if (_world.Avatar && NetMissionState.Current
-                    && NetMissionState.Current.RestartCount > (uint)_epoch)
-                {
-                    Emit("restart", "", "", NetMissionState.Current.RestartCount.ToString(), Vector3.zero, "Fusion");
-                    _source.ResumeAfterRestart();
-                    Detach(); ++_epoch; _submitted = false;
-                }
             }
             catch (Exception error) { Stop(false, "capture: " + error.GetType().Name + ": " + error.Message); }
         }
