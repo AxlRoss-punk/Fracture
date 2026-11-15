@@ -206,7 +206,13 @@ namespace Fracture.QA
             {
                 _legs[actorKey] = source.Index;
                 _bVisits.Remove(actorKey);
-                _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position, source.Scenario);
+                _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position,
+                    source.Scenario + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
+                    + ";source_tick=" + step.Tick);
+                if (Authority)
+                    _emit("qa_clock", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position,
+                        "logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
+                        + ";source_dt=" + EquivalenceCsv.N(step.DeltaTime) + ";source_tick=" + step.Tick);
             }
             bool evasion = EquivalenceSequence.NeedsEvasionWindow(leg.Name);
             bool sentinelWindow = (leg.Name != "C2_impacto" || leg.Fire)
@@ -233,6 +239,16 @@ namespace Fracture.QA
                 bool ready = leg.Target == "B" || evasion ? state == SentinelState.Neutralized
                     || (separation.magnitude >= 6.9f && (source.Scenario != "T2" || state == SentinelState.Patrol))
                     : EquivalenceSequence.SentinelWindow(leg.Name, observedPosition, observedForward, state);
+                // La espera a la IA no debe decidir si el tiro usa gravedad alterada o normal.
+                // Esperar la restauración natural; no se escribe GravityState ni se llama RestoreGravity.
+                bool expulsionGravityActive = false;
+                if (safeExpulsion && leg.Ability == AbilityKind.Push && _targets.TryGetValue(leg.Target, out var expulsionBox))
+                {
+                    var gravity = expulsionBox.GetComponent<NetGravityState>();
+                    expulsionGravityActive = Authority || !gravity ? expulsionBox.GetComponent<ManipulableBody>().HasGravityEffect
+                        : gravity.GravityState.IsActive;
+                    ready &= !expulsionGravityActive;
+                }
                 if (leg.Name == "A_despues_B")
                 {
                     var s1 = _targets["S1"].GetComponent<SentinelController>();
@@ -247,7 +263,8 @@ namespace Fracture.QA
                     _emit(Authority ? "stage_wait" : "stage_wait_snapshot", remote ? "peer" : "local", leg.Name, transition,
                         observedPosition, "sentinel=" + (leg.Target == "B" || evasion ? "S2" : "S1") + ";state=" + state
                         + ";forward=" + Vector(observedForward) + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
-                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick
+                        + (safeExpulsion ? ";body_gravity_active=" + (expulsionGravityActive ? "1" : "0") : ""));
             }
             // Esperar fuera de la exposición a S1. El timeout conserva al operador aquí y suprime acciones.
             Vector3 destination = source.StageBlocked ? (safeExpulsion ? new Vector3(-2, 0, 3)
@@ -263,15 +280,23 @@ namespace Fracture.QA
                     if (!source.StageBlocked && leg.Name.StartsWith("expulsar", StringComparison.Ordinal) && _targets.TryGetValue(leg.Target, out var box))
                     {
                         var body = box.GetComponent<Rigidbody>();
-                        bool safeBank = source.Scenario == "T4";
+                        bool safeBank = safeExpulsion;
                         // La caja pisa el borde este y el tiro apunta al oeste. El operador queda
                         // separado por el foso incluso durante gravedad; sin fuerza ni recuperación directa.
-                        body.position = safeBank ? new Vector3(9.7f, box.GetComponentInChildren<Collider>().bounds.extents.y + .05f, 30)
+                        body.position = safeBank ? new Vector3(leg.Ability == AbilityKind.Gravity ? 11.7f : 9.7f,
+                                box.GetComponentInChildren<Collider>().bounds.extents.y + .05f, 30)
                             : new Vector3(5.1f, body.mass > 50 ? 1 : .7f, 29);
                         box.position = body.position; body.linearVelocity = body.angularVelocity = Vector3.zero;
                         UnityEngine.Physics.SyncTransforms();
                         _emit("qa_body_place", remote ? "peer" : "local", leg.Target, "1", body.position,
-                            (safeBank ? "borde_este_foso" : "junto_al_foso") + ";sin_fuerza_inyectada");
+                            (safeBank ? leg.Ability == AbilityKind.Gravity ? "suelo_este_antes_gravedad" : "borde_este_foso_gravedad_normal" : "junto_al_foso") + ";sin_fuerza_inyectada");
+                    }
+                    if (!source.StageBlocked && leg.Name == "S_empuje_vacio")
+                    {
+                        // Recolocar solo al operador, nunca a S1. Apuntar al centro del foso
+                        // impide que el avance previo de patrulla convierta el tiro en diagonal al sur.
+                        Vector3 sentinelPosition = _targets["S1"].GetComponent<Rigidbody>().position;
+                        PlacePlayer(remote, EquivalenceSequence.PitFiringFeet(sentinelPosition), "S_empuje_al_centro_foso");
                     }
                     else if (source.Scenario == "T12b" && _targets.TryGetValue(leg.Target, out var loadBox))
                     {
@@ -350,6 +375,8 @@ namespace Fracture.QA
             if (_states.TryGetValue(key, out string previous) && previous == value) return;
             _states[key] = value;
             _emit(_observed ? name : "initial_" + name, actor, target, value, position, detail);
+            if (_observed && Authority && (name == "gravity" || name == "downed"))
+                _emit(name + "_confirmed", actor, target, value, position, detail);
         }
 
         public void Capture()

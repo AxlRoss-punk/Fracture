@@ -167,7 +167,31 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
         }
         if (!@($events | Where-Object { $_.event -eq 'gravity' -and $_.value -eq '1' }).Count -or
             !@($events | Where-Object { $_.event -eq 'gravity' -and $_.value -eq '0' }).Count) { $issues.Add('gravedad activa y restaurada') }
-        if ($Case -eq 'T3' -and !@($events | Where-Object { $_.event -eq 'neutralized_cause' -and $_.value -eq 'Fall' }).Count) { $issues.Add('neutralizacion por Fall') }
+        if ($Case -eq 'T3' -and !@($events | Where-Object { $_.event -eq 'neutralized_cause' -and $_.target -eq 'S1' -and $_.value -eq 'Fall' }).Count) { $issues.Add('neutralizacion de S1 por Fall') }
+        if ($Case -eq 'T12b') {
+            # Diez pares del mismo cuerpo y cada restauración observada; un agregado no
+            # acredita pares alternados ni el último efecto si el CSV termina antes de vencer.
+            $pairs=@($accepted | Where-Object { $_.detail -match 'logical_target=C1;' })
+            if ($pairs.Count -ne 20) { $issues.Add('10 pares gravedad/empuje sobre C1') }
+            else {
+                for ($i=0; $i -lt 20; ++$i) {
+                    $kind='Gravity'; if ($i % 2) { $kind='Push' }
+                    if ($pairs[$i].detail -notmatch "ability=$kind;" -or $pairs[$i].target -cne $pairs[0].target) {
+                        return 'FALLA: pares T12b desordenados o sobre cuerpos distintos'
+                    }
+                }
+                foreach ($value in @('1','0')) {
+                    if (@($events | Where-Object { $_.event -eq 'gravity' -and $_.target -ceq $pairs[0].target -and $_.value -eq $value }).Count -ne 10) {
+                        $issues.Add('10 activaciones y 10 restauraciones de gravedad T12b'); break
+                    }
+                }
+                $gravity=@($events | Where-Object { $_.event -eq 'gravity' -and $_.target -ceq $pairs[0].target })
+                if ($gravity.Count -eq 20) { for ($i=0; $i -lt 20; ++$i) {
+                    $value='1'; if ($i % 2) { $value='0' }
+                    if ($gravity[$i].value -cne $value) { return 'FALLA: activacion/restauracion T12b desordenada' }
+                } }
+            }
+        }
     }
     if ($Case -in @('T4','T12c')) {
         $minimum=5; if ($Case -eq 'T12c') { $minimum=4 }
@@ -198,6 +222,19 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
             if (!@($objectives | Where-Object target -eq 'A').Count) { $issues.Add('A activado antes de CP1') }
             if (@($events | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'A' -and $_.value -eq '0' }).Count) { return 'FALLA: A perdido tras reaparicion T5' }
         }
+        if ($Case -eq 'T12c') {
+            $causes=@($events | Where-Object event -eq 'downed_cause')
+            $respawns=@($events | Where-Object event -eq 'respawn_checkpoint')
+            $recoveries=@($events | Where-Object event -eq 'recovered')
+            if ($causes.Count -gt 4 -or @($causes | Where-Object value -ne 'Fall').Count -or $respawns.Count -gt 4 -or
+                $recoveries.Count -gt 4 -or @($recoveries | Where-Object value -ne 'BelowVolume').Count) {
+                return 'FALLA: T12c exige 4 BelowVolume y 4 Fall/reapariciones sin capturas adicionales'
+            }
+            if ($causes.Count -ne 4 -or $respawns.Count -ne 4 -or $recoveries.Count -ne 4) { $issues.Add('4 recuperaciones BelowVolume y 4 Fall/reapariciones confirmadas') }
+            $pushes=@($accepted | Where-Object { $_.detail -match 'ability=Push;' -and $_.detail -match 'logical_target=C2;' })
+            if ($pushes.Count -ne 4) { $issues.Add('4 empujes aceptados sobre C2') }
+            elseif (@($recoveries | Where-Object { $_.target -cne $pushes[0].target }).Count) { return 'FALLA: T12c recupera otro cuerpo' }
+        }
     }
     if ($Case -eq 'T6') {
         if (@($events | Where-Object { $_.event -eq 'retry' -and $_.value -eq '1' }).Count -ne 3) { $issues.Add('3 pulsaciones R recibidas') }
@@ -213,46 +250,160 @@ function Test-EquivMilestones($Rows, $Case, $Actor) {
     if ($issues.Count) { return 'SIN EVIDENCIA: ' + ($issues -join ', ') }
     'PASA'
 }
-function Get-EquivPreparedEventTime($Rows, $Row, $Actor) {
-    # Excepción acotada T1: solo preparación observable, con ambas esperas completas.
-    # No se infiere un reloj del cliente a partir de la llegada del relé/snapshot.
-    if ($Row.epoch -ne '0') { return $null }
-    $origin=$Row
-    if ($Row.event -in @('objective','victory')) {
-        $confirm=@($Rows | Where-Object { $_.event -eq ($Row.event+'_confirmed') -and $_.epoch -eq $Row.epoch -and
-            $_.target -ceq $Row.target -and $_.value -ceq $Row.value })
-        if ($confirm.Count -ne 1) { return $null }
-        $origin=$confirm[0]
-    }
-    $tick=Convert-EquivNumber $origin.tick
-    if ($origin.detail -match '(^|;)source_tick=([0-9]+)(;|$)') { $tick=Convert-EquivNumber $Matches[2] }
-    elseif ($origin.role -eq 'Cliente') { return $null }
-    $latest=$null
-    foreach ($stage in @('C2_impacto','B')) {
-        $wait=@($Rows | Where-Object { $_.event -eq 'stage_wait' -and $_.target -eq $stage -and $_.actor -eq $Actor -and $_.epoch -eq '0' })
-        if ($wait.Count -ne 2 -or $wait[0].value -ne 'waiting' -or $wait[1].value -ne 'ready') { return $null }
-        $ready=$wait[1]; $started=$wait[0]
-        if ($ready.detail -notmatch '(^|;)wait_s=([0-9.Ee+-]+)(;|$)') { return $null }
-        $seconds=Convert-EquivNumber $Matches[2]
-        $limit=16; if ($stage -eq 'B') { $limit=21 }
-        if ($seconds -lt 0 -or $seconds -ge $limit) { return $null }
-        if ($started.detail -notmatch '(^|;)source_tick=([0-9]+)(;|$)') { return $null }
-        $startTick=Convert-EquivNumber $Matches[2]
-        if ($ready.detail -notmatch '(^|;)source_tick=([0-9]+)(;|$)') { return $null }
-        $readyTick=Convert-EquivNumber $Matches[2]
-        $dt=Convert-EquivNumber $ready.dt
-        if ($readyTick -lt $startTick -or [math]::Abs(($readyTick-$startTick)*$dt-$seconds) -gt 2*$dt) { return $null }
-        if ($ready.detail -notmatch '(^|;)logical_t=([0-9.Ee+-]+)(;|$)') { return $null }
-        $logical=Convert-EquivNumber $Matches[2]
-        $expected=12; if ($stage -eq 'B') { $expected=25 }
-        if ([math]::Abs($logical-$expected) -gt 2*$dt) { return $null }
-        if ($started.detail -notmatch '(^|;)logical_t=([0-9.Ee+-]+)(;|$)' -or
-            [math]::Abs((Convert-EquivNumber $Matches[2])-$logical) -gt 1e-6) { return $null }
-        if ($tick -ge $readyTick) { $latest=[pscustomobject]@{Tick=$readyTick;Logical=$logical;Dt=$dt} }
-    }
-    if ($null -eq $latest) { return $null }
-    $latest.Logical+($tick-$latest.Tick)*$latest.Dt
+function Get-EquivField($Row, [string]$Name) {
+    $fields=[regex]::Matches($Row.detail, ('(^|;)'+[regex]::Escape($Name)+'=([0-9.Ee+-]+)(?=;|$)'))
+    if (!$fields.Count) { return $null }
+    try {
+        $value=Convert-EquivNumber $fields[0].Groups[2].Value
+        foreach ($field in $fields) { if ((Convert-EquivNumber $field.Groups[2].Value) -ne $value) { return $null } }
+    } catch { return $null }
+    $value
 }
+function Get-EquivSourceEpoch($Row) {
+    $source=Get-EquivField $Row 'source_epoch'
+    if ($null -ne $source) {
+        if ($source -lt 0 -or $source -ne [math]::Floor($source)) { return 'INVALID' }
+        return [string]$source
+    }
+    if ($Row.detail -match '(^|;)source_epoch=') { return 'INVALID' }
+    [string]$Row.epoch
+}
+function Get-EquivWaitPlan([string]$Case) {
+    # Comienzos nominales del catálogo C#: no se ajustan a los eventos que se comparan.
+    switch ($Case) {
+        { $_ -in @('T1','T12a') } { return [ordered]@{C2_impacto=12;B=25} }
+        'T2' { return [ordered]@{B=21;A_despues_B=46;salida_evasion=54} }
+        'T3' { return [ordered]@{S_gravedad=17;S_empuje_vacio=18.5;B=47.5} }
+        'T4' { return [ordered]@{expulsar_seguro_C1=0;expulsar_seguro_C2=8;expulsar_seguro_C3=16;
+            expulsar_seguro_C4_gravedad=24;expulsar_seguro_C4=25.5;expulsar_seguro_C5_gravedad=33.5;expulsar_seguro_C5=35} }
+        'T5' { return [ordered]@{captura=28} }
+        'T10' { return [ordered]@{B=12} }
+        'T12c' { return [ordered]@{expulsar_seguro_ciclo_0=0;expulsar_seguro_ciclo_1=15;expulsar_seguro_ciclo_2=30;expulsar_seguro_ciclo_3=45} }
+    }
+    [ordered]@{}
+}
+function New-EquivClock($Rows, $Actor, [string]$Case) {
+    if (@($Rows | Where-Object { $_.event -eq 'stage_wait_snapshot' -and $_.actor -eq $Actor -and $_.value -eq 'timeout' }).Count) { return $null }
+    $plan=Get-EquivWaitPlan $Case
+    $waits=@($Rows | Where-Object { $_.event -eq 'stage_wait' -and $_.actor -eq $Actor })
+    if ($waits.Count -ne 2*$plan.Count) { return $null }
+    $intervals=[Collections.Generic.List[object]]::new(); $n=0
+    foreach ($stage in $plan.Keys) {
+        $start=$waits[$n++]; $ready=$waits[$n++]
+        if ($start.target -cne $stage -or $ready.target -cne $stage -or
+            $start.value -cne 'waiting' -or $ready.value -cne 'ready' -or
+            (Get-EquivSourceEpoch $start) -ne '0' -or (Get-EquivSourceEpoch $ready) -ne '0') { return $null }
+        $first=Get-EquivField $start 'source_tick'; $last=Get-EquivField $ready 'source_tick'
+        $dt=Get-EquivField $ready 'source_dt'
+        if ($null -eq $dt) {
+            if ($ready.detail -match '(^|;)source_dt=') { return $null }
+            $dt=Convert-EquivNumber $ready.dt
+        }
+        $seconds=Get-EquivField $ready 'wait_s'; $zero=Get-EquivField $start 'wait_s'
+        $logical=Get-EquivField $ready 'logical_t'; $begin=Get-EquivField $start 'logical_t'
+        $limit=16; if ($stage -in @('B','A_despues_B','salida_evasion')) { $limit=21 }
+        if ($null -eq $first -or $null -eq $last -or $null -eq $seconds -or $null -eq $logical -or $null -eq $begin -or
+            $null -eq $zero -or $zero -ne 0 -or $dt -le 0 -or $first -ne [math]::Floor($first) -or
+            $last -ne [math]::Floor($last) -or $last -lt $first -or $seconds -lt 0 -or $seconds -ge $limit -or
+            [math]::Abs(($last-$first)*$dt-$seconds) -gt 2*$dt -or
+            [math]::Abs($logical-$plan[$stage]) -gt 2*$dt -or [math]::Abs($logical-$begin) -gt 1e-6) { return $null }
+        if ($intervals.Count -and $first -lt $intervals[-1].End) { return $null }
+        $intervals.Add([pscustomobject]@{Start=$first;End=$last;Dt=$dt;Seconds=$seconds;Logical=$logical})
+    }
+    $anchors=@{}
+    # qa_clock mide arranque/reanudación desde el reloj del operador. El relé conserva dt/época
+    # de origen. Nunca usar el primer evento de juego como origen ni su llegada al cliente.
+    foreach ($row in @($Rows | Where-Object { $_.event -eq 'qa_clock' -and $_.actor -eq $Actor })) {
+        $epoch=Get-EquivSourceEpoch $row
+        if ($epoch -eq 'INVALID') { return $null }
+        $tick=Get-EquivField $row 'source_tick'; $logical=Get-EquivField $row 'logical_t'
+        $elapsed=Get-EquivField $row 'elapsed_s'; $dt=Get-EquivField $row 'source_dt'
+        if ($null -eq $tick -or $tick -lt 0 -or $tick -ne [math]::Floor($tick) -or
+            $null -eq $logical -or $logical -lt 0 -or $null -eq $elapsed -or $elapsed -lt $logical -or
+            $null -eq $dt -or $dt -le 0) { return $null }
+        if (!$anchors.ContainsKey($epoch)) { $anchors[$epoch]=[pscustomobject]@{Tick=$tick;Logical=$logical;Dt=$dt} }
+        # Corroborar TODOS los anclajes; una recolocación no puede borrar un retraso residual.
+        $anchor=$anchors[$epoch]; $deduct=0.0
+        if ($epoch -eq '0') { foreach ($w in $intervals) {
+            $deduct += [math]::Max(0,[math]::Min($tick,$w.End)-[math]::Max($anchor.Tick,$w.Start))*$w.Dt
+        } }
+        if ([math]::Abs($dt-$anchor.Dt) -gt 1e-7 -or
+            [math]::Abs($logical-($anchor.Logical+($tick-$anchor.Tick)*$dt-$deduct)) -gt 2*$dt) { return $null }
+        $total=0.0; if ($epoch -eq '0') { foreach ($w in $intervals) {
+            $total += [math]::Max(0,[math]::Min($tick,$w.End)-$w.Start)*$w.Dt
+        } }
+        # Tras R el reloj mantiene las esperas anteriores; no se inventa un offset por evento.
+        if ($epoch -eq '0' -and [math]::Abs(($elapsed-$logical)-$total) -gt 2*$dt) { return $null }
+    }
+    # Compatibilidad con fix2–fix4: solo anclajes observables del guion, no eventos de juego.
+    if (!$anchors.ContainsKey('0') -and $intervals.Count) {
+        $w=$intervals[0]; $anchors['0']=[pscustomobject]@{Tick=$w.Start;Logical=$w.Logical;Dt=$w.Dt}
+    }
+    if ($Rows[0].role -ne 'Cliente') {
+        foreach ($stage in @($Rows | Where-Object { $_.event -eq 'stage' -and $_.actor -eq $Actor })) {
+            $epoch=[string]$stage.epoch
+            if ($anchors.ContainsKey($epoch)) { continue }
+            $logical=$null
+            if ($stage.value -eq '0') { $logical=0.0 }
+            elseif ($Case -eq 'T6' -and $stage.target -eq 'soltar_larga') { $logical=13.3 }
+            elseif ($Case -eq 'T10' -and $stage.target -eq 'soltar_victoria') { $logical=40.2 }
+            if ($null -ne $logical) { $anchors[$epoch]=[pscustomobject]@{Tick=(Convert-EquivNumber $stage.tick);Logical=$logical;Dt=(Convert-EquivNumber $stage.dt)} }
+        }
+    }
+    if (!$anchors.Count) { return $null }
+    if ($intervals.Count) {
+        $anchor=$anchors['0']; $deduct=0.0
+        foreach ($w in $intervals) {
+            if ([math]::Abs($w.Dt-$anchor.Dt) -gt 1e-7 -or
+                [math]::Abs($w.Logical-($anchor.Logical+($w.Start-$anchor.Tick)*$anchor.Dt-$deduct)) -gt 2*$anchor.Dt) { return $null }
+            $deduct += ($w.End-$w.Start)*$w.Dt
+        }
+    }
+    [pscustomobject]@{Anchors=$anchors;Waits=$intervals.ToArray()}
+}
+function Get-EquivPreparedEventTime($Rows, $Row, $Actor, $Clock) {
+    if ($null -eq $Clock) { return $null }
+    $epoch=[string]$Row.epoch
+    if (!$Clock.Anchors.ContainsKey($epoch)) { return $null }
+    $origin=$Row
+    $confirmed=$Row.event+'_confirmed'
+    $matching=@($Rows | Where-Object { $_.event -eq $confirmed -and (Get-EquivSourceEpoch $_) -eq $epoch -and
+        $_.target -ceq $Row.target -and $_.value -ceq $Row.value -and
+        ($_.actor -ceq $Row.actor -or (!$Row.actor -and $_.actor -ceq $Actor)) })
+    $same=@($Rows | Where-Object { $_.event -eq $Row.event -and $_.epoch -eq $epoch -and
+        $_.target -ceq $Row.target -and $_.value -ceq $Row.value -and $_.actor -ceq $Row.actor })
+    if ($matching.Count) {
+        if ($matching.Count -ne $same.Count) { return $null }
+        $index=[array]::IndexOf($same,$Row); if ($index -lt 0) { return $null }; $origin=$matching[$index]
+    }
+    elseif ($Row.event -in @('objective','victory')) { return $null }
+    elseif ($Row.role -eq 'Cliente' -and $Row.event -notin @('neutralized')) { return $null }
+    $tick=Get-EquivField $origin 'source_tick'
+    if ($null -eq $tick) {
+        if ($origin.role -eq 'Cliente' -or $origin.detail -match '(^|;)source_tick=') { return $null }
+        $tick=Convert-EquivNumber $origin.tick
+    }
+    $anchor=$Clock.Anchors[$epoch]
+    if ($tick -lt 0 -or $tick -ne [math]::Floor($tick)) { return $null }
+    $dt=Get-EquivField $origin 'source_dt'
+    if ($null -eq $dt) {
+        if ($origin.detail -match '(^|;)source_dt=') { return $null }
+        $dt=Convert-EquivNumber $origin.dt
+    }
+    if ([math]::Abs($dt-$anchor.Dt) -gt 1e-7) { return $null }
+    $logical=$anchor.Logical+($tick-$anchor.Tick)*$anchor.Dt
+    if ($epoch -eq '0') { foreach ($w in $Clock.Waits) {
+        # Restar únicamente la parte de la espera anterior al evento, también si cae DENTRO.
+        # Para eventos previos al primer anclaje se deshace la espera en sentido inverso.
+        if ($tick -ge $anchor.Tick) {
+            $logical -= [math]::Max(0,[math]::Min($tick,$w.End)-[math]::Max($anchor.Tick,$w.Start))*$w.Dt
+        } else {
+            $logical += [math]::Max(0,[math]::Min($anchor.Tick,$w.End)-[math]::Max($tick,$w.Start))*$w.Dt
+        }
+    } }
+    $logical
+}
+
 function Get-EquivSequenceComparison($A, $B, $ActorA, $ActorB, [bool]$NetworkPair) {
     function Result($State,$Detail) { [pscustomobject]@{State=$State;Detail=$Detail} }
     $names=@('objective','victory','neutralized','downed','gravity','restart')
@@ -270,16 +421,18 @@ function Get-EquivSequenceComparison($A, $B, $ActorA, $ActorB, [bool]$NetworkPai
     $tau=[math]::Max(.05, 2 * [math]::Max((Convert-EquivNumber $dtA),(Convert-EquivNumber $dtB)))
     if ($NetworkPair) { $tau=.5 + $tau }
     $timing=[Collections.Generic.List[string]]::new()
+    $normalization=[Collections.Generic.List[string]]::new()
     $prepared=$true
     $preparedDelta=0.0
-    # Solo el caso medido T1, host operador y cliente Quieto. No exime T5, física, reglas ni hitos.
-    $knownEligible=!$NetworkPair -and $A[0].scenario -eq 'T1' -and
-        (($B[0].role -eq 'Host' -and $B[0].scenario -eq 'T1') -or ($B[0].role -eq 'Cliente' -and $B[0].scenario -eq 'Quieto' -and $B[0].peer -eq 'T1'))
-    foreach ($row in @($left)+@($right)) {
-        if ($row.event -notin @('neutralized','objective','victory')) { $knownEligible=$false }
+    $caseA=$A[0].scenario; if ($caseA -eq 'Quieto') { $caseA=$A[0].peer }
+    $caseB=$B[0].scenario; if ($caseB -eq 'Quieto') { $caseB=$B[0].peer }
+    $knownEligible=!$NetworkPair -and $caseA -ceq $caseB -and $caseA -ne 'Quieto'
+    $clockA=$null; $clockB=$null
+    if ($knownEligible) {
+        $clockA=New-EquivClock $A $ActorA $caseA
+        $clockB=New-EquivClock $B $ActorB $caseB
+        if ($null -eq $clockA -or $null -eq $clockB) { $prepared=$false }
     }
-    if (($left | ForEach-Object { "$($_.event)/$($_.target)/$($_.value)" }) -join ',' -cne
-        'neutralized/S1/1,objective/A/1,objective/B/1,victory//1') { $knownEligible=$false }
     for ($i=0; $i -lt $left.Count; ++$i) {
         $x=$left[$i]; $y=$right[$i]
         $identity="$($x.event)/$($x.target)/$($x.value)"
@@ -290,17 +443,27 @@ function Get-EquivSequenceComparison($A, $B, $ActorA, $ActorB, [bool]$NetworkPai
         if ($NetworkPair) { $tx=(Convert-EquivNumber $x.tick)*(Convert-EquivNumber $x.dt); $ty=(Convert-EquivNumber $y.tick)*(Convert-EquivNumber $y.dt) }
         if ([math]::Abs($tx-$ty) -gt $tau) { $timing.Add("$identity seq=$($x.seq)/$($y.seq) t=$tx/$ty") }
         if ($knownEligible) {
-            $logicalX=Get-EquivPreparedEventTime $A $x $ActorA
-            $logicalY=Get-EquivPreparedEventTime $B $y $ActorB
-            if ($null -eq $logicalX -or $null -eq $logicalY -or [math]::Abs($logicalX-$logicalY) -gt $tau) { $prepared=$false }
-            else { $preparedDelta=[math]::Max($preparedDelta,[math]::Abs($logicalX-$logicalY)) }
+            $logicalX=Get-EquivPreparedEventTime $A $x $ActorA $clockA
+            $logicalY=Get-EquivPreparedEventTime $B $y $ActorB $clockB
+            # La clasificación conocida conserva 0,05 s; nunca toma prestado el margen de red.
+            if ($null -eq $logicalX -or $null -eq $logicalY) {
+                $prepared=$false
+                if ($normalization.Count -lt 3) { $normalization.Add("${identity}: reloj/confirmacion de origen incompleto") }
+            } else {
+                $residual=[math]::Abs($logicalX-$logicalY)
+                $preparedDelta=[math]::Max($preparedDelta,$residual)
+                if ($residual -gt .05) {
+                    $prepared=$false
+                    if ($normalization.Count -lt 3) { $normalization.Add("$identity residual_s=$residual logico=$logicalX/$logicalY") }
+                }
+            }
         }
     }
     if (!$timing.Count) { return (Result 'PASA' 'Orden, identidad, epoca y tiempos dentro de tolerancia') }
     if ($knownEligible -and $prepared) {
-        return (Result 'CONOCIDA' ('T1 preparado: arranque de patrulla anterior al guion 2P; tiempos reales distintos por stage_wait. Reloj logico desde ready/source_tick coincide con la tolerancia original; desfase_logico_max_s='+$preparedDelta.ToString('R',[Globalization.CultureInfo]::InvariantCulture)+'; no certifica duracion ni recorrido continuo. '+($timing -join ' | ')))
+        return (Result 'CONOCIDA' ($caseA+' preparado: desfase de arranque medido y esperas stage_wait completas. Orden/identidad/epoca iguales y reloj de origen con residual <=0.05 s; desfase_logico_max_s='+$preparedDelta.ToString('R',[Globalization.CultureInfo]::InvariantCulture)+'; no certifica duracion ni recorrido continuo. '+($timing -join ' | ')))
     }
-    Result 'FALLA' ("Tolerancia_s=$tau; "+($timing -join ' | '))
+    Result 'FALLA' ("Tolerancia_s=$tau; "+($timing -join ' | ')+ '; normalizacion: '+($normalization -join ' | '))
 }
 function Compare-EquivSequence($A, $B, $ActorA, $ActorB, [bool]$NetworkPair) {
     (Get-EquivSequenceComparison $A $B $ActorA $ActorB $NetworkPair).State

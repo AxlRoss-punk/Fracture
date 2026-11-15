@@ -203,6 +203,126 @@ foreach ($r in $preparedC) {
 Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'CONOCIDA' 'cliente usa tick original y confirmaciones, no llegada'
 ($preparedC | Where-Object event -eq 'neutralized').detail='relay=host'
 Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'FALLA' 'cliente sin origen no es conocido'
+# Reloj general: tres esperas de T2 y desfase de arranque autoritativo; llegada independiente.
+function Prepared-T2([string]$Role,[double]$Wait,[int]$StartTick=1000) {
+    function Event($Name,$Target,$Value,[double]$Elapsed,$Detail='',$Actor='') {
+        $tick=$StartTick+[int][math]::Round(50*$Elapsed)
+        $epoch='0'; $arrival=$tick
+        if ($Role -eq 'Cliente') { $arrival+=17 }
+        [pscustomobject]@{role=$Role;scenario='T2';peer='Quieto';epoch=$epoch;event=$Name;target=$Target;value=$Value;
+            actor=$Actor;tick=[string]$arrival;dt='.02';t=[string]($Elapsed+($StartTick*.02));seq=[string]$arrival;type='event';
+            detail=($Detail+";source_tick=$tick;source_epoch=0;source_dt=.02")}
+    }
+    Event 'run_start' '' '1' 0
+    Event 'qa_clock' 'inicio' '0' 0 'logical_t=0;elapsed_s=0' 'local'
+    $elapsedWait=0.0
+    foreach ($item in @(@('B',21,'objective','B',22),@('A_despues_B',46,'objective','A',47),@('salida_evasion',54,'victory','',54.2))) {
+        $begin=[double]$item[1]; $at=$begin+$elapsedWait
+        Event 'stage_wait' $item[0] 'waiting' $at "logical_t=$begin;wait_s=0" 'local'
+        Event 'stage_wait' $item[0] 'ready' ($at+$Wait) "logical_t=$begin;wait_s=$Wait" 'local'
+        $elapsedWait+=$Wait; $at=[double]$item[4]+$elapsedWait
+        Event ($item[2]+'_confirmed') $item[3] '1' $at
+        Event $item[2] $item[3] '1' $at
+    }
+}
+$t2a=@(Prepared-T2 'Offline' 4 0); $t2b=@(Prepared-T2 'Host' .5 1000)
+Assert-Equal (Compare-EquivSequence $t2a $t2b 'local' 'local' $false) 'CONOCIDA' 'T2 descuento medido de tres esperas y arranque'
+$t2c=@(Prepared-T2 'Cliente' .5 1000)
+foreach ($row in $t2c) { $row.scenario='Quieto';$row.peer='T2'; if ($row.actor -eq 'local') { $row.actor='peer' }; $row.t='0' }
+Assert-Equal (Compare-EquivSequence $t2a $t2c 'local' 'peer' $false) 'CONOCIDA' 'T2 no depende de llegada ni reloj de presentacion del cliente'
+foreach ($mutation in @('sin_waiting','duplicado','duracion_falsa','logical_falso','inicio_falso','timeout','otra_etapa','epoca','sin_confirmacion','residual')) {
+    $test=@(Prepared-T2 'Host' .5 1000)
+    $waiting=@($test | Where-Object event -eq 'stage_wait')[0]
+    $ready=@($test | Where-Object event -eq 'stage_wait')[1]
+    switch ($mutation) {
+        'sin_waiting' { $test=@($test | Where-Object { $_ -ne $waiting }) }
+        'duplicado' { $test+=,$ready.PSObject.Copy() }
+        'duracion_falsa' { $ready.detail=$ready.detail.Replace('wait_s=0.5','wait_s=1.5') }
+        'logical_falso' { $ready.detail=$ready.detail.Replace('logical_t=21','logical_t=22') }
+        'inicio_falso' { ($test | Where-Object event -eq 'qa_clock').detail='logical_t=1;elapsed_s=0;source_tick=1000;source_dt=.02' }
+        'timeout' { $ready.value='timeout' }
+        'otra_etapa' { $ready.target='captura' }
+        'epoca' { ($test | Where-Object event -eq 'victory').epoch='1' }
+        'sin_confirmacion' { $test=@($test | Where-Object event -ne 'objective_confirmed') }
+        'residual' { ($test | Where-Object event -eq 'victory_confirmed').detail='source_tick=4000' }
+    }
+    Assert-Equal (Compare-EquivSequence $t2a $test 'local' 'local' $false) 'FALLA' "T2 guarda $mutation"
+}
+# Evento físico que ocurre durante una espera: solo se descuenta el prefijo observado.
+$during=@(Prepared-T2 'Host' 4 0)
+$clock=New-EquivClock $during 'local' 'T2'
+$row=$during[0].PSObject.Copy(); $row.event='neutralized';$row.target='S1';$row.value='1';$row.tick='1150';$row.detail='';$row.seq='1150'
+Assert-Equal (Get-EquivPreparedEventTime $during $row 'local' $clock) 21 'evento dentro de la primera espera no descuenta su futuro'
+$row.tick='500'
+Assert-Equal (Get-EquivPreparedEventTime $during $row 'local' $clock) 10 'evento anterior a la primera espera no la descuenta'
+# Las épocas tienen anclajes propios; una R nunca autoriza a ajustar el residual de cada evento.
+function Restart-Clock([string]$Role,[int]$StartTick) {
+    $first=[pscustomobject]@{role=$Role;scenario='T6';peer='Quieto';epoch='0';event='qa_clock';target='inicio';value='0';actor='local';
+        tick=[string]$StartTick;dt='.02';t='0';seq='1';type='event';detail="source_tick=$StartTick;source_dt=.02;source_epoch=0;logical_t=0;elapsed_s=0"}
+    $first
+    $restart=$first.PSObject.Copy();$restart.event='restart';$restart.target='';$restart.value='1';$restart.actor='';$restart.t=[string](13+$StartTick*.02);$restart.seq='2';$restart.tick=[string]($StartTick+650);$restart.detail='';$restart
+    $confirm=$restart.PSObject.Copy();$confirm.event='restart_confirmed';$confirm.seq='3';$confirm.detail='source_tick='+($StartTick+650)+';source_epoch=0';$confirm
+    $second=$first.PSObject.Copy();$second.epoch='1';$second.seq='4';$second.t='13.3';$second.detail="source_tick=$StartTick;source_dt=.02;source_epoch=1;logical_t=13.3;elapsed_s=13.3";$second
+    $down=$second.PSObject.Copy();$down.event='downed';$down.target='';$down.actor='local';$down.value='1';$down.tick=[string]($StartTick+50);$down.t=[string](14.3+$StartTick*.02);$down.seq='5';$down.detail='';$down
+    $confirmed=$down.PSObject.Copy();$confirmed.event='downed_confirmed';$confirmed.seq='6';$confirmed.detail='source_tick='+($StartTick+50)+';source_epoch=1';$confirmed
+}
+$restartA=@(Restart-Clock 'Offline' 0);$restartB=@(Restart-Clock 'Cliente' 2000)
+Assert-Equal (Compare-EquivSequence $restartA $restartB 'local' 'local' $false) 'CONOCIDA' 'R usa confirmacion y reloj independiente por epoca'
+$restartB=@(Restart-Clock 'Cliente' 2000 | Where-Object { $_.event -ne 'qa_clock' -or $_.epoch -ne '1' })
+Assert-Equal (Compare-EquivSequence $restartA $restartB 'local' 'local' $false) 'FALLA' 'no trasladar anclaje de epoca anterior tras R'
+$restartB=@(Restart-Clock 'Cliente' 2000);($restartB | Where-Object event -eq 'downed_confirmed').detail='source_tick=2053;source_epoch=1'
+Assert-Equal (Compare-EquivSequence $restartA $restartB 'local' 'local' $false) 'FALLA' 'residual de 0.06 s tras R no es conocido'
+# Mensaje perdido de gravedad: nunca fechar la restauración por la llegada del snapshot.
+$gravityA=@(Restart-Clock 'Offline' 0);$gravityB=@(Restart-Clock 'Cliente' 2000)
+foreach ($data in @($gravityA,$gravityB)) { foreach ($row in $data) {
+    if ($row.event -eq 'downed') { $row.event='gravity';$row.actor='';$row.target='C1' }
+    if ($row.event -eq 'downed_confirmed') { $row.event='gravity_confirmed';$row.actor='';$row.target='C1' }
+} }
+Assert-Equal (Compare-EquivSequence $gravityA $gravityB 'local' 'local' $false) 'CONOCIDA' 'gravedad usa confirmacion de origen'
+$conflicted=@(Restart-Clock 'Cliente' 2000)
+($conflicted | Where-Object event -eq 'downed_confirmed').detail+=';source_tick=999'
+Assert-Equal (Compare-EquivSequence $restartA $conflicted 'local' 'local' $false) 'FALLA' 'ticks de origen repetidos contradictorios no son conocidos'
+$conflicted=@(Restart-Clock 'Cliente' 2000)
+($conflicted | Where-Object event -eq 'downed_confirmed').detail+=';source_dt=.02;source_dt=.03'
+Assert-Equal (Compare-EquivSequence $restartA $conflicted 'local' 'local' $false) 'FALLA' 'dt de origen contradictorio no cae al dt de llegada'
+$conflicted=@(Restart-Clock 'Cliente' 2000)
+($conflicted | Where-Object event -eq 'downed_confirmed').detail='source_tick=1e999;source_epoch=1'
+Assert-Equal (Compare-EquivSequence $restartA $conflicted 'local' 'local' $false) 'FALLA' 'origen no finito falla sin abortar el comparador'
+$gravityB=@($gravityB | Where-Object event -ne 'gravity_confirmed')
+Assert-Equal (Compare-EquivSequence $gravityA $gravityB 'local' 'local' $false) 'FALLA' 'gravedad sin confirmacion permanece FALLA'
+function Load-Milestones([string]$Case) {
+    $rows=@(Synthetic 'Host')
+    function Extra($Name,$Value,$Target='',$Detail='') {
+        $row=$rows[0].PSObject.Copy();$row.event=$Name;$row.value=$Value;$row.target=$Target;$row.detail=$Detail;$row.actor='local';$row
+    }
+    if ($Case -eq 'T12b') {
+        foreach ($i in 0..9) {
+            Extra 'ability_result' 'Accepted' 'C2' 'ability=Gravity;logical_target=C1;'
+            Extra 'gravity' '1' 'C2'
+            Extra 'ability_result' 'Accepted' 'C2' 'ability=Push;logical_target=C1;'
+            Extra 'gravity' '0' 'C2'
+        }
+    } else {
+        foreach ($i in 0..3) {
+            Extra 'ability_result' 'Accepted' 'C3' 'ability=Push;logical_target=C2;'
+            Extra 'recovered' 'BelowVolume' 'C3'
+            Extra 'downed_cause' 'Fall';Extra 'downed' '1';Extra 'respawn_checkpoint' '1';Extra 'downed' '0'
+        }
+    }
+    $rows
+}
+$loadB=@(Load-Milestones 'T12b')
+Assert-Equal (Test-EquivMilestones $loadB 'T12b' 'local') 'PASA' 'T12b diez pares y diez restauraciones'
+$withoutLast=@($loadB | Where-Object { $_ -ne @($loadB | Where-Object { $_.event -eq 'gravity' -and $_.value -eq '0' })[-1] })
+Assert-Equal ((Test-EquivMilestones $withoutLast 'T12b' 'local') -split ':',2)[0] 'SIN EVIDENCIA' 'T12b no aprueba ultima gravedad aun activa'
+($loadB | Where-Object event -eq 'ability_result' | Select-Object -First 1).detail='ability=Push;logical_target=C1;'
+Assert-Equal ((Test-EquivMilestones $loadB 'T12b' 'local') -split ':',2)[0] 'FALLA' 'T12b exige pares alternados'
+$loadC=@(Load-Milestones 'T12c')
+Assert-Equal (Test-EquivMilestones $loadC 'T12c' 'local') 'PASA' 'T12c cuatro recuperaciones y cuatro caidas con reaparicion'
+$extra=$loadC[-1].PSObject.Copy();$extra.event='downed_cause';$extra.value='Sentinel';$extra.actor='local'
+Assert-Equal ((Test-EquivMilestones @($loadC+$extra) 'T12c' 'local') -split ':',2)[0] 'FALLA' 'T12c captura adicional no acredita una caida'
+($loadC | Where-Object event -eq 'recovered' | Select-Object -First 1).target='C4'
+Assert-Equal ((Test-EquivMilestones $loadC 'T12c' 'local') -split ':',2)[0] 'FALLA' 'T12c recuperacion de otro cuerpo no acredita la carga'
 $bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'capsule_radius').event='downed'; ($bad | Where-Object event -eq 'downed').value='1'
 Assert-Equal (Test-EquivMilestones $bad 'T2' 'local') 'FALLA: derribo durante evasion' 'T2 no pasa con captura aunque haya victoria'
 Assert-Equal (Test-EquivMilestones $bad 'T4' 'local') 'FALLA: derribo durante recuperacion de cajas' 'T4 no pasa con captura aunque recupere cajas'
