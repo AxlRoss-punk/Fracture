@@ -18,6 +18,7 @@ namespace Fracture.Networking.FusionAdapter
         private MagnetismSimulation _simulation;
         private MagnetismState _shown;
         private bool _hasShown;
+        private bool _report, _shownOpen;
         [Networked] public int PositiveCount { get; set; }
         [Networked] public int NegativeCount { get; set; }
         [Networked] public int Capacity { get; set; }
@@ -48,6 +49,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Spawned()
         {
+            _report = Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-report") >= 0;
             // Los prefabs Fusion pueden vivir en la escena del runner, distinta de la escena de juego.
             var physics = NetPhysicsWorld.Instance;
             _config = physics ? MagnetismSceneConfig.FindFor(physics.gameObject.scene) : null;
@@ -117,8 +119,14 @@ namespace Fracture.Networking.FusionAdapter
             var state = State;
             if (_hasShown && state.Positive == _shown.Positive && state.Negative == _shown.Negative
                 && state.Capacity == _shown.Capacity && state.LatchedBody == _shown.LatchedBody
-                && state.RecoveryPending == _shown.RecoveryPending && state.GateClosePending == _shown.GateClosePending) return;
+                && state.RecoveryPending == _shown.RecoveryPending && state.GateClosePending == _shown.GateClosePending
+                && _shownOpen == (bool)GateOpen) return;
             _hasShown = true; _shown = state; StateChanged?.Invoke(state);
+            _shownOpen = GateOpen;
+            if (_report) Debug.Log("[Magnetismo] " + (HasStateAuthority ? "host" : "cliente")
+                + " mundo +=" + PositiveCount + " -=" + NegativeCount + " cupo=" + Capacity
+                + " unido=" + LatchedBody + " mecanismo=" + (bool)MechanismActive + " abierta=" + (bool)GateOpen
+                + " cierre_pendiente=" + state.GateClosePending + " recuperacion_pendiente=" + state.RecoveryPending);
         }
         public override void Despawned(NetworkRunner runner, bool hasState)
         {

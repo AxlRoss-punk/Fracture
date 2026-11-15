@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Fracture.Contracts;
 using Fracture.Gameplay;
+using Fracture.QA;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
@@ -44,6 +45,10 @@ namespace Fracture.Networking.FusionAdapter
         private readonly List<PlayerRef> _pendingPlayers = new List<PlayerRef>();
         private readonly Dictionary<PlayerRef, NetworkObject> _avatars = new Dictionary<PlayerRef, NetworkObject>();
         private readonly bool _autoWalk;
+        private readonly bool _qaRelay;
+        private readonly Queue<(QaObservationMessage Message, int Tick)> _qaMessages;
+        private readonly MagnetismQaSequence _autoMag;
+        private readonly bool _autoMagPrepare;
 
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null,
             NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default,
@@ -70,10 +75,27 @@ namespace Fracture.Networking.FusionAdapter
                     if (argument == "-fracture-autofire-gravity") { _autoFire = true; _autoFireGravity = true; }
                 }
             string[] all = Environment.GetCommandLineArgs();
+            _qaRelay = EquivalenceArguments.TryParse(all, out _, out _);
+            if (_qaRelay) _qaMessages = new Queue<(QaObservationMessage, int)>();
             for (int i = 0; i < all.Length - 1; i++)
             {
                 if (all[i] == "-fracture-yaw" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float yawArg)) _forcedYaw = yawArg;
                 if (all[i] == "-fracture-pitch" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pitchArg)) _forcedPitch = pitchArg;
+            }
+            int mag = Array.IndexOf(all, "-fracture-automag");
+            if (mag >= 0)
+            {
+                if (mag + 1 >= all.Length || (all[mag + 1] != "banco-host" && all[mag + 1] != "banco-cliente")
+                    || !_input || !Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene)
+                    || _input.ScriptedInput != null || _qaRelay || _autoFire || _autoWalk || _autoInteract || _autoRetry
+                    || _forcedYaw.HasValue || _forcedPitch.HasValue)
+                    Debug.LogError("[Magnetismo] automag requiere banco configurado, guion banco-host/banco-cliente y entrada QA exclusiva.");
+                else
+                {
+                    _autoMag = new MagnetismQaSequence(all[mag + 1]);
+                    _autoMagPrepare = Array.IndexOf(all, "-fracture-automag-prepare") >= 0;
+                    _input.ScriptedInput = _autoMag;
+                }
             }
         }
 
@@ -81,6 +103,7 @@ namespace Fracture.Networking.FusionAdapter
         public void RefreshLocalInput()
         {
             if (_disposed) return;
+            FlushQaObservations();
             if (_local == null || _local.Object == null || !_local.Object.IsValid)
             {
                 _local = null;
@@ -243,6 +266,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_disposed) return;
             RefreshLocalInput();
+            PrepareAutoMag(runner);
             PlayerInputFrame frame = _input != null ? _input.ConsumeFrame(new SimulationStep((ulong)runner.Tick.Raw, runner.DeltaTime,
                 (double)runner.Tick.Raw * runner.DeltaTime)) : default;
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
@@ -270,6 +294,36 @@ namespace Fracture.Networking.FusionAdapter
             input.Set(data);
         }
 
+        private void PrepareAutoMag(NetworkRunner runner)
+        {
+            if (_autoMag == null || !_local || !NetMagnetismWorld.ForRunner(runner)) return;
+            int count = 0;
+            foreach (var player in NetPlayer.All)
+                if (player && player.Runner == runner && player.Object && player.Object.IsValid) ++count;
+            if (count < 2) return;
+            if (!_autoMag.Armed)
+            {
+                if (runner.IsServer && _autoMagPrepare)
+                {
+                    NetMagnetismBody first = null;
+                    foreach (var body in NetMagnetismBody.All)
+                        if (body && body.Runner == runner && body.GetComponent<NetManipulableBody>().CatalogId == 1) first = body;
+                    if (!first || !first.IsRegistered) return; // conservar primero la pose original para Retroceso
+                    // Preparación espacial explícita; cargar/capturar/retirar/reiniciar siguen el input normal.
+                    var rb = first.GetComponent<Rigidbody>();
+                    rb.position = new Vector3(0, .5f, -11.5f); first.transform.position = rb.position;
+                    rb.linearVelocity = rb.angularVelocity = Vector3.zero;
+                    UnityEngine.Physics.SyncTransforms();
+                    Debug.Log("[Magnetismo] QA_PREP catalogo=1 posicion=(0;0.5;-11.5); preparacion_artificial");
+                }
+                _autoMag.Armed = true;
+                Debug.Log("[Magnetismo] automag=" + (_autoMag.Host ? "banco-host" : "banco-cliente") + " inicio tick=" + runner.Tick.Raw);
+            }
+            // Solo entrada de movimiento, no teleport de jugador. El tiro usa ángulos constantes.
+            var approach = new Vector2(3 - _local.transform.position.x, -10 - _local.transform.position.z);
+            _autoMag.Approach = approach.sqrMagnitude > .000025f ? Vector2.ClampMagnitude(approach, 1) : Vector2.zero;
+        }
+
         public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
         public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
             => Dispose();
@@ -284,10 +338,12 @@ namespace Fracture.Networking.FusionAdapter
             _avatars.Clear();
             _pendingPlayers.Clear();
             _worldObjects.Clear();
+            _qaMessages?.Clear();
             NetMissionWorld.WorldRestartRequested -= RestartWorld;
             _hostRunner = null;
             _input?.SetGameplayEnabled(false, releaseCursor: true);
             _input?.SetMagnetismAvailable(false);
+            if (_autoMag != null && _input && ReferenceEquals(_input.ScriptedInput, _autoMag)) _input.ScriptedInput = null;
             LocalSelectedAbility = AbilityKind.Push;
         }
         public void OnConnectedToServer(NetworkRunner runner) { }
@@ -299,7 +355,29 @@ namespace Fracture.Networking.FusionAdapter
             if (_boxesSpawned && runner.IsServer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers) request.Refuse();
         }
         public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
-        public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
+        public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
+        {
+            // Host Mode: el cliente solo acepta observaciones del servidor; nunca procesa intenciones aquí.
+            if (_disposed || !_qaRelay || !runner.IsClient || runner.IsServer || player != PlayerRef.None
+                || !QaObservationMessage.TryDecode(data, out var message)
+                || !key.Equals(ReliableKey.FromInts(QaObservationMessage.Magic, QaObservationMessage.Version,
+                    message.Sequence, message.SourceTick))) return;
+            // El host puede emitir antes del primer Bind del observador cliente. No perder seq=1
+            // en esa ventana: conservarla también durante la reconexión local tras un reinicio.
+            _qaMessages.Enqueue((message, runner.Tick.Raw));
+            FlushQaObservations();
+        }
+        private void FlushQaObservations()
+        {
+            var observer = SimulationInstrumentation.Observer;
+            if (observer == null || _qaMessages == null) return;
+            while (_qaMessages.Count > 0)
+            {
+                var received = _qaMessages.Dequeue(); var message = received.Message;
+                observer.AuthorityEvent(message.Name, message.Actor, message.Target, message.Value, message.Position,
+                    message.Detail + ";transport_arrival_tick=" + received.Tick, message.SourceTick, message.Sequence);
+            }
+        }
         public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
         public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) { }
         public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }

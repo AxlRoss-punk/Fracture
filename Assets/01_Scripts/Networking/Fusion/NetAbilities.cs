@@ -53,12 +53,18 @@ namespace Fracture.Networking.FusionAdapter
             forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
         }
         internal void CompleteMagnetism(MagneticReason reason)
-        { MagneticResultReason = (byte)reason; ++MagneticResultVersion; }
+        {
+            MagneticResultReason = (byte)reason; ++MagneticResultVersion;
+            if (_report) Debug.Log("[Magnetismo] host resultado jugador=" + Object.InputAuthority
+                + " version=" + MagneticResultVersion + " motivo=" + reason);
+        }
         public override void Render()
         {
-            if (!HasInputAuthority || _shownMagneticResult == MagneticResultVersion) return;
+            if ((!HasInputAuthority && !_report) || _shownMagneticResult == MagneticResultVersion) return;
             _shownMagneticResult = MagneticResultVersion;
-            MagnetismResolved?.Invoke((MagneticReason)MagneticResultReason);
+            if (_report && !HasStateAuthority) Debug.Log("[Magnetismo] cliente resultado jugador=" + Object.InputAuthority
+                + " version=" + MagneticResultVersion + " motivo=" + (MagneticReason)MagneticResultReason);
+            if (HasInputAuthority) MagnetismResolved?.Invoke((MagneticReason)MagneticResultReason);
         }
 
         /// <summary>Derribado: invalida solicitudes pendientes y bloquea habilidades e interacción (generación nueva).</summary>

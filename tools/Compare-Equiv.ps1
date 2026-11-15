@@ -3,7 +3,7 @@ param([string]$Offline, [string]$HostCsv, [string]$ClientCsv, [string]$Output, [
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:EquivCases = @('T1','T2','T3','T4','T5','T6','T10','T12a','T12b','T12c','Quieto')
-$script:EquivDurations = @{T1=51;T2=59;T3=73.5;T4=43;T5=36;T6=19.3;T10=34.2;T12a=60;T12b=60;T12c=60;Quieto=120}
+$script:EquivDurations = @{T1=51;T2=59;T3=73.5;T4=43;T5=36;T6=19.3;T10=45.2;T12a=60;T12b=60;T12c=60;Quieto=120}
 
 function Convert-EquivNumber([object]$Value) {
     $n = 0.0
@@ -64,6 +64,7 @@ function Test-EquivData([object[]]$Rows, [string]$Role) {
             $sequence=$q; $time=$t; $epoch=$e
         }
     } catch { return $_.Exception.Message }
+    if (@($Rows | Where-Object event -eq 'relay_incomplete').Count) { return 'Rele causal incompleto' }
     if (@($Rows | Where-Object event -eq 'run_start').Count -ne 1 -or @($Rows | Where-Object event -eq 'run_end').Count -ne 1 -or
         $Rows[-1].event -ne 'run_end' -or @($Rows | Where-Object event -eq 'abort').Count) { return 'Corrida incompleta/abortada' }
     if ($Rows[-1].value -ne '1') { return 'Fin no confirmado' }
@@ -224,16 +225,37 @@ function Get-EquivFrames($Rows, [string]$Case='') {
     "$state`: frames=$($frames.Count); ventana_s=$duration; FPS=$([math]::Round($frames.Count/$sum,2)); p95_ms=$([math]::Round(1000*$values[[math]::Ceiling(.95*$values.Count)-1],3)); foco=$focused/$($frames.Count); sin umbral FPS"
 }
 function Get-EquivStablePose($Rows,$Event,$Target,$Actor,[bool]$Network,[double]$End) {
+    function Pose-Time($row) {
+        if ($Network) { return (Convert-EquivNumber $row.tick)*(Convert-EquivNumber $row.dt) }
+        Convert-EquivNumber $row.t
+    }
     $samples=@($Rows | Where-Object { $_.event -eq $Event -and $_.target -eq $Target -and $_.actor -eq $Actor -and
-        $(if ($Network) { (Convert-EquivNumber $_.tick)*(Convert-EquivNumber $_.dt) -le $End } else { (Convert-EquivNumber $_.t) -le $End }) })
-    if ($samples.Count -lt 2) { return $null }
+        (Pose-Time $_) -le $End+1e-7 })
+    if ($samples.Count -lt 3) { return $null }
     $last=$samples[-1]
-    $time=Convert-EquivNumber $last.t
-    $previous=@($samples | Where-Object { (Convert-EquivNumber $_.t) -le $time-.25 } | Select-Object -Last 1)
-    if (!$previous.Count) { return $null }
-    $distance=0.0
-    foreach ($axis in @('x','y','z')) { $d=(Convert-EquivNumber $last.$axis)-(Convert-EquivNumber $previous[0].$axis); $distance+=$d*$d }
-    if ($distance -gt .02*.02) { return $null }
+    $time=Pose-Time $last
+    $dt=Convert-EquivNumber $last.dt
+    if ($dt -le 0 -or $End-$time -gt $dt+1e-7) { return $null } # no usar poses obsoletas
+    $first=$samples.Count-1
+    while ($first -gt 0 -and (Pose-Time $samples[$first]) -gt $time-.25+1e-7) { --$first }
+    if ((Pose-Time $samples[$first]) -gt $time-.25+1e-7) { return $null }
+    # Toda la ventana debe pertenecer a una época y tener una muestra por paso.
+    # Comparar su diámetro impide aprobar una ida/vuelta o una oscilación por sus extremos.
+    for ($i=$first; $i -lt $samples.Count; ++$i) {
+        if ($samples[$i].epoch -cne $last.epoch) { return $null }
+        if ($i -gt $first) {
+            $gap=(Pose-Time $samples[$i])-(Pose-Time $samples[$i-1])
+            $cadence=[math]::Max((Convert-EquivNumber $samples[$i].dt),(Convert-EquivNumber $samples[$i-1].dt))
+            if ($gap -le 0 -or $gap -gt $cadence+1e-7) { return $null }
+        }
+        for ($j=$first; $j -lt $i; ++$j) {
+            $distance=0.0
+            foreach ($axis in @('x','y','z')) {
+                $d=(Convert-EquivNumber $samples[$i].$axis)-(Convert-EquivNumber $samples[$j].$axis); $distance+=$d*$d
+            }
+            if ($distance -gt .02*.02+1e-10) { return $null }
+        }
+    }
     $last
 }
 function Test-EquivPosition($A,$B,[bool]$KnownFeet) {

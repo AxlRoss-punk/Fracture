@@ -237,7 +237,9 @@ namespace Fracture.Gameplay
             if (!isActiveAndEnabled) return default;
             PlayerInputFrame frame = _scriptedInput.Sample(step);
             Orientation = new Vector2(frame.Yaw, frame.Pitch);
-            if (frame.SelectedAbility == AbilityKind.Gravity) _selection.SelectNext();
+            if (frame.SelectedAbility == AbilityKind.Magnetism && _selection.MagnetismAvailable)
+                SelectMagnetism(frame.MagneticPolarity);
+            else if (frame.SelectedAbility == AbilityKind.Gravity) _selection.SelectNext();
             else _selection.SelectPrevious();
             _scriptedRetry = frame.RetryHeld;
             // R sigue operativa en derribo/victoria. Los demás controles respetan el bloqueo del juego.

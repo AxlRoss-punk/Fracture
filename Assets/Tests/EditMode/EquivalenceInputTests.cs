@@ -71,6 +71,28 @@ namespace Fracture.Tests.EditMode
             .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_reader, value);
 
         [Test]
+        public void ScriptedMagnetismUsesSelectionEventsAndLifeBlockDiscardsAllMagneticActions()
+        {
+            _reader.SetMagnetismAvailable(true);
+            int selections = 0, signs = 0;
+            _reader.SelectedAbilityChanged += _ => ++selections;
+            _reader.MagneticPolarityChanged += _ => ++signs;
+            var frame = new PlayerInputFrame(Vector2.zero, 10, 20, false, false, 0, true, 1,
+                AbilityKind.Magnetism, magneticPolarity: MagneticPolarity.Negative,
+                magnetismRemovePressed: true, magnetismResetPressed: true);
+            _reader.ScriptedInput = new Source { Frame = frame };
+            _reader.SetGameplayEnabled(true);
+            Assert.That(_reader.ConsumeFrame(new SimulationStep(1, .02f, 0)), Is.EqualTo(frame));
+            _reader.ConsumeFrame(new SimulationStep(2, .02f, .02));
+            Assert.That(_reader.SelectedAbility, Is.EqualTo(AbilityKind.Magnetism));
+            Assert.That(_reader.SelectedPolarity, Is.EqualTo(MagneticPolarity.Negative));
+            Assert.That(selections, Is.EqualTo(1)); Assert.That(signs, Is.EqualTo(1));
+            _reader.SetGameplayEnabled(false);
+            var blocked = _reader.ConsumeFrame(new SimulationStep(3, .02f, .04));
+            Assert.That(blocked.AbilityPressed || blocked.MagnetismRemovePressed || blocked.MagnetismResetPressed, Is.False);
+        }
+
+        [Test]
         public void BootstrapWithoutQAArgumentsCreatesNoRunnerAndLeavesPortsNull()
         {
             if (Array.Exists(Environment.GetCommandLineArgs(), a => a.StartsWith("-fracture-qa-", StringComparison.Ordinal)))
