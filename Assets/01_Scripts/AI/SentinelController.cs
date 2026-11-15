@@ -23,6 +23,7 @@ namespace Fracture.AI
         private readonly RaycastHit[] _supportHits = new RaycastHit[16];
         private Vector3 _initialPosition, _velocityBeforeContact;
         private Quaternion _initialRotation;
+        private Quaternion _navigationRotation;
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
         private ulong _lastTick;
         private double _lastTime, _settledTime, _strandedTime, _impactMomentum;
@@ -89,7 +90,7 @@ namespace Fracture.AI
         {
             if (!isActiveAndEnabled || _brain == null || _neutralized || step.DeltaTime <= 0f
                 || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime))) return;
-            SynchronizeNavigationPose();
+            SynchronizeNavigationPose(step.DeltaTime);
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
@@ -215,6 +216,10 @@ namespace Fracture.AI
             // En red Render interpola Transform también en el host cinemático. El agente debe conservar
             // su posición simulada independiente; el conductor la copia antes de percepción/captura.
             _agent.updatePosition = !externalPosePresentation;
+            // NavMesh no expone una nextRotation independiente de Transform. Con presentación
+            // externa, el conductor conserva el giro y usa la velocidad/angularSpeed del agente.
+            _agent.updateRotation = !externalPosePresentation;
+            _navigationRotation = initialPose.rotation;
             _body.position = initialPose.position;
             _body.rotation = initialPose.rotation;
             transform.SetPositionAndRotation(initialPose.position, initialPose.rotation);
@@ -234,12 +239,14 @@ namespace Fracture.AI
             return true;
         }
 
-        private void SynchronizeNavigationPose()
+        private void SynchronizeNavigationPose(float deltaTime = 0f)
         {
             if (_manipulated || _neutralized || !_body.isKinematic || _agent.updatePosition
                 || !_agent.isActiveAndEnabled || !_agent.isOnNavMesh) return;
             Vector3 position = _agent.nextPosition;
-            Quaternion rotation = transform.rotation;
+            _navigationRotation = SentinelNavigationRotation.Advance(_navigationRotation,
+                _agent.desiredVelocity, _agent.angularSpeed, deltaTime);
+            Quaternion rotation = _navigationRotation;
             _body.position = position;
             _body.rotation = rotation;
             transform.SetPositionAndRotation(position, rotation);
@@ -337,6 +344,7 @@ namespace Fracture.AI
                 _body.WakeUp();
                 return;
             }
+            _navigationRotation = rotation;
             _manipulated = false;
             _settledTime = _strandedTime = 0d;
             _destinationApplied = false;
