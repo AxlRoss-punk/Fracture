@@ -38,6 +38,7 @@ namespace Fracture.Networking.FusionAdapter
         private Task _closeTask;
         private int _operation;
         private PlayerSyncCallbacks _players;
+        private bool _autoMagNewSession;
         private SessionSnapshot _current = new SessionSnapshot(SessionState.Inactive, SessionRole.None, string.Empty, 0);
 
         public SessionSnapshot Current => _current;
@@ -70,7 +71,7 @@ namespace Fracture.Networking.FusionAdapter
             if (_playerPrefab != null)
             {
                 _players = new PlayerSyncCallbacks(_playerPrefab, _spawnOrigin, _boxPrefab, _boxPositions,
-                    _sentinelPrefab, _sentinelPosition, _missionStatePrefab, _layout, _input);
+                    _sentinelPrefab, _sentinelPosition, _missionStatePrefab, _layout, _input, enableAutoMag: !_autoMagNewSession);
                 runner.AddCallbacks(_players);
             }
             var args = new StartGameArgs
@@ -110,6 +111,29 @@ namespace Fracture.Networking.FusionAdapter
         {
             _players?.RefreshLocalInput();
             if (_runner != null && _runner.IsRunning && _runner.IsServer) _players?.TrySpawnPending(_runner);
+            if (_current.State == SessionState.Playing && _players != null && _players.TakeAutoMagSessionAction(out bool newSession))
+                RunAutoMagSessionAction(newSession);
+        }
+
+        private async void RunAutoMagSessionAction(bool newSession)
+        {
+            NetworkRunner previous = _runner;
+            // Sala nueva también en Photon: no depender del plazo de liberación del nombre anterior.
+            string name = _current.SessionName;
+            var request = new SessionRequest((name.Length > 34 ? name.Substring(0, 34) : name) + "-mag2");
+            NetMagnetismWorld.ForRunner(previous)?.ReportQaSnapshot(newSession ? "antes_sesion_nueva" : "antes_salida_local");
+            Debug.Log("[Magnetismo] QA_SESSION " + (newSession ? "nueva_solicitada" : "salida_solicitada"));
+            // Marcar antes de cerrar: el segundo runner no reinterpreta automag ni vuelve a prepararlo.
+            if (newSession) _autoMagNewSession = true;
+            await RequestLeaveAsync();
+            await Awaitable.NextFrameAsync(); // Destroy del runner anterior debe concluir antes de recrear.
+            if (this == null) return;
+            int bodies = 0, worlds = NetMagnetismWorld.CountForRunner(previous);
+            foreach (var body in NetMagnetismBody.All) if (body && body.Runner == previous) ++bodies;
+            Debug.Log("[Magnetismo] QA_SESSION cerrada mundos_anteriores=" + worlds + " cuerpos_anteriores=" + bodies);
+            if (!newSession || _current.State != SessionState.Inactive) return;
+            Debug.Log("[Magnetismo] QA_SESSION nueva_inicio automag_desactivado");
+            RequestHost(request);
         }
 
         private Task RequestLeaveInternal()

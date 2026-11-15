@@ -190,6 +190,28 @@ namespace Fracture.Tests.EditMode
             Assert.That(_simulation.RecoveryPending, Is.False); Assert.That(box.Body.position, Is.EqualTo(initial));
         }
         [Test]
+        public void StatePublishesBothPendingFlagsAndClearsThemAfterPhysicalOccupantsLeave()
+        {
+            var box = Box(new Vector3(0, 1, 1)); CreateSimulation(box);
+            Vector3 initial = box.Body.position;
+            box.Body.position = _anchor.transform.position;
+            Send(1, MagneticAction.Charge);
+            Assert.That(box.IsLatched && _mechanism.IsOpen, Is.True);
+            var recoveryBlocker = Box(new Vector3(0, 1, 1));
+            var closingBlocker = Box(new Vector3(5, 1, 0));
+            MagnetismState snapshot = default;
+            _simulation.StateChanged += state => snapshot = state;
+            Send(2, MagneticAction.Reset);
+            Assert.That(snapshot.Positive + snapshot.Negative + snapshot.LatchedBody, Is.Zero);
+            Assert.That(snapshot.RecoveryPending && snapshot.GateClosePending, Is.True);
+            Assert.That(_mechanism.IsActive, Is.False); Assert.That(_mechanism.IsOpen, Is.True);
+            recoveryBlocker.Body.position += Vector3.left * 5;
+            closingBlocker.Body.position += Vector3.right * 5;
+            _simulation.Step(3, .02f);
+            Assert.That(snapshot.RecoveryPending || snapshot.GateClosePending || _mechanism.IsOpen, Is.False);
+            Assert.That(box.Body.position, Is.EqualTo(initial));
+        }
+        [Test]
         public void ReplicatedPresentationNeverEnablesClientPhysics()
         {
             var box = Box(Vector3.up); box.Body.isKinematic = true;
@@ -204,6 +226,20 @@ namespace Fracture.Tests.EditMode
             _simulation.Unregister(1); _simulation.Step(2, 0.02f);
             Assert.That(box.Body.isKinematic, Is.False); Assert.That(_simulation.Rules.State.Negative, Is.Zero);
             Assert.That(_mechanism.IsActive, Is.False);
+        }
+        [Test]
+        public void DisposingCapturedSessionClearsPresentationAndNewSessionAcceptsLowerTicks()
+        {
+            var box = Box(new Vector3(0, 1, 3)); CreateSimulation(box); Send(100, MagneticAction.Charge);
+            Assert.That(box.IsLatched && _mechanism.IsOpen, Is.True);
+            _simulation.Dispose();
+            Assert.That(box.IsLatched || box.IsAttached || box.Body.isKinematic || _mechanism.IsOpen, Is.False);
+            Assert.That(box.Polarity, Is.EqualTo(MagneticPolarity.None));
+            _simulation = new MagnetismSimulation(_config); _simulation.Register(1, box);
+            Assert.That(_simulation.Rules.State.Positive + _simulation.Rules.State.Negative + _simulation.Rules.State.LatchedBody, Is.Zero);
+            Assert.That(_simulation.RecoveryPending, Is.False);
+            Send(1, MagneticAction.Charge);
+            Assert.That(box.IsLatched, Is.True); Assert.That(_simulation.Rules.State.Negative, Is.EqualTo(1));
         }
         [Test]
         public void CaptureWaitsWhileDockPoseIsOccupied()

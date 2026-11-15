@@ -49,10 +49,14 @@ namespace Fracture.Networking.FusionAdapter
         private readonly Queue<(QaObservationMessage Message, int Tick, string Source)> _qaMessages;
         private readonly MagnetismQaSequence _autoMag;
         private readonly bool _autoMagPrepare;
+        private readonly MagnetismQaOptions _autoMagOptions;
+        private readonly List<GameObject> _autoMagBlockers = new List<GameObject>();
+        private int _autoMagPlayers = -1;
 
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null,
             NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default,
-            NetworkObject missionStatePrefab = null, NetWorldLayout layout = null, PlayerInputReader input = null)
+            NetworkObject missionStatePrefab = null, NetWorldLayout layout = null, PlayerInputReader input = null,
+            bool enableAutoMag = true)
         {
             _input = input;
             if (_input) _input.SetMagnetismAvailable(Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene) != null);
@@ -82,21 +86,22 @@ namespace Fracture.Networking.FusionAdapter
                 if (all[i] == "-fracture-yaw" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float yawArg)) _forcedYaw = yawArg;
                 if (all[i] == "-fracture-pitch" && float.TryParse(all[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pitchArg)) _forcedPitch = pitchArg;
             }
-            int mag = Array.IndexOf(all, "-fracture-automag");
-            if (mag >= 0)
+            string magError = null;
+            if (enableAutoMag && MagnetismQaOptions.TryParse(all, out var magOptions, out magError))
             {
-                if (mag + 1 >= all.Length || (all[mag + 1] != "banco-host" && all[mag + 1] != "banco-cliente")
-                    || !_input || !Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene)
+                if (!_input || !Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene)
                     || _input.ScriptedInput != null || _qaRelay || _autoFire || _autoWalk || _autoInteract || _autoRetry
                     || _forcedYaw.HasValue || _forcedPitch.HasValue)
-                    Debug.LogError("[Magnetismo] automag requiere banco configurado, guion banco-host/banco-cliente y entrada QA exclusiva.");
+                    Debug.LogError("[Magnetismo] automag requiere banco configurado y entrada QA exclusiva.");
                 else
                 {
-                    _autoMag = new MagnetismQaSequence(all[mag + 1]);
-                    _autoMagPrepare = Array.IndexOf(all, "-fracture-automag-prepare") >= 0;
+                    _autoMagOptions = magOptions;
+                    _autoMag = new MagnetismQaSequence(magOptions.Script);
+                    _autoMagPrepare = magOptions.Prepare;
                     _input.ScriptedInput = _autoMag;
                 }
             }
+            else if (enableAutoMag && magError != null) Debug.LogError("[Magnetismo] " + magError);
         }
 
         /// <summary>Bloqueo local y cursor con el mismo lector del offline; R sigue disponible tras victoria.</summary>
@@ -254,6 +259,8 @@ namespace Fracture.Networking.FusionAdapter
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
+            if (_autoMag != null && runner.IsServer)
+                NetMagnetismWorld.ForRunner(runner)?.ReportQaSnapshot("salida_jugador=" + player);
             _pendingPlayers.Remove(player);
             if (runner.IsServer && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady)
                 NetMissionWorld.Instance.Director.UnregisterPlayer(new PlayerId(checked((ulong)player.PlayerId)));
@@ -300,7 +307,18 @@ namespace Fracture.Networking.FusionAdapter
             int count = 0;
             foreach (var player in NetPlayer.All)
                 if (player && player.Runner == runner && player.Object && player.Object.IsValid) ++count;
-            if (count < 2) return;
+            if (_autoMag.Host != runner.IsServer)
+            {
+                if (_autoMagPlayers != -2) Debug.LogError("[Magnetismo] El rol del guion no coincide con el runner.");
+                _autoMagPlayers = -2; return;
+            }
+            _autoMag.PeerPresent = count >= 2;
+            if (count != _autoMagPlayers)
+            {
+                _autoMagPlayers = count;
+                NetMagnetismWorld.ForRunner(runner).ReportQaSnapshot("participantes=" + count + " guion=" + _autoMag.Script);
+            }
+            if (!_autoMag.CanArm(count)) return;
             if (!_autoMag.Armed)
             {
                 if (runner.IsServer && _autoMagPrepare)
@@ -309,6 +327,13 @@ namespace Fracture.Networking.FusionAdapter
                     foreach (var body in NetMagnetismBody.All)
                         if (body && body.Runner == runner && body.GetComponent<NetManipulableBody>().CatalogId == 1) first = body;
                     if (!first || !first.IsRegistered) return; // conservar primero la pose original para Retroceso
+                    if (_autoMag.PendingFixture)
+                    {
+                        // Ocupantes físicos QA, sin tocar estado replicado, cargas ni resultado del reinicio.
+                        AddAutoMagBlocker(first.Body.Body.position, "recuperacion");
+                        var config = Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene);
+                        AddAutoMagBlocker(config.Mechanism.GetComponentInChildren<Collider>().bounds.center, "cierre");
+                    }
                     // Preparación espacial explícita; cargar/capturar/retirar/reiniciar siguen el input normal.
                     var rb = first.GetComponent<Rigidbody>();
                     // Delante del imán: detrás, el colisionador decorativo bloquea la atracción.
@@ -318,11 +343,36 @@ namespace Fracture.Networking.FusionAdapter
                     Debug.Log("[Magnetismo] QA_PREP catalogo=1 posicion=(0;0.5;-6.5); preparacion_artificial");
                 }
                 _autoMag.Armed = true;
-                Debug.Log("[Magnetismo] automag=" + (_autoMag.Host ? "banco-host" : "banco-cliente") + " inicio tick=" + runner.Tick.Raw);
+                Debug.Log("[Magnetismo] automag=" + _autoMag.Script + " inicio tick=" + runner.Tick.Raw + " participantes=" + count);
             }
+            if (_autoMag.PendingFixture && _autoMag.SincePeerJoined >= 12) ClearAutoMagBlockers();
             // Solo entrada de movimiento, no teleport de jugador. El tiro usa ángulos constantes.
-            var approach = new Vector2(3 - _local.transform.position.x, -10 - _local.transform.position.z);
+            var approach = new Vector2((_autoMag.Host ? 3 : 5) - _local.transform.position.x, -10 - _local.transform.position.z);
             _autoMag.Approach = approach.sqrMagnitude > .000025f ? Vector2.ClampMagnitude(approach, 1) : Vector2.zero;
+        }
+
+        private void AddAutoMagBlocker(Vector3 position, string purpose)
+        {
+            var blocker = new GameObject("QA_MAG_ocupante_" + purpose);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(blocker, _input.gameObject.scene);
+            blocker.transform.position = position;
+            blocker.AddComponent<BoxCollider>().size = Vector3.one * .2f;
+            _autoMagBlockers.Add(blocker);
+            Debug.Log("[Magnetismo] QA_PREP ocupante=" + purpose + " posicion=" + position + " preparacion_artificial");
+        }
+        private void ClearAutoMagBlockers()
+        {
+            if (_autoMagBlockers.Count == 0) return;
+            foreach (var blocker in _autoMagBlockers)
+                if (blocker) { blocker.SetActive(false); UnityEngine.Object.Destroy(blocker); }
+            _autoMagBlockers.Clear();
+            Debug.Log("[Magnetismo] QA_PREP ocupantes_liberados");
+        }
+        // El gateway ejecuta el cierre fuera de OnInput y aguarda el Shutdown normal.
+        public bool TakeAutoMagSessionAction(out bool newSession)
+        {
+            newSession = false;
+            return _autoMag != null && _autoMag.TakeSessionAction(_autoMagOptions, out newSession);
         }
 
         public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
@@ -333,6 +383,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_disposed) return;
             _disposed = true;
+            ClearAutoMagBlockers();
             if (_hostRunner != null && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady)
                 foreach (PlayerRef player in _avatars.Keys)
                     NetMissionWorld.Instance.Director.UnregisterPlayer(new PlayerId(checked((ulong)player.PlayerId)));
