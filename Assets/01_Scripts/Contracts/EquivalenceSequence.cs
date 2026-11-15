@@ -76,7 +76,7 @@ namespace Fracture.QA
                 foreach (string box in new[] { "C1", "C2", "C3", "C4", "C5" })
                 {
                     if (box == "C4" || box == "C5")
-                        legs.Add(new Leg("expulsar_seguro_" + box + "_gravedad", 1.5, new Vector3(13.4f, 0, 30), box, AbilityKind.Gravity, fire: true));
+                        legs.Add(new Leg("expulsar_seguro_" + box + "_gravedad", 1.5, new Vector3(11, 0, 30), box, AbilityKind.Gravity, fire: true));
                     legs.Add(new Leg("expulsar_seguro_" + box, 3, bank, box, fire: true));
                     // 'esperar' conserva la pose anterior por diseño; refugio sí recoloca al entrar.
                     legs.Add(new Leg("refugio_" + box, 5, start));
@@ -171,6 +171,50 @@ namespace Fracture.QA
 
         public static bool NeedsEvasionWindow(string stage) => stage == "A_despues_B" || stage == "salida_evasion";
 
+        public static Vector3 ImpactRefuge => new Vector3(-10.5f, 0, 22);
+
+        /// <summary>Geometría del montaje QA, sin raycasts ni dependencia de datos/IA de Unity.</summary>
+        public static bool OutsideDetection(Vector3 sentinel, Vector3 forward, Vector3 feet,
+            float range, float fieldOfView, float proximity)
+        {
+            Vector3 delta = feet - sentinel; delta.y = 0; forward.y = 0;
+            if (delta.magnitude > range) return true;
+            return delta.magnitude > proximity && forward.sqrMagnitude > .0001f
+                && Vector3.Dot(forward.normalized, delta.normalized) < Mathf.Cos(fieldOfView * .5f * Mathf.Deg2Rad);
+        }
+
+        public static bool ImpactGeometry(Vector3 position, Vector3 forward, SentinelState state,
+            Vector3 box, Vector3 firingFeet, Vector3 refuge, float range, float fieldOfView,
+            float proximity, float patrolSpeed, float leadSeconds, float corridorRadius)
+        {
+            if (!float.IsFinite(position.x + position.y + position.z + forward.x + forward.y + forward.z
+                + box.x + box.y + box.z + firingFeet.x + firingFeet.y + firingFeet.z + refuge.x + refuge.y + refuge.z
+                + range + fieldOfView + proximity + patrolSpeed + leadSeconds + corridorRadius)
+                || range <= 0 || fieldOfView <= 0 || fieldOfView > 360 || proximity < 0) return false;
+            if (state != SentinelState.Patrol || Math.Abs(position.x) > .15f || forward.z >= -.9f
+                || patrolSpeed <= 0 || leadSeconds < 0 || corridorRadius <= 0) return false;
+            forward.y = 0; forward.Normalize();
+            Vector3 ray = box - firingFeet; ray.y = 0;
+            // Operador detrás de la caja, rayo al noreste; no aceptar una caja desplazada/otro sector.
+            if (ray.magnitude < 1 || ray.magnitude > 2) return false;
+            ray.Normalize();
+            if (ray.x < .35f || ray.x > .55f || ray.z < .85f || Vector3.Dot(forward, ray) > -.85f) return false;
+            Vector3 predicted = position + forward * (patrolSpeed * leadSeconds);
+            Vector3 toTarget = predicted - box; toTarget.y = 0;
+            float along = Vector3.Dot(toTarget, ray);
+            float lateral = Math.Abs(toTarget.x * ray.z - toTarget.z * ray.x);
+            if (along < 1 || along > 4 || lateral > corridorRadius) return false;
+            // La espera ocurre aquí, hasta consumir el tiro. No se toma prestada la oclusión.
+            // En el tramo recto y con rumbo fijo, el coseno hacia el refugio decrece al avanzar.
+            if (!OutsideDetection(position, forward, refuge, range, fieldOfView, proximity)
+                || !OutsideDetection(predicted, forward, refuge, range, fieldOfView, proximity)) return false;
+            Vector3 offset = refuge - position; offset.y = 0;
+            float closest = Mathf.Clamp(Vector3.Dot(offset, forward), 0, patrolSpeed * leadSeconds);
+            if ((offset - forward * closest).magnitude <= proximity) return false;
+            Vector3 operatorSeparation = predicted - firingFeet; operatorSeparation.y = 0;
+            return operatorSeparation.magnitude > proximity;
+        }
+
         public static Vector3 PitFiringFeet(Vector3 sentinelPosition)
         {
             Vector3 towardPit = new Vector3(8, 0, 30) - sentinelPosition; towardPit.y = 0;
@@ -187,7 +231,8 @@ namespace Fracture.QA
         {
             if (stage.StartsWith("expulsar_seguro_", StringComparison.Ordinal))
             {
-                Vector3 distance = position - new Vector3(stage.EndsWith("_gravedad", StringComparison.Ordinal) ? 13.4f : 11.4f, 0, 30); distance.y = 0;
+                Vector3 feet = stage.EndsWith("_gravedad", StringComparison.Ordinal) ? new Vector3(11, 0, 30) : new Vector3(11.4f, 0, 30);
+                Vector3 distance = position - feet; distance.y = 0;
                 return state == SentinelState.Patrol && distance.magnitude >= 6.9f;
             }
             if (stage == "S_empuje_vacio")

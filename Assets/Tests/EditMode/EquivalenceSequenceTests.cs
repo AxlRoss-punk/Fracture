@@ -196,7 +196,11 @@ namespace Fracture.Tests.EditMode
             Assert.That(plan.Count(l => l.Name.StartsWith("refugio_", StringComparison.Ordinal)), Is.EqualTo(5));
             foreach (var shot in plan.Where(l => l.Fire))
             {
-                Assert.That(shot.Feet, Is.EqualTo(new Vector3(shot.Ability == AbilityKind.Gravity ? 13.4f : 11.4f, 0, 30)));
+                Assert.That(shot.Feet, Is.EqualTo(shot.Ability == AbilityKind.Gravity ? new Vector3(11, 0, 30) : new Vector3(11.4f, 0, 30)));
+                // Suelo_Z2_Este: x=10..12, z=18..38. Cápsula Fusion de radio .5.
+                Assert.That(shot.Feet.x - .5f, Is.GreaterThan(10));
+                Assert.That(shot.Feet.x + .5f, Is.LessThan(12));
+                Assert.That(shot.Feet.z, Is.InRange(18.5f, 37.5f));
                 Assert.That(shot.FireAt, Is.EqualTo(.3));
                 Assert.That(EquivalenceSequence.NeedsSentinelWindow(shot.Name), Is.True);
                 Assert.That(EquivalenceSequence.SentinelWindow(shot.Name, new Vector3(4, 0, 30), Vector3.forward, SentinelState.Patrol), Is.True);
@@ -206,6 +210,64 @@ namespace Fracture.Tests.EditMode
             Assert.That(plan.Count(l => l.Ability == AbilityKind.Gravity), Is.EqualTo(2));
             Assert.That(EquivalenceSequence.Duration("T4"), Is.EqualTo(43));
             Assert.That(EquivalenceSequence.WaitBudget("T4"), Is.EqualTo(112));
+        }
+
+        private static bool Impact(Vector3 position, Vector3 forward, SentinelState state = SentinelState.Patrol,
+            Vector3? box = null, Vector3? feet = null, Vector3? refuge = null, float lead = .3f)
+            => EquivalenceSequence.ImpactGeometry(position, forward, state, box ?? new Vector3(-1, .5f, 24),
+                feet ?? new Vector3(-1.5f, 0, 23), refuge ?? EquivalenceSequence.ImpactRefuge,
+                12, 110, 2.5f, 2.5f, lead, .9f);
+
+        [TestCase(28f), TestCase(28.12f), TestCase(28.15f)]
+        public void ImpactReleasePredictsTheCrateCorridorAndKeepsRefugeOutsideVision(float z)
+        {
+            var position = new Vector3(0, .08f, z);
+            Assert.That(Impact(position, Vector3.back), Is.True);
+            Assert.That(EquivalenceSequence.OutsideDetection(position, Vector3.back, new Vector3(-1.5f, 0, 23), 12, 110, 2.5f), Is.False,
+                "La pose de tiro anterior exponía al operador antes del flanco.");
+            for (float t = 0; t < .35f; t += .015625f)
+                Assert.That(EquivalenceSequence.OutsideDetection(position + Vector3.back * (2.5f * t), Vector3.back,
+                    EquivalenceSequence.ImpactRefuge, 12, 110, 2.5f), Is.True);
+            Assert.That(Impact(position + Vector3.back * .75f, Vector3.back, lead: 0), Is.True,
+                "La geometría se revalida en el tick real del disparo, sin exigir otra vez la franja de liberación.");
+        }
+
+        [Test]
+        public void ImpactRejectsMatchingPatrolBandWithWrongCrateOperatorSectorOrRefuge()
+        {
+            var position = new Vector3(0, .08f, 28.12f);
+            Assert.That(Impact(position, Vector3.back, box: new Vector3(2, .5f, 24)), Is.False);
+            Assert.That(Impact(position, Vector3.back, feet: new Vector3(-5, 0, 24)), Is.False);
+            Assert.That(Impact(position, Vector3.back, refuge: new Vector3(-1.5f, 0, 23)), Is.False);
+            Assert.That(Impact(position, Vector3.forward), Is.False);
+            Assert.That(Impact(new Vector3(4, .08f, 28.12f), Vector3.back), Is.False);
+            Assert.That(Impact(position, Vector3.back, SentinelState.Chase), Is.False);
+            Assert.That(Impact(position, Vector3.back, SentinelState.Search), Is.False);
+            Assert.That(Impact(position, Vector3.back, SentinelState.Neutralized), Is.False);
+            Assert.That(Impact(position, Vector3.back, lead: float.NaN), Is.False);
+        }
+
+        [Test]
+        public void DetectionGeometryUsesRangeConeAndProximityWithoutAssumingOcclusion()
+        {
+            Assert.That(EquivalenceSequence.OutsideDetection(Vector3.zero, Vector3.forward, new Vector3(0, 0, 13), 12, 110, 2.5f), Is.True);
+            Assert.That(EquivalenceSequence.OutsideDetection(Vector3.zero, Vector3.forward, new Vector3(0, 0, 8), 12, 110, 2.5f), Is.False);
+            Assert.That(EquivalenceSequence.OutsideDetection(Vector3.zero, Vector3.forward, new Vector3(-8, 0, 0), 12, 110, 2.5f), Is.True);
+            Assert.That(EquivalenceSequence.OutsideDetection(Vector3.zero, Vector3.forward, new Vector3(-2, 0, 0), 12, 110, 2.5f), Is.False);
+        }
+
+        [Test]
+        public void ImpactRefugeIsOutsideDetectionAlongTheWholeNominalS1Patrol()
+        {
+            var corners = new[] { new Vector3(0, 0, 26), new Vector3(4, 0, 26),
+                new Vector3(4, 0, 32), new Vector3(0, 0, 32) };
+            for (int leg = 0; leg < corners.Length; ++leg)
+            {
+                Vector3 start = corners[leg], end = corners[(leg + 1) % corners.Length];
+                for (int sample = 0; sample <= 100; ++sample)
+                    Assert.That(EquivalenceSequence.OutsideDetection(Vector3.Lerp(start, end, sample / 100f),
+                        (end - start).normalized, EquivalenceSequence.ImpactRefuge, 12, 110, 2.5f), Is.True);
+            }
         }
 
         [TestCase(28.5f), TestCase(29.25f), TestCase(30.5f)]
