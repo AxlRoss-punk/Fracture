@@ -50,7 +50,9 @@ case "$modo" in
     fi
     # Contención: sin enlaces, físicamente bajo .worktrees, del mismo repositorio y registrado
     # como worktree (un enlace o junction a otro repositorio en una rama codex/... se rechaza).
-    if [[ -L "$destino" || "$(cd "$destino" && pwd -P)" != "$(cd "$raiz/.worktrees" && pwd -P)/$wt" ]]; then
+    # Se compara con la raíz FÍSICA: si .worktrees fuera un enlace/junction, ambos lados resolverían fuera.
+    raiz_fisica="$(cd "$raiz" && pwd -P)"
+    if [[ -L "$raiz/.worktrees" || -L "$destino" || "$(cd "$destino" && pwd -P)" != "$raiz_fisica/.worktrees/$wt" ]]; then
       echo "El worktree de Codex no está físicamente en .worktrees/$wt (enlace o ruta externa); operación rechazada." >&2
       exit 1
     fi

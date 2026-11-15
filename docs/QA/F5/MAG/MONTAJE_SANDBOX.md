@@ -21,14 +21,14 @@ Select-String -Path ./Temp/QA-MAG/F5-fix1-r1/host.log,./Temp/QA-MAG/F5-fix1-r1/c
 
 `Start-CoopLab` añade `-fracture-report` a ambos procesos y guarda logs/manifiesto; no requiere foco. El flag QA existente `-fracture-nosentinel` evita crear la amenaza del laboratorio copiado; no cambia IA ni el montaje. Quitar `-Seconds 45` y usar `-Seconds 0 -Visible` solo para inspección interactiva. Cada reloj automag se arma al tener avatar, mundo magnético y dos jugadores; puede existir desfase de llegada entre procesos, por eso las acciones están separadas varios segundos.
 
-`-fracture-automag-prepare` solo actúa en el host y exige `-fracture-automag`: mueve **una vez** la caja de `CatalogId=1` a `(0;0,5;-11,5)`, tras registrarse su pose original para reinicio; pone sus velocidades a cero y emite `[Magnetismo] QA_PREP ... preparacion_artificial`. Distancia al anclaje ≈2,55 m. Las otras cajas conservan sus poses de escena. Es un microcaso preparado: no demuestra transporte natural desde los 6+ m iniciales. Sin ese flag, el mismo tiro no se reorienta a la caja original lejana. El cliente nunca coloca cajas ni aplica fuerzas.
+`-fracture-automag-prepare` solo actúa en el host y exige `-fracture-automag`: mueve **una vez** la caja de `CatalogId=1` a `(0;0,5;-6,5)` (delante del imán: detrás, su colisionador decorativo bloquea la atracción), tras registrarse su pose original para reinicio; pone sus velocidades a cero y emite `[Magnetismo] QA_PREP ... preparacion_artificial`. Distancia al anclaje ≈2,5 m. Las otras cajas conservan sus poses de escena. Es un microcaso preparado: no demuestra transporte natural desde los 6+ m iniciales. Sin ese flag, el mismo tiro no se reorienta a la caja original lejana. El cliente nunca coloca cajas ni aplica fuerzas.
 
 Los ángulos son yaw/pitch absolutos (pitch positivo mira abajo); ojos a 1,6 m sobre los pies. La secuencia pasa por `IScriptedPlayerInput → PlayerInputReader → NetInputMapper → NetAbilities → NetMagnetismWorld`, con deduplicación de polls y bloqueo normal por vida/victoria. No se llama a cargar/capturar/retirar/reiniciar directamente.
 
 | Tiempo local | Operador / entrada | Pose y apuntado fijo | Resultado que hay que observar |
 |---|---|---|---|
 | 0–3 s | Ambos seleccionan `+`; host se aproxima por movimiento normal y ambos seleccionan `−` a los 3 s | Host converge desde `(3;0;-14)` a `(3;0;-10)`, yaw=0 durante la aproximación. Cliente permanece `(5;0;-14)` | Selección +/− por el lector; ningún disparo previo |
-| 4 s | Cliente carga `−` | Caja preparada `(0;0,5;-11,5)`; yaw=−63,435°, pitch=11,13° | `Accepted`, cuerpo negativo; después `unido=True`, mundo `-=1`, mecanismo/puerta abiertos en ambos logs |
+| 4 s | Cliente carga `−` | Caja preparada `(0;0,5;-6,5)`; yaw=−33,690°, pitch=6,96° | `Accepted`, cuerpo negativo; después `unido=True`, mundo `-=1`, mecanismo/puerta abiertos en ambos logs |
 | 10 s | Host carga una segunda `−` | Caja de catálogo 4 `(6,5;0,75;-2)`; yaw=23,629°, pitch=5,56° | `Accepted`, `-=2`. Está fuera del campo del anclaje; no se fuerza su movimiento |
 | 12 s | Host intenta la tercera `−` | Caja de catálogo 3 `(4,5;0,5;-1,7)`; yaw=10,244°, pitch=7,43° | `ChargeLimit` y `-=2`; esa caja continúa neutra |
 | 14 s | Host pulsa retirada | Caja capturada `(0;1;-9)`; yaw=−71,565°, pitch=10,743° | `Accepted`, cuerpo libre/neutro, `-=1`, mecanismo cerrado en ambos |
