@@ -311,10 +311,11 @@ namespace Fracture.Networking.FusionAdapter
                     if (!first || !first.IsRegistered) return; // conservar primero la pose original para Retroceso
                     // Preparación espacial explícita; cargar/capturar/retirar/reiniciar siguen el input normal.
                     var rb = first.GetComponent<Rigidbody>();
-                    rb.position = new Vector3(0, .5f, -11.5f); first.transform.position = rb.position;
+                    // Delante del imán: detrás, el colisionador decorativo bloquea la atracción.
+                    rb.position = new Vector3(0, .5f, -6.5f); first.transform.position = rb.position;
                     rb.linearVelocity = rb.angularVelocity = Vector3.zero;
                     UnityEngine.Physics.SyncTransforms();
-                    Debug.Log("[Magnetismo] QA_PREP catalogo=1 posicion=(0;0.5;-11.5); preparacion_artificial");
+                    Debug.Log("[Magnetismo] QA_PREP catalogo=1 posicion=(0;0.5;-6.5); preparacion_artificial");
                 }
                 _autoMag.Armed = true;
                 Debug.Log("[Magnetismo] automag=" + (_autoMag.Host ? "banco-host" : "banco-cliente") + " inicio tick=" + runner.Tick.Raw);

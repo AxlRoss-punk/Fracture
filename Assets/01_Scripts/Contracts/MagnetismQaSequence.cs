@@ -29,7 +29,7 @@ namespace Fracture.QA
             bool fire = Host ? Cross(10) || Cross(12) : Cross(4);
             bool remove = Host && Cross(14), reset = Host && Cross(17);
             if (fire) ++_shots;
-            float yaw = Host ? 23.629f : -63.435f, pitch = Host ? 5.56f : 11.13f;
+            float yaw = Host ? 23.629f : -33.690f, pitch = Host ? 5.56f : 6.96f; // cliente (5;1,6;-14) → caja preparada (0;0,5;-6,5)
             if (Host && Time >= 11) { yaw = 10.244f; pitch = 7.43f; }
             if (Host && Time >= 13) { yaw = -71.565f; pitch = 10.743f; }
             if (Host && Time < 3) { yaw = 0; pitch = 0; }
