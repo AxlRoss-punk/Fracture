@@ -7,6 +7,28 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class QaObservationMessageTests
     {
+        [TestCase("ability_result"), TestCase("ability_used"), TestCase("neutralized"), TestCase("neutralized_cause")]
+        [TestCase("downed_cause"), TestCase("recovered"), TestCase("objective_confirmed"), TestCase("victory_confirmed")]
+        [TestCase("stage_wait"), TestCase("checkpoint"), TestCase("respawn_checkpoint")]
+        public void AuthorityEventsRoundTripWithTheirOriginalSourceTick(string name)
+        {
+            Assert.That(QaObservationMessage.IsAuthorityEvent(name), Is.True);
+            var message = new QaObservationMessage(name, "peer", "S1", "1", Vector3.zero,
+                "cause=Impact;source_tick=631", QaObservationMessage.EventTick("cause=Impact;source_tick=631", 650), 1);
+            Assert.That(QaObservationMessage.TryDecode(message.Encode(), out var received), Is.True);
+            Assert.That(received.Name, Is.EqualTo(name));
+            Assert.That(received.SourceTick, Is.EqualTo(631));
+        }
+
+        [Test]
+        public void SnapshotsAreNotRelayedAndMissingEventTickUsesObservationTick()
+        {
+            foreach (string name in new[] { "body_pose", "neutralized_snapshot", "result_snapshot", "initial_neutralized" })
+                Assert.That(QaObservationMessage.IsAuthorityEvent(name), Is.False);
+            foreach (string detail in new[] { null, "", "source_tick=-1", "source_tick=invalid", "not_source_tick=2" })
+                Assert.That(QaObservationMessage.EventTick(detail, 650), Is.EqualTo(650));
+        }
+
         private static QaObservationMessage Message(string detail = "signo −; coma,\"salto\"\nñ")
             => new QaObservationMessage("ability_result", "peer", "C3", "Accepted",
                 new Vector3(-12.5f, .75f, 49), detail, 1944, 203);

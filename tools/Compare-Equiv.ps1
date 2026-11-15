@@ -34,15 +34,24 @@ function Test-EquivData([object[]]$Rows, [string]$Role) {
     foreach ($column in $columns) { if ($Rows[0].PSObject.Properties.Name -notcontains $column) { return "Falta columna $column" } }
     $sequence = 0.0; $time = -1.0; $epoch = -1.0
     $seen = [Collections.Generic.HashSet[string]]::new()
+    $counts=@{}; $frameCount=0; $start=$null
+    $numbers=[double[]]::new(8); $numericFields=@('seq','t','epoch','tick','dt','x','y','z')
     try {
         foreach ($row in $Rows) {
             if ($row.schema -cne '1' -or $row.role -cne $Role -or $row.scene -cne 'N1_Experimento' -or
                 $row.run -cne $Rows[0].run -or $row.scenario -cne $Rows[0].scenario -or $row.peer -cne $Rows[0].peer -or
                 $script:EquivCases -cnotcontains $row.scenario -or $script:EquivCases -cnotcontains $row.peer) { return 'Cabecera/rol/escena/guion incoherente' }
             if ($row.run -notmatch '^[\p{L}\p{Nd}_-]{1,80}$') { return 'Identificador de corrida invalido' }
-            $q=Convert-EquivNumber $row.seq; $t=Convert-EquivNumber $row.t; $e=Convert-EquivNumber $row.epoch
-            $tick=Convert-EquivNumber $row.tick; $dt=Convert-EquivNumber $row.dt
-            foreach ($field in @('x','y','z')) { $null=Convert-EquivNumber $row.$field }
+            # Validar TODAS las filas, incluidas poses que luego no se comparan. Evitar millones de llamadas PS.
+            for ($i=0; $i -lt $numericFields.Count; ++$i) {
+                $value=$row.($numericFields[$i]); $n=0.0
+                if (![double]::TryParse([string]$value,[Globalization.NumberStyles]::Float,
+                    [Globalization.CultureInfo]::InvariantCulture,[ref]$n) -or [double]::IsNaN($n) -or [double]::IsInfinity($n)) {
+                    return "Numero invalido: $value"
+                }
+                $numbers[$i]=$n
+            }
+            $q=$numbers[0]; $t=$numbers[1]; $e=$numbers[2]; $tick=$numbers[3]; $dt=$numbers[4]
             if ($row.event -in @('capsule_height','capsule_radius') -and (Convert-EquivNumber $row.value) -le 0) { return 'Capsula invalida' }
             if ($row.event -match '^(initial_)?(objective|victory|neutralized|downed|gravity)$' -and $row.value -notin @('0','1')) { return 'Estado booleano invalido' }
             if ($row.event -eq 'ability_used' -and $row.value -notin @('Push','Gravity')) { return 'Habilidad desconocida' }
@@ -54,9 +63,14 @@ function Test-EquivData([object[]]$Rows, [string]$Role) {
                 $tick -lt 0 -or $tick -ne [math]::Floor($tick) -or $dt -le 0) { return 'Secuencia/reloj/dt invalido o duplicado' }
             if ($row.type -cnotin @('frame','event','pose')) { return 'Tipo CSV desconocido' }
             if ($row.type -eq 'frame') {
+                ++$frameCount
                 $fps=Convert-EquivNumber $row.value
                 if ($fps -le 0 -or [math]::Abs($fps * $dt - 1) -gt 1e-5) { return 'FPS/dt incoherente' }
             }
+            $eventName=[string]$row.event
+            if (!$counts.ContainsKey($eventName)) { $counts[$eventName]=0 }
+            ++$counts[$eventName]
+            if ($row.event -eq 'run_start') { $start=$row }
             if ($row.event -in @('input_consumed','input_submitted')) {
                 if (!$seen.Add("$e/$tick/$($row.event)/$($row.actor)")) { return 'Entrada duplicada por tick/actor' }
                 if ($row.value -notin @('Push','Gravity') -or $row.detail -notmatch ';fire=[01];jump=[01];E=[01];R=[01]$') { return 'Entrada incompleta' }
@@ -64,15 +78,15 @@ function Test-EquivData([object[]]$Rows, [string]$Role) {
             $sequence=$q; $time=$t; $epoch=$e
         }
     } catch { return $_.Exception.Message }
-    if (@($Rows | Where-Object event -eq 'relay_incomplete').Count) { return 'Rele causal incompleto' }
-    if (@($Rows | Where-Object event -eq 'run_start').Count -ne 1 -or @($Rows | Where-Object event -eq 'run_end').Count -ne 1 -or
-        $Rows[-1].event -ne 'run_end' -or @($Rows | Where-Object event -eq 'abort').Count) { return 'Corrida incompleta/abortada' }
+    if ($counts['relay_incomplete']) { return 'Rele causal incompleto' }
+    if ($counts['run_start'] -ne 1 -or $counts['run_end'] -ne 1 -or
+        $Rows[-1].event -ne 'run_end' -or $counts['abort']) { return 'Corrida incompleta/abortada' }
     if ($Rows[-1].value -ne '1') { return 'Fin no confirmado' }
-    if (@($Rows | Where-Object type -eq 'frame').Count -lt 2 -or @($Rows | Where-Object event -eq 'input_submitted').Count -lt 2) {
+    if ($frameCount -lt 2 -or $counts['input_submitted'] -lt 2) {
         return 'Sin frames o entrada efectiva'
     }
-    if ($Role -ne 'Cliente' -and @($Rows | Where-Object event -eq 'input_consumed').Count -lt 2) { return 'Sin entrada consumida por autoridad' }
-    if (@($Rows | Where-Object event -eq 'run_start')[0].detail -notmatch 'duration=([0-9.Ee+-]+)') { return 'Sin duracion declarada' }
+    if ($Role -ne 'Cliente' -and $counts['input_consumed'] -lt 2) { return 'Sin entrada consumida por autoridad' }
+    if ($start.detail -notmatch 'duration=([0-9.Ee+-]+)') { return 'Sin duracion declarada' }
     $duration=Convert-EquivNumber $Matches[1]
     $expected=$script:EquivDurations[$Rows[0].scenario]
     if ($Rows[0].scenario -eq 'Quieto') { $expected=$script:EquivDurations[$Rows[0].peer]+1 }
@@ -91,6 +105,7 @@ function Get-EquivViolations($Rows) {
     foreach ($r in $Rows) {
         if ($r.epoch -ne $lastEpoch) { $a=$false; $b=$false; $won=$false; $lastEpoch=$r.epoch; $down=@{} }
         if ($r.event -eq 'error') { return 'Error de ejecucion registrado' }
+        if ($r.event -in @('stage_wait','stage_wait_snapshot') -and $r.value -eq 'timeout') { return "Ventana de Centinela agotada: $($r.target)" }
         if ($r.event -in @('objective','initial_objective')) {
             if ($r.target -eq 'A') { $a=$r.value -eq '1' }; if ($r.target -eq 'B') { $b=$r.value -eq '1' }
         }
@@ -106,6 +121,9 @@ function Get-EquivViolations($Rows) {
     ''
 }
 function Test-EquivMilestones($Rows, $Case, $Actor) {
+    if (@($Rows | Where-Object { $_.event -in @('stage_wait','stage_wait_snapshot') -and $_.value -eq 'timeout' -and (!$_.actor -or $_.actor -eq $Actor) }).Count) {
+        return 'FALLA: timeout de ventana de Centinela'
+    }
     $issues=[Collections.Generic.List[string]]::new()
     $events=@($Rows | Where-Object { $_.type -eq 'event' -and (!$_.actor -or $_.actor -eq $Actor) })
     $initial=@($Rows | Where-Object { $_.epoch -eq '0' -and $_.event -eq 'initial_objective' -and $_.value -eq '0' })
@@ -225,6 +243,7 @@ function Get-EquivFrames($Rows, [string]$Case='') {
     "$state`: frames=$($frames.Count); ventana_s=$duration; FPS=$([math]::Round($frames.Count/$sum,2)); p95_ms=$([math]::Round(1000*$values[[math]::Ceiling(.95*$values.Count)-1],3)); foco=$focused/$($frames.Count); sin umbral FPS"
 }
 function Get-EquivStablePose($Rows,$Event,$Target,$Actor,[bool]$Network,[double]$End) {
+    if ($null -eq $Rows) { return $null }
     function Pose-Time($row) {
         if ($Network) { return (Convert-EquivNumber $row.tick)*(Convert-EquivNumber $row.dt) }
         Convert-EquivNumber $row.t
@@ -268,40 +287,71 @@ function Test-EquivPosition($A,$B,[bool]$KnownFeet) {
     if ($KnownFeet -and [math]::Abs($dy-.1) -le .05+1e-7) { return 'CONOCIDA' }
     'FALLA'
 }
+function New-EquivData([object[]]$Rows,[string]$Role) {
+    $validation=Test-EquivData $Rows $Role
+    if ($validation) { return [pscustomobject]@{Validation=$validation;Role=$Role} }
+    $events=[Collections.Generic.List[object]]::new(); $frames=[Collections.Generic.List[object]]::new()
+    $poses=@{}; $catalog=@{}
+    foreach ($row in $Rows) {
+        # Conservar también nombres semánticos con un type inesperado: las reglas originales
+        # consultan event, y no deben perder un error/estado solo por estar etiquetado como pose.
+        if ($row.type -eq 'event' -or $row.event -notin @('frame','body_pose','player_pose','sentinel_pose')) { $events.Add($row) }
+        if ($row.type -eq 'frame') { $frames.Add($row) }
+        if ($row.event -in @('body_pose','player_pose')) {
+            $key="$($row.event)/$($row.target)/$($row.actor)"
+            if (!$poses.ContainsKey($key)) { $poses[$key]=[Collections.Generic.List[object]]::new() }
+            $poses[$key].Add($row)
+            if ($row.event -eq 'body_pose' -and $row.epoch -eq '0') { $catalog[$row.target]=$row }
+        }
+    }
+    [pscustomobject]@{Validation='';Role=$Role;First=$Rows[0];Last=$Rows[-1];Events=$events.ToArray();
+        Evidence=($events.ToArray()+@($catalog.Values));Frames=$frames.ToArray();Poses=$poses}
+}
 function Compare-EquivData([object[]]$A, [object[]]$B, [string]$RoleA='Offline', [string]$RoleB='Host') {
+    Compare-EquivPrepared (New-EquivData $A $RoleA) (New-EquivData $B $RoleB)
+}
+function Compare-EquivPrepared($PreparedA,$PreparedB) {
+    $RoleA=$PreparedA.Role; $RoleB=$PreparedB.Role
     $pair="$RoleA-$RoleB"; $network=$RoleA -eq 'Host' -and $RoleB -eq 'Cliente'
-    $va=Test-EquivData $A $RoleA; $vb=Test-EquivData $B $RoleB
+    $va=$PreparedA.Validation; $vb=$PreparedB.Validation
     if ($va -or $vb) { Equiv-Row $pair 'integridad' 'SIN EVIDENCIA' "$va | $vb"; return }
+    $A=$PreparedA.Events; $B=$PreparedB.Events
     if ($A[0].run -cne $B[0].run) { Equiv-Row $pair 'identidad' 'SIN EVIDENCIA' 'run distintos'; return }
     $case=$A[0].scenario
     if ($case -eq 'Quieto') { $case=$A[0].peer }
     $actorA=Get-EquivActor $A $case; $actorB=Get-EquivActor $B $case
     if (!$actorA -or !$actorB -or $case -eq 'Quieto') { Equiv-Row $pair 'guion' 'SIN EVIDENCIA' 'Sin operador del mismo caso'; return }
     Equiv-Row $pair 'integridad' 'PASA' "caso=$case"
-    foreach ($data in @(@{Rows=$A;Role=$RoleA;Actor=$actorA},@{Rows=$B;Role=$RoleB;Actor=$actorB})) {
-        $violation=Get-EquivViolations $data.Rows
+    foreach ($data in @(@{Data=$PreparedA;Actor=$actorA},@{Data=$PreparedB;Actor=$actorB})) {
+        $role=$data.Data.Role
+        $violation=Get-EquivViolations $data.Data.Events
         $state='PASA'; if ($violation) { $state='FALLA' }
-        Equiv-Row $pair "reglas_$($data.Role)" $state $violation
-        $milestones=Test-EquivMilestones $data.Rows $case $data.Actor
+        Equiv-Row $pair "reglas_$role" $state $violation
+        $milestones=Test-EquivMilestones $data.Data.Evidence $case $data.Actor
         $state=($milestones -split ':',2)[0]
-        Equiv-Row $pair "hitos_$($data.Role)" $state $milestones
-        $frame=Get-EquivFrames $data.Rows $case
-        Equiv-Row $pair "frames_$($data.Role)" ($frame -split ':',2)[0] $frame
+        Equiv-Row $pair "hitos_$role" $state $milestones
+        $frame=Get-EquivFrames $data.Data.Frames $case
+        Equiv-Row $pair "frames_$role" ($frame -split ':',2)[0] $frame
     }
     Equiv-Row $pair 'secuencia_eventos' (Compare-EquivSequence $A $B $actorA $actorB $network) 'Orden, identidad y tiempo; no igualar trayectorias por fuerza'
     foreach ($metric in @('capsule_height','capsule_radius')) {
         Equiv-Row $pair $metric (Compare-EquivCapsule $A $B $metric $network) 'D-041.5: solo 1.8/2 y 0.35/0.5'
     }
     $end=$script:EquivDurations[$case]-.5
+    $endA=$end; $endB=$end
+    # Con esperas explícitas, tomar la misma ventana final asentada respecto al fin real de cada guion.
+    # t incluye la espera; no restarla de secuencias ni ampliar tolerancias de equivalencia.
+    if (@($A | Where-Object event -eq 'stage_wait').Count) { $endA=(Convert-EquivNumber $PreparedA.Last.t)-.5 }
+    if (@($B | Where-Object event -eq 'stage_wait').Count) { $endB=(Convert-EquivNumber $PreparedB.Last.t)-.5 }
     if ($network) { $end=[math]::Min((Convert-EquivNumber $A[-1].tick)*(Convert-EquivNumber $A[-1].dt),
-        (Convert-EquivNumber $B[-1].tick)*(Convert-EquivNumber $B[-1].dt))-.5 }
+        (Convert-EquivNumber $B[-1].tick)*(Convert-EquivNumber $B[-1].dt))-.5; $endA=$end; $endB=$end }
     foreach ($target in @('C1','C2','C3','C4','C5')) {
-        $x=Get-EquivStablePose $A 'body_pose' $target '' $network $end
-        $y=Get-EquivStablePose $B 'body_pose' $target '' $network $end
+        $x=Get-EquivStablePose $PreparedA.Poses["body_pose/$target/"] 'body_pose' $target '' $network $endA
+        $y=Get-EquivStablePose $PreparedB.Poses["body_pose/$target/"] 'body_pose' $target '' $network $endB
         Equiv-Row $pair "pose_$target" (Test-EquivPosition $x $y $false) 'Solo pose asentada >=0.25 s; 0.1 m X/Z, 0.05 m Y'
     }
-    $x=Get-EquivStablePose $A 'player_pose' '' $actorA $network $end
-    $y=Get-EquivStablePose $B 'player_pose' '' $actorB $network $end
+    $x=Get-EquivStablePose $PreparedA.Poses["player_pose//$actorA"] 'player_pose' '' $actorA $network $endA
+    $y=Get-EquivStablePose $PreparedB.Poses["player_pose//$actorB"] 'player_pose' '' $actorB $network $endB
     Equiv-Row $pair 'pose_pies' (Test-EquivPosition $x $y (!$network)) 'D-041.5: +0.1 +/-0.05 m Y solo Offline-red'
     foreach ($data in @(@{Rows=$A;Role=$RoleA},@{Rows=$B;Role=$RoleB})) {
         $state='PASA'; if (@($data.Rows | Where-Object event -in @('qa_teleport','qa_body_place')).Count) { $state='SIN EVIDENCIA' }
@@ -326,8 +376,10 @@ function Compare-EquivData([object[]]$A, [object[]]$B, [string]$RoleA='Offline',
     }
 }
 if ($LibraryOnly) { return }
-$a=@(Import-Equiv $Offline); $b=@(Import-Equiv $HostCsv); $c=@(Import-Equiv $ClientCsv)
-$report=@(Compare-EquivData $a $b 'Offline' 'Host') + @(Compare-EquivData $b $c 'Host' 'Cliente') + @(Compare-EquivData $a $c 'Offline' 'Cliente')
+$a=New-EquivData @(Import-Equiv $Offline) 'Offline'
+$b=New-EquivData @(Import-Equiv $HostCsv) 'Host'
+$c=New-EquivData @(Import-Equiv $ClientCsv) 'Cliente'
+$report=@(Compare-EquivPrepared $a $b) + @(Compare-EquivPrepared $b $c) + @(Compare-EquivPrepared $a $c)
 if ($Output) {
     $report | Export-Csv -LiteralPath $Output -NoTypeInformation -Encoding UTF8
     $report | Format-Table -AutoSize

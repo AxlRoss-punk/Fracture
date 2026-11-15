@@ -133,6 +133,50 @@ $bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'input_consumed' | Sele
 Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'sin consumo suficiente'
 $bad=@(Synthetic 'Host'); ($bad | Where-Object event -eq 'capsule_radius').value='NaN'
 Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'NaN en metrica tambien invalida CSV'
+# La selección para comparar ocurre DESPUÉS de validar: filas descartadas no ocultan corrupción.
+$bad=@(Synthetic 'Host'); $discard=$bad[8].PSObject.Copy(); $discard.event='sentinel_pose'; $discard.type='pose'; $discard.x='NaN'
+$bad=@($bad[0..7]) + @($discard) + @($bad[8..($bad.Length-1)])
+$seq=0; foreach ($row in $bad) { $row.seq=[string](++$seq) }
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'NaN en pose no comparada sigue invalidando'
+$bad=@(Synthetic 'Host'); $bad[1].event='sentinel_pose'; $bad[1].type='desconocido'
+Assert-Equal (Status $a $bad 'integridad') 'SIN EVIDENCIA' 'tipo no comparado sigue validandose'
+$bad=@(Synthetic 'Host'); $bad[1].event='error'; $bad[1].type='pose'
+Assert-Equal (Status $a $bad 'reglas_Host') 'FALLA' 'error etiquetado pose sigue fallando'
+$bad=@(Synthetic 'Host'); ($bad | Where-Object { $_.event -eq 'objective' -and $_.target -eq 'A' }).type='pose'
+Assert-Equal (Status $a $bad 'secuencia_eventos') 'PASA' 'secuencia conserva estados independientemente de type'
+Assert-Equal (Status $a $bad 'hitos_Host') 'SIN EVIDENCIA' 'hitos siguen exigiendo type event'
+$bad=@(Synthetic 'Host'); $bad[1].event='stage_wait'; $bad[1].target='B'; $bad[1].value='timeout'
+Assert-Equal (Status $a $bad 'reglas_Host') 'FALLA' 'timeout explicito nunca pasa aunque haya victoria'
+Assert-Equal (Status $a $bad 'hitos_Host') 'FALLA' 'timeout invalida los hitos del operador'
+$bad[1].event='stage_wait_snapshot'
+Assert-Equal (Status $a $bad 'hitos_Host') 'FALLA' 'timeout observado localmente tambien falla'
+$bad=@(Synthetic 'Host'); $bad[1].event='stage_wait'; $bad[1].value='ready'
+Assert-Equal (Status $a $bad 'hitos_Host') 'PASA' 'ventana disponible conserva criterio de hitos'
+Assert-Equal ((Test-EquivMilestones $bad 'T1' 'local') -split ':',2)[0] 'SIN EVIDENCIA' 'ready no inventa habilidades ni impacto'
+$indexed=New-EquivData @(Synthetic 'Host') 'Host'
+Assert-Equal $indexed.Frames.Count 2 'indice conserva todos los frames'
+Assert-Equal $indexed.Poses.Count 5 'indice conserva poses por caja'
+Assert-Equal @($indexed.Evidence | Where-Object event -eq 'body_pose').Count 5 'indice conserva catalogo inicial'
+Assert-Equal (Get-EquivStablePose $null 'body_pose' 'C1' '' $false 58.5) $null 'grupo de poses ausente no aprueba'
+function With-WaitAndFinalPoses([string]$Role) {
+    $rows=@(Synthetic $Role)
+    $rows[1].event='stage_wait'; $rows[1].target='B'; $rows[1].value='ready'
+    $rows=$rows[0..($rows.Length-2)]
+    foreach ($sample in (Stable-Samples)) {
+        $row=$rows[8].PSObject.Copy()
+        $row.event='body_pose'; $row.type='pose'; $row.target='C1'; $row.actor=''
+        $row.t=(63.2+[double]::Parse($sample.t,[Globalization.CultureInfo]::InvariantCulture)).ToString('R',[Globalization.CultureInfo]::InvariantCulture)
+        $row.tick=[string](50*[double]::Parse($row.t,[Globalization.CultureInfo]::InvariantCulture))
+        $rows+=,$row
+    }
+    $end=$rows[-1].PSObject.Copy(); $end.event='run_end'; $end.type='event'; $end.value='1'; $end.t='64'; $end.tick='3200'
+    $rows+=,$end
+    $seq=0; foreach ($row in $rows) { $row.seq=[string](++$seq); $row }
+}
+$waitA=@(With-WaitAndFinalPoses 'Offline'); $waitB=@(With-WaitAndFinalPoses 'Host')
+Assert-Equal (Status $waitA $waitB 'pose_C1') 'PASA' 'pose final tras espera usa fin real y misma ventana de 0.25 s'
+$waitB[-7].x='.2'
+Assert-Equal (Status $waitA $waitB 'pose_C1') 'SIN EVIDENCIA' 'espera no exime oscilacion de la ventana final'
 # CSV real con coma, comillas y salto de linea; importar no rompe las columnas.
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('fracture-equiv-'+[guid]::NewGuid().ToString('N')+'.csv')
 try {

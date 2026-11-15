@@ -10,6 +10,100 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class EquivalenceSequenceTests
     {
+        private static SimulationStep Step(double time) => new SimulationStep((ulong)Math.Round(time * 50), .02f, time);
+
+        [Test]
+        public void PatrolWaitHoldsActionsButNotElapsedTimeAndReleaseProducesOneNormalShot()
+        {
+            var sequence = new EquivalenceInputSequence("T1");
+            sequence.Clock(Step(0)); sequence.Clock(Step(12));
+            Assert.That(sequence.Legs[sequence.Index].Name, Is.EqualTo("C2_impacto"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(12), false), Is.EqualTo("waiting"));
+            Assert.That(sequence.Sample(Step(20)).AbilityPressed, Is.False);
+            Assert.That(sequence.Time, Is.EqualTo(12).Within(1e-7));
+            Assert.That(sequence.ElapsedTime, Is.EqualTo(20).Within(1e-7));
+            Assert.That(sequence.ObserveSentinelWindow(Step(25), true), Is.EqualTo("ready"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(25), false), Is.Null);
+            Assert.That(sequence.Sample(Step(25.28)).AbilityPressed, Is.False);
+            var shot = sequence.Sample(Step(25.3));
+            Assert.That(shot.AbilityPressed, Is.True); Assert.That(shot.AbilitySequence, Is.EqualTo(1));
+            Assert.That(sequence.Sample(Step(25.3)), Is.EqualTo(shot));
+            Assert.That(sequence.Sample(Step(25.32)).AbilityPressed, Is.False);
+        }
+
+        [Test]
+        public void WaitDeadlineFailsEvenIfConditionArrivesAtDeadlineAndSuppressesRemainingStage()
+        {
+            var sequence = new EquivalenceInputSequence("T1");
+            sequence.Clock(Step(0)); sequence.Clock(Step(12));
+            sequence.ObserveSentinelWindow(Step(12), false);
+            Assert.That(sequence.ObserveSentinelWindow(Step(28), true), Is.EqualTo("timeout"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(28.1), true), Is.Null);
+            Assert.That(sequence.Sample(Step(28.3)).AbilityPressed, Is.False);
+            sequence.Clock(Step(30));
+            Assert.That(sequence.Legs[sequence.Index].Name, Is.EqualTo("rodeo_Z2"));
+            Assert.That(sequence.StageBlocked, Is.False);
+            sequence.Sample(Step(67));
+            Assert.That(sequence.Finished, Is.True);
+            Assert.That(sequence.ElapsedTime, Is.EqualTo(67).Within(1e-7));
+        }
+
+        [Test]
+        public void RestartPreservesElapsedWaitAndClearsTheGate()
+        {
+            var sequence = new EquivalenceInputSequence("T1");
+            sequence.Clock(Step(0)); sequence.Clock(Step(12));
+            sequence.ObserveSentinelWindow(Step(12), false);
+            sequence.ObserveSentinelWindow(Step(15), true);
+            sequence.ResumeAfterRestart();
+            sequence.Clock(Step(0));
+            Assert.That(sequence.StageBlocked, Is.False);
+            Assert.That(sequence.ElapsedTime, Is.EqualTo(sequence.Time + 3).Within(1e-7));
+        }
+
+        [Test]
+        public void ConsecutiveWaitsAccumulateAndBUsesItsOwnTwentyOneSecondLimit()
+        {
+            var sequence = new EquivalenceInputSequence("T1");
+            sequence.Clock(Step(0)); sequence.Clock(Step(12));
+            sequence.ObserveSentinelWindow(Step(12), false);
+            sequence.ObserveSentinelWindow(Step(15), true);
+            sequence.Clock(Step(28));
+            Assert.That(sequence.Legs[sequence.Index].Name, Is.EqualTo("B"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(28), false, 21), Is.EqualTo("waiting"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(44), false, 21), Is.Null);
+            Assert.That(sequence.Sample(Step(44)).InteractHeld, Is.False);
+            Assert.That(sequence.ObserveSentinelWindow(Step(48), true, 21), Is.EqualTo("ready"));
+            Assert.That(sequence.Time, Is.EqualTo(25).Within(1e-7));
+            Assert.That(sequence.ElapsedTime, Is.EqualTo(48).Within(1e-7));
+            Assert.That(sequence.Sample(Step(48.02)).InteractHeld, Is.True);
+        }
+
+        [Test]
+        public void SentinelWindowRequiresTheObservedReturnLegAndState()
+        {
+            var position = new Vector3(0, .083f, 28.06f);
+            foreach (string stage in new[] { "C2_impacto", "S_gravedad", "captura" })
+            {
+                Assert.That(EquivalenceSequence.NeedsSentinelWindow(stage), Is.True);
+                Assert.That(EquivalenceSequence.SentinelWindow(stage, position, Vector3.back, SentinelState.Patrol), Is.True);
+                Assert.That(EquivalenceSequence.SentinelWindow(stage, position, Vector3.forward, SentinelState.Patrol), Is.False);
+                Assert.That(EquivalenceSequence.SentinelWindow(stage, position, Vector3.back, SentinelState.Chase), Is.False);
+                Assert.That(EquivalenceSequence.SentinelWindow(stage, new Vector3(4, 0, 32), Vector3.back, SentinelState.Patrol), Is.False);
+            }
+            Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", position, Vector3.back, SentinelState.Manipulated), Is.True);
+            Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", position, Vector3.back, SentinelState.Neutralized), Is.False);
+        }
+
+        [TestCase("T1"), TestCase("T2"), TestCase("T3"), TestCase("T5"), TestCase("T10"), TestCase("T12a")]
+        public void QuietObserverBudgetCoversEveryPatrolWaitOfPartner(string scenario)
+        {
+            int s1 = EquivalenceSequence.Plan(scenario).Count(l => EquivalenceSequence.NeedsSentinelWindow(l.Name)
+                && (l.Name != "C2_impacto" || l.Fire));
+            int s2 = EquivalenceSequence.Plan(scenario).Count(l => l.Target == "B");
+            Assert.That(EquivalenceSequence.WaitBudget(scenario), Is.EqualTo(s1 * EquivalenceSequence.SentinelWaitLimit + s2 * 21));
+        }
+
         [Test]
         public void CatalogIsUniqueAndEveryPlanHasFinitePositiveLegsAndTerminates()
         {

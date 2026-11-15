@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Fracture.QA
 {
-    /// <summary>Plan N1 acotado. No espera hitos: si una acción no funciona se conserva la falta de evidencia.</summary>
+    /// <summary>Plan N1 acotado. Las ventanas de preparación no confirman ningún hito de juego.</summary>
     public static class EquivalenceSequence
     {
         public static readonly string[] Cases = { "T1", "T2", "T3", "T4", "T5", "T6", "T10", "T12a", "T12b", "T12c", "Quieto" };
@@ -149,6 +149,24 @@ namespace Fracture.QA
 
         private static double Sum(List<Leg> legs) { double sum = 0; foreach (var leg in legs) sum += leg.Seconds; return sum; }
         public static double Duration(string id) { double sum = 0; foreach (var leg in Plan(id)) sum += leg.Seconds; return sum; }
+        // Presupuesto QA, no balance de IA: cubre el ciclo nominal de S1 (20 m / 2.5 + 4 esperas).
+        public const double SentinelWaitLimit = 16;
+        public static double WaitBudget(string id) => (id == "T3" ? 2 * SentinelWaitLimit
+            : id == "T1" || id == "T5" || id == "T12a" ? SentinelWaitLimit : 0)
+            + (id == "T1" || id == "T2" || id == "T3" || id == "T10" || id == "T12a" ? 21 : 0);
+
+        public static bool NeedsSentinelWindow(string stage) => stage == "C2_impacto"
+            || stage == "S_gravedad" || stage == "S_empuje_vacio" || stage == "captura";
+
+        /// <summary>Ventana del tramo de vuelta de S1, leída del mundo; nunca escribe su estado.</summary>
+        public static bool SentinelWindow(string stage, Vector3 position, Vector3 forward, SentinelState state)
+        {
+            if (stage == "S_empuje_vacio")
+                return state == SentinelState.Manipulated && position.x >= -.5f && position.x <= 4.5f
+                    && position.z >= 26 && position.z <= 30;
+            return state == SentinelState.Patrol && Math.Abs(position.x) <= .15f
+                && position.z >= 28 && position.z <= 28.15f && forward.z < -.9f;
+        }
         // Corrección 3986d85: mismo épsilon a ambos lados para no duplicar flancos en 0,39999…
         public static bool Crossed(double before, double now, double at) => before + 1e-7 < at && now + 1e-7 >= at;
     }
@@ -160,12 +178,18 @@ namespace Fracture.QA
         public float Yaw, Pitch;
         public Vector2 Move;
         public double Time { get; private set; }
+        public double ElapsedTime => Time + _delay;
+        public double WaitElapsed { get; private set; }
+        public bool StageBlocked => _gateIndex == Index && _gateState != "ready";
         public int Index { get; private set; }
         public bool Finished => Time >= _duration;
         private readonly double _duration;
         private double _epoch = double.NaN, _offset, _previous = -1;
         private ulong _tick, _jumps, _shots;
         private bool _sampled;
+        private int _gateIndex = -1;
+        private string _gateState;
+        private double _waitingAt = double.NaN, _delay, _completedDelay, _epochDelay;
         private PlayerInputFrame _last;
         public EquivalenceInputSequence(string scenario, double quietSeconds = 120)
         {
@@ -179,6 +203,8 @@ namespace Fracture.QA
         {
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
             _offset = seconds; _epoch = double.NaN; _sampled = false; _previous = seconds;
+            _waitingAt = double.NaN; _completedDelay = _epochDelay = _delay;
+            _gateIndex = -1; _gateState = null;
         }
 
         public void ResumeAfterRestart()
@@ -191,10 +217,33 @@ namespace Fracture.QA
         public double Clock(in SimulationStep step)
         {
             if (double.IsNaN(_epoch)) _epoch = step.Time;
-            Time = _offset + Math.Max(0, step.Time - _epoch);
+            if (!double.IsNaN(_waitingAt))
+            {
+                WaitElapsed = Math.Max(0, step.Time - _waitingAt);
+                _delay = _completedDelay + WaitElapsed;
+            }
+            Time = _offset + Math.Max(0, step.Time - _epoch) - (_delay - _epochDelay);
             double end = Legs[0].Seconds; Index = 0;
             while (Index < Legs.Length - 1 && Time + 1e-7 >= end) end += Legs[++Index].Seconds;
             return end - Legs[Index].Seconds;
+        }
+
+        /// <summary>Pausa solo el reloj del guion. Devuelve una transición para CSV; un timeout bloquea la acción.</summary>
+        public string ObserveSentinelWindow(in SimulationStep step, bool ready, double limit = EquivalenceSequence.SentinelWaitLimit)
+        {
+            Clock(step);
+            if (_gateIndex != Index)
+            {
+                _gateIndex = Index; _gateState = "waiting"; WaitElapsed = 0;
+                _waitingAt = step.Time; _completedDelay = _delay;
+                // Registrar primero waiting, incluso si la primera muestra ya cumple la condición.
+                return "waiting";
+            }
+            if (_gateState != "waiting") return null;
+            string result = WaitElapsed + 1e-7 >= limit ? "timeout" : ready ? "ready" : null;
+            if (result == null) return null;
+            _gateState = result; _waitingAt = double.NaN; _completedDelay = _delay;
+            return result;
         }
 
         public PlayerInputFrame Sample(in SimulationStep step)
@@ -203,14 +252,14 @@ namespace Fracture.QA
             double begin = Clock(step);
             var leg = Legs[Index];
             bool fire = false;
-            if (!Finished && leg.Fire)
+            if (!Finished && !StageBlocked && leg.Fire)
                 for (int pulse = 0; pulse < leg.Pulses; ++pulse)
                     fire |= EquivalenceSequence.Crossed(_previous, Time, begin + leg.FireAt + pulse * .8);
-            bool jump = !Finished && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
+            bool jump = !Finished && !StageBlocked && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
             if (fire) ++_shots;
             if (jump) ++_jumps;
-            _last = new PlayerInputFrame(Finished ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,
-                fire, _shots, leg.Ability, !Finished && leg.Interact, !Finished && leg.Retry);
+            _last = new PlayerInputFrame(Finished || StageBlocked ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,
+                fire, _shots, leg.Ability, !Finished && !StageBlocked && leg.Interact, !Finished && !StageBlocked && leg.Retry);
             _previous = Time; _tick = step.Tick; _sampled = true;
             return _last;
         }
