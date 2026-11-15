@@ -166,6 +166,7 @@ namespace Fracture.QA
                 Emit("peer_epoch", "peer", "", "1", Vector3.zero, _config.PeerScenario);
             }
             WriteInput("input_consumed", input, actor);
+            _world.PrepareConsumedShot(input, player, actor == "peer" ? _peer : _source, _config.Teleport);
             if (input.AbilityPressed) Emit("ability_used", actor, "", input.SelectedAbility.ToString(), Vector3.zero, "entrada_recibida");
             if (!_retry.TryGetValue(player, out bool previous) || previous != input.RetryHeld)
             {

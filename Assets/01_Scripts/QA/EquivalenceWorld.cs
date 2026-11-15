@@ -38,6 +38,7 @@ namespace Fracture.QA
         private readonly Dictionary<int, int> _legs = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
         private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
+        private readonly HashSet<int> _impactShots = new HashSet<int>();
         private readonly Dictionary<EntityId, string> _ids = new Dictionary<EntityId, string>();
         private readonly Dictionary<EntityId, string> _logicalIds = new Dictionary<EntityId, string>();
         private readonly Dictionary<ManipulableBody, string> _bodyIds = new Dictionary<ManipulableBody, string>();
@@ -152,6 +153,53 @@ namespace Fracture.QA
         private string LogicalId(EntityId id) => _logicalIds.TryGetValue(id, out string name) ? name : Id(id);
         public void Consumed(PlayerInputFrame input, ulong id) { _kinds[id] = input.SelectedAbility; }
 
+        // Preparación exactamente al recibir el flanco real, también para cliente operador.
+        // El reloj peer independiente no decide en qué tick se expone al jugador.
+        public void PrepareConsumedShot(in PlayerInputFrame input, ulong id, EquivalenceInputSequence source, bool teleport)
+        {
+            if (!teleport || !Authority || source == null || source.Finished || !input.AbilityPressed
+                || input.SelectedAbility != AbilityKind.Push) return;
+            var leg = source.Legs[source.Index];
+            int actorKey = Actor(id) == "local" ? -1 : checked((int)id);
+            if (leg.Name != "C2_impacto" || !leg.Fire || _impactShots.Contains(actorKey)) return;
+            var sentinel = _targets["S1"].GetComponent<SentinelController>();
+            ObserveSentinel(sentinel.transform, out var position, out var forward);
+            if (source.StageBlocked || !ImpactGeometry(leg, sentinel, position, forward, sentinel.State, 0))
+            {
+                _emit("error", Actor(id), leg.Name, "preparacion_invalida", position,
+                    "S1_o_trayectoria_cambiaron_antes_del_disparo;operador_conservado_en_refugio");
+                return;
+            }
+            NetPlayer remote = Avatar && actorKey != -1
+                ? NetPlayer.All.First(p => p && p.Object && p.Object.IsValid && p.Runner == Runner
+                    && p.Object.InputAuthority.PlayerId == actorKey) : null;
+            _impactShots.Add(actorKey);
+            _placements[actorKey] = source.Index * 2 + 1;
+            PlacePlayer(remote, leg.Feet, "C2_impacto_disparo");
+        }
+
+        private void ObserveSentinel(Transform threat, out Vector3 position, out Vector3 forward)
+        {
+            position = threat.position; forward = threat.forward;
+            if (!Authority) return;
+            var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            position = agent && agent.isActiveAndEnabled && agent.isOnNavMesh
+                ? agent.nextPosition : threat.GetComponent<Rigidbody>().position;
+            if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh && agent.velocity.sqrMagnitude > .0001f)
+                forward = agent.velocity.normalized;
+        }
+
+        private bool ImpactGeometry(EquivalenceSequence.Leg leg, SentinelController sentinel,
+            Vector3 position, Vector3 forward, SentinelState state, float lead)
+        {
+            var box = _targets[leg.Target].GetComponentInChildren<Collider>().bounds;
+            var target = sentinel.GetComponentInChildren<Collider>().bounds;
+            float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(target.extents.x, target.extents.z);
+            return EquivalenceSequence.ImpactGeometry(position, forward, state, box.center, leg.Feet,
+                EquivalenceSequence.ImpactRefuge, sentinel.Data.DetectionRange, sentinel.Data.FieldOfViewDegrees,
+                sentinel.Data.ProximityRadius, sentinel.Data.PatrolSpeed, lead, corridor);
+        }
+
         public void RefreshServices()
         {
             if (!Authority) return;
@@ -206,6 +254,7 @@ namespace Fracture.QA
             {
                 _legs[actorKey] = source.Index;
                 _bVisits.Remove(actorKey);
+                _impactShots.Remove(actorKey);
                 _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position,
                     source.Scenario + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
                     + ";source_tick=" + step.Tick);
@@ -225,20 +274,13 @@ namespace Fracture.QA
                 if (net && (!net.Object || !net.Object.IsValid)) { source.Move = Vector2.zero; return; }
                 // El host consulta al controlador vivo: State replicado se publica después de simular.
                 SentinelState state = Authority || !net ? sentinel.State : (SentinelState)net.State;
-                Vector3 observedPosition = threat.position, observedForward = threat.forward;
-                if (Authority)
-                {
-                    var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
-                    // NetworkTransform puede interpolar Transform en el host entre pasos de simulación.
-                    observedPosition = agent && agent.isActiveAndEnabled && agent.isOnNavMesh
-                        ? agent.nextPosition : threat.GetComponent<Rigidbody>().position;
-                    if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh && agent.velocity.sqrMagnitude > .0001f)
-                        observedForward = agent.velocity.normalized;
-                }
+                ObserveSentinel(threat, out var observedPosition, out var observedForward);
                 Vector3 separation = observedPosition - leg.Feet; separation.y = 0;
                 bool ready = leg.Target == "B" || evasion ? state == SentinelState.Neutralized
                     || (separation.magnitude >= 6.9f && (source.Scenario != "T2" || state == SentinelState.Patrol))
                     : EquivalenceSequence.SentinelWindow(leg.Name, observedPosition, observedForward, state);
+                if (leg.Name == "C2_impacto")
+                    ready &= ImpactGeometry(leg, sentinel, observedPosition, observedForward, state, (float)leg.FireAt);
                 // La espera a la IA no debe decidir si el tiro usa gravedad alterada o normal.
                 // Esperar la restauración natural; no se escribe GravityState ni se llama RestoreGravity.
                 bool expulsionGravityActive = false;
@@ -264,14 +306,18 @@ namespace Fracture.QA
                         observedPosition, "sentinel=" + (leg.Target == "B" || evasion ? "S2" : "S1") + ";state=" + state
                         + ";forward=" + Vector(observedForward) + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
                         + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick
+                          + (leg.Name == "C2_impacto" ? ";box=" + Vector(_targets[leg.Target].GetComponent<Rigidbody>().position)
+                              + ";operator=" + Vector(leg.Feet) + ";refuge=" + Vector(EquivalenceSequence.ImpactRefuge)
+                              + ";geometry_ready=" + (ready ? "1" : "0") : "")
                         + (safeExpulsion ? ";body_gravity_active=" + (expulsionGravityActive ? "1" : "0") : ""));
             }
             // Esperar fuera de la exposición a S1. El timeout conserva al operador aquí y suprime acciones.
-            Vector3 destination = source.StageBlocked ? (safeExpulsion ? new Vector3(-2, 0, 3)
+            bool impactHeld = teleport && leg.Name == "C2_impacto" && leg.Fire && !_impactShots.Contains(actorKey);
+            Vector3 destination = impactHeld ? EquivalenceSequence.ImpactRefuge : source.StageBlocked ? (safeExpulsion ? new Vector3(-2, 0, 3)
                 : leg.Name == "captura" || leg.Target == "B" || evasion
                     ? new Vector3(-10.5f, 1, 40.5f) : new Vector3(-8.5f, 0, 22)) : leg.Feet;
-            int placement = source.Index * 2 + (source.StageBlocked ? 0 : 1);
-            // OnInput solo prepara la intención; las escrituras de QA ocurren en BeforeStep de la autoridad.
+            int placement = source.Index * 2 + (source.StageBlocked || impactHeld ? 0 : 1);
+            // OnInput solo prepara intención. BeforeStep y el flanco consumido colocan en la autoridad.
             if (place && teleport && Authority && !waiting
                 && (!_placements.TryGetValue(actorKey, out int placed) || placed != placement))
                 {
@@ -281,10 +327,10 @@ namespace Fracture.QA
                     {
                         var body = box.GetComponent<Rigidbody>();
                         bool safeBank = safeExpulsion;
-                        // La caja pisa el borde este y el tiro apunta al oeste. El operador queda
-                        // separado por el foso incluso durante gravedad; sin fuerza ni recuperación directa.
-                        body.position = safeBank ? new Vector3(leg.Ability == AbilityKind.Gravity ? 11.7f : 9.7f,
-                                box.GetComponentInChildren<Collider>().bounds.extents.y + .05f, 30)
+                        // Gravedad: ambos sobre la franja x=10..12, tiro al norte y 2 m de separación.
+                        // Push: caja en el borde, tiro al oeste. Sin fuerza ni recuperación directa.
+                        body.position = safeBank ? new Vector3(leg.Ability == AbilityKind.Gravity ? 11f : 9.7f,
+                                box.GetComponentInChildren<Collider>().bounds.extents.y + .05f, leg.Ability == AbilityKind.Gravity ? 32 : 30)
                             : new Vector3(5.1f, body.mass > 50 ? 1 : .7f, 29);
                         box.position = body.position; body.linearVelocity = body.angularVelocity = Vector3.zero;
                         UnityEngine.Physics.SyncTransforms();
@@ -341,6 +387,9 @@ namespace Fracture.QA
             bool walking = !waiting && !teleport && delta.magnitude > .3f;
             source.Move = walking ? Vector2.up : Vector2.zero;
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            // Apuntar desde la pose de tiro prevista mientras se espera en el refugio.
+            // La autoridad la aplica al consumir el flanco, antes del motor y del raycast normales.
+            if (impactHeld) eye += leg.Feet - feet;
             Vector3 direction = walking ? delta : player.forward;
             if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
             {

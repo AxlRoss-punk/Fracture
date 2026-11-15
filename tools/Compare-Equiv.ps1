@@ -1,4 +1,5 @@
-param([string]$Offline, [string]$HostCsv, [string]$ClientCsv, [string]$Output, [switch]$LibraryOnly)
+param([string]$Offline, [string]$HostCsv, [string]$ClientCsv, [string]$Output, [switch]$LibraryOnly,
+    [string]$ToolsDirectory=$PSScriptRoot)
 # Campaña QA-ARN. Validación de CSV y cuatro estados extraídos de D-038; sin supuestos del laboratorio.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,14 @@ function Import-Equiv($Path) {
     if (!$Path -or !(Test-Path -LiteralPath $Path)) { return @() }
     try { @(Import-Csv -LiteralPath $Path -Encoding UTF8) }
     catch { [pscustomobject]@{load_error=$_.Exception.Message} }
+}
+function Import-EquivData($Path, [string]$Role) {
+    if (!('Fracture.EquivTool.Csv' -as [type])) {
+        $directory=$ToolsDirectory
+        if (!$directory) { $directory=Join-Path $PWD 'tools' }
+        Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $directory 'EquivCsv.cs')))
+    }
+    [Fracture.EquivTool.Csv]::Read($Path,$Role)
 }
 function Test-EquivData([object[]]$Rows, [string]$Role) {
     if (!$Rows.Count) { return 'CSV ausente/vacio' }
@@ -481,6 +490,13 @@ function Compare-EquivCapsule($A, $B, $Metric, [bool]$NetworkPair) {
     'FALLA'
 }
 function Get-EquivFrames($Rows, [string]$Case='') {
+    if ($null -ne $Rows -and $Rows.GetType().FullName -eq 'Fracture.EquivTool.FrameStats') {
+        if (!$Rows.Count) { return 'SIN EVIDENCIA: sin frames' }
+        $duration=$Rows.Last-$Rows.First
+        $state='PASA'; if ($Case -like 'T12*' -and ($duration -lt 59.5 -or $Rows.Focused -ne $Rows.Count)) { $state='SIN EVIDENCIA' }
+        if ([math]::Abs($Rows.Sum-$duration) -gt [math]::Max(.2,2*$Rows.Maximum)) { $state='SIN EVIDENCIA' }
+        return "$state`: frames=$($Rows.Count); ventana_s=$duration; FPS=$([math]::Round($Rows.Count/$Rows.Sum,2)); p95_ms=$([math]::Round(1000*$Rows.P95,3)); foco=$($Rows.Focused)/$($Rows.Count); sin umbral FPS"
+    }
     if (!$Case) { $Case=$Rows[0].scenario; if ($Case -eq 'Quieto') { $Case=$Rows[0].peer } }
     $frames=@($Rows | Where-Object type -eq 'frame')
     if (!$frames.Count) { return 'SIN EVIDENCIA: sin frames' }
@@ -627,9 +643,9 @@ function Compare-EquivPrepared($PreparedA,$PreparedB) {
     }
 }
 if ($LibraryOnly) { return }
-$a=New-EquivData @(Import-Equiv $Offline) 'Offline'
-$b=New-EquivData @(Import-Equiv $HostCsv) 'Host'
-$c=New-EquivData @(Import-Equiv $ClientCsv) 'Cliente'
+$a=Import-EquivData $Offline 'Offline'
+$b=Import-EquivData $HostCsv 'Host'
+$c=Import-EquivData $ClientCsv 'Cliente'
 $report=@(Compare-EquivPrepared $a $b) + @(Compare-EquivPrepared $b $c) + @(Compare-EquivPrepared $a $c)
 if ($Output) {
     $report | Export-Csv -LiteralPath $Output -NoTypeInformation -Encoding UTF8

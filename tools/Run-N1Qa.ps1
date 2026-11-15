@@ -89,7 +89,7 @@ try {
     $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'qa-run.json') -Encoding UTF8
 }
 $compare=Join-Path $toolsDir 'Compare-Equiv.ps1'
-& ([scriptblock]::Create([IO.File]::ReadAllText($compare))) -Offline $offline -HostCsv $hostCsv -ClientCsv $clientCsv -Output (Join-Path $out 'comparacion.csv')
+& ([scriptblock]::Create([IO.File]::ReadAllText($compare))) -ToolsDirectory $toolsDir -Offline $offline -HostCsv $hostCsv -ClientCsv $clientCsv -Output (Join-Path $out 'comparacion.csv')
 Get-ChildItem -LiteralPath $out -Recurse -Filter '*.log' | ForEach-Object {
     $hits=@(Select-String -LiteralPath $_.FullName -Pattern 'Exception|\[Error|\[QA-N1\] SIN EVIDENCIA')
     [pscustomobject]@{ Log=$_.FullName; ErroresOAbortos=$hits.Count }

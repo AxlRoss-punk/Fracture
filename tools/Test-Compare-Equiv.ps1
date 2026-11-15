@@ -1,7 +1,7 @@
 param([string]$ToolsDirectory=$PSScriptRoot)
 # Fixtures sinteticas: prueban la herramienta; nunca son evidencia de Unity ni cambian ExecutionPolicy.
 $ErrorActionPreference='Stop'
-. ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $ToolsDirectory 'Compare-Equiv.ps1')))) -LibraryOnly
+. ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $ToolsDirectory 'Compare-Equiv.ps1')))) -LibraryOnly -ToolsDirectory $ToolsDirectory
 $checks=[pscustomobject]@{Count=0}
 function Assert-Equal($Actual,$Expected,$Message) {
     if ($Actual -cne $Expected) { throw "$Message`: esperado=$Expected; obtenido=$Actual" }
@@ -367,16 +367,90 @@ Assert-Equal (Status $waitA $waitB 'pose_C1') 'PASA' 'pose final tras espera usa
 $waitB[-7].x='.2'
 Assert-Equal (Status $waitA $waitB 'pose_C1') 'SIN EVIDENCIA' 'espera no exime oscilacion de la ventana final'
 # CSV real con coma, comillas y salto de linea; importar no rompe las columnas.
-$temp=Join-Path ([IO.Path]::GetTempPath()) ('fracture-equiv-'+[guid]::NewGuid().ToString('N')+'.csv')
+$temp=Join-Path (Split-Path -Parent $ToolsDirectory) ('Temp/fracture-equiv-'+[guid]::NewGuid().ToString('N')+'.csv')
 try {
     $a[0].detail="teleport=False;duration=59;texto=coma, comillas `"x`"`nsalto"
     $a | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
     $read=@(Import-Equiv $temp)
     Assert-Equal $read[0].detail $a[0].detail 'CSV escape roundtrip'
     Assert-Equal (Test-EquivData $read 'Offline') '' 'CSV importado valido'
+    $stream=Import-EquivData $temp 'Offline'
+    Assert-Equal $stream.Validation '' 'stream CSV valido'
+    Assert-Equal $stream.First.detail $a[0].detail 'stream comas comillas y salto de linea'
+    $a[0].detail="duration=59;texto=dos`r`nlineas"
+    $a | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+    Assert-Equal (Import-EquivData $temp 'Offline').First.detail (@(Import-Equiv $temp))[0].detail 'stream conserva CRLF dentro de celda'
     [IO.File]::WriteAllText($temp,"columna,columna`n1,2")
     $invalid=@(Import-Equiv $temp)
     Assert-Equal ([bool](Test-EquivData $invalid 'Offline')) $true 'CSV ilegible conserva falta de evidencia'
+} finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
+
+# Comparación diferencial contra la ruta original en memoria: criterios, filas, orden y detalle.
+function Assert-StreamReport($RowsA,$RowsB) {
+    $RowsA | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+    $preparedA=Import-EquivData $temp 'Offline'
+    $RowsB | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+    $preparedB=Import-EquivData $temp 'Host'
+    $reference=@(Compare-EquivData $RowsA $RowsB | ConvertTo-Csv -NoTypeInformation) -join "`n"
+    $streamed=@(Compare-EquivPrepared $preparedA $preparedB | ConvertTo-Csv -NoTypeInformation) -join "`n"
+    Assert-Equal $streamed $reference 'stream conserva todas las filas y detalles'
+}
+try {
+    Assert-StreamReport @(Synthetic 'Offline') @(Synthetic 'Host')
+    foreach ($field in @('seq','t','epoch','tick','dt','x','y','z')) {
+        $bad=@(Synthetic 'Host'); $bad[8].$field='NaN' # Pose descartable, validación obligatoria.
+        $bad | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+        Assert-Equal (Import-EquivData $temp 'Host').Validation (Test-EquivData $bad 'Host') "stream valida $field de poses"
+    }
+    $mutations=@(
+        {param($r) $r[1].schema='2'}, {param($r) $r[1].role='Cliente'},
+        {param($r) $r[1].scene='Otra'}, {param($r) $r[1].run='otro'},
+        {param($r) $r[1].scenario='t2'}, {param($r) $r[1].peer='otro'},
+        {param($r) foreach($row in $r) {$row.run='../invalido'}},
+        {param($r) $r[1].seq='1'}, {param($r) $r[1].tick='.5'}, {param($r) $r[1].dt='0'},
+        {param($r) $r[1].epoch='-.1'}, {param($r) $r[1].type='otro'},
+        {param($r) $r[1].event='capsule_height'; $r[1].value='-1'},
+        {param($r) $r[1].event='downed'; $r[1].value='2'},
+        {param($r) $r[1].event='ability_used'; $r[1].value='Laser'},
+        {param($r) $r[1].event='ability_result'; $r[1].value='Unknown'},
+        {param($r) $r[1].event='neutralized_cause'; $r[1].value='Damage'},
+        {param($r) $r[1].event='downed_cause'; $r[1].value='Unknown'},
+        {param($r) $r[1].type='frame'; $r[1].value='1'},
+        {param($r) $r[1].event='relay_incomplete'},
+        {param($r) $r[1].event='abort'; $r[1].detail='causa, con comillas "test"'},
+        {param($r) $r[-1].event='frame'}, {param($r) $r[-1].value='0'},
+        {param($r) $r[0].detail='duration=58'}, {param($r) $r[0].detail='sin duration'},
+        {param($r) $r[-1].t='58.9'},
+        {param($r) $r[1].event='input_submitted'; $r[1].value='Push'; $r[1].detail='incompleta'}
+    )
+    foreach ($mutation in $mutations) {
+        $bad=@(Synthetic 'Host'); & $mutation $bad
+        $bad | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+        Assert-Equal (Import-EquivData $temp 'Host').Validation (Test-EquivData $bad 'Host') 'stream conserva validacion'
+    }
+    foreach($role in @('Offline','Host','Cliente')) {
+        $rows=@(Synthetic $role)
+        $rows | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+        Assert-Equal (Import-EquivData $temp $role).Validation '' "stream rol $role"
+        $columns=@($rows[0].PSObject.Properties.Name); [array]::Reverse($columns)
+        $rows | Select-Object $columns | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+        Assert-Equal (Import-EquivData $temp $role).Validation '' 'stream orden de columnas independiente'
+    }
+    $wrongType=@(Synthetic 'Host'); $wrongType[8].event='error' # Conserva semántica aunque type=pose.
+    Assert-StreamReport @(Synthetic 'Offline') $wrongType
+    $wrongType=@(Synthetic 'Host'); $wrongType[8].event='downed'; $wrongType[8].value='1'
+    Assert-StreamReport @(Synthetic 'Offline') $wrongType
+    [IO.File]::WriteAllText($temp,"schema,run`n1,test")
+    Assert-Equal (Import-EquivData $temp 'Host').Validation 'Falta columna scenario' 'stream columnas ausentes'
+    [IO.File]::WriteAllText($temp,'')
+    Assert-Equal (Import-EquivData $temp 'Host').Validation 'CSV ausente/vacio' 'stream vacio'
+    [IO.File]::WriteAllText($temp,"schema,schema`n1,1")
+    Assert-Equal ([bool](Import-EquivData $temp 'Host').Validation) $true 'stream rechaza cabecera duplicada'
+    [IO.File]::WriteAllText($temp,'schema,run'+"`n"+'1,"sin cierre')
+    Assert-Equal ([bool](Import-EquivData $temp 'Host').Validation) $true 'stream rechaza comillas sin cierre'
+    $rows=@(Synthetic 'Host'); $rows | Export-Csv -LiteralPath $temp -NoTypeInformation -Encoding UTF8
+    [IO.File]::AppendAllText($temp,"`r`n`r`n")
+    Assert-Equal (Import-EquivData $temp 'Host').Validation '' 'stream ignora lineas vacias'
 } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
 $source=Join-Path (Split-Path -Parent $ToolsDirectory) 'Assets/01_Scripts/Contracts/EquivalenceSequence.cs'
 $block=[regex]::Match([IO.File]::ReadAllText($source),'Cases = \{(.*?)\}').Groups[1].Value
