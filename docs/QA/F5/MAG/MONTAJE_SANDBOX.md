@@ -19,7 +19,7 @@ Rehacer la build en `Builds/F5-fix1/Fracture.exe` e incluir el banco, el menú y
 Select-String -Path ./Temp/QA-MAG/F5-fix1-r1/host.log,./Temp/QA-MAG/F5-fix1-r1/client.log -Pattern '\[Magnetismo\]'
 ```
 
-`Start-CoopLab` añade `-fracture-report` a ambos procesos y guarda logs/manifiesto; no requiere foco. El flag QA existente `-fracture-nosentinel` evita crear la amenaza del laboratorio copiado; no cambia IA ni el montaje. Quitar `-Seconds 45` y usar `-Seconds 0 -Visible` solo para inspección interactiva. Cada reloj automag se arma al tener avatar, mundo magnético y dos jugadores; puede existir desfase de llegada entre procesos, por eso las acciones están separadas varios segundos.
+`Start-CoopLab` añade `-fracture-report` a ambos procesos y guarda logs/manifiesto; no requiere foco. El flag QA existente `-fracture-nosentinel` evita crear la amenaza del laboratorio copiado; no cambia IA ni el montaje. Quitar `-Seconds 45` y usar `-Seconds 0 -Visible` solo para inspección interactiva. Los guiones originales `banco-host`/`banco-cliente` arman su reloj al tener avatar, mundo magnético y dos jugadores; los nuevos guiones de F5-MAG-tardia arrancan sin esperar al compañero. Puede existir desfase de llegada entre procesos, por eso las acciones están separadas varios segundos.
 
 `-fracture-automag-prepare` solo actúa en el host y exige `-fracture-automag`: mueve **una vez** la caja de `CatalogId=1` a `(0;0,5;-6,5)` (delante del imán: detrás, su colisionador decorativo bloquea la atracción), tras registrarse su pose original para reinicio; pone sus velocidades a cero y emite `[Magnetismo] QA_PREP ... preparacion_artificial`. Distancia al anclaje ≈2,5 m. Las otras cajas conservan sus poses de escena. Es un microcaso preparado: no demuestra transporte natural desde los 6+ m iniciales. Sin ese flag, el mismo tiro no se reorienta a la caja original lejana. El cliente nunca coloca cajas ni aplica fuerzas.
 
@@ -37,6 +37,85 @@ Los ángulos son yaw/pitch absolutos (pitch positivo mira abajo); ojos a 1,6 m s
 Si el host no llega a la pose en 3 s, un rayo queda obstruido o la caja no captura, conservar el fallo; no corregir automáticamente signos, fuerza, IA o resultados. Los logs `[Magnetismo]` publican mundo (recuentos/cupo/cuerpo unido/mecanismo/puerta/pendientes), cuerpo (ID/catálogo/polaridad/unión) y resultados por versión. Las versiones del resultado también se ven en los avatares remotos del cliente con `-fracture-report`. Comparar **la secuencia de estados**, no los tiempos de Render; no hay logs por frame ni tráfico adicional sin QA. No existe un comparador MAG que certifique automáticamente el banco: adjuntar logs y capturas de ambos roles.
 
 La seguridad de poses ya no usa `Collider.bounds` del cuerpo propio. Usa geometría local y matrices; rechaza con resultado ocupado las jerarquías con cizallamiento (escala no uniforme + hijo rotado no ortogonal), incluso sin ocupantes. Esas jerarquías pueden dejar captura/recuperación pendientes: normalizar su montaje en el Editor. El banco actual con escala uniforme conserva su configuración. No se cambia el balance observado; véase [informe y comandos](../F5_FIX1.md).
+
+## Entrada tardía, desconexión y sesión nueva (F5-MAG-tardia)
+
+Base `0e8b0a9bbf39f2d09d2d2d9eba7ed0ab337933e1`, rama `codex/F5-MAG-tardia`, sin commit. **En revisión — No verificado en Unity.** Rehacer la build en `Builds/F5-MAG-tardia/Fracture.exe`, en ambos roles con los mismos scripts. Claude importa el nuevo `MagnetismQaOptions.cs` y versiona su `.meta`; no hay componentes, escenas, prefabs ni referencias nuevas que conectar. Ejecutar los siguientes comandos desde la raíz del proyecto con directorios de evidencia nuevos. Son cuatro ejecuciones independientes.
+
+Los tiempos siguientes son **segundos del reloj automag desde que hay avatar local y mundo configurado**, nunca desde la apertura del ejecutable. El reloj no se detiene al salir el compañero. Los guiones de host comprueban que el runner es servidor y los de cliente que sea cliente. Las opciones inválidas registran error y no instalan un guion parcial. Sin `-fracture-automag`, no se instala entrada ni se automatiza el ciclo de sesión; MVP, N1 y laboratorio conservan su ruta habitual.
+
+### A. Cliente llega después de cargar y capturar
+
+```powershell
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Start-CoopLab.ps1')))) `
+  -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 25 -Seconds 70 `
+  -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-solo','-fracture-automag-prepare') `
+  -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-tardio') `
+  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/entrada-r1
+```
+
+| Hito | Entrada y resultado esperado en `[Magnetismo]` |
+|---|---|
+| Host, sin cliente | `automag=banco-host-solo inicio ... participantes=1`. Camina a `(3;0;-10)` durante 0–3 s. A los 4 s dispara `−` a catálogo 1 preparado: yaw −40,601°, pitch 13,420°. `host resultado ... motivo=Accepted`; después catálogo 1 `polaridad=Negative unido=True`, `mundo +=0 -=1 ... unido=<ID> mecanismo=True abierta=True`. |
+| Host, 10 s | Dispara `+` a catálogo 4 `(6,5;0,75;-2)`, yaw 23,629°, pitch 5,56°: `Accepted`; `+=1 -=1 cupo=2`, misma unión y compuerta abierta. Esta caja queda fuera del campo del anclaje y de la capturada. No hay retirada/reinicio mientras no haya llegado un compañero. |
+| Entrada del cliente | `host QA_SNAPSHOT participantes=2` conserva `+=1 -=1` y el ID unido; los logs iniciales de mundo/cuerpos del cliente deben mostrar ese mismo estado, signos y catálogos. `cierre_pendiente=False recuperacion_pendiente=False`. No exigir que el cliente haya visto los estados intermedios anteriores a conectarse. El ID de `unido` debe corresponder al cuerpo catálogo 1 en ambos. |
+| Cliente, 0–3 y 8 s | Camina a `(5;0;-10)`; a los 8 s pulsa retirada sobre catálogo 4, yaw 10,620°, pitch 5,962°. El **host** resuelve `resultado jugador=<cliente> ... motivo=Accepted`; ambos pasan a `+=0 -=1`, catálogo 4 `None/False`, catálogo 1 sigue `Negative/True`, mecanismo y puerta abiertos. No se usa RPC QA ni se carga/retira directamente en el cliente. |
+| Host, 18 y 22 s desde detectar al compañero | Retira la pieza capturada (yaw −71,565°, pitch 10,743°) y luego pulsa reinicio magnético. Ambos `Accepted`: recuentos 0, unión 0, mecanismo/puerta cerrados, ambos pendientes `False`, cuerpos recuperados. |
+
+La llegada se detecta por un segundo avatar válido del mismo runner, no por una suposición de 25 s exactos. Comparar las transiciones y las versiones por jugador; los instantes de Render y el orden entre líneas de mundo/cuerpo pueden diferir.
+
+### B. Salida del cliente con una pieza capturada
+
+```powershell
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Start-CoopLab.ps1')))) `
+  -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 6 -Seconds 45 `
+  -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-desconexion','-fracture-automag-prepare') `
+  -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-observador','-fracture-automag-quit','12') `
+  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/desconexion-r1
+```
+
+El host prepara `−` a los 4 s y `+` a los 10 s como en A. El observador camina y no envía acciones magnéticas. A sus 12 s, `-fracture-automag-quit 12` cierra **la sesión**, mediante el mismo `RequestLeaveAsync` que la salida normal. No mata el ejecutable: el panel de sesión queda inactivo, lo que permite que `Start-CoopLab` mantenga vivo al host hasta el límite `-Seconds`. Este guion prueba salida ordenada, no caída de proceso ni timeout de transporte. El cierre solo se emite una vez y requiere guion cliente.
+
+Esperar en cliente `QA_SNAPSHOT antes_salida_local` con `+=1 -=1`, unión y puerta abiertos; `QA_SESSION salida_solicitada`; `[Sesión] Closing`/`Inactive`; `QA_SESSION cerrada mundos_anteriores=0 cuerpos_anteriores=0`. En host: `QA_SNAPSHOT salida_jugador=...` y luego `QA_SNAPSHOT participantes=1`, ambos conservando cargas y unión. A los **6 s desde detectar que salió** retira catálogo 1: `Accepted`, `+=1 -=0 unido=0 mecanismo=False abierta=False`. A los **10 s desde la salida** pulsa reinicio: `Accepted`, `+=0 -=0 unido=0`, todos los cuerpos `None/False`, poses iniciales recuperadas y pendientes `False`. Debe seguir `Playing` con un jugador. No esperar logs del cliente después de cerrar su runner ni exigir una reentrada.
+
+### C. Recibir pendientes ya existentes al entrar
+
+```powershell
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Start-CoopLab.ps1')))) `
+  -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 25 -Seconds 55 `
+  -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-pendientes','-fracture-automag-prepare') `
+  -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-observador') `
+  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/pendientes-r1
+```
+
+Este es un **microcaso con preparación artificial declarada**. Además de recolocar catálogo 1, el host crea dos colliders de 0,2 m, sin render ni estado de red: uno en la pose original registrada de catálogo 1 y otro en el centro del panel cerrado. Se anuncian como `QA_PREP ocupante=recuperacion/cierre ... preparacion_artificial`. Son ocupantes externos a la recuperación; no se modifica `GateClosePending`, `RecoveryPending`, los signos ni la simulación para producir el resultado.
+
+El host carga `−` a los 4 s y debe capturar/abrir; no carga `+`. A los 16 s pulsa reinicio por el input normal: `Accepted`, cargas/unión 0, mecanismo inactivo, **puerta todavía abierta**, `cierre_pendiente=True recuperacion_pendiente=True`. Al entrar, el cliente debe mostrar esos mismos valores y cuerpos neutros/libres. No son simultáneos con una pieza unida: el reinicio libera la captura antes de esperar las poses seguras. A los 12 s desde detectar al compañero, el host desactiva y destruye exclusivamente los dos ocupantes QA (`QA_PREP ocupantes_liberados`); los pasos normales posteriores recuperan cuerpos y cierran la puerta. Ambos logs deben converger a `abierta=False cierre_pendiente=False recuperacion_pendiente=False` sin otra acción de reinicio. Los ocupantes también se limpian en Dispose. Esto comprueba replicación y resolución de pendientes; no demuestra una ruta natural para provocarlos jugando.
+
+### D. Sesión nueva en el mismo proceso host
+
+```powershell
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Start-CoopLab.ps1')))) `
+  -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 6 -Seconds 45 `
+  -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-solo','-fracture-automag-prepare','-fracture-automag-new-session','20') `
+  -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-observador','-fracture-automag-quit','8') `
+  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/sesion-nueva-r1
+```
+
+El cliente sale a sus 8 s. A los 20 s del host, antes de su limpieza prevista por A, el host debe conservar `+=1 -=1` y la captura en `QA_SNAPSHOT antes_sesion_nueva`. Sigue `QA_SESSION nueva_solicitada`, cierre normal y `QA_SESSION cerrada mundos_anteriores=0 cuerpos_anteriores=0`. Tras un frame para concluir Destroy, aparece `QA_SESSION nueva_inicio automag_desactivado`: se crea otro runner Host con una sala nueva (nombre anterior truncado a 34 caracteres + `-mag2`, para evitar la liberación asíncrona del nombre en Photon). No se reutilizan runner, callbacks, reloj, preparación ni entrada QA anteriores.
+
+Tras el segundo `[Sesión] Playing`, exigir nuevo mundo `+=0 -=0 cupo=2 unido=0 mecanismo=False abierta=False cierre_pendiente=False recuperacion_pendiente=False`; los cinco catálogos deben aparecer `polaridad=None unido=False`. No comparar IDs entre sesiones, pueden reciclarse. No debe haber nuevos disparos automag ni otra preparación. El cliente permanece fuera; no se prueba reentrada ni nueva conexión 2P en este proceso. Si el cliente sale muy tarde y el host lo desconecta al cerrar, conservar ese log y repetir: no sustituye el caso B. Este ciclo usa la misma escena, como salir y crear desde el panel; no prueba descargar/reabrir una escena.
+
+### Evidencia, pruebas y límites
+
+```powershell
+Get-ChildItem ./Temp/QA-MAG/F5-MAG-tardia -Filter *.log -Recurse | `
+  Select-String -Encoding UTF8 -Pattern '\[Magnetismo\]|\[Sesión\]'
+```
+
+`QA_SNAPSHOT` toma estado completo al cambiar participantes o antes de cerrar, aunque no haya variación magnética; `QA_CUERPO` añade catálogo/ID, signo, unión, vencimiento (0 = persistente) y posición. Complementar con las líneas habituales de mundo/cuerpo y resultados de ambos roles: una foto durante el spawn puede preceder al registro de todos los cuerpos. No hay nuevos logs, colliders ni acciones de sesión sin los argumentos correspondientes. Un `ChargeLimit`, `NoTarget`, `Blocked`, falta de captura, falta de un catálogo o pendientes que no se resuelven es fallo que conservar, no corregir mediante cambios de estado QA.
+
+Verificación realizada por Codex: compilación C# externa de los nueve ensamblados del proyecto y `Fracture.Tests.EditMode`, sin errores; arnés .NET de lógica pura **257/257**, incluidas 27 pruebas de `MagnetismQaSequenceTests` (22 nuevas) y regresión de reglas/input. Evidencia local no versionada: `Temp/F5-MAG-tardia-check/compile.log`, `pure-results.log`. No ejecuta Unity, weaving, PhysX ni runners reales. Las dos nuevas pruebas de componentes, `DisposingCapturedSessionClearsPresentationAndNewSessionAcceptsLowerTicks` y `StatePublishesBothPendingFlagsAndClearsThemAfterPhysicalOccupantsLeave`, están compiladas y pendientes de EditMode en Unity, junto con la suite completa. Los seis bloques PowerShell del documento pasan análisis sintáctico, sin ejecutar sus comandos. No se identificó por inspección un defecto de replicación que justifique cambiar las reglas de producción; la validación de A–D y la ausencia de regresión observada quedan para Claude/QA. Adjuntar `run.json`, logs y capturas reales antes de marcar completado.
 
 ## Comportamiento propuesto para revisión de Claude
 

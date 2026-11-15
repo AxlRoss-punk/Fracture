@@ -46,6 +46,25 @@ namespace Fracture.Networking.FusionAdapter
         }
         public static NetMagnetismWorld ForRunner(NetworkRunner runner)
         { foreach (var world in Worlds) if (world && world.Runner == runner && world.IsReady) return world; return null; }
+        internal static int CountForRunner(NetworkRunner runner)
+        { int count = 0; foreach (var world in Worlds) if (world && world.Runner == runner) ++count; return count; }
+
+        /// <summary>Foto QA al cambiar participantes, incluso si el estado magnético permanece idéntico.</summary>
+        internal void ReportQaSnapshot(string phase)
+        {
+            if (!_report || !IsReady) return;
+            string role = HasStateAuthority ? "host" : "cliente";
+            Debug.Log("[Magnetismo] " + role + " QA_SNAPSHOT " + phase + " tick=" + Runner.Tick.Raw
+                + " mundo +=" + PositiveCount + " -=" + NegativeCount + " cupo=" + Capacity
+                + " unido=" + LatchedBody + " mecanismo=" + (bool)MechanismActive + " abierta=" + (bool)GateOpen
+                + " cierre_pendiente=" + (bool)GateClosePending + " recuperacion_pendiente=" + (bool)RecoveryPending);
+            foreach (var body in NetMagnetismBody.All)
+                if (body && body.Runner == Runner && body.Object && body.Object.IsValid)
+                    Debug.Log("[Magnetismo] " + role + " QA_CUERPO " + phase + " tick=" + Runner.Tick.Raw
+                        + " cuerpo=" + body.MagneticId + " catalogo=" + body.GetComponent<NetManipulableBody>().CatalogId
+                        + " polaridad=" + body.Polarity + " unido=" + (bool)body.Attached + " vence=" + body.ExpiresTick
+                        + " posicion=" + body.transform.position);
+        }
 
         public override void Spawned()
         {
