@@ -9,9 +9,9 @@
 
 - Entrega 2026-12-10: MVP F0–F4 más N1 «El Experimento», N2 «Campo Magnético» y N3 «Acceso al Núcleo», con NEXUS de dos fases ambientales, en 1P y 2P (D-035/D-039).
 - Dos composiciones: individual offline y cooperativo Fusion Host Mode, lógica pura/reglas/datos compartidos y adaptadores mínimos; mecánicas nuevas en ambas (D-041).
-- MVP cerrado 38/38 según PROGRESO; tres niveles de campaña aún sin cierre. F5-1.a/b/c/d integradas en `main`, **En pruebas**. QA-ARN y F5-MAG **En pruebas** por instrucción de esta tarea; Claude las prueba. F5-1.e–h **Pendiente**.
+- MVP cerrado 38/38 según PROGRESO; tres niveles de campaña aún sin cierre. F5-1.a/b/c/d integradas en `main`, **En pruebas**. QA-ARN y F5-MAG **En pruebas** (Claude, evidencias en `docs/QA/F5/`). F5-1.e–h **Pendiente**.
 - Controles 20 y 27-nov; congelación 3-dic; candidato 9-dic (D-039, punto 8).
-- Fricción y ampliaciones 4/5 fuera del cierre de esta entrega (D-035/D-036/D-039). Copia Word **DESINCRONIZADA: pendiente de generar por Claude**.
+- Fricción y ampliaciones 4/5 fuera del cierre de esta entrega (D-035/D-036/D-039). Copia Word generada por Claude el 2026-11-14 (`CHECKLIST_F5.docx`).
 
 ## Tabla de tareas de campaña
 
@@ -19,9 +19,9 @@ Se conservan F5-01…09, F5-1.a…h, QA-ARN, F5-MAG y DOC-D039. Las subtareas F5
 
 | ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
 |---|---|---|---|---|---|
-| DOC-D039 | Transcribir GDD v1.1, campaña, checklist y alcance en AGENTS/CLAUDE; Claude genera `.docx` | Codex redacción; Claude revisión/Word | Decisiones aprobadas; fila 1 del lote | En revisión | Estos cinco `.md`; sin commit. Pendiente revisión de Claude y generación Word. Fuentes D-035/D-036/D-039/D-040/D-041/D-042. |
-| QA-ARN | Reutilizar por piezas el arnés de equivalencia e instrumentación, CSV y comparador Offline↔Host↔Cliente; guion N1 | Codex código/pruebas; Claude Unity | D-041, punto 3; fila 6 del lote | En pruebas | Estado indicado en la asignación actual; Claude prueba. Aceptación: EditMode, optativo fuera de QA, sin Single, recorrido y carga con evidencia propia; no se adjunta un resultado nuevo aquí. |
-| F5-MAG | Tarea técnica propia: prototipo mínimo del magnetismo compartido y adaptadores Offline/Fusion | Codex código/pruebas; Claude Sandbox/Unity | D-036, puntos 1–8; D-039, punto 2; D-041; fila 9 del lote | En pruebas | Estado indicado en la asignación actual; Claude prueba. Aceptación: cajas, anclaje fijo, un mecanismo, ambos signos por jugador, dos cargas por signo compartidas, persistentes/retirada explícita, aviso al límite; host resuelve simultaneidad, límites físicos y replicación. EditMode y Sandbox 1P/host/cliente pendientes de evidencia en este documento; no entra en N1. |
+| DOC-D039 | Transcribir GDD v1.1, campaña, checklist y alcance en AGENTS/CLAUDE; Claude genera `.docx` | Codex redacción; Claude revisión/Word | Decisiones aprobadas; fila 1 del lote | En revisión | Codex redactó; Claude revisó y generó `FRACTURE_Reality_Warfare_GDD_v1.1.docx` y `CHECKLIST_F5.docx` (`tools/gdd_v11.py`), 2026-11-14. Falta revisión de Codex antes de `main`. |
+| QA-ARN | Reutilizar por piezas el arnés de equivalencia e instrumentación, CSV y comparador Offline↔Host↔Cliente; guion N1 | Codex código/pruebas; Claude Unity | D-041, punto 3; fila 6 del lote | En pruebas | 2026-11-14 (Claude): EditMode 1174/1174; comparador 61/61 sintético; relé QA sin RPC; T1 en build en curso. Evidencia `docs/QA/F5/N1/EVIDENCIAS_F5-1.md`. |
+| F5-MAG | Tarea técnica propia: prototipo mínimo del magnetismo compartido y adaptadores Offline/Fusion | Codex código/pruebas; Claude Sandbox/Unity | D-036, puntos 1–8; D-039, punto 2; D-041; fila 9 del lote | En pruebas | 2026-11-14 (Claude): banco `Pruebas/Sandbox_Magnetismo`; 1P en Play y host/cliente en build (`-fracture-automag`): carga, captura y compuerta, cupo 2/2 compartido, `ChargeLimit`, retirada, reinicio; vistas idénticas, 0 errores. Sin evidencia: entrada tardía, desconexión, teclado real. No entra en N1. |
 | F5-01 | Fricción aplazada: conservar trazabilidad de la quinta física opcional | GMP | Evaluación de ampliaciones después de F5-09 | Pendiente | Fuera de entrega, D-036, punto 3, y D-039. No bloquea viento, N2, N3 ni cierre. Sin evidencia de implementación. |
 | F5-02 | Viento sobre objetos, reglas/datos compartidos, adaptadores Offline/Fusion y pruebas | Codex; Claude integra/prueba | F4-07; D-039, punto 3; D-041 | Pendiente | Sin evidencia. Validar viento y encuentro combinado en ambos modos; no depende de F5-01 (D-035). Objetivo del bloque 21–27-nov, D-039, punto 8. |
 | F5-03 | N1 «El Experimento», agregado de F5-1.a–h | Claude; Codex diseño/código/revisión; usuario | F4-07; diseño revisado; D-042 | En pruebas | PROGRESO en base `5164693`: montaje/soporte integrados hasta `fe84083`, no recorrido final ni aceptación manual completa. |
