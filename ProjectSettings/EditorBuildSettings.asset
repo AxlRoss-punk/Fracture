@@ -20,5 +20,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/00_Scenes/Campana/N1_Experimento.unity
     guid: 0578a60f52278434d83f0881ffabd9fc
+  - enabled: 1
+    path: Assets/00_Scenes/Pruebas/Sandbox_Magnetismo.unity
+    guid: 170e1d42f7beef04689dffc465425201
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

@@ -18,6 +18,8 @@ param(
     [switch]$Visible
 )
 $ErrorActionPreference='Stop'
+# Invocado como scriptblock (guía), $PSScriptRoot está vacío: usar tools/ bajo el directorio actual.
+$toolsDir=if ($PSScriptRoot) { $PSScriptRoot } else { Join-Path (Get-Location).Path 'tools' }
 if (!$HostScenario) { $HostScenario=$Scenario }
 if ($RunId -notmatch '^[\p{L}\p{Nd}_-]{1,80}$') { throw 'RunId invalido' }
 $cases=@('T1','T2','T3','T4','T5','T6','T10','T12a','T12b','T12c','Quieto')
@@ -71,7 +73,7 @@ try {
         $manifest.args+=,@($hostArgs); $manifest.args+=,@($clientArgs)
         $processes=@()
         try {
-            $launch=Join-Path $PSScriptRoot 'Start-CoopLab.ps1'
+            $launch=Join-Path $toolsDir 'Start-CoopLab.ps1'
             $run=& ([scriptblock]::Create([IO.File]::ReadAllText($launch))) -Build $buildPath -JoinDelay 0 -Seconds 0 `
                 -HostArguments $hostArgs -ClientArguments $clientArgs -OutputDirectory (Join-Path $out 'coop') -Visible:$Visible
             $processes=@([Diagnostics.Process]::GetProcessById($run.HostPid),[Diagnostics.Process]::GetProcessById($run.ClientPid))
@@ -86,7 +88,7 @@ try {
 } finally {
     $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $out 'qa-run.json') -Encoding UTF8
 }
-$compare=Join-Path $PSScriptRoot 'Compare-Equiv.ps1'
+$compare=Join-Path $toolsDir 'Compare-Equiv.ps1'
 & ([scriptblock]::Create([IO.File]::ReadAllText($compare))) -Offline $offline -HostCsv $hostCsv -ClientCsv $clientCsv -Output (Join-Path $out 'comparacion.csv')
 Get-ChildItem -LiteralPath $out -Recurse -Filter '*.log' | ForEach-Object {
     $hits=@(Select-String -LiteralPath $_.FullName -Pattern 'Exception|\[Error|\[QA-N1\] SIN EVIDENCIA')

@@ -20,6 +20,9 @@ namespace Fracture.Offline
         public void Initialize(PlayerInputReader input, int player)
         {
             if (_simulation != null) return;
+            // El driver llama desde su Awake/OnEnable, que pueden ejecutarse antes de que este componente
+            // o la configuración de escena estén habilitados: se guardan los datos y Start reintenta.
+            if (input) { _input = input; _player = player; }
             var config = MagnetismSceneConfig.FindFor(gameObject.scene);
             if (!isActiveAndEnabled || !config)
             {
@@ -72,6 +75,10 @@ namespace Fracture.Offline
             _simulation?.Dispose(); _simulation = null;
             if (_hud) _hud.SetAvailable(false);
         }
+        private bool _started;
+        private void Start() { _started = true; if (_simulation == null && _input) Initialize(_input, _player); }
+        // Reactivación (p. ej. tras SetPlayerActive o desactivar la raíz): el driver puede llamar antes.
+        private void OnEnable() { if (_started && _simulation == null && _input) Initialize(_input, _player); }
         private void OnDisable() => Shutdown();
     }
 }

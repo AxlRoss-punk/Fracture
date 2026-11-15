@@ -28,7 +28,13 @@ case "$modo" in
     ;;
   write)
     sandbox="workspace-write"
-    destino="$raiz/.worktrees/codex"
+    # CODEX_WORKTREE=<nombre> permite un segundo worktree de Codex en .worktrees/<nombre>
+    # (D-027: hasta dos bloques de Codex en paralelo). Por defecto, .worktrees/codex.
+    wt="${CODEX_WORKTREE:-codex}"
+    if [[ ! "$wt" =~ ^codex[A-Za-z0-9_-]*$ ]]; then
+      echo "CODEX_WORKTREE inválido: $wt (debe empezar por 'codex' y no contener rutas)" >&2; exit 1
+    fi
+    destino="$raiz/.worktrees/$wt"
     if [[ ! -d "$destino" ]]; then
       echo "No existe el worktree de Codex. Créalo con: git worktree add .worktrees/codex -b codex/<ID>-<descripcion> main" >&2
       exit 1
