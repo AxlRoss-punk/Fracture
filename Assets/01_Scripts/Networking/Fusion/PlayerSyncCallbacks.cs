@@ -53,6 +53,13 @@ namespace Fracture.Networking.FusionAdapter
         private readonly List<GameObject> _autoMagBlockers = new List<GameObject>();
         private int _autoMagPlayers = -1;
 
+        // Firma anterior a F5-MAG-tardia: la usan pruebas por reflexión (Activator no aplica opcionales).
+        public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab, Vector3[] boxPositions,
+            NetworkObject sentinelPrefab, Vector3 sentinelPosition, NetworkObject missionStatePrefab, NetWorldLayout layout,
+            PlayerInputReader input)
+            : this(prefab, spawnOrigin, boxPrefab, boxPositions, sentinelPrefab, sentinelPosition, missionStatePrefab,
+                layout, input, true) { }
+
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab = null, Vector3[] boxPositions = null,
             NetworkObject sentinelPrefab = null, Vector3 sentinelPosition = default,
             NetworkObject missionStatePrefab = null, NetWorldLayout layout = null, PlayerInputReader input = null,
