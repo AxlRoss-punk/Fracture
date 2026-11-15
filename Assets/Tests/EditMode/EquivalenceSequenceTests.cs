@@ -83,7 +83,7 @@ namespace Fracture.Tests.EditMode
         public void SentinelWindowRequiresTheObservedReturnLegAndState()
         {
             var position = new Vector3(0, .083f, 28.06f);
-            foreach (string stage in new[] { "C2_impacto", "S_gravedad", "captura" })
+            foreach (string stage in new[] { "C2_impacto", "captura" })
             {
                 Assert.That(EquivalenceSequence.NeedsSentinelWindow(stage), Is.True);
                 Assert.That(EquivalenceSequence.SentinelWindow(stage, position, Vector3.back, SentinelState.Patrol), Is.True);
@@ -91,11 +91,14 @@ namespace Fracture.Tests.EditMode
                 Assert.That(EquivalenceSequence.SentinelWindow(stage, position, Vector3.back, SentinelState.Chase), Is.False);
                 Assert.That(EquivalenceSequence.SentinelWindow(stage, new Vector3(4, 0, 32), Vector3.back, SentinelState.Patrol), Is.False);
             }
-            Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", position, Vector3.back, SentinelState.Manipulated), Is.True);
+            Assert.That(EquivalenceSequence.SentinelWindow("S_gravedad", new Vector3(0, 0, 30), Vector3.back, SentinelState.Patrol), Is.True);
+            Assert.That(EquivalenceSequence.SentinelWindow("S_gravedad", position, Vector3.back, SentinelState.Patrol), Is.False);
+            Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", position, Vector3.back, SentinelState.Manipulated), Is.False);
+            Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", new Vector3(0, .3f, 29.25f), Vector3.back, SentinelState.Manipulated), Is.True);
             Assert.That(EquivalenceSequence.SentinelWindow("S_empuje_vacio", position, Vector3.back, SentinelState.Neutralized), Is.False);
         }
 
-        [TestCase("T1"), TestCase("T2"), TestCase("T3"), TestCase("T4"), TestCase("T5"), TestCase("T10"), TestCase("T12a")]
+        [TestCase("T1"), TestCase("T2"), TestCase("T3"), TestCase("T4"), TestCase("T5"), TestCase("T10"), TestCase("T12a"), TestCase("T12c")]
         public void QuietObserverBudgetCoversEveryPatrolWaitOfPartner(string scenario)
         {
             int s1 = EquivalenceSequence.Plan(scenario).Count(l => EquivalenceSequence.NeedsSentinelWindow(l.Name)
@@ -193,7 +196,7 @@ namespace Fracture.Tests.EditMode
             Assert.That(plan.Count(l => l.Name.StartsWith("refugio_", StringComparison.Ordinal)), Is.EqualTo(5));
             foreach (var shot in plan.Where(l => l.Fire))
             {
-                Assert.That(shot.Feet, Is.EqualTo(new Vector3(11.4f, 0, 30)));
+                Assert.That(shot.Feet, Is.EqualTo(new Vector3(shot.Ability == AbilityKind.Gravity ? 13.4f : 11.4f, 0, 30)));
                 Assert.That(shot.FireAt, Is.EqualTo(.3));
                 Assert.That(EquivalenceSequence.NeedsSentinelWindow(shot.Name), Is.True);
                 Assert.That(EquivalenceSequence.SentinelWindow(shot.Name, new Vector3(4, 0, 30), Vector3.forward, SentinelState.Patrol), Is.True);
@@ -203,6 +206,61 @@ namespace Fracture.Tests.EditMode
             Assert.That(plan.Count(l => l.Ability == AbilityKind.Gravity), Is.EqualTo(2));
             Assert.That(EquivalenceSequence.Duration("T4"), Is.EqualTo(43));
             Assert.That(EquivalenceSequence.WaitBudget("T4"), Is.EqualTo(112));
+        }
+
+        [TestCase(28.5f), TestCase(29.25f), TestCase(30.5f)]
+        public void SentinelShotLineCrossesPitCenterInsteadOfContinuingSouth(float z)
+        {
+            var sentinel = new Vector3(0, .3f, z);
+            Vector3 feet = EquivalenceSequence.PitFiringFeet(sentinel);
+            Vector3 direction = sentinel - feet; direction.y = 0;
+            Vector3 atPit = sentinel + direction * ((8 - sentinel.x) / direction.x);
+            Assert.That(atPit.z, Is.EqualTo(30).Within(.001));
+            Assert.That(feet.x, Is.LessThan(sentinel.x));
+            Assert.That(feet.y, Is.Zero);
+        }
+
+        [Test]
+        public void LoadGravityCanExpireBeforeFinalSixtySecondBoundaryAndEachFallHasSafeRefuge()
+        {
+            var load = EquivalenceSequence.Plan("T12b");
+            double begin = 0, lastGravity = 0;
+            foreach (var leg in load)
+            {
+                if (leg.Ability == AbilityKind.Gravity) lastGravity = begin + leg.FireAt;
+                begin += leg.Seconds;
+            }
+            // Duración normal de 5 s: el guion anterior terminaba con el décimo efecto activo.
+            Assert.That(lastGravity + 5, Is.LessThan(60));
+            var cycles = EquivalenceSequence.Plan("T12c");
+            Assert.That(cycles.Count(l => l.Fire), Is.EqualTo(4));
+            Assert.That(cycles.Where(l => l.Fire).All(l => l.Feet.x > 10 && l.FireAt < .6), Is.True);
+            Assert.That(cycles.Count(l => l.Name.StartsWith("refugio_", StringComparison.Ordinal)), Is.EqualTo(4));
+            Assert.That(cycles.Where(l => l.Name.StartsWith("caida_", StringComparison.Ordinal)).Count(), Is.EqualTo(4));
+            Assert.That(cycles.Any(l => l.Retry), Is.False);
+        }
+
+        [Test]
+        public void SmallBoxesRestoreNaturallyBeforePushWhileSentinelAndHeavyBoxesKeepCombination()
+        {
+            var plan = EquivalenceSequence.Plan("T3");
+            foreach (string box in new[] { "C1", "C3", "C4", "C5", "S1" })
+            {
+                double begin = 0, gravityAt = -1, pushAt = -1;
+                foreach (var leg in plan)
+                {
+                    if (leg.Target == box && leg.Fire)
+                    {
+                        if (leg.Ability == AbilityKind.Gravity) gravityAt = begin + leg.FireAt;
+                        else if (pushAt < 0) pushAt = begin + leg.FireAt;
+                    }
+                    begin += leg.Seconds;
+                }
+                Assert.That(gravityAt, Is.GreaterThanOrEqualTo(0));
+                Assert.That(pushAt - gravityAt, box == "C1" || box == "C3"
+                    ? Is.GreaterThan(6.5) : Is.LessThan(5));
+            }
+            Assert.That(EquivalenceSequence.Duration("T3"), Is.EqualTo(73.5));
         }
 
         [Test]

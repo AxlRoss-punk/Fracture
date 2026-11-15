@@ -188,6 +188,9 @@ namespace Fracture.QA
                 {
                     Emit("epoch_end", "", "", "", Vector3.zero, "reinicio_Fusion");
                     Emit("restart", "", "", NetMissionState.Current.RestartCount.ToString(), Vector3.zero, "Fusion");
+                    if (_world.Authority)
+                        Emit("restart_confirmed", "", "", NetMissionState.Current.RestartCount.ToString(), Vector3.zero,
+                            "source_tick=" + step.Tick);
                     _source.ResumeAfterRestart(); _peer?.ResumeAfterRestart();
                     Detach(); ++_epoch; _submitted = false;
                     return;
@@ -230,7 +233,8 @@ namespace Fracture.QA
         {
             NetworkRunner runner = _world.Runner;
             if (!runner || !runner.IsServer) return;
-            var message = new QaObservationMessage(name, actor, target, value, position, detail,
+            var message = new QaObservationMessage(name, actor, target, value, position,
+                detail + ";source_epoch=" + _epoch + ";source_dt=" + EquivalenceCsv.N(_step.DeltaTime),
                 QaObservationMessage.EventTick(detail, (int)_step.Tick), ++_broadcastSequence);
             byte[] data = message.Encode();
             var key = ReliableKey.FromInts(QaObservationMessage.Magic, QaObservationMessage.Version,
