@@ -196,6 +196,7 @@ namespace Fracture.QA
                     Detach(); ++_epoch; _submitted = false;
                     return;
                 }
+                _world.FinishConsumedShots();
                 // El mundo antiguo puede desaparecer en este paso al procesar R Offline.
                 if (_world.Player && (_world.Avatar || _world.Director)) _world.Capture();
                 if (_source.Finished) Stop(true, "fin_guion;los_hitos_se_validan_en_comparador");

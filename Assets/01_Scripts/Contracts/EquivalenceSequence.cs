@@ -116,7 +116,7 @@ namespace Fracture.QA
                     legs.Add(new Leg("rodeo_Z1", gravity ? 2 : 5, new Vector3(-8.5f, 0, 16)));
                     legs.Add(new Leg("Z2", 4, new Vector3(-8.5f, 0, 22)));
                     // La pared Muro_Cobertura ocupa z=21.7..22.3: disparar desde su lado norte.
-                    if (id != "T2") legs.Add(new Leg("C2_impacto", 2, new Vector3(-1.5f, 0, 23), "C2", fire: !gravity));
+                    if (id != "T2") legs.Add(new Leg("C2_impacto", 2, gravity ? ImpactRefuge : ImpactFiringFeet, "C2", fire: !gravity));
                     if (gravity)
                     {
                         // Ventana al sur de z=30 y línea al centro del foso. Dos impulsos evitan
@@ -172,6 +172,9 @@ namespace Fracture.QA
         public static bool NeedsEvasionWindow(string stage) => stage == "A_despues_B" || stage == "salida_evasion";
 
         public static Vector3 ImpactRefuge => new Vector3(-10.5f, 0, 22);
+        public static Vector3 ImpactFiringFeet => new Vector3(-6, 0, 26.75f);
+        // Montaje lateral QA: C3 del catálogo cruza hacia el este, sin atraer a S1 hacia el operador.
+        public static Vector3 ImpactBoxCenter => new Vector3(-1.8f, .5f, 26.75f);
 
         /// <summary>Geometría del montaje QA, sin raycasts ni dependencia de datos/IA de Unity.</summary>
         public static bool OutsideDetection(Vector3 sentinel, Vector3 forward, Vector3 feet,
@@ -185,34 +188,46 @@ namespace Fracture.QA
 
         public static bool ImpactGeometry(Vector3 position, Vector3 forward, SentinelState state,
             Vector3 box, Vector3 firingFeet, Vector3 refuge, float range, float fieldOfView,
-            float proximity, float patrolSpeed, float leadSeconds, float corridorRadius)
+            float proximity, float patrolSpeed, float leadSeconds, float corridorRadius, float launchSpeed)
         {
             if (!float.IsFinite(position.x + position.y + position.z + forward.x + forward.y + forward.z
                 + box.x + box.y + box.z + firingFeet.x + firingFeet.y + firingFeet.z + refuge.x + refuge.y + refuge.z
-                + range + fieldOfView + proximity + patrolSpeed + leadSeconds + corridorRadius)
+                + range + fieldOfView + proximity + patrolSpeed + leadSeconds + corridorRadius + launchSpeed)
                 || range <= 0 || fieldOfView <= 0 || fieldOfView > 360 || proximity < 0) return false;
             if (state != SentinelState.Patrol || Math.Abs(position.x) > .15f || forward.z >= -.9f
-                || patrolSpeed <= 0 || leadSeconds < 0 || corridorRadius <= 0) return false;
+                || patrolSpeed <= 0 || leadSeconds < 0 || corridorRadius <= 0 || launchSpeed <= 0) return false;
             forward.y = 0; forward.Normalize();
             Vector3 ray = box - firingFeet; ray.y = 0;
-            // Operador detrás de la caja, rayo al noreste; no aceptar una caja desplazada/otro sector.
-            if (ray.magnitude < 1 || ray.magnitude > 2) return false;
+            // Tiro corto lateral. La pose antigua estaba dentro del cono y dependía de Chase.
+            if (ray.magnitude < 3 || ray.magnitude > 6 || Math.Abs(box.x - ImpactBoxCenter.x) > .05f
+                || Math.Abs(box.z - ImpactBoxCenter.z) > .05f) return false;
             ray.Normalize();
-            if (ray.x < .35f || ray.x > .55f || ray.z < .85f || Vector3.Dot(forward, ray) > -.85f) return false;
+            if (ray.x < .98f || Math.Abs(ray.z) > .1f) return false;
             Vector3 predicted = position + forward * (patrolSpeed * leadSeconds);
             Vector3 toTarget = predicted - box; toTarget.y = 0;
             float along = Vector3.Dot(toTarget, ray);
-            float lateral = Math.Abs(toTarget.x * ray.z - toTarget.z * ray.x);
-            if (along < 1 || along > 4 || lateral > corridorRadius) return false;
-            // La espera ocurre aquí, hasta consumir el tiro. No se toma prestada la oclusión.
-            // En el tramo recto y con rumbo fijo, el coseno hacia el refugio decrece al avanzar.
+            if (along < 1 || along > 3) return false;
+            // Intercepción, no solo distancia al rayo en el instante de disparo. Exigir el
+            // corredor durante todo el cruce entre velocidad inicial y la mitad de ella.
+            // Es una guarda de montaje, no una simulación ni una tolerancia de impacto.
+            float crossing = along / launchSpeed;
+            Vector3 early = toTarget + forward * (patrolSpeed * crossing);
+            Vector3 late = toTarget + forward * (patrolSpeed * crossing * 2);
+            if (Math.Abs(early.x * ray.z - early.z * ray.x) > corridorRadius
+                || Math.Abs(late.x * ray.z - late.z * ray.x) > corridorRadius) return false;
+            // Operador y refugio fuera de alcance/cono/proximidad durante la preparación y el cruce.
+            Vector3 end = predicted + forward * (patrolSpeed * crossing * 2);
             if (!OutsideDetection(position, forward, refuge, range, fieldOfView, proximity)
-                || !OutsideDetection(predicted, forward, refuge, range, fieldOfView, proximity)) return false;
-            Vector3 offset = refuge - position; offset.y = 0;
-            float closest = Mathf.Clamp(Vector3.Dot(offset, forward), 0, patrolSpeed * leadSeconds);
-            if ((offset - forward * closest).magnitude <= proximity) return false;
-            Vector3 operatorSeparation = predicted - firingFeet; operatorSeparation.y = 0;
-            return operatorSeparation.magnitude > proximity;
+                || !OutsideDetection(end, forward, refuge, range, fieldOfView, proximity)
+                || !OutsideDetection(position, forward, firingFeet, range, fieldOfView, proximity)
+                || !OutsideDetection(end, forward, firingFeet, range, fieldOfView, proximity)) return false;
+            foreach (Vector3 feet in new[] { refuge, firingFeet })
+            {
+                Vector3 offset = feet - position; offset.y = 0;
+                float closest = Mathf.Clamp(Vector3.Dot(offset, forward), 0, patrolSpeed * (leadSeconds + crossing * 2));
+                if ((offset - forward * closest).magnitude <= proximity) return false;
+            }
+            return true;
         }
 
         public static Vector3 PitFiringFeet(Vector3 sentinelPosition)

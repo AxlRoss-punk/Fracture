@@ -11,6 +11,7 @@ namespace Fracture.Tests.EditMode
     public sealed class EquivalenceRouteSceneTests
     {
         [TestCase("T1", "C2_impacto", "Caja_03")]
+        [TestCase("T12a", "C2_impacto", "Caja_03")]
         [TestCase("T1", "C3", "Caja_01")]
         [TestCase("T3", "C3_gravedad", "Caja_01")]
         public void ShotFromPlanReachesBoxBeforeWallsWithinNormalRange(string scenario, string stage, string boxName)
@@ -24,6 +25,14 @@ namespace Fracture.Tests.EditMode
                 UnityEngine.Physics.SyncTransforms();
                 var leg = EquivalenceSequence.Plan(scenario).Single(l => l.Name == stage);
                 var collider = body.GetComponentInChildren<Collider>();
+                if (stage == "C2_impacto")
+                {
+                    Vector3 center = EquivalenceSequence.ImpactBoxCenter;
+                    center.y = collider.bounds.extents.y;
+                    body.GetComponent<Rigidbody>().position = center;
+                    body.transform.position = center;
+                    UnityEngine.Physics.SyncTransforms();
+                }
                 Vector3 origin = leg.Feet + Vector3.up * 1.6f;
                 Vector3 direction = collider.bounds.center - origin;
                 Assert.That(direction.magnitude, Is.LessThanOrEqualTo(10));
