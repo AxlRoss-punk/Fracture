@@ -11,7 +11,7 @@ Desde la raíz del proyecto, PowerShell (sin cambiar ExecutionPolicy):
 ```powershell
 & ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Test-Compare-Equiv.ps1')))) -ToolsDirectory (Join-Path $PWD 'tools')
 
-& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Run-N1Qa.ps1')))) -Build ./Builds/N1/Fracture.exe -Scenario T1 -OutputDirectory ./Temp/QA-N1/T1-preparado-r1 -Teleport
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Run-N1Qa.ps1')))) -Build ./Builds/N1/Fracture.exe -Scenario T1 -OutputDirectory ./QA_Salida/N1/T1-preparado-r1 -Teleport
 ```
 
 El segundo comando lanza Offline y luego Host+Cliente mediante `Start-CoopLab.ps1`, espera cierre del CSV o timeout, termina únicamente sus procesos y ejecuta los tres pares del comparador. Conserva CSV, logs y manifiesto con hash del `.exe`; adjuntar también commit/hash del paquete completo y XML de pruebas. Cada carpeta debe ser nueva. `-Visible` muestra ventanas; por defecto se ocultan. Una ventana visible **no garantiza foco**.
@@ -19,7 +19,7 @@ El segundo comando lanza Offline y luego Host+Cliente mediante `Start-CoopLab.ps
 Para invertir operador y observador:
 
 ```powershell
-& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Run-N1Qa.ps1')))) -Build ./Builds/N1/Fracture.exe -Scenario T3 -HostScenario Quieto -ClientScenario T3 -OutputDirectory ./Temp/QA-N1/T3-cliente-r1 -Teleport
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Run-N1Qa.ps1')))) -Build ./Builds/N1/Fracture.exe -Scenario T3 -HostScenario Quieto -ClientScenario T3 -OutputDirectory ./QA_Salida/N1/T3-cliente-r1 -Teleport
 ```
 
 Repetir cambiando `Scenario` a `T2`, `T4`, `T5`, `T6`, `T10`, `T12a`, `T12b` y `T12c`; tres ejecuciones nuevas por variante/operador antes de cerrar regresión. Quitar `-Teleport` para ensayar entrada de recorrido continuo. `-Mode Offline` / `-Mode Coop` ejecutan solo esa composición; los pares sin CSV quedan SIN EVIDENCIA. Es posible usar, por ejemplo, Host `T12b` / Cliente `T12c`; ese ensayo de carga mixta no demuestra equivalencia con una referencia de carga idéntica.
@@ -27,10 +27,10 @@ Repetir cambiando `Scenario` a `T2`, `T4`, `T5`, `T6`, `T10`, `T12a`, `T12b` y `
 Comparación posterior:
 
 ```powershell
-& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Compare-Equiv.ps1')))) -Offline ./Temp/QA-N1/T1-preparado-r1/equiv_n1_Offline.csv -HostCsv ./Temp/QA-N1/T1-preparado-r1/equiv_n1_Host.csv -ClientCsv ./Temp/QA-N1/T1-preparado-r1/equiv_n1_Cliente.csv -Output ./Temp/QA-N1/T1-preparado-r1/revision.csv
+& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'tools/Compare-Equiv.ps1')))) -Offline ./QA_Salida/N1/T1-preparado-r1/equiv_n1_Offline.csv -HostCsv ./QA_Salida/N1/T1-preparado-r1/equiv_n1_Host.csv -ClientCsv ./QA_Salida/N1/T1-preparado-r1/equiv_n1_Cliente.csv -Output ./QA_Salida/N1/T1-preparado-r1/revision.csv
 ```
 
-Editor: iniciar Unity **con argumentos explícitos**, abrir N1 y entrar en Play mediante Claude. Ejemplo de cola de argumentos, añadida al comando habitual del Editor: `-fracture-individual -fracture-qa-run T6 -fracture-qa-out D:/RV/Fracture/Temp/QA-N1/editor-T6 -fracture-qa-id editor_r1 -fracture-qa-teleport`. Para Host/Cliente usar los argumentos existentes `-fracture-host <sala>` / `-fracture-join <sala>` y añadir `-fracture-qa-peer-run <guion remoto>` a **ambos**. El host QA espera dos avatares antes de arrancar; el reloj remoto empieza al recibir su primera entrada. Al salir de Play se limpian puertos, observadores y suscripciones. Ejecutar las suites sin argumentos QA.
+Editor: iniciar Unity **con argumentos explícitos**, abrir N1 y entrar en Play mediante Claude. Ejemplo de cola de argumentos, añadida al comando habitual del Editor: `-fracture-individual -fracture-qa-run T6 -fracture-qa-out D:/RV/Fracture/QA_Salida/N1/editor-T6 -fracture-qa-id editor_r1 -fracture-qa-teleport`. Para Host/Cliente usar los argumentos existentes `-fracture-host <sala>` / `-fracture-join <sala>` y añadir `-fracture-qa-peer-run <guion remoto>` a **ambos**. El host QA espera dos avatares antes de arrancar; el reloj remoto empieza al recibir su primera entrada. Al salir de Play se limpian puertos, observadores y suscripciones. Ejecutar las suites sin argumentos QA.
 
 ## Qué mide y qué automatiza
 

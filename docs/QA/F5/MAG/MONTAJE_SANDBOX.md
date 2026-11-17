@@ -14,9 +14,9 @@ Rehacer la build en `Builds/F5-fix1/Fracture.exe` e incluir el banco, el menú y
   -Build ./Builds/F5-fix1/Fracture.exe -JoinDelay 6 -Seconds 45 `
   -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host','-fracture-automag-prepare') `
   -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente') `
-  -OutputDirectory ./Temp/QA-MAG/F5-fix1-r1
+  -OutputDirectory ./QA_Salida/MAG/F5-fix1-r1
 
-Select-String -Path ./Temp/QA-MAG/F5-fix1-r1/host.log,./Temp/QA-MAG/F5-fix1-r1/client.log -Pattern '\[Magnetismo\]'
+Select-String -Path ./QA_Salida/MAG/F5-fix1-r1/host.log,./QA_Salida/MAG/F5-fix1-r1/client.log -Pattern '\[Magnetismo\]'
 ```
 
 `Start-CoopLab` añade `-fracture-report` a ambos procesos y guarda logs/manifiesto; no requiere foco. El flag QA existente `-fracture-nosentinel` evita crear la amenaza del laboratorio copiado; no cambia IA ni el montaje. Quitar `-Seconds 45` y usar `-Seconds 0 -Visible` solo para inspección interactiva. Los guiones originales `banco-host`/`banco-cliente` arman su reloj al tener avatar, mundo magnético y dos jugadores; los nuevos guiones de F5-MAG-tardia arrancan sin esperar al compañero. Puede existir desfase de llegada entre procesos, por eso las acciones están separadas varios segundos.
@@ -51,7 +51,7 @@ Los tiempos siguientes son **segundos del reloj automag desde que hay avatar loc
   -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 25 -Seconds 70 `
   -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-solo','-fracture-automag-prepare') `
   -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-tardio') `
-  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/entrada-r1
+  -OutputDirectory ./QA_Salida/MAG/F5-MAG-tardia/entrada-r1
 ```
 
 | Hito | Entrada y resultado esperado en `[Magnetismo]` |
@@ -71,7 +71,7 @@ La llegada se detecta por un segundo avatar válido del mismo runner, no por una
   -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 6 -Seconds 45 `
   -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-desconexion','-fracture-automag-prepare') `
   -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-observador','-fracture-automag-quit','12') `
-  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/desconexion-r1
+  -OutputDirectory ./QA_Salida/MAG/F5-MAG-tardia/desconexion-r1
 ```
 
 El host prepara `−` a los 4 s y `+` a los 10 s como en A. El observador camina y no envía acciones magnéticas. A sus 12 s, `-fracture-automag-quit 12` cierra **la sesión**, mediante el mismo `RequestLeaveAsync` que la salida normal. No mata el ejecutable: el panel de sesión queda inactivo, lo que permite que `Start-CoopLab` mantenga vivo al host hasta el límite `-Seconds`. Este guion prueba salida ordenada, no caída de proceso ni timeout de transporte. El cierre solo se emite una vez y requiere guion cliente.
@@ -85,7 +85,7 @@ Esperar en cliente `QA_SNAPSHOT antes_salida_local` con `+=1 -=1`, unión y puer
   -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 25 -Seconds 55 `
   -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-pendientes','-fracture-automag-prepare') `
   -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-observador') `
-  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/pendientes-r1
+  -OutputDirectory ./QA_Salida/MAG/F5-MAG-tardia/pendientes-r1
 ```
 
 Este es un **microcaso con preparación artificial declarada**. Además de recolocar catálogo 1, el host crea dos colliders de 0,2 m, sin render ni estado de red: uno en la pose original registrada de catálogo 1 y otro en el centro del panel cerrado. Se anuncian como `QA_PREP ocupante=recuperacion/cierre ... preparacion_artificial`. Son ocupantes externos a la recuperación; no se modifica `GateClosePending`, `RecoveryPending`, los signos ni la simulación para producir el resultado.
@@ -99,7 +99,7 @@ El host carga `−` a los 4 s y debe capturar/abrir; no carga `+`. A los 16 s pu
   -Build ./Builds/F5-MAG-tardia/Fracture.exe -JoinDelay 6 -Seconds 45 `
   -HostArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-nosentinel','-fracture-automag','banco-host-solo','-fracture-automag-prepare','-fracture-automag-new-session','20') `
   -ClientArguments @('-fracture-scene','Sandbox_Magnetismo','-fracture-automag','banco-cliente-observador','-fracture-automag-quit','8') `
-  -OutputDirectory ./Temp/QA-MAG/F5-MAG-tardia/sesion-nueva-r1
+  -OutputDirectory ./QA_Salida/MAG/F5-MAG-tardia/sesion-nueva-r1
 ```
 
 El cliente sale a sus 8 s. A los 20 s del host, antes de su limpieza prevista por A, el host debe conservar `+=1 -=1` y la captura en `QA_SNAPSHOT antes_sesion_nueva`. Sigue `QA_SESSION nueva_solicitada`, cierre normal y `QA_SESSION cerrada mundos_anteriores=0 cuerpos_anteriores=0`. Tras un frame para concluir Destroy, aparece `QA_SESSION nueva_inicio automag_desactivado`: se crea otro runner Host con una sala nueva (nombre anterior truncado a 34 caracteres + `-mag2`, para evitar la liberación asíncrona del nombre en Photon). No se reutilizan runner, callbacks, reloj, preparación ni entrada QA anteriores.
@@ -109,7 +109,7 @@ Tras el segundo `[Sesión] Playing`, exigir nuevo mundo `+=0 -=0 cupo=2 unido=0 
 ### Evidencia, pruebas y límites
 
 ```powershell
-Get-ChildItem ./Temp/QA-MAG/F5-MAG-tardia -Filter *.log -Recurse | `
+Get-ChildItem ./QA_Salida/MAG/F5-MAG-tardia -Filter *.log -Recurse | `
   Select-String -Encoding UTF8 -Pattern '\[Magnetismo\]|\[Sesión\]'
 ```
 

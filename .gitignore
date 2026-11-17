@@ -64,3 +64,6 @@ desktop.ini
 # Photon: contiene el App ID del usuario; nunca se versiona
 Assets/Photon/Fusion/Resources/PhotonAppSettings.asset
 Assets/Photon/Fusion/Resources/PhotonAppSettings.asset.meta
+
+# Evidencia bruta de QA (CSV/logs grandes); Unity borra Temp/ al abrir el Editor
+/QA_Salida/

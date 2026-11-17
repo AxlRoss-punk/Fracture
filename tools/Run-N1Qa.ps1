@@ -2,7 +2,7 @@
 .SYNOPSIS
 QA-ARN: ejecutable Windows, 1P y/o dos procesos; conserva CSV/logs y compara sin certificar Unity.
 .EXAMPLE
-./tools/Run-N1Qa.ps1 -Build ./Builds/N1/Fracture.exe -Scenario T1 -OutputDirectory ./Temp/QA-N1/T1 -Teleport
+./tools/Run-N1Qa.ps1 -Build ./Builds/N1/Fracture.exe -Scenario T1 -OutputDirectory ./QA_Salida/N1/T1 -Teleport
 #>
 [CmdletBinding()]
 param(
