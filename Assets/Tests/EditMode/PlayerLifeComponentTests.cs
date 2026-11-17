@@ -92,6 +92,61 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void RelocationReacquiresSupportFromTheDestinationAndCanJumpAfterLanding()
+        {
+            FpsMotor motor = GroundedMotor(out CharacterController capsule, out PlayerMovementModel model);
+            var input = motor.gameObject.AddComponent<PlayerInputReader>();
+            Transform pivot = Child("Cámara", Vector3.zero).transform;
+            motor.Relocate(new Pose(Origin + Vector3.up * 0.2f, Quaternion.identity), input, pivot);
+            for (int i = 0; i < 50; ++i)
+                motor.Simulate(default, new SimulationStep((ulong)i, 0.02f, i * 0.02d));
+            Assert.That(capsule.isGrounded, Is.True);
+            Assert.That(model.IsGrounded, Is.True);
+            Assert.That(model.VerticalVelocity, Is.EqualTo(_movement.GroundStickSpeed));
+            motor.Simulate(new PlayerInputFrame(Vector2.zero, 0, 0, false, true, 1),
+                new SimulationStep(50, 0.02f, 1d));
+            Assert.That(model.VerticalVelocity, Is.GreaterThan(0f));
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void RelocationIntoAirCannotReuseOldSupportOrJumpFromIt(bool jump)
+        {
+            FpsMotor motor = GroundedMotor(out CharacterController capsule, out PlayerMovementModel model);
+            var input = motor.gameObject.AddComponent<PlayerInputReader>();
+            Transform pivot = Child("Cámara", Vector3.zero).transform;
+            Vector3 destination = Origin + new Vector3(20, 5, 0);
+            motor.Relocate(new Pose(destination, Quaternion.identity), input, pivot);
+            motor.Simulate(new PlayerInputFrame(Vector2.zero, 0, 0, false, jump, 1),
+                new SimulationStep(0, 0.02f, 0d));
+            Assert.That(model.VerticalVelocity, Is.EqualTo(_movement.Gravity * 0.02f).Within(0.00001f));
+            Assert.That(capsule.isGrounded, Is.False);
+            Assert.That(motor.transform.position.y - destination.y,
+                Is.EqualTo(0.5f * _movement.Gravity * 0.02f * 0.02f).Within(0.001f));
+            motor.Simulate(default, new SimulationStep(1, 0.02f, 0.02d));
+            Assert.That(model.VerticalVelocity, Is.EqualTo(_movement.Gravity * 0.04f).Within(0.00001f));
+        }
+
+        private FpsMotor GroundedMotor(out CharacterController capsule, out PlayerMovementModel model)
+        {
+            var floor = Child("Suelo de origen", new Vector3(0, -0.5f, 0)).AddComponent<BoxCollider>();
+            floor.size = new Vector3(10, 1, 10);
+            GameObject player = Child("Jugador", Vector3.up * 0.1f);
+            capsule = player.AddComponent<CharacterController>();
+            capsule.height = 1.8f;
+            capsule.center = Vector3.up * 0.9f;
+            capsule.radius = 0.35f;
+            var motor = player.AddComponent<FpsMotor>();
+            MissionTestObjects.Set(motor, "_movementData", _movement);
+            Call(motor, "Awake");
+            UnityEngine.Physics.SyncTransforms();
+            capsule.Move(Vector3.down);
+            Assert.That(capsule.isGrounded, Is.True, "Preparación: contacto real antes de recolocar.");
+            model = (PlayerMovementModel)typeof(FpsMotor)
+                .GetField("_model", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(motor);
+            return motor;
+        }
+
+        [Test]
         public void CapsulePoseIgnoresSelfAndTriggersButBlocksOtherSolidBodyAndAllowsFloorContact()
         {
             GameObject player = Child("Jugador", Vector3.zero);

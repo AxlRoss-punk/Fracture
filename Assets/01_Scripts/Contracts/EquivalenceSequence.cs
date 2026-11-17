@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Fracture.Contracts;
 using UnityEngine;
@@ -91,7 +91,7 @@ namespace Fracture.QA
                 legs.Add(new Leg("CP1", 5, cp, jump: true));
                 legs.Add(new Leg("caida_CP1", 4, pit));
                 legs.Add(new Leg("recuperar_CP1", 4, cp));
-                legs.Add(new Leg("captura", 4, new Vector3(0, 0, 28), "S1"));
+                legs.Add(new Leg("captura", 4, CaptureFeet, "S1"));
                 legs.Add(new Leg("recuperar_captura", 4, cp));
             }
             else
@@ -236,6 +236,11 @@ namespace Fracture.QA
             Vector3 feet = sentinelPosition - towardPit.normalized * 4.5f; feet.y = 0;
             return feet;
         }
+
+        /// <summary>F5-fix8: delante de S1 (ventana z 28..28,15), fuera de su cápsula (0,45 m) y de la del
+        /// jugador de red (0,5 m + piel) y dentro del alcance de captura (1,2 m). Antes (0, 0, 28) lo metía dentro
+        /// de S1 y la despenetración, distinta por cápsula (D-041 p. 5), decidía el tiempo de la captura.</summary>
+        public static readonly Vector3 CaptureFeet = new Vector3(0, 0, 26.95f);
 
         public static bool NeedsSentinelWindow(string stage) => stage == "C2_impacto"
             || stage == "S_gravedad" || stage == "S_empuje_vacio" || stage == "captura"
