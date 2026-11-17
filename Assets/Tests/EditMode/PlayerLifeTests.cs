@@ -37,6 +37,33 @@ namespace Fracture.Tests.EditMode
             Assert.That(life.State, Is.EqualTo(PlayerLifeState.Active));
         }
 
+        [TestCase(0.019999992102384567f, 75)]
+        [TestCase(0.015625f, 96)]
+        public void DownedDeadlineUsesSharedSecondsAtBothObservedTickRates(float dt, int ticks)
+        {
+            var life = new PlayerLife(new PlayerId(1), 1.5f, 3f);
+            const ulong originTick = 603;
+            double start = originTick * (double)dt;
+            var downStep = new SimulationStep(originTick, dt, start);
+            Assert.That(life.TryDown(PlayerDownedCause.Fall, downStep), Is.True);
+            Assert.That(life.Snapshot.RespawnAt, Is.EqualTo(start + 1.5d));
+            for (int i = 0; i < ticks; ++i)
+                Assert.That(life.CanRespawn(new SimulationStep(originTick + (ulong)i, dt, start + i * (double)dt)), Is.False);
+            var respawnStep = new SimulationStep(originTick + (ulong)ticks, dt, start + ticks * (double)dt);
+            PlayerRespawned observed = default;
+            life.PlayerRespawned += e => observed = e;
+            Assert.That(life.TryRespawn(new CheckpointId(1), life.Generation, respawnStep), Is.True);
+            Assert.That(observed.Tick, Is.EqualTo(respawnStep.Tick));
+            Assert.That(observed.Time, Is.EqualTo(respawnStep.Time));
+            Assert.That(observed.Time - start, Is.EqualTo(1.5d).Within(0.000001d));
+            Assert.That(life.HasGrace(respawnStep.Time + 3d - 0.000001d), Is.True);
+            Assert.That(life.HasGrace(respawnStep.Time + 3d), Is.False);
+            Assert.That(life.TryDown(PlayerDownedCause.Sentinel,
+                new SimulationStep(respawnStep.Tick + 1, dt, respawnStep.Time + dt)), Is.False);
+            Assert.That(life.TryDown(PlayerDownedCause.Fall,
+                new SimulationStep(respawnStep.Tick + 1, dt, respawnStep.Time + dt)), Is.True);
+        }
+
         [Test]
         public void OldLifeCommandsAndOldRespawnRequestsCannotAffectNewLife()
         {

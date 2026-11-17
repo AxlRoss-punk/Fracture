@@ -9,6 +9,7 @@ namespace Fracture.Gameplay
         [SerializeField] private PlayerMovementData _movementData;
         private CharacterController _controller;
         private PlayerMovementModel _model;
+        private bool _groundingNeedsRefresh;
 
         private void Awake()
         {
@@ -28,8 +29,11 @@ namespace Fracture.Gameplay
         {
             if (!isActiveAndEnabled || _model == null || !_controller.enabled)
                 return;
-            Vector3 displacement = _model.Simulate(input, step, _controller.isGrounded);
+            // isGrounded describe el último Move, que tras Relocate pertenece a la pose anterior.
+            Vector3 displacement = _model.Simulate(input, step,
+                !_groundingNeedsRefresh && _controller.isGrounded);
             CollisionFlags flags = _controller.Move(displacement);
+            _groundingNeedsRefresh = false;
             _model.ResolveCollisions((flags & CollisionFlags.Below) != 0,
                 (flags & CollisionFlags.Above) != 0);
         }
@@ -44,6 +48,7 @@ namespace Fracture.Gameplay
                 float yaw = pose.rotation.eulerAngles.y;
                 transform.SetPositionAndRotation(pose.position, Quaternion.Euler(0f, yaw, 0f));
                 _model?.ResetMotion();
+                _groundingNeedsRefresh = true;
                 input.ResetOrientation(yaw);
                 cameraPivot.localRotation = Quaternion.identity;
             }

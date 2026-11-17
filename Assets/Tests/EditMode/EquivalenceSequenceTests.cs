@@ -80,6 +80,24 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void CaptureStartsOutsideBothCapsulesAndInsideTheCatchReach()
+        {
+            // F5-fix8: con S1 en cualquier punto de la ventana, la colocación no solapa cápsulas
+            // (S1 0,45 + jugador de red 0,5 + piel 0,08) y la captura no depende de la despenetración.
+            Assert.That(System.Array.Exists(EquivalenceSequence.Plan("T5"),
+                leg => leg.Name == "captura" && leg.Feet == EquivalenceSequence.CaptureFeet), Is.True);
+            foreach (float x in new[] { -.15f, 0f, .15f })
+                foreach (float z in new[] { 28f, 28.15f })
+                {
+                    var window = new Vector3(x, .083f, z);
+                    Assert.That(EquivalenceSequence.SentinelWindow("captura", window, Vector3.back, SentinelState.Patrol), Is.True);
+                    Vector3 gap = window - EquivalenceSequence.CaptureFeet; gap.y = 0;
+                    Assert.That(gap.magnitude, Is.GreaterThan(.45f + .5f + .08f));
+                    Assert.That(gap.magnitude, Is.LessThan(1.25f), "a lo sumo un tick de persecución fuera del alcance de 1,2 m");
+                }
+        }
+
+        [Test]
         public void SentinelWindowRequiresTheObservedReturnLegAndState()
         {
             var position = new Vector3(0, .083f, 28.06f);
