@@ -40,6 +40,33 @@ $a=@(Synthetic 'Offline'); $b=@(Synthetic 'Host'); $c=@(Synthetic 'Cliente')
 Assert-Equal (Test-EquivData $a 'Offline') '' 'fixture valida'
 Assert-Equal (Status $a $b 'hitos_Offline') 'PASA' 'hitos observados'
 Assert-Equal (Status $a $b 'secuencia_eventos') 'PASA' 'secuencia ordenada'
+# F5-fix7: el 12/14 de T3 contiene captura y reaparicion reales, no ruido del rele.
+function T3-CountSequence([string]$Role, [bool]$Capture=$false) {
+    $template=@(Synthetic $Role)[0]
+    $events=@(@('gravity','C2','1'),@('gravity','C2','0'),@('neutralized','S1','1'),
+        @('gravity','C4','1'),@('gravity','C4','0'),@('gravity','C5','1'),@('gravity','C5','0'),
+        @('objective','A','1'),@('gravity','C1','1'),@('gravity','C1','0'),@('objective','B','1'),@('victory','','1'))
+    $index=0
+    foreach ($event in $events) {
+        $row=$template.PSObject.Copy(); $row.scenario='T3'; $row.event=$event[0]
+        $row.target=$event[1]; $row.value=$event[2]; $row.actor=''
+        $row.t=[string](++$index*3); $row.tick=[string]($index*150); $row.seq=[string]$index
+        $row
+    }
+    if ($Capture) { foreach ($state in @('1','0')) {
+        $row=$template.PSObject.Copy(); $row.scenario='T3'; $row.event='downed'; $row.target=''
+        $row.value=$state; $row.actor=if ($Role -eq 'Cliente') {'peer'} else {'local'}
+        $row.t=if ($state -eq '1') {'7'} else {'8.5'}; $row.tick=[string](50*[double]$row.t)
+        $row
+    } }
+}
+$t3Offline=@(T3-CountSequence 'Offline'); $t3Host=@(T3-CountSequence 'Host' $true)
+$t3Client=@(T3-CountSequence 'Cliente' $true)
+$t3Count=Get-EquivSequenceComparison $t3Offline $t3Host 'local' 'local' $false
+Assert-Equal $t3Count.State 'FALLA' 'T3 conserva captura adicional'
+Assert-Equal $t3Count.Detail 'Recuento 12/14; revisar eventos extra/ausentes' 'T3 identifica dos estados adicionales'
+Assert-Equal (Compare-EquivSequence $t3Offline $t3Client 'local' 'peer' $false) 'FALLA' 'T3 no filtra el derribo replicado'
+Assert-Equal (Compare-EquivSequence $t3Offline @(T3-CountSequence 'Host') 'local' 'local' $false) 'PASA' 'T3 sin captura conserva doce eventos'
 Assert-Equal (Status $a $b 'capsule_height') 'CONOCIDA' 'capsula D-041'
 Assert-Equal (Status $b $c 'capsule_height' 'Host' 'Cliente') 'PASA' 'misma capsula red'
 Assert-Equal (Status $a $b 'neutralized_cause') 'SIN EVIDENCIA' 'causa ausente no inventada'

@@ -213,10 +213,10 @@ namespace Fracture.Tests.EditMode
         }
 
         private static bool Impact(Vector3 position, Vector3 forward, SentinelState state = SentinelState.Patrol,
-            Vector3? box = null, Vector3? feet = null, Vector3? refuge = null, float lead = .3f)
-            => EquivalenceSequence.ImpactGeometry(position, forward, state, box ?? new Vector3(-1, .5f, 24),
-                feet ?? new Vector3(-1.5f, 0, 23), refuge ?? EquivalenceSequence.ImpactRefuge,
-                12, 110, 2.5f, 2.5f, lead, .9f);
+            Vector3? box = null, Vector3? feet = null, Vector3? refuge = null, float lead = .3f, float speed = 8)
+            => EquivalenceSequence.ImpactGeometry(position, forward, state, box ?? EquivalenceSequence.ImpactBoxCenter,
+                feet ?? EquivalenceSequence.ImpactFiringFeet, refuge ?? EquivalenceSequence.ImpactRefuge,
+                12, 110, 2.5f, 2.5f, lead, .9f, speed);
 
         [TestCase(28f), TestCase(28.12f), TestCase(28.15f)]
         public void ImpactReleasePredictsTheCrateCorridorAndKeepsRefugeOutsideVision(float z)
@@ -224,10 +224,11 @@ namespace Fracture.Tests.EditMode
             var position = new Vector3(0, .08f, z);
             Assert.That(Impact(position, Vector3.back), Is.True);
             Assert.That(EquivalenceSequence.OutsideDetection(position, Vector3.back, new Vector3(-1.5f, 0, 23), 12, 110, 2.5f), Is.False,
-                "La pose de tiro anterior exponía al operador antes del flanco.");
-            for (float t = 0; t < .35f; t += .015625f)
-                Assert.That(EquivalenceSequence.OutsideDetection(position + Vector3.back * (2.5f * t), Vector3.back,
-                    EquivalenceSequence.ImpactRefuge, 12, 110, 2.5f), Is.True);
+                "La pose de fix6 seguía dentro del cono después del flanco.");
+            for (float t = 0; t < .8f; t += .015625f)
+                foreach (Vector3 feet in new[] { EquivalenceSequence.ImpactRefuge, EquivalenceSequence.ImpactFiringFeet })
+                    Assert.That(EquivalenceSequence.OutsideDetection(position + Vector3.back * (2.5f * t), Vector3.back,
+                        feet, 12, 110, 2.5f), Is.True);
             Assert.That(Impact(position + Vector3.back * .75f, Vector3.back, lead: 0), Is.True,
                 "La geometría se revalida en el tick real del disparo, sin exigir otra vez la franja de liberación.");
         }
@@ -237,7 +238,9 @@ namespace Fracture.Tests.EditMode
         {
             var position = new Vector3(0, .08f, 28.12f);
             Assert.That(Impact(position, Vector3.back, box: new Vector3(2, .5f, 24)), Is.False);
-            Assert.That(Impact(position, Vector3.back, feet: new Vector3(-5, 0, 24)), Is.False);
+            Assert.That(Impact(position, Vector3.back, box: new Vector3(-1, .5f, 24), feet: new Vector3(-1.5f, 0, 23)), Is.False,
+                "El montaje de fix6 no garantiza intercepción ni una pose fuera del cono.");
+            Assert.That(Impact(position, Vector3.back, feet: new Vector3(-1.5f, 0, 23)), Is.False);
             Assert.That(Impact(position, Vector3.back, refuge: new Vector3(-1.5f, 0, 23)), Is.False);
             Assert.That(Impact(position, Vector3.forward), Is.False);
             Assert.That(Impact(new Vector3(4, .08f, 28.12f), Vector3.back), Is.False);
@@ -245,6 +248,49 @@ namespace Fracture.Tests.EditMode
             Assert.That(Impact(position, Vector3.back, SentinelState.Search), Is.False);
             Assert.That(Impact(position, Vector3.back, SentinelState.Neutralized), Is.False);
             Assert.That(Impact(position, Vector3.back, lead: float.NaN), Is.False);
+            Assert.That(Impact(position, Vector3.back, speed: 0), Is.False);
+            Assert.That(Impact(position, Vector3.back, speed: float.NaN), Is.False);
+            Assert.That(Impact(position, Vector3.back, speed: 2), Is.False,
+                "Estar cerca del rayo al disparar no basta si S1 habrá salido al llegar la caja.");
+        }
+
+        [TestCase(28f), TestCase(28.12f), TestCase(28.15f)]
+        public void LateralCrateSweepInterceptsPatrolWithoutChaseAtBothSimulationRates(float z)
+        {
+            foreach (float dt in new[] { .02f, 1f / 64 })
+                foreach (float speed in new[] { 4f, 6f, 8f })
+                {
+                    bool intersects = false;
+                    for (float t = 0; t <= .5f; t += dt)
+                    {
+                        Vector3 crate = EquivalenceSequence.ImpactBoxCenter + Vector3.right * (speed * t);
+                        Vector3 sentinel = new Vector3(0, 0, z - 2.5f * (.3f + t));
+                        // Caja de semiextensión .5 y cápsula de radio .4: distancia al punto
+                        // más cercano del rectángulo, sin confundir sus esquinas con un círculo.
+                        float dx = Math.Max(0, Math.Abs(crate.x - sentinel.x) - .5f);
+                        float dz = Math.Max(0, Math.Abs(crate.z - sentinel.z) - .5f);
+                        if (dx * dx + dz * dz <= .4f * .4f)
+                            intersects = true;
+                    }
+                    Assert.That(intersects, Is.True, "Intersección del barrido horizontal a " + dt + " s y " + speed + " m/s");
+                }
+        }
+
+        [Test]
+        public void GravityAlternativeWaitsInRefugeInsteadOfVisitingAnUnusedImpactShot()
+        {
+            var leg = EquivalenceSequence.Plan("T3").Single(l => l.Name == "C2_impacto");
+            Assert.That(leg.Fire, Is.False);
+            Assert.That(leg.Feet, Is.EqualTo(EquivalenceSequence.ImpactRefuge));
+            Assert.That(leg.Seconds, Is.EqualTo(2));
+            foreach (string scenario in new[] { "T1", "T12a" })
+            {
+                var shot = EquivalenceSequence.Plan(scenario).Single(l => l.Name == "C2_impacto");
+                Assert.That(shot.Fire, Is.True);
+                Assert.That(shot.Feet, Is.EqualTo(EquivalenceSequence.ImpactFiringFeet));
+                Assert.That(shot.FireAt, Is.EqualTo(.3));
+                Assert.That(shot.Pulses, Is.EqualTo(1));
+            }
         }
 
         [Test]

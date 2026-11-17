@@ -39,6 +39,9 @@ namespace Fracture.QA
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
         private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
         private readonly HashSet<int> _impactShots = new HashSet<int>();
+        private readonly HashSet<int> _impactBoxes = new HashSet<int>();
+        private readonly HashSet<int> _impactRetired = new HashSet<int>();
+        private readonly Dictionary<ulong, int> _impactReturns = new Dictionary<ulong, int>();
         private readonly Dictionary<EntityId, string> _ids = new Dictionary<EntityId, string>();
         private readonly Dictionary<EntityId, string> _logicalIds = new Dictionary<EntityId, string>();
         private readonly Dictionary<ManipulableBody, string> _bodyIds = new Dictionary<ManipulableBody, string>();
@@ -47,6 +50,8 @@ namespace Fracture.QA
         private SentinelController[] _sentinels;
         private NetWorldLayout _layout;
         private Transform _pivot;
+        private AbilityData _push;
+        private RaycastManipulationWorld _queryWorld;
         private bool _observed;
 
         public EquivalenceWorld(Action<string, string, string, string, Vector3, string> emit) { _emit = emit; }
@@ -72,6 +77,8 @@ namespace Fracture.QA
                 _pivot = Object.FindFirstObjectByType<OfflineTargetComposition>().CameraPivot;
             }
             _layout = Object.FindFirstObjectByType<NetWorldLayout>(FindObjectsInactive.Include);
+            _push = Avatar ? Read<AbilityData>(Avatar.GetComponent<NetAbilities>(), "_push")
+                : Object.FindFirstObjectByType<OfflineTargetComposition>().Ability;
             var templates = Read<ManipulableBody[]>(_layout, "_bodyTemplates");
             if (templates == null || templates.Length != 5) throw new InvalidOperationException("N1 requiere catálogo de 5 cajas.");
             if (templates.Distinct().Count() != 5) throw new InvalidOperationException("Catálogo QA duplicado.");
@@ -135,6 +142,7 @@ namespace Fracture.QA
                 _unsubscribe.Add(() => { if (Director) { Director.ObjectiveStateChanged -= objective; Director.MissionCompleted -= victory; } });
                 RaycastManipulationWorld world = Avatar ? NetPhysicsWorld.Instance.World as RaycastManipulationWorld
                     : Object.FindFirstObjectByType<RaycastManipulationWorld>();
+                _queryWorld = world;
                 if (world)
                 {
                     Action<BodyRecovered> recovered = e => _emit("recovered", "", Id(e.EntityId), e.Reason.ToString(),
@@ -170,12 +178,48 @@ namespace Fracture.QA
                     "S1_o_trayectoria_cambiaron_antes_del_disparo;operador_conservado_en_refugio");
                 return;
             }
-            NetPlayer remote = Avatar && actorKey != -1
-                ? NetPlayer.All.First(p => p && p.Object && p.Object.IsValid && p.Runner == Runner
-                    && p.Object.InputAuthority.PlayerId == actorKey) : null;
+            Vector3 origin = leg.Feet + Vector3.up * (Avatar ? NetSpawnSelection.AvatarCenterHeight + .6f
+                : _pivot.position.y - Player.position.y);
+            Vector3 direction = Quaternion.Euler(input.Pitch, input.Yaw, 0) * Vector3.forward;
+            Vector3 horizontal = direction; horizontal.y = 0;
+            Vector3 planned = _targets[leg.Target].GetComponentInChildren<Collider>().bounds.center - leg.Feet;
+            planned.y = 0;
+            var selection = _queryWorld.Query(new TargetQuery(origin, direction, _push.Range, _push.Capability));
+            if (!selection.IsValid || selection.TargetId != _targets[leg.Target].GetComponent<ManipulableBody>().Id
+                || Vector3.Dot(horizontal.normalized, planned.normalized) < .9999f)
+            {
+                _emit("error", Actor(id), leg.Name, "apuntado_invalido", origin,
+                    "rayo_consumido=" + selection.Reason + ";operador_conservado_en_refugio");
+                return;
+            }
             _impactShots.Add(actorKey);
+            _impactReturns[id] = actorKey;
             _placements[actorKey] = source.Index * 2 + 1;
-            PlacePlayer(remote, leg.Feet, "C2_impacto_disparo");
+            PlacePlayer(RemotePlayer(actorKey), leg.Feet, "C2_impacto_disparo");
+        }
+
+        private NetPlayer RemotePlayer(int actorKey) => Avatar && actorKey != -1
+            ? NetPlayer.All.First(p => p && p.Object && p.Object.IsValid && p.Runner == Runner
+                && p.Object.InputAuthority.PlayerId == actorKey) : null;
+
+        private void RetireImpact(ulong id)
+        {
+            int actorKey = _impactReturns[id];
+            _impactReturns.Remove(id);
+            _impactRetired.Add(actorKey);
+            _placements[actorKey] = _legs[actorKey] * 2;
+            PlacePlayer(RemotePlayer(actorKey), EquivalenceSequence.ImpactRefuge, "C2_impacto_retirada_autoritativa");
+        }
+
+        public void FinishConsumedShots()
+        {
+            // Si vida/victoria bloqueó la acción y no hubo resultado, tampoco dejar al operador expuesto.
+            foreach (ulong id in _impactReturns.Keys.ToArray())
+            {
+                _emit("error", Actor(id), "C2_impacto", "sin_resultado", Vector3.zero,
+                    "flanco_consumido_sin_resultado_autoritativo");
+                RetireImpact(id);
+            }
         }
 
         private void ObserveSentinel(Transform threat, out Vector3 position, out Vector3 forward)
@@ -195,9 +239,14 @@ namespace Fracture.QA
             var box = _targets[leg.Target].GetComponentInChildren<Collider>().bounds;
             var target = sentinel.GetComponentInChildren<Collider>().bounds;
             float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(target.extents.x, target.extents.z);
+            var body = _targets[leg.Target].GetComponent<Rigidbody>();
+            if (!_push || !_push.IsValid || body.linearVelocity.sqrMagnitude > .01f
+                || _targets[leg.Target].GetComponent<ManipulableBody>().HasGravityEffect
+                || box.max.y < target.min.y || box.min.y > target.max.y) return false;
             return EquivalenceSequence.ImpactGeometry(position, forward, state, box.center, leg.Feet,
                 EquivalenceSequence.ImpactRefuge, sentinel.Data.DetectionRange, sentinel.Data.FieldOfViewDegrees,
-                sentinel.Data.ProximityRadius, sentinel.Data.PatrolSpeed, lead, corridor);
+                sentinel.Data.ProximityRadius, sentinel.Data.PatrolSpeed, lead, corridor,
+                Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed));
         }
 
         public void RefreshServices()
@@ -221,10 +270,16 @@ namespace Fracture.QA
             if (service != null && (!_services.TryGetValue(id, out var old) || old != service))
             {
                 _services[id] = service;
-                Action<ActionResult> result = e => _emit("ability_result", Actor(id), Id(e.Target), e.Reason.ToString(), Vector3.zero,
-                    "ability=" + (_kinds.TryGetValue(id, out var kind) ? kind.ToString() : "unknown")
-                    + ";logical_target=" + LogicalId(e.Target) + ";command=" + e.Command.Sequence
-                    + ";generation=" + e.Command.Generation + ";source_tick=" + e.Tick);
+                Action<ActionResult> result = e =>
+                {
+                    _emit("ability_result", Actor(id), Id(e.Target), e.Reason.ToString(), Vector3.zero,
+                        "ability=" + (_kinds.TryGetValue(id, out var kind) ? kind.ToString() : "unknown")
+                        + ";logical_target=" + LogicalId(e.Target) + ";command=" + e.Command.Sequence
+                        + ";generation=" + e.Command.Generation + ";source_tick=" + e.Tick);
+                    // AbilityResolved ocurre después de aplicar el impulso y antes de avanzar IA/vida.
+                    // Retirar por resultado de la autoridad, sin esperar reloj, snapshot ni fin de etapa.
+                    if (_impactReturns.ContainsKey(id)) RetireImpact(id);
+                };
                 service.AbilityResolved += result; _unsubscribe.Add(() => service.AbilityResolved -= result);
             }
             if (life == null || (_lives.TryGetValue(id, out var previous) && previous == life)) return;
@@ -255,6 +310,8 @@ namespace Fracture.QA
                 _legs[actorKey] = source.Index;
                 _bVisits.Remove(actorKey);
                 _impactShots.Remove(actorKey);
+                _impactBoxes.Remove(actorKey);
+                _impactRetired.Remove(actorKey);
                 _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position,
                     source.Scenario + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
                     + ";source_tick=" + step.Tick);
@@ -262,6 +319,18 @@ namespace Fracture.QA
                     _emit("qa_clock", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position,
                         "logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
                         + ";source_dt=" + EquivalenceCsv.N(step.DeltaTime) + ";source_tick=" + step.Tick);
+            }
+            if (place && teleport && Authority && leg.Name == "C2_impacto" && leg.Fire && _impactBoxes.Add(actorKey))
+            {
+                var box = _targets[leg.Target];
+                var body = box.GetComponent<Rigidbody>();
+                Vector3 center = EquivalenceSequence.ImpactBoxCenter;
+                center.y = box.GetComponentInChildren<Collider>().bounds.extents.y;
+                body.position = center; box.position = center;
+                body.linearVelocity = body.angularVelocity = Vector3.zero;
+                UnityEngine.Physics.SyncTransforms();
+                _emit("qa_body_place", remote ? "peer" : "local", Id(box.GetComponent<ManipulableBody>().Id), "1", center,
+                    "logical_target=" + leg.Target + ";corredor_lateral_impacto;sin_fuerza_inyectada");
             }
             bool evasion = EquivalenceSequence.NeedsEvasionWindow(leg.Name);
             bool sentinelWindow = (leg.Name != "C2_impacto" || leg.Fire)
@@ -312,7 +381,8 @@ namespace Fracture.QA
                         + (safeExpulsion ? ";body_gravity_active=" + (expulsionGravityActive ? "1" : "0") : ""));
             }
             // Esperar fuera de la exposición a S1. El timeout conserva al operador aquí y suprime acciones.
-            bool impactHeld = teleport && leg.Name == "C2_impacto" && leg.Fire && !_impactShots.Contains(actorKey);
+            bool impactHeld = teleport && leg.Name == "C2_impacto" && leg.Fire
+                && (!_impactShots.Contains(actorKey) || _impactRetired.Contains(actorKey));
             Vector3 destination = impactHeld ? EquivalenceSequence.ImpactRefuge : source.StageBlocked ? (safeExpulsion ? new Vector3(-2, 0, 3)
                 : leg.Name == "captura" || leg.Target == "B" || evasion
                     ? new Vector3(-10.5f, 1, 40.5f) : new Vector3(-8.5f, 0, 22)) : leg.Feet;
