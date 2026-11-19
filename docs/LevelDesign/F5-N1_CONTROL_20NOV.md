@@ -25,7 +25,7 @@ Preparado por Claude el 2026-11-19, para que el usuario lo revise. Lote: `F5-N1_
 - Registros de F5-1.h, checklist y PROGRESO: pendientes de la revisión en lote de Codex (D-019).
 - `main` está en local y sin subir. Subirlo requiere aprobación del usuario.
 
-## Propuesta para el lote 21–27 nov (requiere aprobación del usuario; control el 27-nov)
+## Lote 21–27 nov — **aprobado por el usuario el 2026-11-19** (D-027; control el 27-nov)
 1. P-023: transición N1→N2 y progreso, en 1P y 2P.
 2. N2 «Campo Magnético»: diseño (Codex) → escena; integrar el magnetismo en N2 con un encuentro obligatorio de gravedad + magnetismo (D-036). Antes, P-020: objetivos genéricos.
 3. F5-02: viento sobre objetos, con lógica compartida y adaptadores Offline/Fusion (para N3).
