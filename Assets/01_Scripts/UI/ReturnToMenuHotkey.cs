@@ -14,7 +14,11 @@ namespace Fracture.UI
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.f10Key.wasPressedThisFrame) SceneManager.LoadScene(_menuScene);
+            if (keyboard != null && keyboard.f10Key.wasPressedThisFrame)
+            {
+                Fracture.Contracts.CampaignLaunch.Clear();
+                SceneManager.LoadScene(_menuScene);
+            }
         }
     }
 }

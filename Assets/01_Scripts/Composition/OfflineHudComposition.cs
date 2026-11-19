@@ -22,6 +22,7 @@ namespace Fracture.Offline
         private InteractionService _interactions;
         private MissionDirector _mission;
         private PlayerLife _life;
+        private OfflineCampaignAdapter _campaign;
         private string _focusedName;
         private ObjectiveSnapshot _focusedState;
 
@@ -67,8 +68,16 @@ namespace Fracture.Offline
             OnSelected(_input.SelectedAbility);
             _hud.SetTarget(_selector.Current);
             if (_interactions != null) OnFocus(_interactions.CurrentFocus);
+            _campaign = _driver.Campaign;
+            if (_campaign && _campaign.IsCampaign)
+            {
+                _campaign.Subscribe(OnCampaign);
+                _campaign.ProgressMessageChanged += OnCampaignMessage;
+            }
         }
 
+        private void OnCampaign(CampaignSnapshot snapshot) { if (_hud) _hud.SetCampaign(snapshot); }
+        private void OnCampaignMessage(string message) { if (_hud) _hud.SetCampaignMessage(message); }
         private void OnResolved(ActionResult result) { if (_hud) _hud.ShowResult(result); }
         private void OnLife(PlayerLifeSnapshot snapshot) { if (_hud) _hud.SetLife(snapshot); }
         private void OnRetry(RetrySnapshot snapshot) { if (_hud) _hud.SetRetry(snapshot); }
@@ -122,6 +131,12 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            if (_campaign)
+            {
+                _campaign.Unsubscribe(OnCampaign);
+                _campaign.ProgressMessageChanged -= OnCampaignMessage;
+            }
+            _campaign = null;
             if (_abilities != null)
             {
                 _abilities.AbilityResolved -= OnResolved;
