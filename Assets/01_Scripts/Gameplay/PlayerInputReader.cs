@@ -20,6 +20,8 @@ namespace Fracture.Gameplay
         [SerializeField] private InputActionReference _previous;
         [SerializeField] private InputActionReference _next;
         private InputAction _previousAction, _nextAction;
+        private InputAction _windSelectionAction;
+        private string _windBinding;
         private readonly AbilitySelection _selection = new AbilitySelection();
         public AbilityKind SelectedAbility => _selection.Selected;
         public event Action<AbilityKind> SelectedAbilityChanged
@@ -42,6 +44,35 @@ namespace Fracture.Gameplay
         private ulong _producedRemovals, _consumedRemovals, _producedMagneticResets, _consumedMagneticResets;
         public MagneticPolarity SelectedPolarity { get; private set; } = MagneticPolarity.Positive;
         public bool MagnetismAvailable => _selection.MagnetismAvailable;
+        public bool WindAvailable => _selection.WindAvailable;
+        public string WindSelectionLabel => _windSelectionAction?.GetBindingDisplayString() ?? string.Empty;
+        public bool SetWindAvailable(bool available, string binding = null)
+        {
+            _windSelectionAction?.Dispose(); _windSelectionAction = null;
+            _windBinding = available ? binding : null;
+            bool configured = available && ConfigureWindBinding();
+            _selection.SetWindAvailable(configured);
+            DiscardPendingActions();
+            return configured;
+        }
+        private bool ConfigureWindBinding()
+        {
+            if (string.IsNullOrWhiteSpace(_windBinding)) return false;
+            try
+            {
+                _windSelectionAction = new InputAction("SelectWind", InputActionType.Button, _windBinding);
+                _windSelectionAction.performed += OnWindSelected;
+                _windSelectionAction.Enable();
+                return true;
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                _windSelectionAction?.Dispose(); _windSelectionAction = null;
+                return false;
+            }
+        }
+        private void OnWindSelected(InputAction.CallbackContext context)
+        { if (Capturing) _selection.SelectWind(); }
         public event Action<MagneticPolarity> MagneticPolarityChanged;
         public void SetMagnetismAvailable(bool available)
         {
@@ -109,6 +140,8 @@ namespace Fracture.Gameplay
             _lookAction.Enable();
             _jumpAction.Enable();
             _sprintAction.Enable();
+            if (_selection.WindAvailable && _windSelectionAction == null)
+                _selection.SetWindAvailable(ConfigureWindBinding());
             _focused = Application.isFocused;
             SetCursorCaptured(_focused && _gameplayEnabled);
         }
@@ -237,13 +270,29 @@ namespace Fracture.Gameplay
             if (!isActiveAndEnabled) return default;
             PlayerInputFrame frame = _scriptedInput.Sample(step);
             Orientation = new Vector2(frame.Yaw, frame.Pitch);
-            if (frame.SelectedAbility == AbilityKind.Magnetism && _selection.MagnetismAvailable)
-                SelectMagnetism(frame.MagneticPolarity);
-            else if (frame.SelectedAbility == AbilityKind.Gravity) _selection.SelectNext();
-            else _selection.SelectPrevious();
+            bool selected = true;
+            switch (frame.SelectedAbility)
+            {
+                case AbilityKind.Push: _selection.SelectPrevious(); break;
+                case AbilityKind.Gravity: _selection.SelectNext(); break;
+                case AbilityKind.Magnetism:
+                    selected = _selection.MagnetismAvailable;
+                    if (selected) SelectMagnetism(frame.MagneticPolarity);
+                    break;
+                case AbilityKind.Wind:
+                    selected = _selection.WindAvailable;
+                    if (selected) _selection.SelectWind();
+                    break;
+                default: selected = false; break;
+            }
             _scriptedRetry = frame.RetryHeld;
             // R sigue operativa en derribo/victoria. Los demás controles respetan el bloqueo del juego.
-            return _gameplayEnabled ? frame : new PlayerInputFrame(Vector2.zero, frame.Yaw, frame.Pitch,
+            if (_gameplayEnabled)
+                return selected ? frame : new PlayerInputFrame(frame.Move, frame.Yaw, frame.Pitch,
+                    frame.SprintHeld, frame.JumpPressed, frame.JumpSequence, abilitySequence: frame.AbilitySequence,
+                    selectedAbility: frame.SelectedAbility, interactHeld: frame.InteractHeld, retryHeld: frame.RetryHeld,
+                    magneticPolarity: frame.MagneticPolarity);
+            return new PlayerInputFrame(Vector2.zero, frame.Yaw, frame.Pitch,
                 false, false, frame.JumpSequence, abilitySequence: frame.AbilitySequence,
                 selectedAbility: frame.SelectedAbility, retryHeld: frame.RetryHeld);
         }
@@ -281,6 +330,7 @@ namespace Fracture.Gameplay
 
         private void OnDisable()
         {
+            _windSelectionAction?.Dispose(); _windSelectionAction = null;
             if (_previousAction != null)
                 _previousAction.performed -= OnPrevious;
             if (_nextAction != null)

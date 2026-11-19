@@ -31,6 +31,7 @@ namespace Fracture.Offline
         public MissionDirector Mission => _mission;
         private IPlayerMotor _motor;
         private OfflineMagnetismComposition _magnetism;
+        private OfflineWindComposition _wind;
         private FpsMotor _fpsMotor;
         private CharacterController _capsule;
         private RetryHold _retry;
@@ -77,6 +78,8 @@ namespace Fracture.Offline
                 _targets.Ability, _targets.GravityAbility);
             _magnetism = GetComponent<OfflineMagnetismComposition>();
             if (_magnetism) _magnetism.Initialize(_input, checked((int)_playerId));
+            _wind = GetComponent<OfflineWindComposition>();
+            if (_wind) _wind.Initialize(_input, checked((int)_playerId));
             if (!hasMission) return;
             try { _mission.Initialize(); _mission.RegisterPlayer(new PlayerId(_playerId)); }
             catch (System.Exception error) when (error is System.InvalidOperationException || error is System.ArgumentException)
@@ -129,9 +132,10 @@ namespace Fracture.Offline
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
                 _motor.Simulate(input, step);
                 _targets.CameraPivot.localRotation = Quaternion.Euler(input.Pitch, 0f, 0f);
+                _wind?.Submit(input, _targets.CameraPivot.position, _targets.CameraPivot.forward);
                 if (input.SelectedAbility == AbilityKind.Magnetism)
                     _magnetism?.Submit(input, _targets.CameraPivot.position, _targets.CameraPivot.forward);
-                else if (input.AbilityPressed)
+                else if (input.AbilityPressed && (input.SelectedAbility == AbilityKind.Push || input.SelectedAbility == AbilityKind.Gravity))
                 {
                     var id = new CommandId(new PlayerId(_playerId), input.AbilitySequence, Abilities.Generation);
                     var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
@@ -236,6 +240,7 @@ namespace Fracture.Offline
         private void AdvanceWorld(SimulationStep step)
         {
             if (_targets.World) _targets.World.Simulate(step);
+            if (_wind) _wind.Step(step.Tick, step.DeltaTime);
             if (_magnetism) _magnetism.Step(step.Tick, step.DeltaTime);
             if (_sentinels == null) return;
             foreach (SentinelController sentinel in _sentinels)
@@ -253,6 +258,7 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            if (_wind) _wind.Shutdown();
             if (_magnetism) _magnetism.Shutdown();
             if (_targets && _targets.World)
                 _targets.World.RestoreEffects();
@@ -264,6 +270,7 @@ namespace Fracture.Offline
 
         private void OnEnable()
         {
+            if (_wind && Abilities != null) _wind.Initialize(_input, checked((int)_playerId));
             if (_magnetism && Abilities != null) _magnetism.Initialize(_input, checked((int)_playerId));
             SetPlayerActive(Life == null || Life.State == PlayerLifeState.Active);
         }

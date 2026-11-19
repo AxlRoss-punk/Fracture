@@ -30,7 +30,11 @@ namespace Fracture.Physics
         {
             if (latched)
             {
-                if (!_latched) { Body.linearVelocity = Vector3.zero; Body.angularVelocity = Vector3.zero; }
+                if (!_latched)
+                {
+                    GetComponent<WindBody>()?.Invalidate();
+                    Body.linearVelocity = Vector3.zero; Body.angularVelocity = Vector3.zero;
+                }
                 Body.isKinematic = true;
                 Body.position = anchor;
                 Body.transform.position = anchor;

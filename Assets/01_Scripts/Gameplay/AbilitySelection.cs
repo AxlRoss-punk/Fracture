@@ -9,6 +9,14 @@ namespace Fracture.Gameplay
         public AbilityKind Selected { get; private set; } = AbilityKind.Push;
         public event Action<AbilityKind> SelectedAbilityChanged;
         public bool MagnetismAvailable { get; private set; }
+        public bool WindAvailable { get; private set; }
+
+        public void SetWindAvailable(bool available)
+        {
+            WindAvailable = available;
+            if (!available && Selected == AbilityKind.Wind) SelectPrevious();
+        }
+        public void SelectWind() { if (WindAvailable) Select(AbilityKind.Wind); }
 
         public void SetMagnetismAvailable(bool available)
         {

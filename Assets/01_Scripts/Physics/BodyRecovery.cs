@@ -96,6 +96,7 @@ namespace Fracture.Physics
             if (step.Time - _outsideSince.Value < data.RecoveryDelay || !PoseIsFree(body))
                 return false;
 
+            target.GetComponent<WindBody>()?.Invalidate();
             target.RestoreGravity();
             body.position = _position;
             body.rotation = _rotation;
