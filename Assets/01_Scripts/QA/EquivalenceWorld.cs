@@ -30,7 +30,6 @@ namespace Fracture.QA
         public Transform Player => Avatar ? Avatar.transform : Input.transform;
         public ulong LocalId => Avatar ? (ulong)Avatar.Object.InputAuthority.PlayerId : Offline.Life.Snapshot.Player.Value;
         public MissionDirector Director;
-        public bool CausalGravity;
         private readonly Action<string, string, string, string, Vector3, string> _emit;
         private readonly List<Action> _unsubscribe = new List<Action>();
         private readonly Dictionary<string, string> _states = new Dictionary<string, string>();
@@ -791,8 +790,7 @@ namespace Fracture.QA
             string key = name + ":" + actor + ":" + target;
             if (_states.TryGetValue(key, out string previous) && previous == value) return;
             _states[key] = value;
-            _emit(_observed ? CausalGravity && !Authority && name == "gravity" ? "gravity_snapshot" : name
-                : "initial_" + name, actor, target, value, position, detail);
+            _emit(_observed ? name : "initial_" + name, actor, target, value, position, detail);
             if (_observed && Authority && (name == "gravity" || name == "downed"))
                 _emit(name + "_confirmed", actor, target, value, position, detail);
         }
