@@ -588,10 +588,16 @@ namespace Fracture.QA
             string reason = "ready";
             if (state != SentinelState.Patrol || capsule.direction != 1) reason = "state";
             else if (!_push || !_push.IsValid) reason = "push_data";
+            else if (Authority && (!_services.TryGetValue(LocalId, out var service)
+                || step.Time < service.GetState(AbilityKind.Push).ReadyAt)) reason = "cooldown";
+            // PushReadyTick está redondeado por el HUD: esperar a rebasarlo evita adelantar
+            // la recarga real del host en una fracción de tick. El cliente conserva solo entrada.
+            else if (!Authority && step.Tick <= (ulong)Math.Max(0, Avatar.GetComponent<NetAbilities>().PushReadyTick)) reason = "cooldown";
             else if (!EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes)) reason = "visible";
+            else if (Authority && !ContinuousRayReaches(collider, eye, box.center)) reason = "raycast";
             else
             {
-                Vector3 direction = box.center - feet; direction.y = 0;
+                Vector3 direction = PushRules.ImpulseDirection(box.center - eye);
                 Vector3 pushed = Vector3.ClampMagnitude(body.linearVelocity
                     + direction.normalized * (_push.Impulse / body.mass), _push.MaxSpeed);
                 Vector3 scale = capsule.transform.lossyScale;
@@ -626,6 +632,13 @@ namespace Fracture.QA
                     + ";momentum=" + EquivalenceCsv.N(body.mass * normalSpeed) + ";source_tick=" + step.Tick);
             }
             return reason == "ready";
+        }
+
+        private bool ContinuousRayReaches(BoxCollider collider, Vector3 eye, Vector3 aim)
+        {
+            if (!_queryWorld) return false;
+            var selection = _queryWorld.Query(new TargetQuery(eye, aim - eye, _push.Range, _push.Capability));
+            return selection.IsValid && selection.TargetId == collider.attachedRigidbody.GetComponent<ManipulableBody>().Id;
         }
 
         private Vector3 ContinuousVelocity(Transform threat, Vector3 forward, SentinelState state)
@@ -706,12 +719,11 @@ namespace Fracture.QA
             {
                 _emit("impact_preparation", "local", leg.Name, "Push", box.center,
                     "segundo_empuje_tras_recarga;source_tick=" + step.Tick);
-                return;
             }
             // fix9g cliente: Impact 4593 se transporta unos 7 ticks después; el retroceso
             // de la caja no puede cerrar el observador antes de recibir esa causa.
             source.Outcome.Begin(leg.Name, step.Time, box.center, Feet(Player), EquivalenceContinuousRoute.AimPoint(leg.Name, box),
-                transportGrace: Authority ? 0 : .25, submittedTick: step.Tick);
+                transportGrace: Authority ? 0 : .25, submittedTick: step.Tick, preparation: source.PreparationShot);
         }
 
         public void ContinuousAuthorityEvent(EquivalenceInputSequence source, string name, string actor,

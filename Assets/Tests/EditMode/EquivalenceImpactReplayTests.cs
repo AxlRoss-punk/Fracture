@@ -385,7 +385,7 @@ namespace Fracture.Tests.EditMode
 
         [TestCase(.019999992102384567f, 18, 49)] // Offline: 16 ticks hasta preparar, 31 de recarga.
         [TestCase(1f / 64, 22, 61)] // Host/cliente: 20 ticks hasta preparar, 39 de recarga.
-        public void C3TwoNormalPushesAreQuantizedOnceAndOnlyFinalShotStartsOutcome(float dt, int preparationTick, int finalTick)
+        public void C3TwoNormalPushesAreQuantizedOnceAndOnlyFinalShotStartsFailureGuards(float dt, int preparationTick, int finalTick)
         {
             var source = new EquivalenceInputSequence("T1", continuous: true);
             const float cooldown = .6f; // El test de escena usa el asset serializado.
@@ -410,7 +410,9 @@ namespace Fracture.Tests.EditMode
                     if (source.PreparationShot)
                     { preparationAt = step.Time; Assert.That(tick, Is.EqualTo(preparationTick)); }
                     else
-                    { finalAt = step.Time; Assert.That(tick, Is.EqualTo(finalTick)); source.Outcome.Begin("C3", step.Time, box, feet); }
+                    { finalAt = step.Time; Assert.That(tick, Is.EqualTo(finalTick)); }
+                    source.Outcome.Begin("C3", step.Time, box, feet, submittedTick: step.Tick, preparation: source.PreparationShot);
+                    source.Outcome.AcceptPush(step.Tick, step.Time, box);
                 }
                 Assert.That(source.Outcome.Observe(step.Time, false, false, box), Is.Null,
                     "La preparación no es todavía el intento final; no ampliar los límites de Outcome.");
@@ -425,6 +427,35 @@ namespace Fracture.Tests.EditMode
             var c3 = Array.Find(teleport.Legs, l => l.Name == "C3");
             Assert.That(c3.Pulses, Is.EqualTo(1));
             Assert.That(c3.FireAt, Is.EqualTo(1.2).Within(1e-7));
+        }
+
+        [TestCase(.019999992102384567f, 0d), TestCase(1f / 64, 0d), TestCase(1f / 64, .25d)]
+        public void C3FirstPushConfirmedImpactCancelsFollowupEvenAfterItsTimeout(float dt, double transportGrace)
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ConfigureContinuousPush(.6f);
+            source.ResumeAt(22.3 - dt * .5);
+            source.Sample(new SimulationStep(0, dt, 0));
+            var first = new SimulationStep(1, dt, dt);
+            Assert.That(source.Sample(first).AbilityPressed, Is.True);
+            Assert.That(source.PreparationShot, Is.True);
+            Vector3 box = new Vector3(0, .5f, 44.5f), feet = new Vector3(0, .05f, 40.9637756f);
+            source.Outcome.Begin("C3", first.Time, box, feet, transportGrace: transportGrace,
+                submittedTick: first.Tick, preparation: true);
+            source.Outcome.AcceptPush(first.Tick, first.Time, box);
+            source.Outcome.ConfirmImpact("S2", "Impact", "C3", first.Tick + 1);
+            Assert.That(source.Outcome.Observe(2 * (double)dt, false, true, box), Is.Null);
+            Assert.That(source.Outcome.Active, Is.False);
+            Assert.That(source.C3FollowupPending, Is.False);
+            for (int tick = 2; tick * dt < 1.8; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                source.ObserveC3Followup(step, true); // Incluso si la geometría vuelve a conceder tiro.
+                var frame = source.Sample(step);
+                Assert.That(frame.AbilityPressed, Is.False, "Impact del primer tiro ya resolvió C3; tick=" + tick);
+                Assert.That(frame.AbilitySequence, Is.EqualTo(1), "No sumar un segundo flanco; tick=" + tick);
+                Assert.That(source.Failure, Is.Null, "No expirar un segundo tiro innecesario; tick=" + tick);
+            }
         }
 
         [Test]

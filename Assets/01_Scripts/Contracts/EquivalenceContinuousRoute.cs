@@ -13,8 +13,8 @@ namespace Fracture.QA
         // Es una ventana del guion QA, no un cambio de fuerza, fricción ni umbral del Centinela.
         public const float ImpactFlightLimit = .25f;
         public const float ImpactContactMargin = .3f;
-        // C3 parte a 2,5 m de S2: un solo impulso llega tras perder momento sobre el suelo.
-        // Preparar la caja y renovar el empuje tras la recarga, sin cambiar datos de juego.
+        // C3 admite hasta dos empujes. Si el primero neutraliza por Impact real, termina;
+        // si no, renovar tras la recarga y un contacto viable, sin cambiar datos de juego.
         public const int C3PushCount = 2;
 
         /// <summary>Preparar C3 antes del cruce, por fase observada, no por reloj absoluto.
@@ -31,7 +31,7 @@ namespace Fracture.QA
             return along >= -1.15f && along <= -1f;
         }
 
-        /// <summary>C3 prepara un vuelo de dos pulsos: el primero NO tiene que interceptar a S2.
+        /// <summary>C3 prepara un vuelo de hasta dos pulsos: el primero NO tiene que interceptar a S2.
         /// Conserva la fase de preparación y barre hasta el plano de cruce, incluyendo el segundo
         /// impulso. CheckIntercept exige que un único impulso contacte a velocidad plena Y media;
         /// intersectar ese filtro con esta fase dejaba solo unos 8 cm de ventana en la build Host.</summary>

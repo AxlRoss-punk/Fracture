@@ -368,6 +368,36 @@ namespace Fracture.Tests.EditMode
             Assert.That(outcome.Observe(10.4, true, false, box), Is.EqualTo("derribado_en_ruta"));
         }
 
+        [TestCase(0d), TestCase(.25d)]
+        public void PreparationObservesOnlyItsAcceptedImpactAndAllowsRollingBeforeFinalPush(double transportGrace)
+        {
+            var outcome = new EquivalenceContinuousOutcome();
+            Vector3 box = new Vector3(0, .5f, 44.5f), feet = Vector3.forward * 41;
+            outcome.Begin("C3", 0, box, feet, transportGrace: transportGrace, submittedTick: 100, preparation: true);
+            outcome.ConfirmImpact("S2", "Impact", "C3", 101); // Sin aceptación no acredita nada.
+            Assert.That(outcome.ImpactConfirmed, Is.False);
+            outcome.AcceptPush(100, 0, box);
+            outcome.ConfirmImpact("S2", "Fall", "C3", 101);
+            outcome.ConfirmImpact("S1", "Impact", "C3", 101);
+            outcome.ConfirmImpact("S2", "Impact", "C2", 101);
+            outcome.ConfirmImpact("S2", "Impact", "C3", 99);
+            Assert.That(outcome.Observe(.2, false, true, box + Vector3.forward), Is.Null);
+            Assert.That(outcome.Active, Is.True, "Neutralized sin causa correcta no resuelve la preparación.");
+            Assert.That(outcome.ImpactConfirmed, Is.False);
+            // El replay rueda/rebota y pierde avance antes de recargar; no es aún el vuelo final.
+            Assert.That(outcome.Observe(.6, false, false, box), Is.Null);
+            Assert.That(outcome.Observe(.7, false, false, box), Is.Null);
+            outcome.Begin("C3", .8, box, feet, transportGrace: transportGrace, submittedTick: 140);
+            outcome.ConfirmImpact("S2", "Impact", "C3", 139); // Causa anterior al tiro final.
+            Assert.That(outcome.ImpactConfirmed, Is.False);
+            outcome.AcceptPush(140, .8, box);
+            Assert.That(outcome.Observe(.9, false, true, box), Is.Null);
+            Assert.That(outcome.Active, Is.True, "También el tiro final de C3 exige causa Impact, en Offline y cliente.");
+            Assert.That(outcome.Observe(1.31 + transportGrace, false, false, box), Is.EqualTo("impacto_fallido:C3"),
+                "El tiro final conserva los guards de parada, rebote y plazo originales.");
+            Assert.That(outcome.Observe(1.32 + transportGrace, true, false, box), Is.EqualTo("derribado_en_ruta"));
+        }
+
         [Test]
         public void SweepIncludesCrateVolumeAndRejectsStepAheadWhileAllowingQuantizedFloorSupport()
         {
