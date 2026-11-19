@@ -1,4 +1,51 @@
-# F5-fix9b — T1 continuo: lanzamiento, cliente y abortos
+# F5-fix9c — T1 continuo: cruce del carril observado
+
+Base: `89f214d151db028d453aee808cc969398e334797`, rama `codex/F5-fix9-continuo`. Fix9b probado por Claude en Unity (1287/1287 EditMode, build `Builds/F5-fix9b`, según delegación). **Este diff: En revisión — No verificado en Unity.** Sin commit.
+
+## Causa comprobada
+
+Se leyeron los CSV de `D:/RV/Fracture/QA_Salida/N1/fix9b-T1-cont-r1/` y `fix9b-T1-cont-cli-r1/`. Offline: salida autorizada en 1435; espera de tiro en 1615 desde `(-1,0883; 0,05; 22,8973)`; Chase en 1708 desde `(0; 0,0833; 31,0107)` y aborto por derribo en 1810. La caja C3 de catálogo, lógica C2, permanece en `(-1; 0,5; 24)`. Host y Cliente operador presentan la misma persecución por x=0. La corrección del proxy y el aborto de fix9b funcionan; no resuelven la geometría del tiro.
+
+Fix9b extrapolaba el rodeo oeste de una corrida anterior: apuntaba a la cara oeste y esperaba una intercepción que ya no sucede con S1 bajando por x=0. No se emite el disparo. Un lanzamiento recto por x≈−1 tampoco alcanza ese carril: separación 1 m frente a 0,95 m de radio combinado. La prueba anterior que hacía a S1 perseguir diagonalmente hacia el operador no cubría el carril realmente observado.
+
+## Corrección limitada al arnés continuo
+
+- Aproximación a pie desde `(-9,75; 0; 19)` por `(-1,7; 0; 19)` hasta `(-1,7; 0; 22,7)`. La retirada vuelve por esa misma esquina. Se elimina el último desplazamiento hacia x≈−1,05. No se mueve la caja.
+- Puntería al **centro** de la caja desde la cámara real. `ManipulableBody.ApplyPush` usa `PushRules.ImpulseDirection(manipulation.Query.Direction)`: el impulso sigue la mirada; D-023 elimina la componente descendente y renormaliza. Con ambos ojos (1,65/1,68 m), resulta dirección horizontal aproximada `(0,4741; 0; 0,8805)`. La línea central cruza x=0 en **z≈25,86**.
+- Velocidad inicial de datos: `min(Impulse / masa, MaxSpeed) = min(80 / 10, 12) = 8 m/s`. Se conserva el horizonte corto de 0,25 s, el retardo de 0,3 s y la comprobación a velocidad inicial y mitad. En C2 se exige separación de centros **≤0,65 m**, es decir, **0,30 m dentro del corredor de 0,95 m**. No se amplía ninguna tolerancia ni se cambia la condición de C3/S2.
+- El barrido conserva colliders estáticos, otras cajas, alcance y visibilidad de proxies sin física. La habilidad y su raycast siguen ejecutándose por el circuito normal y la autoridad habitual.
+- Antes del tiro, también durante la aproximación, se predice el acercamiento al alcance real de captura (dato 1,2 m) durante el retardo y dos pasos de consumo. Si ya no hay tiempo, se aborta con `impacto_no_disponible:C2_impacto`; se anula la entrada incluso si estaba cacheada en ese tick. Tras enviar el tiro sigue vigente el monitor de resultado de fix9b.
+
+## Pruebas y evidencia de este diff
+
+**Ejecutado sin Editor:**
+
+- Compilación externa Roslyn de Contracts, QA y las cuatro clases de pruebas utilizadas por el arnés local, con referencias existentes de Unity 6000.5.6f1: sin errores; advertencias de búsquedas obsoletas ya utilizadas en estos archivos. No sustituye importación, compilación ni weaving en Unity.
+- **95/95 comprobaciones puras correctas**, con Mono: `EquivalenceContinuousRouteTests` salvo su prueba de `Bounds` nativo, `EquivalenceSequenceTests` y `QaObservationMessageTests`. Incluyen carril x=0 a 3,8 m/s, persecución diagonal, reloj real y flanco único a 50/64 Hz, errores de llegada dentro del disco original de 8 cm y aborto antes de captura.
+- Reproducción matemática sobre los snapshots de fix9b, usando la pose y dirección propuestas y velocidad de 3,8 m/s derivada de la orientación: candidatos Offline **1764–1769** (6), Host **3023–3029** (7), Cliente operador **3009–3015** (7). Primeros centros proyectados aproximadamente `(-0,366; 0,5; 25,177)`, `(-0,379; 0,5; 25,153)` y `(-0,368; 0,5; 25,174)`. Estos son candidatos de predicción, antes del retardo normal. **No son corridas nuevas**: cambiar la pose del operador puede cambiar la navegación de S1.
+
+**Pruebas EditMode entregadas, compiladas pero pendientes de ejecutar por Claude:**
+
+- La escena serializada aporta caja sin recolocar, masa, tamaño, radio de S1, ChaseSpeed y AbilityData. La prueba de intercepción usa S1 en x=0, z=26,7 y 3,8 m/s; comprueba margen de 0,30 m a velocidades de caja 4/5/6/7/8 m/s y retardos de 0,30/0,32 s. Comprueba el barrido de volumen completo sin estáticos, visibilidad con ambos ojos, cliente proxy y acceso con ambas cápsulas. El muro al sur sigue siendo control negativo.
+- Dos casos adicionales, a 50/64 Hz, aplican el **Push de producción** mediante `AbilityService` a la caja serializada y simulan su movimiento con suelo y fricción en PhysX. Buscan el corredor con margen dentro de 0,25 s y exigen momento proyectado suficiente según `SentinelData.ImpactMinMomentum`. S1 se representa solo mediante su posición prevista para esta medición; no se altera su IA. Esta prueba detecta si la ventana cinemática resulta insuficiente al incluir la pérdida de velocidad. No demuestra por sí sola una neutralización real ni reemplaza la corrida continua.
+
+Arneses y respuestas de compilación: `Temp/F5-fix9c-verify/` (ignorado). No se ha ejecutado Unity, ninguna build ni una partida nueva.
+
+## Fiabilidad del encuentro y propuesta concreta
+
+Existe una ventana **cinemática** con movimiento y puntería normales; ya no depende de que S1 rodee la caja por el oeste. La ventana calculada con margen es estrecha: aproximadamente **0,10 s** de snapshots elegibles por rol. No permite certificar todavía una ventana fiable para una persona. El contacto requiere llegar antes de perder momento sobre el suelo; el tiro diagonal y los cambios de rumbo de la persecución mantienen este encuentro como **marginal para diseño**, incluso si el arnés consigue un éxito.
+
+Si la prueba física no mantiene el momento o las corridas reales no reproducen una ventana estable, la propuesta concreta para Claude es mover **solo la caja C3 de catálogo 0,75 m hacia el carril de S1**, de `(-1; 0,5; 24)` a **`(-0,25; 0,5; 24)`**, sin cambiar tamaño, impulso, masa ni umbrales. Un tiro al norte quedaría a 0,25 m del carril, dejando 0,70 m de solape geométrico nominal, superior al margen pedido de 0,30 m. Revisar en Editor la pose de tiro y la ruta cooperativa con la caja desplazada y repetir ambas soluciones, empuje y gravedad. **Es una propuesta, no un cambio aplicado ni una garantía física.**
+
+## Entrega a Claude
+
+Archivos modificados: `Assets/01_Scripts/Contracts/EquivalenceContinuousRoute.cs`, `Assets/01_Scripts/QA/EquivalenceWorld.cs`, `Assets/Tests/EditMode/EquivalenceContinuousRouteTests.cs`, `Assets/Tests/EditMode/EquivalenceRouteSceneTests.cs` y este análisis. No hay scripts nuevos, GUID nuevos ni componentes que conectar.
+
+Ejecutar EditMode, en particular `ContinuousS1ObservedChaseInterceptSweepsSerializedStaticsAndSeesProxyBox` y `SerializedCrateNormalPushReachesObservedChaseBeforeLosingImpactMomentum`. Después repetir T1 continuo Offline, Host y Cliente operador; exigir disparo aceptado de C3 de catálogo, `neutralized_cause=Impact` de S1, ningún derribo y victoria. Forzar ausencia de ventana para observar `impacto_no_disponible` antes de captura. Si falla momento/estabilidad, registrar encuentro marginal y valorar la propuesta anterior. No se han tocado escenas, assets, `.meta`, balance, `-Teleport`, tolerancias del comparador ni `Builds/`.
+
+---
+
+## Histórico: F5-fix9b — T1 continuo: lanzamiento, cliente y abortos
 
 Base: `e52f871`, rama `codex/F5-fix9-continuo`. Estado: **En revisión — No verificado en Unity**. Sin cambios de escena, balance, tolerancias del comparador, `-Teleport` ni `Builds/`. Sin commit.
 

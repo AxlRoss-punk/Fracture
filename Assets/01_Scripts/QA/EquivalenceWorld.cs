@@ -492,6 +492,18 @@ namespace Fracture.QA
             if (!_routes.TryGetValue(actorKey, out var route))
                 _routes[actorKey] = route = new EquivalenceContinuousRoute();
             Vector3 feet = Feet(player);
+            if (leg.Name == "C2_impacto" && source.Outcome.Stage != leg.Name)
+            {
+                var threat = _targets["S1"];
+                ObserveSentinel(threat, out var position, out var forward);
+                var state = ContinuousState("S1");
+                if (EquivalenceContinuousRoute.ImpactUnavailable(position, ContinuousVelocity(threat, forward, state), state,
+                    feet, threat.GetComponent<SentinelController>().Data.CatchDistance, (float)source.ShotDelay, step.DeltaTime))
+                {
+                    source.Fail("impacto_no_disponible:" + leg.Name);
+                    return;
+                }
+            }
             if (leg.Name == "C2_impacto" && !source.Departed)
             {
                 ObserveSentinel(_targets["S1"], out var position, out var forward);
@@ -553,10 +565,17 @@ namespace Fracture.QA
             return Authority || !net ? target.GetComponent<SentinelController>().State : (SentinelState)net.State;
         }
 
+        private Vector3 ContinuousVelocity(Transform threat, Vector3 forward, SentinelState state)
+        {
+            var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            var data = threat.GetComponent<SentinelController>().Data;
+            return Authority && agent && agent.isActiveAndEnabled && agent.isOnNavMesh
+                ? agent.velocity : forward * (state == SentinelState.Chase ? data.ChaseSpeed : data.PatrolSpeed);
+        }
+
         private bool ContinuousImpactReady(EquivalenceSequence.Leg leg, Vector3 feet, Transform player, float lead)
         {
             Transform threat = _targets[leg.Name == "C3" ? "S2" : "S1"];
-            var sentinel = threat.GetComponent<SentinelController>();
             ObserveSentinel(threat, out var position, out var forward);
             SentinelState state = ContinuousState(leg.Name == "C3" ? "S2" : "S1");
             // La aproximación se hace con S1 alejándose; el disparo espera su persecución
@@ -572,9 +591,7 @@ namespace Fracture.QA
             var obstacle = EquivalenceShotGeometry.ObservedBounds(threat.GetComponentInChildren<Collider>());
             if (!_push || !_push.IsValid || body.linearVelocity.sqrMagnitude > .01f
                 || box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) return false;
-            var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
-            Vector3 velocity = Authority && agent && agent.isActiveAndEnabled && agent.isOnNavMesh
-                ? agent.velocity : forward * (state == SentinelState.Chase ? sentinel.Data.ChaseSpeed : sentinel.Data.PatrolSpeed);
+            Vector3 velocity = ContinuousVelocity(threat, forward, state);
             float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
             // Las cajas proxy tienen detectCollisions=false: observar su OBB sin activarlas.
@@ -583,7 +600,8 @@ namespace Fracture.QA
             if (!EquivalenceShotGeometry.Visible(eye, _push.Range, boxCollider, _bodyBoxes, aim)) return false;
             if (!EquivalenceContinuousRoute.TryIntercept(position, velocity, state, box.center, feet,
                 Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed), corridor, lead,
-                leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f, out var end, aim)) return false;
+                leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f, out var end, aim,
+                leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactContactMargin : 0)) return false;
             return EquivalenceShotGeometry.ClearSweep(box, end,
                 _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds));
         }
