@@ -13,6 +13,22 @@ namespace Fracture.QA
         // Es una ventana del guion QA, no un cambio de fuerza, fricción ni umbral del Centinela.
         public const float ImpactFlightLimit = .25f;
         public const float ImpactContactMargin = .3f;
+        // C3 parte a 2,5 m de S2: un solo impulso llega tras perder momento sobre el suelo.
+        // Preparar la caja y renovar el empuje tras la recarga, sin cambiar datos de juego.
+        public const int C3PushCount = 2;
+
+        /// <summary>Preparar C3 antes del cruce, por fase observada, no por reloj absoluto.
+        /// La caja alcanza el costado de S2 y queda próxima para el segundo empuje.
+        /// Si se llega tarde (caso cliente fix9e), esperar la siguiente vuelta completa.</summary>
+        public static bool C3PreparationWindow(Vector3 sentinel, Vector3 velocity, Vector3 box, float lead)
+        {
+            velocity.y = 0;
+            if (!float.IsFinite(velocity.sqrMagnitude + sentinel.x + sentinel.z + box.x + box.z + lead)
+                || velocity.sqrMagnitude < .01f || lead < 0) return false;
+            Vector3 offset = sentinel + velocity * lead - box; offset.y = 0;
+            float along = Vector3.Dot(offset, velocity.normalized);
+            return along >= -1.7f && along <= -1.55f;
+        }
         // Once llegadas, aproximación a S1 y tiro a S2. No es tiempo de balance.
         public const double ExtraBudget = 11 * TravelLimit + EquivalenceSequence.SentinelWaitLimit + 21;
         private int _stage = -1, _waypoint;

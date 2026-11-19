@@ -282,6 +282,7 @@ namespace Fracture.QA
         public bool Navigating => StageBlocked && _gatePhase == "arrival" && _gateState == "waiting";
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
+        public bool PreparationShot { get; private set; }
         public string Failure { get; private set; }
         public EquivalenceContinuousOutcome Outcome { get; } = new EquivalenceContinuousOutcome();
         public int Index { get; private set; }
@@ -303,6 +304,14 @@ namespace Fracture.QA
             Scenario = scenario; Legs = scenario == "Quieto"
                 ? new[] { new EquivalenceSequence.Leg("observador", quietSeconds, new Vector3(2, 0, 3)) }
                 : EquivalenceSequence.Plan(scenario);
+            if (Continuous)
+                for (int i = 0; i < Legs.Length; ++i)
+                {
+                    var leg = Legs[i];
+                    if (leg.Name == "C3")
+                        Legs[i] = new EquivalenceSequence.Leg(leg.Name, leg.Seconds, leg.Feet, leg.Target,
+                            leg.Ability, leg.Fire, leg.Interact, leg.Retry, leg.Jump, EquivalenceContinuousRoute.C3PushCount);
+                }
             foreach (var leg in Legs) _duration += leg.Seconds;
         }
 
@@ -389,9 +398,14 @@ namespace Fracture.QA
             double begin = Clock(step);
             var leg = Legs[Index];
             bool fire = false;
+            PreparationShot = false;
             if (Failure == null && !Finished && !StageBlocked && leg.Fire)
                 for (int pulse = 0; pulse < leg.Pulses; ++pulse)
-                    fire |= EquivalenceSequence.Crossed(_previous, Time, begin + ShotDelay + pulse * .8);
+                    if (EquivalenceSequence.Crossed(_previous, Time, begin + ShotDelay + pulse * .8))
+                    {
+                        fire = true;
+                        PreparationShot = Continuous && leg.Name == "C3" && pulse == 0;
+                    }
             bool jump = !Continuous && Failure == null && !Finished && !StageBlocked && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
             if (fire) ++_shots;
             if (jump) ++_jumps;

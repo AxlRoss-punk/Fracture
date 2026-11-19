@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Fracture.Contracts;
 using Fracture.QA;
 using NUnit.Framework;
@@ -101,6 +101,162 @@ namespace Fracture.Tests.EditMode
             Assert.That(aim.y, Is.EqualTo(bounds.center.y));
             Assert.That(EquivalenceContinuousRoute.AimPoint("C3", bounds), Is.EqualTo(bounds.center));
         }
+
+        [TestCase(-2.4107489585876465f, true)] // Offline, 3519 antes de ready=3520
+        [TestCase(-2.4329242706298828f, true)] // Host, 4482 antes de ready=4483
+        [TestCase(-1.7910995483398438f, false)] // Cliente, 4505 antes de ready=4506
+        public void C3FrozenReleaseRequiresPreparationPhaseAndRejectsLateClient(float x, bool expected)
+        {
+            // fix9e: S2 cruza z=47 a 2,5 m/s. El cliente abrió tarde desde su primer snapshot.
+            // Datos congelados de las tres capturas citadas en la delegación de fix9f.
+            var box = new Vector3(0, .5f, 44.5f);
+            var feet = new Vector3(-.0003958446f, .05f, 40.9637756f);
+            var position = new Vector3(x, .083333969f, 47);
+            var velocity = Vector3.right * 2.5f;
+            if (!expected)
+                Assert.That(EquivalenceContinuousRoute.CheckIntercept(position, velocity, SentinelState.Patrol,
+                    box, feet, 8, .95f, .3f, 1.25f).Reason, Is.EqualTo("ready"),
+                    "El filtro viejo aceptaba la llegada tardía del cliente.");
+            Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box, .3f), Is.EqualTo(expected));
+            Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, Vector3.zero, box, .3f), Is.False);
+            // Simetría del cruce: el signo del mundo no es un reloj ni una identidad de rol.
+            position.x = -position.x; velocity.x = -velocity.x;
+            Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box, .3f), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void C3FrozenFloorFlightLosesNeutralizingMomentumBeforeDeflection()
+        {
+            // c3_stage_extract.csv, SHA-256 6641089E8FEB54BDEDEA736C6AE55724D7844FA4C67704ACF4943BDD7E37C27B.
+            // Offline 3550 (antes del desvío al este) -> 3551 (después). No sumar velocidad angular:
+            // SentinelController usa Collision.relativeVelocity, que es velocidad lineal.
+            Vector3 before = new Vector3(-.0460282601f, .6868622303f, 3.644122839f);
+            Vector3 after = new Vector3(1.450747609f, .810870707f, .634003878f);
+            Assert.That(10 * before.magnitude, Is.LessThan(40), "Ni la mejor normal alcanzaría 40 kg·m/s.");
+            Assert.That(10 * after.magnitude, Is.LessThan(40));
+            // Retrasar ~15 ticks alinea S2, pero el mismo vuelo sobre suelo no recupera el momento.
+            var at3546 = new Vector3(-.0613221005f, 1.442331553f, 3.679069042f);
+            Assert.That(10 * at3546.magnitude, Is.LessThan(40));
+            // En 3545 aún hay 4,05 m/s longitudinales, pero ni la caja inclinada llega al
+            // plano sur de la cápsula (47 - 0,45). Alinear x no acorta esta separación en z.
+            var rotation3545 = new Quaternion(.1392512918f, -.0010835935f, .0004177289f, .9902563691f);
+            float extentZ = .5f * (Mathf.Abs((rotation3545 * Vector3.right).z)
+                + Mathf.Abs((rotation3545 * Vector3.up).z) + Mathf.Abs((rotation3545 * Vector3.forward).z));
+            Assert.That(45.701763153f + extentZ, Is.LessThan(47 - .45f - .02f));
+        }
+
+        [TestCase(.019999992102384567f), TestCase(1f / 64)]
+        public void C3TwoNormalPushesAreQuantizedOnceAndOnlyFinalShotStartsOutcome(float dt)
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(22);
+            source.ObserveArrival(new SimulationStep(0, dt, 0), true);
+            source.ObserveArrival(new SimulationStep(1, dt, dt), true);
+            source.ObserveRouteWindow(new SimulationStep(1, dt, dt), false, 21);
+            source.Sample(new SimulationStep(1, dt, dt));
+            source.ObserveRouteWindow(new SimulationStep(2, dt, 2 * dt), true, 21);
+            Vector3 box = new Vector3(0, .5f, 44.5f), feet = new Vector3(0, .05f, 40.9637756f);
+            int shots = 0; double preparationAt = 0, finalAt = 0;
+            for (int tick = 2; tick * dt < 1.6; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                var frame = source.Sample(step);
+                Assert.That(source.Sample(step), Is.EqualTo(frame), "OnInput/BeforeTick no duplican flancos.");
+                if (frame.AbilityPressed)
+                {
+                    ++shots;
+                    if (source.PreparationShot) preparationAt = step.Time;
+                    else { finalAt = step.Time; source.Outcome.Begin("C3", step.Time, box, feet); }
+                }
+                Assert.That(source.Outcome.Observe(step.Time, false, false, box), Is.Null,
+                    "La preparación no es todavía el intento final; no ampliar los límites de Outcome.");
+            }
+            Assert.That(shots, Is.EqualTo(2));
+            Assert.That(finalAt - preparationAt, Is.InRange(.8 - dt, .8 + dt));
+            Assert.That(finalAt - preparationAt, Is.GreaterThan(.6), "Respetar cooldown normal, incluso a 50/64 Hz.");
+            Assert.That(source.Outcome.Observe(finalAt + .51, false, false, box), Is.EqualTo("impacto_fallido:C3"));
+            // El catálogo con Teleport conserva un solo tiro y FireAt=1,2; los demás guiones también.
+            var teleport = new EquivalenceInputSequence("T1");
+            var c3 = Array.Find(teleport.Legs, l => l.Name == "C3");
+            Assert.That(c3.Pulses, Is.EqualTo(1));
+            Assert.That(c3.FireAt, Is.EqualTo(1.2).Within(1e-7));
+        }
+
+        [Test]
+        public void C3FrozenOfflineFlightReproducesOldAbortAndSubmitsFinalPushAt3575()
+        {
+            const float dt = .019999992102384567f;
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(22.019991304725409); // logical_t de route_window ready=3520
+            var oldOutcome = new EquivalenceContinuousOutcome();
+            Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f);
+            int shots = 0, preparation = -1, final = -1, oldAbort = -1;
+            for (int tick = 3520; tick <= 3575; ++tick)
+            {
+                int index = Math.Min(Math.Max(tick - 3535, 0), C3OfflineFlight.GetLength(0) - 1);
+                Vector3 box = new Vector3(C3OfflineFlight[index, 0], C3OfflineFlight[index, 1], C3OfflineFlight[index, 2]);
+                var step = new SimulationStep((ulong)tick, dt, (tick - 3520) * (double)dt);
+                var frame = source.Sample(step);
+                if (frame.AbilityPressed)
+                {
+                    ++shots;
+                    if (source.PreparationShot)
+                    { preparation = tick; oldOutcome.Begin("C3", step.Time, box, feet); }
+                    else { final = tick; source.Outcome.Begin("C3", step.Time, box, feet); }
+                }
+                if (oldAbort < 0 && oldOutcome.Observe(step.Time, false, false, box) != null) oldAbort = tick;
+                Assert.That(source.Outcome.Observe(step.Time, false, false, box), Is.Null);
+            }
+            Assert.That(shots, Is.EqualTo(2));
+            Assert.That(preparation, Is.EqualTo(3535));
+            Assert.That(final, Is.EqualTo(3575));
+            Assert.That(oldAbort, Is.EqualTo(3575), "Reproducir el aborto con las poses congeladas y el guard original.");
+            Assert.That(source.Outcome.Active, Is.True, "Aún debe demostrar S2 neutralizado tras el segundo empuje.");
+        }
+
+        // fix9e Offline, C1 del catálogo (lógica C3), poses 3535..3574, sin datos externos.
+        private static readonly float[,] C3OfflineFlight = {
+            { -2.7226079168940487E-08f, 0.5f, 44.5f }, // 3535
+            { -0.00090215442469343543f, 0.50169610977172852f, 44.653255462646484f }, // 3536
+            { -0.0016119724605232477f, 0.50315284729003906f, 44.802089691162109f }, // 3537
+            { -0.0028099371120333672f, 0.50686049461364746f, 44.943511962890625f }, // 3538
+            { -0.0045295343734323978f, 0.51343560218811035f, 45.076778411865234f }, // 3539
+            { -0.0056921043433248997f, 0.52278667688369751f, 45.202011108398438f }, // 3540
+            { -0.0067376657389104366f, 0.53476512432098389f, 45.319381713867188f }, // 3541
+            { -0.0078591369092464447f, 0.54960602521896362f, 45.428607940673828f }, // 3542
+            { -0.0091561917215585709f, 0.56781607866287231f, 45.529079437255859f }, // 3543
+            { -0.010597703047096729f, 0.58992594480514526f, 45.620162963867188f }, // 3544
+            { -0.012044734321534634f, 0.61601263284683228f, 45.701763153076172f }, // 3545
+            { -0.013287629000842571f, 0.64451700448989868f, 45.7757568359375f }, // 3546
+            { -0.014192976988852024f, 0.67024219036102295f, 45.848381042480469f }, // 3547
+            { -0.015113541856408119f, 0.69182741641998291f, 45.9212646484375f }, // 3548
+            { -0.016034107655286789f, 0.7094886302947998f, 45.994148254394531f }, // 3549
+            { -0.016954671591520309f, 0.72322589159011841f, 46.067031860351563f }, // 3550
+            { 0.021173212677240372f, 0.73899513483047485f, 46.070972442626953f }, // 3551
+            { 0.072590835392475128f, 0.75077348947525024f, 46.057327270507813f }, // 3552
+            { 0.12293864786624908f, 0.75953656435012817f, 46.045146942138672f }, // 3553
+            { 0.17102748155593872f, 0.76515954732894897f, 46.035953521728516f }, // 3554
+            { 0.21473746001720428f, 0.76935619115829468f, 46.029979705810547f }, // 3555
+            { 0.25190389156341553f, 0.77883440256118774f, 46.026508331298828f }, // 3556
+            { 0.28339913487434387f, 0.78785336017608643f, 46.027610778808594f }, // 3557
+            { 0.30700302124023438f, 0.80086654424667358f, 46.033348083496094f }, // 3558
+            { 0.32653129100799561f, 0.81287300586700439f, 46.043380737304688f }, // 3559
+            { 0.34626391530036926f, 0.82089442014694214f, 46.053642272949219f }, // 3560
+            { 0.3664909303188324f, 0.82578426599502563f, 46.063282012939453f }, // 3561
+            { 0.38973847031593323f, 0.82844340801239014f, 46.070392608642578f }, // 3562
+            { 0.41833847761154175f, 0.83095413446426392f, 46.072349548339844f }, // 3563
+            { 0.44912829995155334f, 0.83347684144973755f, 46.070941925048828f }, // 3564
+            { 0.48182037472724915f, 0.83587169647216797f, 46.06646728515625f }, // 3565
+            { 0.5158618688583374f, 0.83824759721755981f, 46.059391021728516f }, // 3566
+            { 0.55084407329559326f, 0.84054011106491089f, 46.050083160400391f }, // 3567
+            { 0.58646249771118164f, 0.84268569946289063f, 46.038795471191406f }, // 3568
+            { 0.62228751182556152f, 0.84458291530609131f, 46.026115417480469f }, // 3569
+            { 0.65849828720092773f, 0.8457489013671875f, 46.011672973632813f }, // 3570
+            { 0.69430118799209595f, 0.84551787376403809f, 45.997245788574219f }, // 3571
+            { 0.72937959432601929f, 0.84413337707519531f, 45.984119415283203f }, // 3572
+            { 0.76354455947875977f, 0.84152406454086304f, 45.972969055175781f }, // 3573
+            { 0.79669725894927979f, 0.83758550882339478f, 45.964454650878906f }, // 3574
+        };
 
         // Equivalente puro de la parte geométrica de ContinuousImpactReady: la caja medida
         // está quieta, tiene altura de contacto y el impulso observado es 80 N*s / 10 kg.

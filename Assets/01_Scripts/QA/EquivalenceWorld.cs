@@ -320,6 +320,7 @@ namespace Fracture.QA
                 _impactShots.Remove(actorKey);
                 _impactBoxes.Remove(actorKey);
                 _impactRetired.Remove(actorKey);
+                _impactCheckReasons.Remove(actorKey);
                 _emit("stage", remote ? "peer" : "local", leg.Name, source.Index.ToString(), player.position,
                     source.Scenario + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
                     + ";source_tick=" + step.Tick);
@@ -607,6 +608,8 @@ namespace Fracture.QA
             else if (box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) reason = "height";
             else if (!EquivalenceShotGeometry.Visible(eye, _push.Range, boxCollider, _bodyBoxes, out var hiddenBy, aim))
             { reason = "visible"; blocker = hiddenBy ? hiddenBy.name : "range_or_ray"; }
+            else if (leg.Name == "C3" && !EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box.center, lead))
+                reason = "preparation_phase";
             else if (check.Reason != "ready") reason = check.Reason;
             else
             {
@@ -615,7 +618,7 @@ namespace Fracture.QA
                 { reason = "sweep"; blocker = colliders[blocked].name; }
             }
             if (failure != null) reason = failure;
-            if (leg.Name == "C2_impacto" && (!_impactCheckReasons.TryGetValue(actorKey, out string previous) || previous != reason))
+            if (!_impactCheckReasons.TryGetValue(actorKey, out string previous) || previous != reason)
             {
                 _impactCheckReasons[actorKey] = reason;
                 _emit("impact_check", actor, leg.Name, reason, position,
@@ -623,8 +626,8 @@ namespace Fracture.QA
                     + ";allowed=" + EquivalenceCsv.N(check.Allowed) + ";flight=" + EquivalenceCsv.N(check.Flight)
                     + ";fraction=" + EquivalenceCsv.N(check.Fraction) + ";end=" + Vector(check.End)
                     + ";velocity=" + Vector(velocity) + ";speed=" + EquivalenceCsv.N(speed) + ";lead=" + EquivalenceCsv.N(lead)
-                    + ";corridor=" + EquivalenceCsv.N(corridor) + ";max_flight=" + EquivalenceCsv.N(EquivalenceContinuousRoute.ImpactFlightLimit)
-                    + ";contact_margin=" + EquivalenceCsv.N(EquivalenceContinuousRoute.ImpactContactMargin)
+                    + ";corridor=" + EquivalenceCsv.N(corridor) + ";max_flight=" + EquivalenceCsv.N(leg.Name == "C3" ? 1.25f : EquivalenceContinuousRoute.ImpactFlightLimit)
+                    + ";contact_margin=" + EquivalenceCsv.N(leg.Name == "C3" ? 0 : EquivalenceContinuousRoute.ImpactContactMargin)
                     + ";feet=" + Vector(feet) + ";eye=" + Vector(eye) + ";box=" + Vector(box.center) + ";aim=" + Vector(aim)
                     + ";body_velocity=" + Vector(body.linearVelocity) + ";state=" + state + ";blocker=" + blocker
                     + ";intercept_reason=" + check.Reason
@@ -639,6 +642,12 @@ namespace Fracture.QA
             var leg = source.Legs[source.Index];
             if (leg.Name != "C2_impacto" && leg.Name != "C3") return;
             var box = EquivalenceShotGeometry.BoxBounds(_targets[leg.Target].GetComponentInChildren<BoxCollider>());
+            if (source.PreparationShot)
+            {
+                _emit("impact_preparation", "local", leg.Name, "Push", box.center,
+                    "segundo_empuje_tras_recarga;source_tick=" + step.Tick);
+                return;
+            }
             source.Outcome.Begin(leg.Name, step.Time, box.center, Feet(Player), EquivalenceContinuousRoute.AimPoint(leg.Name, box));
         }
 
