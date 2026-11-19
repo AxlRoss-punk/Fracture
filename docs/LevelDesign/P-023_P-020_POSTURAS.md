@@ -28,7 +28,7 @@ Diseño de Codex: [F5-N2_DISENO.md](F5-N2_DISENO.md) y [F5-02_VIENTO_PROPUESTA.m
 | Regla | Claude (antes de leer a Codex) | Codex | Revisión de Claude |
 |---|---|---|---|
 | P-020 en N2 | Posponer si N2 cabe en 2 objetivos | N2 con A/B (First/Second) y la combinación exigida por la compuerta; P-020 para N3 | **Coinciden.** Esto resuelve la A8 a favor de posponerla; su propuesta de P-023 (colección antes de N2) queda superada por el diseño de N2 |
-| N2-R1 (nueva) | — | El receptor de N2 solo captura una pieza con carga opuesta **y gravedad alterada vigente en esa misma pieza**; sin ella no hay combinación obligatoria (una caja ligera bastaría) | Claude de acuerdo: es la forma mínima de garantizar la regla de D-036 sin un contador de poderes. Es configurable y está apagada en el banco |
+| N2-R1 (nueva) | — | El receptor de N2 solo captura una pieza con carga opuesta **y gravedad alterada vigente en esa misma pieza**; sin ella no hay combinación obligatoria (una caja ligera bastaría) | Claude de acuerdo: es la forma mínima de garantizar la regla de D-036 sin un contador de poderes. Es configurable y está apagada en el banco **Evidencia (Claude, Play en el Editor, 19-nov, montaje `12c620e`):** una carga − en M4 (25 kg), **sin gravedad**, lo deja capturado en H+ en ≈ 8 s y la compuerta se abre: sin N2-R1, la combinación no sería obligatoria. |
 | N2-E1 | — | Dos Centinelas reutilizados en N2 | De acuerdo (sin enemigos nuevos en la base) |
 | V-R1 Forma del viento | Habilidad sobre un objeto (patrón F5-MAG); zonas opcionales | Igual; zonas aplazadas | **Coinciden** |
 | V-R2 Teclas | La siguiente tecla libre | 5 + clic izquierdo, sin cancelación manual; solo en N3 y su banco | De acuerdo |
