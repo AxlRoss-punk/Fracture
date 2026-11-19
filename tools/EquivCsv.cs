@@ -40,7 +40,7 @@ namespace Fracture.EquivTool
         static readonly string[] Columns="schema,run,scenario,peer,role,scene,seq,epoch,t,tick,dt,type,event,actor,target,value,x,y,z,detail".Split(',');
         static readonly Regex Run=new Regex(@"^[\p{L}\p{Nd}_-]{1,80}$",RegexOptions.Compiled);
         static readonly Regex Boolean=new Regex(@"^(initial_)?(objective|victory|neutralized|downed|gravity)$",RegexOptions.Compiled|RegexOptions.IgnoreCase);
-        static readonly Regex Input=new Regex(@";fire=[01];jump=[01];E=[01];R=[01]$",RegexOptions.Compiled|RegexOptions.IgnoreCase);
+        static readonly Regex Input=new Regex(@";fire=[01];jump=[01];E=[01];R=[01](;button_fire=[01];ability_sequence=[0-9]+)?$",RegexOptions.Compiled|RegexOptions.IgnoreCase);
         static readonly Regex Duration=new Regex(@"duration=([0-9.Ee+-]+)",RegexOptions.Compiled|RegexOptions.IgnoreCase);
         static readonly Regex Focus=new Regex(@"(^|;)focus=1(;|$)",RegexOptions.Compiled|RegexOptions.IgnoreCase);
         static readonly Dictionary<string,double> Durations=new Dictionary<string,double> {
