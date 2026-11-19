@@ -29,6 +29,27 @@ namespace Fracture.QA
             float along = Vector3.Dot(offset, velocity.normalized);
             return along >= -1.7f && along <= -1.55f;
         }
+
+        /// <summary>C3 prepara un vuelo de dos pulsos: el primero NO tiene que interceptar a S2.
+        /// Conserva la fase de preparación y barre hasta el plano de cruce, incluyendo el segundo
+        /// impulso. CheckIntercept exige que un único impulso contacte a velocidad plena Y media;
+        /// intersectar ese filtro con esta fase dejaba solo unos 8 cm de ventana en la build Host.</summary>
+        public static ImpactCheck CheckC3Preparation(Vector3 sentinel, Vector3 velocity, Vector3 box, Vector3 feet, float lead)
+        {
+            float distance = Horizontal(sentinel - feet);
+            if (!float.IsFinite(sentinel.x + sentinel.y + sentinel.z + velocity.x + velocity.y + velocity.z
+                + box.x + box.y + box.z + feet.x + feet.y + feet.z + lead))
+                return new ImpactCheck("invalid_data", distance, box);
+            Vector3 ray = box - feet; ray.y = 0;
+            if (!float.IsFinite(ray.sqrMagnitude) || ray.sqrMagnitude < .001f || ray.magnitude > 8)
+                return new ImpactCheck("aim", distance, box);
+            if (distance < 3) return new ImpactCheck("distance", distance, box);
+            if (!C3PreparationWindow(sentinel, velocity, box, lead))
+                return new ImpactCheck("preparation_phase", distance, box);
+            ray.Normalize();
+            Vector3 crossing = sentinel + velocity * lead - box; crossing.y = 0;
+            return new ImpactCheck("ready", distance, box + ray * Mathf.Max(0, Vector3.Dot(crossing, ray)));
+        }
         // Once llegadas, aproximación a S1 y tiro a S2. No es tiempo de balance.
         public const double ExtraBudget = 11 * TravelLimit + EquivalenceSequence.SentinelWaitLimit + 21;
         private int _stage = -1, _waypoint;

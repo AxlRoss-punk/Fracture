@@ -491,6 +491,7 @@ namespace Fracture.QA
             EquivalenceSequence.Leg leg, Transform player, int actorKey, string actor)
         {
             if (source.Failure != null) { source.Move = Vector2.zero; return; }
+            if (_push && _push.IsValid) source.ConfigureContinuousPush(_push.Cooldown);
             if (!_routes.TryGetValue(actorKey, out var route))
                 _routes[actorKey] = route = new EquivalenceContinuousRoute();
             Vector3 feet = Feet(player);
@@ -595,7 +596,9 @@ namespace Fracture.QA
             // Las cajas proxy tienen detectCollisions=false: observar su OBB sin activarlas.
             // Muros y otras cajas siguen ocluyendo; la habilidad real se valida siempre en el host.
             Vector3 aim = EquivalenceContinuousRoute.AimPoint(leg.Name, box);
-            var check = EquivalenceContinuousRoute.CheckIntercept(position, velocity, state, box.center, feet,
+            var check = leg.Name == "C3"
+                ? EquivalenceContinuousRoute.CheckC3Preparation(position, velocity, box.center, feet, lead)
+                : EquivalenceContinuousRoute.CheckIntercept(position, velocity, state, box.center, feet,
                 speed, corridor, lead, leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f,
                 aim, leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactContactMargin : 0);
             string reason = "ready", blocker = "";
@@ -608,8 +611,6 @@ namespace Fracture.QA
             else if (box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) reason = "height";
             else if (!EquivalenceShotGeometry.Visible(eye, _push.Range, boxCollider, _bodyBoxes, out var hiddenBy, aim))
             { reason = "visible"; blocker = hiddenBy ? hiddenBy.name : "range_or_ray"; }
-            else if (leg.Name == "C3" && !EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box.center, lead))
-                reason = "preparation_phase";
             else if (check.Reason != "ready") reason = check.Reason;
             else
             {

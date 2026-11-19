@@ -289,6 +289,8 @@ namespace Fracture.QA
         public bool Finished => Time >= _duration;
         private readonly double _duration;
         private double _epoch = double.NaN, _offset, _previous = -1;
+        private double _c3PreparationAt = double.NaN, _continuousPushCooldown = double.NaN;
+        private bool _c3FinalSubmitted;
         private ulong _tick, _jumps, _shots;
         private bool _sampled;
         private int _gateIndex = -1;
@@ -321,6 +323,15 @@ namespace Fracture.QA
             _offset = seconds; _epoch = double.NaN; _sampled = false; _previous = seconds;
             _waitingAt = double.NaN; _completedDelay = _epochDelay = _delay;
             _gateIndex = _arrivedIndex = _departedIndex = -1; _gateState = _gatePhase = Failure = null;
+            _c3PreparationAt = double.NaN;
+            _c3FinalSubmitted = false;
+        }
+
+        /// <summary>Datos del empuje normal, suministrados por la composición; no balance del guion QA.</summary>
+        public void ConfigureContinuousPush(float cooldown)
+        {
+            if (!float.IsFinite(cooldown) || cooldown < 0) throw new ArgumentOutOfRangeException(nameof(cooldown));
+            _continuousPushCooldown = cooldown;
         }
 
         public void ResumeAfterRestart()
@@ -401,10 +412,18 @@ namespace Fracture.QA
             PreparationShot = false;
             if (Failure == null && !Finished && !StageBlocked && leg.Fire)
                 for (int pulse = 0; pulse < leg.Pulses; ++pulse)
-                    if (EquivalenceSequence.Crossed(_previous, Time, begin + ShotDelay + pulse * .8))
+                    // C3: renovar en el primer tick con recarga cumplida desde el pulso REAL.
+                    // El plazo absoluto de 1,1 s llegaba después del desvío contra S2 a 64 Hz.
+                    // No usar Crossed/épsilon para adelantar el cooldown (AbilityService no lo usa).
+                    if (Continuous && leg.Name == "C3" && pulse == 1
+                        ? !_c3FinalSubmitted && !double.IsNaN(_c3PreparationAt)
+                            && step.Time >= _c3PreparationAt + _continuousPushCooldown
+                        : EquivalenceSequence.Crossed(_previous, Time, begin + ShotDelay + pulse * .8))
                     {
                         fire = true;
                         PreparationShot = Continuous && leg.Name == "C3" && pulse == 0;
+                        if (PreparationShot) _c3PreparationAt = step.Time;
+                        else if (Continuous && leg.Name == "C3") _c3FinalSubmitted = true;
                     }
             bool jump = !Continuous && Failure == null && !Finished && !StageBlocked && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
             if (fire) ++_shots;

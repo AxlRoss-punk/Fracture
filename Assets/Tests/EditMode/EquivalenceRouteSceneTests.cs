@@ -265,10 +265,12 @@ namespace Fracture.Tests.EditMode
             }
         }
 
-        [TestCase(.019999992102384567f, 0f)] // Offline
-        [TestCase(1f / 64, 0f)] // Host
-        [TestCase(1f / 64, .103f)] // Cliente: desfase observado entre snapshot y autoridad en fix9e
-        public void C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule(float dt, float snapshotAge)
+        [TestCase(.019999992102384567f, 0f, -2.4107489586f)] // Fixture original Offline
+        [TestCase(1f / 64, 0f, -2.4107489586f)] // Fixture original Host (fallaba en fix9f)
+        [TestCase(1f / 64, .103f, -2.4107489586f)] // Fixture original cliente, con desfase fix9e
+        [TestCase(.019999992102384567f, 0f, -2.3605744839f)] // Apertura real Offline fix9f, tick 3520
+        [TestCase(1f / 64, 0f, -2.4328911304f)] // Apertura Host fix9g sobre captura fix9f, tick 5561
+        public void C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule(float dt, float snapshotAge, float releaseX)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             var previousMode = UnityEngine.Physics.simulationMode;
@@ -301,7 +303,11 @@ namespace Fracture.Tests.EditMode
                 UnityEngine.Physics.SyncTransforms();
                 // Z3_Paso_A/C terminan en x=-0,8/+0,8 y z=44,8; B empieza en z=48,75.
                 // El frenado observado en z=46,07 no se explica por un sólido estático frontal.
-                Assert.That(EquivalenceShotGeometry.ClearSweep(box, new Vector3(0, .5f, 46.3f),
+                Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f), eye = feet + Vector3.up * 1.68f;
+                var preparation = EquivalenceContinuousRoute.CheckC3Preparation(new Vector3(releaseX, .083333969f, 47),
+                    Vector3.right * data.PatrolSpeed, box.center, feet, .3f);
+                Assert.That(preparation.Reason, Is.EqualTo("ready"));
+                Assert.That(EquivalenceShotGeometry.ClearSweep(box, preparation.End,
                     statics.Select(c => c.bounds), out int blocked), Is.True,
                     blocked >= 0 ? statics[blocked].name : "Barrido C3");
                 registry.Register(body);
@@ -311,14 +317,14 @@ namespace Fracture.Tests.EditMode
                 serializedWorld.ApplyModifiedPropertiesWithoutUndo(); world.Initialize(registry);
                 var service = new AbilityService(new PlayerId(1), world, push);
                 var source = new EquivalenceInputSequence("T1", continuous: true); source.ResumeAt(22);
+                source.ConfigureContinuousPush(push.Cooldown);
                 source.ObserveArrival(new SimulationStep(0, dt, 0), true);
                 source.ObserveArrival(new SimulationStep(1, dt, dt), true);
                 source.ObserveRouteWindow(new SimulationStep(1, dt, dt), false, 21);
                 source.ObserveRouteWindow(new SimulationStep(2, dt, 2 * dt), true, 21);
-                // Release Offline 3519: x=-2,410749. Se conserva fase, velocidad, suelo y caja,
-                // con el retraso adicional medido para el operador cliente (sin callbacks de EditMode).
-                Vector3 release = new Vector3(-2.4107489586f + data.PatrolSpeed * snapshotAge, .083333969f, 47);
-                Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f), eye = feet + Vector3.up * 1.68f;
+                // Conservar también las tres fixtures originales; el desfase del cliente desplaza
+                // solo la autoridad, no la pose observada que abrió su ventana de preparación.
+                Vector3 release = new Vector3(releaseX + data.PatrolSpeed * snapshotAge, .083333969f, 47);
                 int shots = 0; bool impact = false;
                 for (int tick = 2; tick * dt <= 2; ++tick)
                 {
@@ -346,13 +352,16 @@ namespace Fracture.Tests.EditMode
                         targetCollider, targetPosition + Vector3.right * (data.PatrolSpeed * dt), targetBody.rotation,
                         out var separation, out _))
                     {
-                        float normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(rb.linearVelocity, -separation,
-                            targetPosition - rb.position, Vector3.zero);
+                        Vector3 targetVelocity = Vector3.right * data.PatrolSpeed;
+                        float normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(rb.linearVelocity - targetVelocity, -separation,
+                            targetPosition - rb.position, targetVelocity);
                         impact = SentinelImpactRules.IsNeutralizingImpact(rb.mass, normalSpeed, data);
                     }
                     UnityEngine.Physics.Simulate(dt);
                     Assert.That(source.Outcome.Observe(step.Time, false, impact,
-                        EquivalenceShotGeometry.BoxBounds(collider).center), Is.Null);
+                        EquivalenceShotGeometry.BoxBounds(collider).center), Is.Null,
+                        "tick=" + tick + ";shots=" + shots + ";box=" + rb.position.ToString("F6")
+                        + ";velocity=" + rb.linearVelocity.ToString("F6") + ";S2=" + targetPosition.ToString("F6"));
                     if (impact) break;
                 }
                 Assert.That(shots, Is.EqualTo(2), "El primer vuelo observado no basta para 40 kg·m/s.");
