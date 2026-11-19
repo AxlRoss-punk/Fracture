@@ -21,12 +21,15 @@ namespace Fracture.Networking.FusionAdapter
         private void Awake()
         {
             _gateway = GetComponent<FusionSessionGateway>();
+            if (FusionSessionGateway.Active != null && FusionSessionGateway.Active != _gateway)
+            { enabled = false; return; }
             _latency = GetComponent<NetLatencyReport>();
             _gateway.SessionStateChanged += OnStateChanged;
         }
 
         private System.Collections.IEnumerator Start()
         {
+            if (!enabled || (FusionSessionGateway.Active != null && FusionSessionGateway.Active != _gateway)) yield break;
             // La Sala de pruebas puede abrirse sin menú ni selector; comparte el mismo consumo único.
             SessionLaunch.QueueCommandLine(SessionLaunch.TakeCommandLineOnce());
             // Petición del menú principal (F4-01): crear o unirse a la sala elegida
@@ -43,16 +46,19 @@ namespace Fracture.Networking.FusionAdapter
             // F3-08d: menú/selector ya consumieron QA. Nunca reinterpretar argumentos persistentes al reentrar.
         }
 
+        public void ReturnToMenu() => BackToMenu();
         private async void BackToMenu()
         {
             if (_returningToMenu) return;
             _returningToMenu = true;
             SessionLaunch.Set(SessionRole.None, null);
+            CampaignLaunch.Clear();
             await _gateway.RequestLeaveAsync(); // incluye Joining y Closing, incluso si otro flujo inició el cierre
             await Awaitable.NextFrameAsync(); // deja concluir Destroy del runner y ConnectionHandler antes del menú
             if (this == null) return;
             NetWorldReport.ReportCleanup();
             UnityEngine.SceneManagement.SceneManager.LoadScene("Menu_Principal");
+            _gateway.DestroySessionRoot();
         }
 
         private void OnDestroy()
@@ -63,10 +69,13 @@ namespace Fracture.Networking.FusionAdapter
         private void OnStateChanged(SessionSnapshot s)
         {
             // D-014 (R-01 de la revisión de Codex): si el host se va o se pierde la conexión, volver al menú con aviso.
-            if (s.State == SessionState.Inactive && (s.LastReason == SessionEndReason.HostLeft || s.LastReason == SessionEndReason.ConnectionLost))
+            if (s.State == SessionState.Inactive && s.LastReason != SessionEndReason.None && s.LastReason != SessionEndReason.Cancelled)
             {
-                SessionLaunch.SetNotice(s.LastReason == SessionEndReason.HostLeft
-                    ? "El host salió de la sala. Has vuelto al menú." : "Se perdió la conexión con la sala. Has vuelto al menú.");
+                if (string.IsNullOrEmpty(SessionLaunch.Notice))
+                    SessionLaunch.SetNotice(s.LastReason == SessionEndReason.HostLeft
+                        ? "El host salió de la sala. Has vuelto al menú."
+                        : s.LastReason == SessionEndReason.IncompatibleVersion ? "Versión o catálogo incompatible con la sala."
+                        : "No se pudo mantener la conexión con la sala. Has vuelto al menú.");
                 Debug.Log("[Sesión] volviendo al menú: " + SessionLaunch.Notice);
                 BackToMenu();
                 return;

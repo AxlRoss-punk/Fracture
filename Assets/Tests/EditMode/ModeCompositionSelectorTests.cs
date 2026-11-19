@@ -146,6 +146,22 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void LiveSessionSelectsNetworkAfterTheMenuRequestWasConsumed()
+        {
+            Guid owner = Guid.NewGuid();
+            Assert.That(NetworkSessionContext.TryAcquire(owner), Is.True);
+            try { Awake(); AssertOnly(CompositionMode.Network); Assert.That(SessionLaunch.HasPending, Is.False); }
+            finally { NetworkSessionContext.Release(owner); }
+        }
+        [Test]
+        public void ClosedSessionAllowsOfflineAgainInTheSameProcess()
+        {
+            Guid owner = Guid.NewGuid(); NetworkSessionContext.TryAcquire(owner);
+            NetworkSessionContext.Release(owner);
+            Awake(); AssertOnly(CompositionMode.Offline);
+        }
+
+        [Test]
         public void SelectorRunsAfterCommonObjectsSoNavMeshExistsFirst()
             => Assert.That(SelectorType.GetCustomAttribute<DefaultExecutionOrder>().order, Is.EqualTo(32000));
     }

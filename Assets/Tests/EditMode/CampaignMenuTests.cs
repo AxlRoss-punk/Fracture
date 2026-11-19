@@ -135,5 +135,35 @@ namespace Fracture.Tests.EditMode
             CampaignLaunch.Clear();
             Assert.That(CampaignLaunch.TryConsume("fracture", LevelId.N1, out _), Is.False);
         }
+
+        [TestCase(false, LevelId.N1), TestCase(true, LevelId.N2)]
+        public void CooperativeHostUsesNewOrSavedLocalLevel(bool resume, LevelId target)
+        {
+            _controller.ConfigureCampaign(_data, LevelId.N2, true, loader: _loader);
+            Assert.That(_controller.TryHostCampaign("sala", resume), Is.True);
+            Assert.That(CampaignLaunch.Pending.Level, Is.EqualTo(target));
+            Assert.That(SessionLaunch.TryConsume(out var role, out var room), Is.True);
+            Assert.That(role, Is.EqualTo(SessionRole.Host)); Assert.That(room, Is.EqualTo("sala"));
+            Assert.That(_loader.LastPath, Is.EqualTo(resume ? CampaignTestObjects.N2Path : CampaignTestObjects.N1Path));
+        }
+        [Test]
+        public void CooperativeJoinIgnoresLocalProgressAndBootstrapsAtN1()
+        {
+            _controller.ConfigureCampaign(_data, LevelId.N3, true, loader: _loader);
+            Assert.That(_controller.TryJoinCampaign("sala"), Is.True);
+            Assert.That(SessionLaunch.PendingRole, Is.EqualTo(SessionRole.Client));
+            Assert.That(_loader.LastPath, Is.EqualTo(CampaignTestObjects.N1Path));
+            // Es un arranque, no una llegada ni una orden de nivel al host.
+            Assert.That(CampaignLaunch.Pending.Level, Is.EqualTo(LevelId.N1));
+        }
+        [Test]
+        public void FailedCooperativeBootstrapClearsBothLaunchContexts()
+        {
+            _controller.ConfigureCampaign(_data, LevelId.N2, true, loader: _loader);
+            Assert.That(_controller.TryHostCampaign("sala", true), Is.True);
+            _loader.Completions[0](false);
+            Assert.That(SessionLaunch.HasPending || CampaignLaunch.Pending.IsValid, Is.False);
+            Assert.That(_controller.TryJoinCampaign("sala"), Is.True);
+        }
     }
 }

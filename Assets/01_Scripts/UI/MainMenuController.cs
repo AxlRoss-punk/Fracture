@@ -22,7 +22,7 @@ namespace Fracture.UI
         private GameObject _mainPanel, _coopPanel;
         private TMP_InputField _roomField;
         private TMP_Text _coopMessage;
-        private Button _hostButton, _joinButton;
+        private Button _hostButton, _joinButton, _hostContinueButton;
         private Button _individualButton, _continueButton, _cooperativeButton;
         private TMP_Text _campaignMessage;
         private CampaignMenuPresentation _campaignMenu;
@@ -39,6 +39,8 @@ namespace Fracture.UI
 
         public bool TryStartNewCampaign() => _campaignMenu != null && _campaignMenu.TryStartNew();
         public bool TryContinueCampaign() => _campaignMenu != null && _campaignMenu.TryContinue();
+        public bool TryHostCampaign(string room, bool resume) => _campaignMenu != null && _campaignMenu.TryHost(room, resume);
+        public bool TryJoinCampaign(string room) => _campaignMenu != null && _campaignMenu.TryJoin(room);
 
         private static readonly Color Background = new Color(0.04f, 0.05f, 0.1f, 1f);
         private static readonly Color Panel = new Color(0.08f, 0.1f, 0.2f, 0.95f);
@@ -107,15 +109,18 @@ namespace Fracture.UI
                 _campaignMessage = NewText(_mainPanel.transform, "Progreso", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, -190), new Vector2(520, 90));
             NewText(_mainPanel.transform, "Pie", "Dispara al mundo, no al enemigo", 20, FontStyles.Italic, new Color(0.7f, 0.75f, 0.9f), new Vector2(0, campaign ? -275 : -205), new Vector2(480, 30));
 
-            _coopPanel = NewPanel(canvasGo.transform, "PanelCooperativo", new Vector2(620, 520));
+            _coopPanel = NewPanel(canvasGo.transform, "PanelCooperativo", new Vector2(620, campaign ? 650 : 520));
             NewText(_coopPanel.transform, "TituloCoop", "Cooperativo", 48, FontStyles.Bold, Accent, new Vector2(0, 205), new Vector2(560, 70));
             NewText(_coopPanel.transform, "EtiquetaSala", "Nombre de la sala (los dos jugadores usan el mismo)", 22, FontStyles.Normal, Color.white, new Vector2(0, 125), new Vector2(560, 30));
             _roomField = NewInput(_coopPanel.transform, "NombreSala", _defaultRoom, new Vector2(0, 75));
             _roomField.onValueChanged.AddListener(_ => RefreshCoop());
-            _hostButton = NewButton(_coopPanel.transform, "Crear", "Crear sala (host)", new Vector2(0, -5), () => OnLaunch(SessionRole.Host));
-            _joinButton = NewButton(_coopPanel.transform, "Unirse", "Unirse a la sala", new Vector2(0, -85), () => OnLaunch(SessionRole.Client));
-            NewButton(_coopPanel.transform, "Volver", "Volver", new Vector2(0, -165), OnBack);
-            _coopMessage = NewText(_coopPanel.transform, "Mensaje", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, -225), new Vector2(560, 30));
+            _hostButton = NewButton(_coopPanel.transform, "Crear", campaign ? "Crear sala — Nueva campaña" : "Crear sala (host)", new Vector2(0, -5), () => OnLaunch(SessionRole.Host));
+            if (campaign)
+                _hostContinueButton = NewButton(_coopPanel.transform, "CrearContinuar", "Crear — " + _campaignMenu.ContinueLabel,
+                    new Vector2(0, -80), () => OnLaunch(SessionRole.Host, true));
+            _joinButton = NewButton(_coopPanel.transform, "Unirse", "Unirse a la sala", new Vector2(0, campaign ? -155 : -85), () => OnLaunch(SessionRole.Client));
+            NewButton(_coopPanel.transform, "Volver", "Volver", new Vector2(0, campaign ? -230 : -165), OnBack);
+            _coopMessage = NewText(_coopPanel.transform, "Mensaje", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, campaign ? -285 : -225), new Vector2(560, 50));
 
             _coopPanel.SetActive(false);
             string notice = SessionLaunch.ConsumeNotice();
@@ -133,6 +138,7 @@ namespace Fracture.UI
             if (_individualButton) _individualButton.interactable = _campaignMenu.CanStartNew;
             if (_continueButton) _continueButton.interactable = _campaignMenu.CanContinue;
             if (_cooperativeButton) _cooperativeButton.interactable = !_campaignMenu.IsLoading;
+            RefreshCoop();
             if (_campaignMessage)
             {
                 string message = _campaignMenu.Message;
@@ -147,9 +153,11 @@ namespace Fracture.UI
         private void RefreshCoop()
         {
             bool valid = SessionRequest.TryNormalizeName(_roomField != null ? _roomField.text : string.Empty, out _);
-            if (_hostButton != null) _hostButton.interactable = valid;
-            if (_joinButton != null) _joinButton.interactable = valid;
-            if (_coopMessage != null) _coopMessage.text = valid ? string.Empty : "Escribe un nombre de sala válido.";
+            if (_hostButton != null) _hostButton.interactable = valid && (_campaignMenu == null || _campaignMenu.CanStartNew);
+            if (_hostContinueButton != null) _hostContinueButton.interactable = valid && _campaignMenu.CanContinue;
+            if (_joinButton != null) _joinButton.interactable = valid && (_campaignMenu == null || _campaignMenu.CanStartNew);
+            if (_coopMessage != null) _coopMessage.text = !valid ? "Escribe un nombre de sala válido."
+                : _campaignMenu != null ? (_campaignMenu.IsLoading ? _campaignMenu.Message : _campaignMenu.ContinueExplanation) : string.Empty;
         }
 
         private void OnIndividual()
@@ -183,9 +191,15 @@ namespace Fracture.UI
             _mainPanel.SetActive(true);
         }
 
-        private void OnLaunch(SessionRole role)
+        private void OnLaunch(SessionRole role, bool resume = false)
         {
             if (!SessionRequest.TryNormalizeName(_roomField.text, out string room)) { ProvisionalSounds.Play(SoundCue.Invalid); RefreshCoop(); return; }
+            if (_campaignMenu != null)
+            {
+                bool launched = role == SessionRole.Host ? TryHostCampaign(room, resume) : TryJoinCampaign(room);
+                if (launched) ProvisionalSounds.Play(SoundCue.Click);
+                return;
+            }
             ProvisionalSounds.Play(SoundCue.Click);
             CampaignLaunch.Clear();
             SessionLaunch.Set(role, room);

@@ -33,8 +33,11 @@ namespace Fracture.UI
         private bool Available(CampaignLevel level) => level.Enabled && _loader.CanLoad(level.ScenePath);
         public bool TryStartNew() => TryLaunch(false);
         public bool TryContinue() => TryLaunch(true);
-        private bool TryLaunch(bool resume)
+        public bool TryHost(string room, bool resume) => TryLaunch(resume, SessionRole.Host, room);
+        public bool TryJoin(string room) => TryLaunch(false, SessionRole.Client, room);
+        private bool TryLaunch(bool resume, SessionRole role = SessionRole.None, string room = null)
         {
+            if (role != SessionRole.None && !SessionRequest.TryNormalizeName(room, out room)) return false;
             if (resume ? !CanContinue : !CanStartNew) return false;
             CampaignLevel target = _catalog.GetLevel(resume ? _catalog.IndexOf(_saved) : 0);
             _operation = new CampaignLaunchContext(Guid.NewGuid(), _catalog.CampaignId, target.Id);
@@ -43,7 +46,7 @@ namespace Fracture.UI
             _loadFinished = false;
             Message = "Cargando " + target.Id + "…";
             CampaignLaunch.Set(operation);
-            SessionLaunch.Set(SessionRole.None, null);
+            SessionLaunch.Set(role, room);
             Changed?.Invoke();
             try { _loader.Load(target.ScenePath, success => OnLoaded(operation, success)); }
             catch (Exception) { OnLoaded(operation, false); }
@@ -56,6 +59,7 @@ namespace Fracture.UI
             _loadFinished = true;
             if (success) return;
             CampaignLaunch.ClearIfMatches(operation);
+            SessionLaunch.Set(SessionRole.None, null);
             IsLoading = false;
             Message = "No se pudo cargar el nivel. Puedes volver a intentarlo.";
             Changed?.Invoke();

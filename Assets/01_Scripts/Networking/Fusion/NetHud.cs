@@ -34,6 +34,24 @@ namespace Fracture.Networking.FusionAdapter
         private float _nextReport;
         private string _lastTeammate = string.Empty;
         private AbilityKind _selected = (AbilityKind)(-1);
+        private FusionCampaignAdapter _campaign;
+        private CampaignSnapshot _campaignSnapshot;
+
+        private void BindCampaign()
+        {
+            var campaign = FusionSessionGateway.Active != null ? FusionSessionGateway.Active.Campaign : null;
+            if (_campaign == campaign) return;
+            if (_campaign != null) _campaign.SnapshotChanged -= OnCampaign;
+            _campaign = campaign;
+            if (_campaign != null) { _campaign.SnapshotChanged += OnCampaign; OnCampaign(_campaign.Snapshot); }
+        }
+        private void OnCampaign(CampaignSnapshot snapshot)
+        {
+            _campaignSnapshot = snapshot;
+            if (_presenter == null || !_bound) return;
+            _presenter.SetCampaign(snapshot);
+            _presenter.SetCampaignMessage(_campaign != null ? _campaign.ProgressMessage : string.Empty);
+        }
 
         /// <summary>Texto actual del panel del compañero (para pruebas y registros).</summary>
         public string TeammateText => _teammate != null ? _teammate.text : string.Empty;
@@ -82,11 +100,16 @@ namespace Fracture.Networking.FusionAdapter
         private void Update()
         {
             if (_presenter == null) return;
+            BindCampaign();
+            if (_local != null && _campaignSnapshot.IsValid && _local.CampaignEpoch != _campaignSnapshot.Epoch)
+            { _local = null; if (_bound) Unbind(); }
             if (_local == null || _local.Object == null || !_local.Object.IsValid)
             {
                 _local = null;
                 foreach (NetPlayer player in NetPlayer.All)
-                    if (player != null && player.Object != null && player.Object.IsValid && player.HasInputAuthority) { _local = player; break; }
+                    if (player != null && player.Object != null && player.Object.IsValid && player.HasInputAuthority
+                        && (!_campaignSnapshot.IsValid || player.CampaignEpoch == _campaignSnapshot.Epoch))
+                    { _local = player; break; }
                 if (_local == null)
                 {
                     if (_bound) Unbind();
@@ -102,6 +125,7 @@ namespace Fracture.Networking.FusionAdapter
                 _presenter.Bind(() => Now, abilities != null ? abilities.PushCooldown : _pushCooldown,
                     abilities != null ? abilities.GravityCooldown : _gravityCooldown);
                 _bound = true;
+                OnCampaign(_campaignSnapshot);
                 _selected = (AbilityKind)(-1);
                 _lastResultTick = abilities != null ? abilities.LastResultTick : 0; // sin mensajes históricos
                 if (_teammate != null) _teammate.transform.parent.gameObject.SetActive(true);
@@ -206,7 +230,12 @@ namespace Fracture.Networking.FusionAdapter
             if (_teammate != null) _teammate.transform.parent.gameObject.SetActive(false);
         }
 
-        private void OnDisable() => Unbind();
+        private void OnDisable()
+        {
+            if (_campaign != null) _campaign.SnapshotChanged -= OnCampaign;
+            _campaign = null; _campaignSnapshot = default;
+            Unbind();
+        }
 
         private string _lastHud = string.Empty;
         private float _nextHudReport;
