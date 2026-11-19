@@ -6,6 +6,12 @@ namespace Fracture.Contracts
         PlayerInputFrame Sample(in SimulationStep step);
     }
 
+    /// <summary>Botón QA mantenido para transportar un único flanco entre polls de Fusion.</summary>
+    public interface IScriptedAbilityHold
+    {
+        bool AbilityHeld { get; }
+    }
+
     public interface ISimulationObserver
     {
         void BeforeStep(in SimulationStep step);

@@ -265,12 +265,15 @@ namespace Fracture.Tests.EditMode
             }
         }
 
-        [TestCase(.019999992102384567f, 0f, -2.4107489586f)] // Fixture original Offline
-        [TestCase(1f / 64, 0f, -2.4107489586f)] // Fixture original Host (fallaba en fix9f)
-        [TestCase(1f / 64, .103f, -2.4107489586f)] // Fixture original cliente, con desfase fix9e
-        [TestCase(.019999992102384567f, 0f, -2.3605744839f)] // Apertura real Offline fix9f, tick 3520
-        [TestCase(1f / 64, 0f, -2.4328911304f)] // Apertura Host fix9g sobre captura fix9f, tick 5561
-        public void C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule(float dt, float snapshotAge, float releaseX)
+        [TestCase(.019999992102384567f, 0f, -2.4107489586f, 0)] // Fixture original Offline
+        [TestCase(1f / 64, 0f, -2.4107489586f, 0)] // Fixture original Host (fallaba en fix9f)
+        [TestCase(1f / 64, .103f, -2.4107489586f, 0)] // Fixture original cliente, con desfase fix9e
+        [TestCase(.019999992102384567f, 0f, -2.3605744839f, 0)] // Apertura real Offline fix9f, tick 3520
+        [TestCase(1f / 64, 0f, -2.4328911304f, 0)] // Apertura Host fix9g sobre captura fix9f, tick 5561
+        [TestCase(.019999992102384567f, 0f, -2.4393150806f, 1)] // fix9g Offline: bifurcar antes del Push fallido 3562
+        [TestCase(1f / 64, 0f, -2.4326190948f, 2)] // fix9g Host: conservar el contacto bueno 5623
+        public void C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule(float dt, float snapshotAge, float releaseX,
+            int frozen)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             var previousMode = UnityEngine.Physics.simulationMode;
@@ -330,9 +333,42 @@ namespace Fracture.Tests.EditMode
                 {
                     float elapsed = (tick - 2) * dt;
                     var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                    if ((frozen == 1 && tick == 48) || (frozen == 2 && tick == 60))
+                    {
+                        // Restaurar SOLO la fixture de la prueba: continuación contrafactual sin
+                        // el segundo impulso de fix9g. No es una acción disponible al guion runtime.
+                        rb.position = frozen == 1 ? new Vector3(.5685643554f, .8341691494f, 46.120990753f)
+                            : new Vector3(.4433987439f, .835793078f, 46.091983795f);
+                        rb.rotation = frozen == 1 ? new Quaternion(.4505794048f, -.0582127646f, -.2550715804f, .8535385728f)
+                            : new Quaternion(.5267589092f, -.3113588989f, -.0916316807f, .7856108546f);
+                        rb.linearVelocity = frozen == 1 ? new Vector3(1.271304965f, .1186185479f, .0471376181f)
+                            : new Vector3(.8950520754f, .0996491387f, .6277313828f);
+                        Quaternion previous = frozen == 1 ? new Quaternion(.4588684142f, -.0476781055f, -.2349397987f, .855552435f)
+                            : new Quaternion(.5194519162f, -.2957571149f, -.0891134739f, .7967159152f);
+                        // El CSV no publica velocidad angular: estimarla solo para la fixture
+                        // desde las dos rotaciones consecutivas, sin adjudicarla a un dato medido.
+                        (rb.rotation * Quaternion.Inverse(previous)).ToAngleAxis(out float angle, out var axis);
+                        rb.angularVelocity = axis * (angle * Mathf.Deg2Rad / dt);
+                        release = new Vector3(frozen == 1 ? -.1892715544f : -.1669922918f, .083333969f, 47)
+                            - Vector3.right * (data.PatrolSpeed * elapsed);
+                    }
                     Vector3 targetPosition = release + Vector3.right * (data.PatrolSpeed * elapsed);
                     targetBody.position = targetPosition; UnityEngine.Physics.SyncTransforms();
+                    box = EquivalenceShotGeometry.BoxBounds(collider);
+                    Vector3 pushDirection = box.center - feet; pushDirection.y = 0;
+                    Vector3 pushed = Vector3.ClampMagnitude(rb.linearVelocity + pushDirection.normalized * (push.Impulse / rb.mass), push.MaxSpeed);
+                    Vector3 capsuleCenter = targetCollider.transform.TransformPoint(targetCollider.center);
+                    float segmentHalf = targetCollider.height * .5f - targetCollider.radius;
+                    bool predicted = EquivalenceShotGeometry.PredictContact(box.center, collider.transform.rotation,
+                        collider.size * .5f, pushed, rb.angularVelocity,
+                        capsuleCenter - Vector3.up * segmentHalf, capsuleCenter + Vector3.up * segmentHalf,
+                        targetCollider.radius, Vector3.right * data.PatrolSpeed, 0, .25f, dt * .25f, out var normal, out _);
+                    float proposedSpeed = SentinelImpactRules.ImpactorNormalSpeed(pushed - Vector3.right * data.PatrolSpeed,
+                        normal, targetPosition - rb.position, Vector3.right * data.PatrolSpeed);
+                    source.ObserveC3Followup(step, predicted && SentinelImpactRules.IsNeutralizingImpact(rb.mass, proposedSpeed, data));
                     var frame = source.Sample(step);
+                    if (frozen == 1 && tick == 49)
+                        Assert.That(frame.AbilityPressed, Is.False, "Rechazar el primer tick legal que falló en la build Offline.");
                     if (frame.AbilityPressed)
                     {
                         ++shots;
@@ -365,6 +401,7 @@ namespace Fracture.Tests.EditMode
                     if (impact) break;
                 }
                 Assert.That(shots, Is.EqualTo(2), "El primer vuelo observado no basta para 40 kg·m/s.");
+                Assert.That(source.Failure, Is.Null);
                 Assert.That(impact, Is.True, "El segundo empuje debe producir una normal con momento suficiente.");
                 Assert.That(source.Outcome.Active, Is.False);
                 // Esto valida un replay físico, no eventos de MonoBehaviour ni victoria de la build.
