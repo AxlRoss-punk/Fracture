@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d7785d587247a84b9c8e94171558d11, type: 3}
+  m_Name: Campana_Fracture
+  m_EditorClassIdentifier: Fracture.Missions::Fracture.Missions.CampaignData
+  _campaignId: fracture
+  _victoryCountdownSeconds: 5
+  _restartDuringCountdown: 0
+  _levels:
+  - _levelId: 1
+    _name: El Experimento
+    _scenePath: Assets/00_Scenes/Campana/N1_Experimento.unity
+    _final: 0
+    _enabled: 1
+  - _levelId: 2
+    _name: "Campo Magn\xE9tico"
+    _scenePath: Assets/00_Scenes/Campana/N2_CampoMagnetico.unity
+    _final: 0
+    _enabled: 1
+  - _levelId: 3
+    _name: "Acceso al N\xFAcleo"
+    _scenePath: Assets/00_Scenes/Campana/N3_AccesoNucleo.unity
+    _final: 1
+    _enabled: 0

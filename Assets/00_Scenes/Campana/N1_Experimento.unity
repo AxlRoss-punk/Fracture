@@ -7348,6 +7348,7 @@ GameObject:
   - component: {fileID: 1088194825}
   - component: {fileID: 1088194829}
   - component: {fileID: 1088194830}
+  - component: {fileID: 1088194831}
   m_Layer: 9
   m_Name: Jugador
   m_TagString: Untagged
@@ -7500,6 +7501,22 @@ MonoBehaviour:
   _selector: {fileID: 1088194829}
   _externalPresentation: 0
   _highlightColor: {r: 0, g: 1, b: 1, a: 1}
+--- !u!114 &1088194831
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b904e5e0ee9ea464d8cc780748212ef0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineCampaignAdapter
+  _campaignData: {fileID: 11400000, guid: 36ba5e21194cbd64ca5bc332740c6c63, type: 2}
+  _levelId: 1
+  _menuScene: Menu_Principal
+  _qaProgressKey: 
 --- !u!1 &1121470120
 GameObject:
   m_ObjectHideFlags: 0
