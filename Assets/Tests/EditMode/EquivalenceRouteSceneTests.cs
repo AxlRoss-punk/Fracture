@@ -308,7 +308,9 @@ namespace Fracture.Tests.EditMode
                     snapshots.Add(box);
                     int observedTick = Mathf.Max(0, tick - Mathf.CeilToInt(snapshotAge / dt));
                     var observed = snapshots[observedTick];
-                    if (source.Legs[source.Index].Name == "C3" && source.Sample(step).AbilityPressed)
+                    // Sample actualiza Index con el reloj del guion; mirar el tramo después de muestrear.
+                    bool pressed = source.Sample(step).AbilityPressed;
+                    if (source.Legs[source.Index].Name == "C3" && pressed)
                     {
                         ++shots; submitted = tick;
                         source.Outcome.Begin("C3", step.Time, observed.center, feet,
