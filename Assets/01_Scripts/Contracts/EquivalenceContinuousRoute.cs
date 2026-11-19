@@ -97,12 +97,17 @@ namespace Fracture.QA
 
         public static float Horizontal(Vector3 delta) => new Vector2(delta.x, delta.z).magnitude;
         // El empuje sigue la mirada (D-023 aplana solo la componente descendente).
-        public static Vector3 AimPoint(string stage, Bounds box)
+        public static Vector3 AimPoint(string stage, Bounds box, Vector3? eye = null)
             // fix9d: S1 evita la caja hacia el oeste (vx≈-0,8), no sigue x=0.
             // Apuntar dentro de la cara sur, hacia su extremo oeste, dirige el impulso
             // al cruce real. Se conservan vuelo, margen y pose de llegada del guion.
             => stage == "C2_impacto"
                 ? box.center + new Vector3(-box.extents.x * .875f, 0, -box.extents.z)
+                // El paso de C3 deja solo 30 cm a cada lado. La deriva de llegada (incluso
+                // submilimétrica) no debe añadir componente lateral al impulso: el roce
+                // asimétrico hace girar la caja y devuelve su AABB al paso tras el rebote.
+                // Apuntar en el mismo meridiano del ojo mantiene el empuje hacia el norte.
+                : stage == "C3" && eye.HasValue ? new Vector3(eye.Value.x, box.center.y, box.center.z)
                 : box.center;
 
         /// <summary>Abortar antes de entrar en alcance, incluyendo el tiempo pendiente de tiro

@@ -401,7 +401,9 @@ namespace Fracture.Tests.EditMode
             outcome.Observe(.3, false, false, box, cleared: true);
             Assert.That(outcome.Active, Is.True);
             outcome.AcceptPush(101, .4, box);
-            outcome.Observe(.5, false, false, box + Vector3.forward, cleared: true);
+            outcome.Observe(.5, false, false, box + Vector3.forward, cleared: true, settled: true);
+            Assert.That(outcome.ClearanceConfirmed, Is.False, "Exigir 250 ms despejada y asentada.");
+            outcome.Observe(.75, false, false, box + Vector3.forward, cleared: true, settled: true);
             Assert.That(outcome.Active, Is.False);
             Assert.That(outcome.ClearanceConfirmed, Is.True);
             Assert.That(outcome.ImpactConfirmed, Is.False);
@@ -409,8 +411,78 @@ namespace Fracture.Tests.EditMode
             outcome.Begin("C3", 2, box, Vector3.forward * 41, transportGrace: grace, submittedTick: 200);
             outcome.AcceptPush(201, 2.2, box);
             outcome.AcceptPush(201, 3, box); // Duplicado no extiende el plazo.
-            Assert.That(outcome.Observe(3.69 + grace, false, true, box), Is.Null);
-            Assert.That(outcome.Observe(3.71 + grace, false, true, box), Is.EqualTo("despeje_fallido:C3"));
+            Assert.That(outcome.Observe(5.19 + grace, false, true, box), Is.Null);
+            Assert.That(outcome.Observe(5.21 + grace, false, true, box), Is.EqualTo("despeje_fallido:C3"));
+        }
+
+        [Test]
+        public void C3TransientClearanceCannotAuthorizeRodeoAfterRotatedBoxReturnsToDoorway()
+        {
+            var outcome = new EquivalenceContinuousOutcome();
+            outcome.Begin("C3", 0, new Vector3(0, .5f, 44.5f), Vector3.forward * 41);
+            outcome.AcceptPush(1, 0, new Vector3(0, .5f, 44.5f));
+            // fix9l-T1-cont-r1: despeje transitorio en 4544; pose asentada en 4650.
+            outcome.Observe(.140625, false, false, new Vector3(-.00703639f, .5388785f, 45.349655f), cleared: true);
+            Assert.That(outcome.ClearanceConfirmed, Is.False);
+            var rotation = new Quaternion(-4.4770064e-7f, .24433009f, 2.9642606e-6f, .9696921f);
+            Vector3 half = Vector3.one * .5f;
+            Vector3 x = rotation * Vector3.right * half.x;
+            Vector3 y = rotation * Vector3.up * half.y;
+            Vector3 z = rotation * Vector3.forward * half.z;
+            var bounds = new Bounds(new Vector3(-.31007287f, .49999991f, 45.4392967f),
+                new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                    Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                    Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)) * 2);
+            Assert.That(bounds.min.z, Is.LessThan(44.8f));
+            Assert.That(EquivalenceContinuousRoute.C3Cleared(bounds), Is.False);
+            outcome.Observe(2, false, false, bounds.center, cleared: false, settled: true);
+            Assert.That(outcome.Observe(3.01, false, false, bounds.center, settled: true), Is.EqualTo("despeje_fallido:C3"));
+            Assert.That(outcome.ClearanceConfirmed, Is.False);
+        }
+
+        [TestCase(-.0004513205f), TestCase(.04f), TestCase(-.04f), TestCase(.079f), TestCase(-.079f)]
+        public void C3AimKeepsNorthwardPushDespiteArrivalDrift(float x)
+        {
+            var eye = new Vector3(x, 1.68f, 40.9637146f);
+            var box = new Bounds(new Vector3(0, .5f, 44.5f), Vector3.one);
+            Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", box, eye);
+            Vector3 ray = aim - eye; ray.y = 0;
+            Assert.That(ray.normalized, Is.EqualTo(Vector3.forward));
+            Assert.That(aim.x, Is.GreaterThan(box.min.x).And.LessThan(box.max.x));
+        }
+
+        [TestCase(true, false), TestCase(false, true)]
+        public void C3ClearanceDwellRestartsIfBoxMovesOrReturnsToDoorway(bool cleared, bool settled)
+        {
+            var outcome = new EquivalenceContinuousOutcome();
+            Vector3 box = new Vector3(0, .5f, 46);
+            outcome.Begin("C3", 0, box, Vector3.forward * 41);
+            outcome.AcceptPush(1, 0, box);
+            outcome.Observe(.1, false, false, box, cleared: true, settled: true);
+            outcome.Observe(.3, false, false, box, cleared, settled);
+            outcome.Observe(.4, false, false, box, cleared: true, settled: true);
+            outcome.Observe(.64, false, false, box, cleared: true, settled: true);
+            Assert.That(outcome.ClearanceConfirmed, Is.False);
+            outcome.Observe(.65, false, false, box, cleared: true, settled: true);
+            Assert.That(outcome.ClearanceConfirmed, Is.True);
+        }
+
+        [Test]
+        public void C3ProxySettlingUsesObservedTranslationAndRotationRatherThanKinematicVelocity()
+        {
+            var outcome = new EquivalenceContinuousOutcome();
+            Vector3 box = new Vector3(0, .5f, 46);
+            var rotation = Quaternion.identity;
+            outcome.Begin("C3", 0, box, Vector3.forward * 41);
+            Assert.That(outcome.ObserveClearancePose(0, box, rotation), Is.False);
+            Assert.That(outcome.ObserveClearancePose(.1, box, rotation), Is.True);
+            Assert.That(outcome.ObserveClearancePose(.1, box, rotation), Is.True, "Tick repetido.");
+            Assert.That(outcome.ObserveClearancePose(.2, box + Vector3.forward * .02f, rotation), Is.False);
+            rotation = new Quaternion(0, .01f, 0, Mathf.Sqrt(1 - .0001f));
+            Assert.That(outcome.ObserveClearancePose(.3, box + Vector3.forward * .02f, rotation), Is.False);
+            Assert.That(outcome.ObserveClearancePose(.4, box + Vector3.forward * .02f, rotation), Is.True);
+            outcome.Begin("C3", 1, box, Vector3.forward * 41);
+            Assert.That(outcome.ObserveClearancePose(1, box, rotation), Is.False, "Otro tiro reinicia la observación.");
         }
 
         [TestCase(44.5f, false), TestCase(45.29f, false), TestCase(45.31f, true), TestCase(45.5f, true)]

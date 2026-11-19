@@ -583,7 +583,7 @@ namespace Fracture.QA
             bool walking = source.Navigating && prerequisite && !completed;
             if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
                 direction = EquivalenceContinuousRoute.AimPoint(leg.Name,
-                    EquivalenceShotGeometry.ObservedBounds(target.GetComponentInChildren<Collider>())) - eye;
+                    EquivalenceShotGeometry.ObservedBounds(target.GetComponentInChildren<Collider>()), eye) - eye;
             if (direction.sqrMagnitude > .0001f)
             {
                 source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
@@ -604,9 +604,11 @@ namespace Fracture.QA
             if (!_push || !_push.IsValid) return false;
             var collider = _targets["C3"].GetComponentInChildren<BoxCollider>();
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", EquivalenceShotGeometry.BoxBounds(collider), eye);
             return collider.attachedRigidbody.linearVelocity.sqrMagnitude <= .01f
-                && EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes)
-                && (!Authority || ContinuousRayReaches(collider, eye, EquivalenceShotGeometry.BoxBounds(collider).center));
+                && collider.attachedRigidbody.angularVelocity.sqrMagnitude <= .01f
+                && EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes, aim)
+                && (!Authority || ContinuousRayReaches(collider, eye, aim));
         }
 
         private bool ContinuousRayReaches(BoxCollider collider, Vector3 eye, Vector3 aim)
@@ -716,9 +718,12 @@ namespace Fracture.QA
             var box = _targets[s2 ? "C3" : "C2"].GetComponentInChildren<BoxCollider>();
             var bounds = EquivalenceShotGeometry.BoxBounds(box);
             bool wasCleared = source.Outcome.ClearanceConfirmed;
+            bool settled = s2 && source.Outcome.ObserveClearancePose(step.Time, bounds.center, box.transform.rotation)
+                && (!Authority || (box.attachedRigidbody.linearVelocity.sqrMagnitude <= .01f
+                    && box.attachedRigidbody.angularVelocity.sqrMagnitude <= .01f));
             string failure = source.Outcome.Observe(step.Time, downed,
                 ContinuousState(s2 ? "S2" : "S1") == SentinelState.Neutralized, bounds.center,
-                s2 && EquivalenceContinuousRoute.C3Cleared(bounds));
+                s2 && EquivalenceContinuousRoute.C3Cleared(bounds), settled);
             if (!wasCleared && source.Outcome.ClearanceConfirmed)
                 _emit("route_clearance", "local", "C3", "1", bounds.center,
                     "min=" + Vector(bounds.min) + ";max=" + Vector(bounds.max) + ";source_tick=" + step.Tick);

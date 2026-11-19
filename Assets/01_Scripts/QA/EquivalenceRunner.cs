@@ -24,6 +24,7 @@ namespace Fracture.QA
         private EquivalenceFusionProbe _probe;
         private NetworkRunner _probeRunner;
         private SimulationStep _step;
+        private readonly EquivalenceObservationClock _observationClock = new EquivalenceObservationClock();
         private bool _ready, _finished, _submitted;
         private ulong _submittedTick;
         private int _epoch;
@@ -34,6 +35,8 @@ namespace Fracture.QA
         private float _nextBind, _lastFlush, _started, _bindStarted;
         private double _victoryObservedAt = double.NaN;
         private readonly Dictionary<ulong, bool> _retry = new Dictionary<ulong, bool>();
+        private double DeclaredDuration => _config.Scenario == "Quieto"
+            ? EquivalenceSequence.Duration(_config.PeerScenario) + 1 : EquivalenceSequence.Duration(_config.Scenario);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()
@@ -107,8 +110,7 @@ namespace Fracture.QA
                     _csv = new EquivalenceCsv(file, _config.Run, _config.Scenario, _config.PeerScenario,
                         world.Role, SceneManager.GetActiveScene().name);
                     Emit("run_start", "", "", "1", Vector3.zero, "teleport=" + _config.Teleport
-                        + ";duration=" + EquivalenceCsv.N(_config.Scenario == "Quieto"
-                            ? EquivalenceSequence.Duration(_config.PeerScenario) + 1 : EquivalenceSequence.Duration(_config.Scenario))
+                        + ";duration=" + EquivalenceCsv.N(DeclaredDuration)
                         + ";unity=" + Application.unityVersion + ";platform=" + Application.platform);
                 }
                 _ready = true;
@@ -137,23 +139,31 @@ namespace Fracture.QA
             if (!_ready || _finished) return default;
             // OnInput de Fusion puede preceder BeforeTick; preparar aquí también es idempotente por etapa.
             // El cliente solo orienta entrada. Las colocaciones de su avatar se hacen en el host con peer-run.
-            _step = step;
-            _world.Prepare(_source, step, _config.Teleport, place: false);
-            PlayerInputFrame frame = _source.Sample(step);
-            if (frame.AbilityPressed && (!_submitted || _submittedTick != step.Tick))
-                _world.ContinuousShotSubmitted(_source, step);
-            if (!_submitted || _submittedTick != step.Tick)
+            // InputTick puede estar por delante de BeforeTick. Su tick identifica la entrada,
+            // pero no adelanta el reloj de observación ni deja ese contexto a callbacks ajenos.
+            SimulationStep observed = _step;
+            try
             {
-                _submitted = true; _submittedTick = step.Tick;
-                WriteInput("input_submitted", frame, "local");
+                _step = step;
+                _world.Prepare(_source, step, _config.Teleport, place: false);
+                PlayerInputFrame frame = _source.Sample(step);
+                if (frame.AbilityPressed && (!_submitted || _submittedTick != step.Tick))
+                    _world.ContinuousShotSubmitted(_source, step);
+                if (!_submitted || _submittedTick != step.Tick)
+                {
+                    _submitted = true; _submittedTick = step.Tick;
+                    WriteInput("input_submitted", frame, "local");
+                }
+                return frame;
             }
-            return frame;
+            finally { _step = observed; }
         }
 
         public void BeforeStep(in SimulationStep step)
         {
             if (!_ready || _finished) return;
             _step = step;
+            _observationClock.Observe(_epoch, step);
             _world.RefreshServices();
             _world.Prepare(_source, step, _config.Teleport);
             // En continuo el cliente navega con su propia entrada y sus snapshots. El host observa
@@ -168,6 +178,7 @@ namespace Fracture.QA
         {
             if (!_ready || _finished) return;
             _step = step;
+            _observationClock.Observe(_epoch, step);
             _world.Consumed(input, player);
             string actor = _world.Actor(player);
             // El reloj remoto empieza al recibir su primera entrada, no al cargar el host.
@@ -191,6 +202,7 @@ namespace Fracture.QA
         {
             if (!_ready || _finished) return;
             _step = step;
+            _observationClock.Observe(_epoch, step);
             try
             {
                 _source.Clock(step);
@@ -219,10 +231,13 @@ namespace Fracture.QA
                 {
                     if (double.IsNaN(_victoryObservedAt)) _victoryObservedAt = step.Time;
                     if (step.Time - _victoryObservedAt >= 8
-                        && _source.ElapsedTime >= EquivalenceSequence.Duration(_config.PeerScenario) + 1)
+                        && _observationClock.Time >= DeclaredDuration)
                     { Stop(true, "observador_tras_victoria_confirmada"); return; }
                 }
-                if (_source.Finished) Stop(true, "fin_guion;los_hitos_se_validan_en_comparador");
+                // R puede saltar el resto de su tramo lógico. El cierre conserva la duración
+                // real declarada aunque el plan ya haya terminado tras ese salto.
+                if (_source.Finished && _observationClock.Time >= DeclaredDuration)
+                    Stop(true, "fin_guion;los_hitos_se_validan_en_comparador");
             }
             catch (Exception error) { Stop(false, "capture: " + error.GetType().Name + ": " + error.Message); }
         }
@@ -230,7 +245,7 @@ namespace Fracture.QA
         private void LateUpdate()
         {
             if (!_ready || _finished || _csv == null || Time.unscaledDeltaTime <= 0) return;
-            _csv.Row(_epoch, _source.ElapsedTime, _step.Tick, Time.unscaledDeltaTime, "frame", "frame", value: EquivalenceCsv.N(1d / Time.unscaledDeltaTime),
+            _csv.Row(_epoch, _observationClock.Time, _step.Tick, Time.unscaledDeltaTime, "frame", "frame", value: EquivalenceCsv.N(1d / Time.unscaledDeltaTime),
                 detail: "focus=" + (Application.isFocused ? "1" : "0") + ";wall=" + EquivalenceCsv.N(Time.realtimeSinceStartupAsDouble));
         }
 
@@ -259,7 +274,7 @@ namespace Fracture.QA
                         + _source.Outcome.Stage + ":" + value);
             }
             string type = name.EndsWith("_pose", StringComparison.Ordinal) ? "pose" : "event";
-            _csv.Row(_epoch, _source.ElapsedTime, _step.Tick, _step.DeltaTime, type, name, actor, target,
+            _csv.Row(_epoch, _observationClock.Time, _step.Tick, _step.DeltaTime, type, name, actor, target,
                 value, position.x, position.y, position.z, detail);
             if (_world != null && _world.Avatar && _world.Authority && NetMissionState.Current
                 && QaObservationMessage.IsAuthorityEvent(name))
