@@ -1,3 +1,56 @@
+# F5-fix9b — T1 continuo: lanzamiento, cliente y abortos
+
+Base: `e52f871`, rama `codex/F5-fix9-continuo`. Estado: **En revisión — No verificado en Unity**. Sin cambios de escena, balance, tolerancias del comparador, `-Teleport` ni `Builds/`. Sin commit.
+
+## Evidencia y causa
+
+Se leyeron los CSV de `D:/RV/Fracture/QA_Salida/N1/fix9-T1-cont-r1/` (Offline y Host) y `fix9-T1-cont-cli-r1/` (Cliente operador y Host observador), además de la escena serializada y los scripts/datos de impacto.
+
+En Offline, el tiro de la caja de catálogo C3, lógica C2, sale en 1723 con velocidad `(0,987; 0; 7,939)` y S1 en `(-0,307; 0,083; 29,984)`. En 1733 la caja ya ha caído a unos **4,23 m/s** hacia el norte; en 1750 está en `(-0,837; 0,617; 26,394)` con unos **3,44 m/s** en Z. S1 está entonces en `(-0,649; 0,083; 27,963)`. En 1755–1756 la caja rebota mientras S1 sigue acercándose. No se registra neutralización.
+
+La hipótesis de un muro delante no coincide con el YAML: `Muro_Cobertura` ocupa X `[-1; 5]`, Y `[0,05; 2,55]`, Z `[21,7; 22,3]`; está **al sur de la caja**, cuyo centro inicial es `(-1; 0,5; 24)`. El pedestal A está en `(-6; 0,55; 35,5)`. No aparece un sólido estático que explique un muro frontal en Z≈26,5. Las poses y el vuelco apuntan a pérdida de velocidad sobre el suelo y contacto con S1. Es una inferencia de las poses, no una captura de contactos de PhysX. El umbral vigente exige masa × velocidad normal ≥40; una caja de 10 kg necesita al menos 4 m/s normales. Aceptar una intercepción cinemática de hasta 1,25 s no garantizaba ese momento.
+
+El Cliente añade dos problemas observables:
+
+- `NetManipulableBody.Spawned` configura los proxies con `isKinematic=true` y `detectCollisions=false`. `ContinuousImpactReady` exigía que el raycast global encontrase físicamente la caja. Ese predicado no corresponde al mundo de presentación del cliente. La nueva prueba de escena reproduce expresamente esa configuración; queda pendiente ejecutarla en Unity.
+- Al no haber disparo, la caja permanece quieta y S1 la rodea por el oeste. En el snapshot 3014 está aproximadamente en `(-1,358; 0,083; 26,912)`, con dirección de avance equivalente a `(-1,212; 0; -3,602)` m/s. Disparar tarde al centro desde el punto antiguo tampoco cubría ese rodeo. El derribo autoritativo llega en 3107, pero el arnés seguía esperando hasta el timeout 3790.
+
+## Corrección del guion continuo
+
+La aproximación nueva pasa por `(-1,75; 0; 19)` y `(-1,75; 0; 22,9)` hasta `(-1,05; 0; 22,9)`. Rodea el extremo oeste del muro antes de girar. La retirada deshace esa esquina antes de volver al corredor oeste. El operador llega caminando con su motor habitual.
+
+La puntería de C2 se desplaza dentro de la cara oeste de la caja, a X≈−1,4, sin moverla. El empuje sale aproximadamente en dirección horizontal `(-0,303; 0; 0,953)`, hacia el rodeo de S1. La espera conserva `Chase` y el retardo original de 0,3 s, pero exige intercepción cercana: como máximo 0,25 s en las dos estimaciones de velocidad. Se elimina la separación mínima artificial de 2 m respecto a la caja para admitir este punto cercano, exterior a su collider; se conserva la separación mínima a S1. No cambia ningún parámetro de habilidades, IA ni aceptación del comparador.
+
+La geometría compartida lee el OBB de las cajas desde tamaño, centro y Transform, incluso con detección física desactivada. Comprueba alcance, otras cajas proxy y oclusores físicos. Después barre el volumen de la caja hasta la intercepción contra AABB conservadoras de todos los colliders estáticos activos. Reconoce el suelo de apoyo también con el pequeño giro cuantizado de los proxies. El host sigue resolviendo el disparo mediante la habilidad y el raycast de producción; no se habilita física del cliente.
+
+Un monitor independiente del reloj de navegación aborta por `derribado_en_ruta:<etapa>` o `impacto_fallido:<etapa>[:rechazo]`. Detecta rechazo autoritativo, ausencia de movimiento a los 0,5 s, retroceso sostenido 0,08 s y ausencia de neutralización a los 1,5 s. El margen de retroceso permite publicar la neutralización posterior al contacto. El derribo y los rechazos del cliente se reciben también por el relé existente. El primer motivo se conserva y se invalida cualquier entrada activa cacheada del mismo tick.
+
+## Verificación y límites
+
+- Compilación externa con Roslyn, referencias de Unity 6000.5.6f1 y assemblies existentes: Contracts, QA y las dos clases de pruebas. No sustituye compilación/importación/weaving de Unity. Las advertencias observadas son de APIs de búsqueda obsoletas.
+- **18 comprobaciones puras ejecutadas, 18 correctas**, mediante Mono sin Editor ni PhysX: relojes, llegada, flancos, ruta a 50/64 Hz, ventana corta, snapshot del rodeo oeste, fallo y supresión de entrada incluso en el mismo tick. No se ejecutó aquí la prueba que necesita `Bounds` nativo.
+- Regresión ampliada final: **89/89 comprobaciones puras correctas** de `EquivalenceContinuousRouteTests` (salvo el caso de barrido que requiere motor nativo), `EquivalenceSequenceTests` y `QaObservationMessageTests`. Incluye determinismo y flancos de los planes anteriores. No equivale a repetir las diez corridas `-Teleport` en build.
+- Reproducción matemática de las poses registradas, usando caja inicial, punto de tiro y puntería nuevos: aparecen candidatos en Offline 1763, Host 3021 y Cliente 3014; centros de intercepción aproximadamente `(-1,386; 0,5; 25,214)`, `(-1,384; 0,5; 25,206)` y `(-1,408; 0,5; 25,282)`. Es un cálculo sobre datos anteriores; cambiar el punto del operador puede cambiar la trayectoria de la IA. **No es una ejecución nueva ni demuestra neutralización.**
+- Pruebas EditMode añadidas: barrido caja→intercepción sobre la escena serializada, control negativo contra el muro real, acceso con ambas cápsulas y cajas inmóviles, observación de proxy sin física y rechazo de muros/otra caja/fuera de alcance. Pendientes de ejecución por Claude.
+
+## Fiabilidad para el jugador y propuesta
+
+El fallo probado corresponde a un tiro largo que pierde momento; no demuestra que N1 sea imposible. La corrección propone una solución con movimiento y disparo normales, pero todavía no certifica su fiabilidad para una persona. La aproximación entre esquina y caja y la espera de la persecución son estrechas; un éxito aislado del arnés no cerraría esa cuestión de diseño.
+
+Si la repetición real sigue fallando o exige puntería/tiempo poco legibles, proponer a Claude separar la caja del muro, acercarla al tramo de patrulla y abrir una posición de lanzamiento con holgura para la cápsula cooperativa. Debe quedar un corredor corto y visible para que la caja golpee antes de volcar, sin depender de que S1 cambie de lado al tallar el NavMesh. Conservar gravedad como alternativa. Esta propuesta requiere diseño/revisión y prueba humana; **no se ha modificado la escena ni el balance**.
+
+Claude debe importar los dos scripts nuevos de Contracts y versionar sus `.meta`, ejecutar EditMode y repetir T1 continuo en Offline, Host y Cliente operador, confirmando `neutralized_cause=Impact` y victoria. Añadir pruebas negativas de derribo, rechazo y tiro fallido para observar el aborto inmediato; repetir la regresión de los diez guiones con `-Teleport`. No hay componentes que conectar en escenas o prefabs.
+
+Archivos de fix9b: nuevos `Contracts/EquivalenceShotGeometry.cs` y `Contracts/EquivalenceContinuousOutcome.cs`; modificados `Contracts/EquivalenceContinuousRoute.cs`, `Contracts/EquivalenceSequence.cs`, `QA/EquivalenceWorld.cs`, `QA/EquivalenceRunner.cs` (todos bajo `Assets/01_Scripts/`), `Assets/Tests/EditMode/EquivalenceContinuousRouteTests.cs`, `Assets/Tests/EditMode/EquivalenceRouteSceneTests.cs` y este documento. Los arneses temporales de comprobación quedan en `Temp/F5-fix9b-verify/`, ignorado por Git. `git diff --check` sin errores.
+
+Referencias de API consultadas: [Bounds.IntersectRay (6000.5)](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/bounds/intersectray), [Rigidbody.detectCollisions (6000.5)](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/rigidbody/detectcollisions), [Collider.Raycast (6000.5)](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/collider/raycast).
+
+---
+
+## Histórico conservado: informe de fix9 anterior a la prueba en Unity
+
+Las comprobaciones y pendientes siguientes pertenecen a fix9 y a su base anterior. El informe vigente de fix9b está arriba.
+
 # F5-fix9: T1 continuo de N1
 
 Estado: **En revisión — No verificado en Unity**. Base: `22e9129c0af9c1f10559efc0fc172e4e7e9ccb45`, rama `codex/F5-fix9-continuo`. No se ejecutó el Editor, una build ni una partida nueva. No hay commit.

@@ -283,6 +283,7 @@ namespace Fracture.QA
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
         public string Failure { get; private set; }
+        public EquivalenceContinuousOutcome Outcome { get; } = new EquivalenceContinuousOutcome();
         public int Index { get; private set; }
         public bool Finished => Time >= _duration;
         private readonly double _duration;
@@ -362,7 +363,7 @@ namespace Fracture.QA
             return transition;
         }
 
-        public void Fail(string reason) { Failure = reason; Move = Vector2.zero; }
+        public void Fail(string reason) { if (Failure == null) Failure = reason; Move = Vector2.zero; _sampled = false; }
 
         private string ObserveGate(in SimulationStep step, bool ready, double limit, string phase)
         {
