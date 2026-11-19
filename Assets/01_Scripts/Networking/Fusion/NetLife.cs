@@ -146,6 +146,7 @@ namespace Fracture.Networking.FusionAdapter
             var controller = GetComponent<NetworkCharacterController>();
             controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
             controller.Velocity = Vector3.zero; // la reaparición no hereda el movimiento anterior
+            controller.Grounded = false; // F5-fix8: ni el apoyo de la pose anterior (como FpsMotor.Relocate)
             _player.ResetOrientation(pose.rotation.eulerAngles.y);
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);

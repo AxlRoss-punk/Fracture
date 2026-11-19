@@ -80,7 +80,7 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
-        public void CaptureStartsOutsideBothCapsulesAndInsideTheCatchReach()
+        public void CaptureStartsOutsideBothCapsulesAndWithinOneChaseTickOfTheCatchReach()
         {
             // F5-fix8: con S1 en cualquier punto de la ventana, la colocación no solapa cápsulas
             // (S1 0,45 + jugador de red 0,5 + piel 0,08) y la captura no depende de la despenetración.

@@ -238,7 +238,8 @@ namespace Fracture.QA
         }
 
         /// <summary>F5-fix8: delante de S1 (ventana z 28..28,15), fuera de su cápsula (0,45 m) y de la del
-        /// jugador de red (0,5 m + piel) y dentro del alcance de captura (1,2 m). Antes (0, 0, 28) lo metía dentro
+        /// jugador de red (0,5 m + piel), a 1,05–1,21 m de S1: dentro del alcance de captura (1,2 m) o a menos de un
+        /// tick de persecución de él en los extremos de la ventana. Antes (0, 0, 28) lo metía dentro
         /// de S1 y la despenetración, distinta por cápsula (D-041 p. 5), decidía el tiempo de la captura.</summary>
         public static readonly Vector3 CaptureFeet = new Vector3(0, 0, 26.95f);
 

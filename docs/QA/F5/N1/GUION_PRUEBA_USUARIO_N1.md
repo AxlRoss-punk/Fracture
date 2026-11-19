@@ -28,5 +28,27 @@ Estado: **preparado, sin ejecutar**. Se hace al cierre de N1, después de F5-1.g
 | U9 | ¿La reentrada de B funcionó y vio el estado actual? | |
 | U10 | Tirones, saltos de posición o retraso notable (Sí/No; dónde) | |
 
+## Parte 3 — Teclas reales del magnetismo (≈5 min, un equipo)
+Banco de pruebas (no es parte de N1; el magnetismo es de N2). En PowerShell, desde la carpeta de la build:
+`.\Fracture.exe -fracture-individual -fracture-scene Sandbox_Magnetismo`
+(retirar con clic derecho y reiniciar con Retroceso solo funcionan con el magnetismo seleccionado: 3 o 4).
+
+Teclas: **3** = polaridad +, **4** = polaridad −, **clic izquierdo** = cargar el objeto apuntado, **clic derecho** = retirar la carga apuntada, **Retroceso** = reiniciar el magnetismo. Cupo: 2 cargas por signo.
+
+| # | Pregunta | Respuesta |
+|---|---|---|
+| U11 | ¿3 y 4 cambian la polaridad y el HUD lo muestra? | |
+| U12 | ¿Clic izquierdo carga y la caja se mueve hacia el anclaje (o se aleja); al capturarse se abre la compuerta? | |
+| U13 | ¿Una 3.ª carga del mismo signo se rechaza con aviso en el HUD? | |
+| U14 | ¿Clic derecho retira la carga apuntada (la compuerta se cierra si suelta la pieza)? | |
+| U15 | ¿Retroceso devuelve las cajas a su sitio? ¿Alguna tecla hizo algo inesperado (p. ej. con 1/2 seleccionadas)? | |
+
+## Parte 4 — FPS con el Editor de Unity CERRADO (≈7 min, sin tocar nada)
+Con el Editor abierto, incluso el respaldo del MVP da ~1 tirón de 0,5 s por segundo, así que la medición solo vale con Unity cerrado.
+1. Cerrar el Editor de Unity (y, si se puede, navegador y otros programas pesados). Equipo enchufado.
+2. En PowerShell, desde `D:\RV\Fracture`: `powershell -ExecutionPolicy Bypass -File .\tools\Medir-FPS-N1.ps1 -Exe <ruta de la build>`
+3. No tocar teclado ni ratón: abre N1 en individual (~1,5 min), luego host y cliente 2P (~2 min cada uno). El script se niega a correr si Unity sigue abierto.
+4. Devolver la carpeta `QA_Salida\FPS\<fecha>\` o el texto que imprime al final.
+
 ## Qué devolver
-Las dos tablas (vale con «Todo Sí» y las excepciones) y, si es posible, el `Player.log` del host (`%USERPROFILE%\AppData\LocalLow\AxlRoss\FRACTURE\Player.log`). Claude redacta el acta corta en `docs/QA/F5/N1/`.
+Las tablas (vale con «Todo Sí» y las excepciones), el resultado de la Parte 4 y, si es posible, el `Player.log` del host (`%USERPROFILE%\AppData\LocalLow\AxlRoss\FRACTURE\Player.log`). Claude redacta el acta corta en `docs/QA/F5/N1/`.
