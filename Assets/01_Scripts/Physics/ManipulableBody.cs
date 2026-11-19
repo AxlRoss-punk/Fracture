@@ -167,6 +167,7 @@ namespace Fracture.Physics
 
         internal void Bind(ManipulationRegistry registry, EntityId id)
         {
+            if (Id != id) GetComponent<WindBody>()?.Invalidate();
             if (registry == null)
                 RestoreGravity();
             _registry = registry;

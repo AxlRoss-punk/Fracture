@@ -42,7 +42,10 @@ namespace Fracture.Physics
         public void Unregister(int id)
         {
             if (_bodies.TryGetValue(id, out var entry) && entry.Body)
-            { entry.Body.Release(); entry.Body.RestoreSpeedLimit(); entry.Body.Present(MagneticPolarity.None, false); }
+            {
+                entry.Body.GetComponent<WindBody>()?.EndReturn();
+                entry.Body.Release(); entry.Body.RestoreSpeedLimit(); entry.Body.Present(MagneticPolarity.None, false);
+            }
             _bodies.Remove(id); Rules.Forget(id);
         }
         public bool TryQuery(Vector3 origin, Vector3 forward, out int id, out MagneticReason reason)
@@ -128,7 +131,8 @@ namespace Fracture.Physics
         private void RestorePoses()
         {
             // Las cargas y la captura se liberan ya; la recuperación espera si alguien ocupa una pose.
-            foreach (var entry in _bodies.Values) if (entry.Body) entry.Body.Release();
+            foreach (var entry in _bodies.Values)
+                if (entry.Body) { entry.Body.GetComponent<WindBody>()?.BeginReturn(); entry.Body.Release(); }
             RecoveryPending = true;
             TryRestorePoses();
         }
@@ -148,6 +152,7 @@ namespace Fracture.Physics
                 body.position = entry.Position; body.rotation = entry.Rotation;
                 body.transform.SetPositionAndRotation(entry.Position, entry.Rotation);
                 if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+                entry.Body.GetComponent<WindBody>()?.EndReturn();
             }
             UnityEngine.Physics.SyncTransforms();
             RecoveryPending = false;
@@ -156,7 +161,11 @@ namespace Fracture.Physics
         {
             _pending.Clear(); Rules.Reset();
             foreach (var entry in _bodies.Values)
-                if (entry.Body) { entry.Body.Release(); entry.Body.RestoreSpeedLimit(); entry.Body.Present(MagneticPolarity.None, false); }
+                if (entry.Body)
+                {
+                    entry.Body.GetComponent<WindBody>()?.EndReturn();
+                    entry.Body.Release(); entry.Body.RestoreSpeedLimit(); entry.Body.Present(MagneticPolarity.None, false);
+                }
             if (_config && _config.Mechanism) _config.Mechanism.Present(false);
             _bodies.Clear();
         }
