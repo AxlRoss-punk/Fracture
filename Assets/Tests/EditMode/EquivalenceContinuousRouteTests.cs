@@ -149,48 +149,122 @@ namespace Fracture.Tests.EditMode
             var velocity = new Vector3(-.5f, 0, -3.75f);
             var early = new Vector3(0, .083f, 31.06f);
             Assert.That(EquivalenceContinuousRoute.Intercepts(early, velocity, SentinelState.Chase,
-                box, feet, 8, .95f, .3f), Is.True, "El predicado anterior aceptaba este tiro demasiado largo.");
+                box, new Vector3(-1.05f, 0, 22.9f), 8, .95f, .3f), Is.True,
+                "El predicado y pose de fix9 aceptaban este tiro demasiado largo.");
             Assert.That(EquivalenceContinuousRoute.Intercepts(early, velocity, SentinelState.Chase,
                 box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit), Is.False);
-            Assert.That(EquivalenceContinuousRoute.Intercepts(new Vector3(-.9f, .083f, 26.4f), velocity,
+            Assert.That(EquivalenceContinuousRoute.Intercepts(new Vector3(0, .083f, 26.7f), velocity,
                 SentinelState.Chase, box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit), Is.True);
         }
 
-        [TestCase(.02f), TestCase(1f / 64)]
-        public void ShortFlightWindowAppearsBeforeCaptureWithNormalChase(float dt)
+        [TestCase(.02f, false), TestCase(1f / 64, false)]
+        [TestCase(.02f, true), TestCase(1f / 64, true)]
+        public void ShortFlightWindowUsesObservedLaneOrChaseTowardOperatorAndFiresBeforeCapture(float dt, bool diagonal)
         {
             Vector3 feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
             Vector3 box = new Vector3(-1, .5f, 24);
-            Vector3 position = new Vector3(0, 0, 31.06f);
-            Vector3 velocity = (feet - position).normalized * 3.8f;
+            Vector3 position = new Vector3(0, 0, 31.01f);
+            Vector3 velocity = diagonal ? (feet - position).normalized * 3.8f : Vector3.back * 3.8f;
             double waited = 0;
             while (!EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
-                box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _))
+                box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
+                contactMargin: EquivalenceContinuousRoute.ImpactContactMargin))
             {
                 position += velocity * dt; waited += dt;
                 Assert.That(waited, Is.LessThan(2));
+                Assert.That(EquivalenceContinuousRoute.ImpactUnavailable(position, velocity, SentinelState.Chase,
+                    feet, 1.2f, .3f, dt), Is.False, "Debe existir ventana antes del aborto preventivo.");
             }
             Assert.That(waited, Is.GreaterThan(1), "Esperar a S1, sin adelantar ni trasladar la caja.");
             Assert.That(EquivalenceContinuousRoute.Horizontal(position + velocity * (.3f + EquivalenceContinuousRoute.ImpactFlightLimit)
                 - feet), Is.GreaterThan(1.2f));
+            // Reloj real: waiting→ready y luego el flanco único, con cuantización 50/64 Hz.
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(12);
+            source.ObserveArrival(new SimulationStep(0, dt, 0), true);
+            source.ObserveArrival(new SimulationStep(1, dt, dt), true);
+            source.ObserveSentinelWindow(new SimulationStep(1, dt, dt), false);
+            source.ObserveSentinelWindow(new SimulationStep(2, dt, 2 * dt), true);
+            source.Sample(new SimulationStep(2, dt, 2 * dt));
+            int shots = 0;
+            for (int tick = 3; tick < 40; ++tick)
+            {
+                var frame = source.Sample(new SimulationStep((ulong)tick, dt, tick * (double)dt));
+                if (!frame.AbilityPressed) continue;
+                ++shots;
+                float delay = (tick - 2) * dt;
+                Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
+                    box, feet, 8, .95f, delay, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
+                    contactMargin: EquivalenceContinuousRoute.ImpactContactMargin), Is.True);
+            }
+            Assert.That(shots, Is.EqualTo(1));
         }
 
         [Test]
-        public void ClientSnapshotWestDetourNeedsWestFaceAimFromReachableFiringPosition()
+        public void Fix9bStraightLaunchMissesObservedLaneAndSouthwestLaunchCrossesItWithMargin()
         {
-            // fix9-T1-cont-cli-r1, S1 alrededor del tick 3014: caja sin disparar.
-            var box = new Bounds(new Vector3(-1, .5f, 24), Vector3.one);
+            Vector3 box = new Vector3(-1, .5f, 24);
             var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
-            var position = new Vector3(-1.358f, .083f, 26.912f);
-            var velocity = new Vector3(-1.212f, 0, -3.602f);
+            Vector3 position = new Vector3(0, .083f, 26.7f), velocity = Vector3.back * 3.8f;
             Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
-                box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _), Is.False);
+                box, new Vector3(-1.088f, 0, 22.897f), 8, .95f, .3f, .25f, out _,
+                box + Vector3.left * .4f, .3f), Is.False);
             Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
-                box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
-                EquivalenceContinuousRoute.AimPoint("C2_impacto", box)), Is.True);
+                box, feet, 8, .95f, .3f, .25f, out _, contactMargin: .3f), Is.True);
+            Vector3 direction = box - feet;
+            float crossingZ = box.z - box.x * direction.z / direction.x;
+            Assert.That(crossingZ, Is.InRange(25f, 27f));
             Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
-                box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
+                box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
                 Vector3.one * float.NaN), Is.False);
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void ObservedLaneStillHasWindowAcrossExistingArrivalError(float dt)
+        {
+            Vector3 target = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
+            Vector3 box = new Vector3(-1, .5f, 24), velocity = Vector3.back * 3.8f;
+            foreach (float x in new[] { -.079f, 0, .079f })
+            foreach (float z in new[] { -.079f, 0, .079f })
+            {
+                // El disco de llegada sigue siendo el original de 8 cm.
+                if (x * x + z * z > .08f * .08f) continue;
+                Vector3 feet = target + new Vector3(x, 0, z);
+                bool found = false;
+                for (float time = 0; time < 2; time += dt)
+                {
+                    var sentinel = new Vector3(0, 0, 31.01f) + velocity * time;
+                    if (!EquivalenceContinuousRoute.TryIntercept(sentinel, velocity, SentinelState.Chase,
+                        box, feet, 8, .95f, .3f, .25f, out _, contactMargin: .3f)) continue;
+                    found = true;
+                    Assert.That(EquivalenceContinuousRoute.ImpactUnavailable(sentinel, velocity, SentinelState.Chase,
+                        feet, 1.2f, .3f, dt), Is.False);
+                    break;
+                }
+                Assert.That(found, Is.True, "Pose alcanzada: " + feet.x + ";" + feet.z);
+            }
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void UnavailableShotAbortsBeforeCatchAndSuppressesCachedInput(float dt)
+        {
+            var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
+            Vector3 velocity = Vector3.back * 3.8f;
+            Vector3 position = feet + Vector3.forward * 3;
+            while (!EquivalenceContinuousRoute.ImpactUnavailable(position, velocity, SentinelState.Chase,
+                feet, 1.2f, .3f, dt)) position += velocity * dt;
+            Assert.That(EquivalenceContinuousRoute.Horizontal(position - feet), Is.GreaterThan(1.2f));
+            Assert.That(EquivalenceContinuousRoute.ImpactUnavailable(position, -velocity, SentinelState.Chase,
+                feet, 1.2f, .3f, dt), Is.False);
+            Assert.That(EquivalenceContinuousRoute.ImpactUnavailable(position, velocity, SentinelState.Patrol,
+                feet, 1.2f, .3f, dt), Is.False);
+            var source = new EquivalenceInputSequence("T1", continuous: true) { Move = Vector2.up };
+            source.Sample(Step(0));
+            source.Fail("impacto_no_disponible:C2_impacto");
+            var frame = source.Sample(Step(0));
+            Assert.That(frame.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(frame.AbilityPressed, Is.False);
+            Assert.That(source.Failure, Is.EqualTo("impacto_no_disponible:C2_impacto"));
         }
 
         [Test]

@@ -1,7 +1,11 @@
 using System.Linq;
+using Fracture.AI;
+using Fracture.Contracts;
+using Fracture.Gameplay;
 using Fracture.Physics;
 using Fracture.QA;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -97,7 +101,7 @@ namespace Fracture.Tests.EditMode
         }
 
         [TestCase(false), TestCase(true)]
-        public void ContinuousS1LateInterceptSweepsSerializedStaticsAndSeesProxyBox(bool proxy)
+        public void ContinuousS1ObservedChaseInterceptSweepsSerializedStaticsAndSeesProxyBox(bool proxy)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             try
@@ -117,9 +121,22 @@ namespace Fracture.Tests.EditMode
                     .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
                 Assert.That(statics.Any(c => c.name == "Muro_Cobertura"), Is.True);
                 Assert.That(box.center, Is.EqualTo(new Vector3(-1, .5f, 24)), "Usar la caja serializada, sin recolocarla.");
-                Assert.That(EquivalenceContinuousRoute.TryIntercept(new Vector3(-1.358f, .083f, 26.912f),
-                    new Vector3(-1.212f, 0, -3.602f), Fracture.Contracts.SentinelState.Chase,
-                    box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out var end, aim), Is.True);
+                var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
+                Assert.That(push && push.IsValid, Is.True);
+                float speed = Mathf.Min(push.Impulse / rb.mass, push.MaxSpeed);
+                Assert.That(rb.mass, Is.EqualTo(10));
+                Assert.That(speed, Is.EqualTo(8), "Push: min(80 N·s / 10 kg, 12 m/s).");
+                var s1 = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .OrderBy(s => s.transform.position.z).First();
+                Assert.That(s1.Data.ChaseSpeed, Is.EqualTo(3.8f));
+                var obstacle = EquivalenceShotGeometry.ObservedBounds(s1.GetComponentInChildren<Collider>());
+                float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);
+                Assert.That(corridor, Is.EqualTo(.95f).Within(.001f));
+                Vector3 position = new Vector3(0, .083f, 26.7f);
+                Vector3 velocity = Vector3.back * s1.Data.ChaseSpeed;
+                Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
+                    box.center, feet, speed, corridor, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out var end, aim,
+                    EquivalenceContinuousRoute.ImpactContactMargin), Is.True);
                 Assert.That(EquivalenceShotGeometry.ClearSweep(box, end, statics.Select(c => c.bounds)), Is.True,
                     "El volumen completo de la caja hasta la intercepción no puede cruzar sólidos estáticos.");
                 Vector3 flight = end - box.center;
@@ -135,6 +152,28 @@ namespace Fracture.Tests.EditMode
                 {
                     Vector3 eye = feet + Vector3.up * height;
                     Assert.That(EquivalenceShotGeometry.Visible(eye, 10, collider, boxes, aim), Is.True);
+                    Assert.That(aim, Is.EqualTo(box.center), "Puntería normal al centro, sin desplazar el punto de impacto.");
+                    Vector3 launch = PushRules.ImpulseDirection(aim - eye);
+                    Assert.That(launch.y, Is.Zero);
+                    Assert.That(launch.x, Is.GreaterThan(0));
+                    float crossing = -box.center.x / launch.x;
+                    Assert.That((box.center + launch * crossing).z, Is.InRange(25f, 27f));
+                    // Oráculo independiente: velocidades inicial/intermedias/mitad y retardo
+                    // cuantizado. La separación queda 0,30 m dentro del radio 0,95, sin paredes.
+                    foreach (float fraction in new[] { .5f, .625f, .75f, .875f, 1f })
+                    foreach (float delay in new[] { .3f, .32f })
+                    {
+                        Vector3 offset = position + velocity * delay - box.center; offset.y = 0;
+                        Vector3 relative = velocity - launch * (speed * fraction);
+                        float time = -Vector3.Dot(offset, relative) / relative.sqrMagnitude;
+                        Assert.That(time, Is.InRange(0, EquivalenceContinuousRoute.ImpactFlightLimit));
+                        Assert.That((offset + relative * time).magnitude,
+                            Is.LessThanOrEqualTo(corridor - .3f));
+                        Assert.That(EquivalenceShotGeometry.ClearSweep(box, box.center + launch * (speed * fraction * time),
+                            statics.Select(c => c.bounds)), Is.True);
+                        Assert.That(EquivalenceContinuousRoute.Horizontal(position + velocity * (delay + time) - feet),
+                            Is.GreaterThan(s1.Data.CatchDistance));
+                    }
                     if (proxy)
                     {
                         bool hitBox = UnityEngine.Physics.Raycast(eye, (aim - eye).normalized, out var hit,
@@ -161,6 +200,65 @@ namespace Fracture.Tests.EditMode
                 Assert.That(rb.detectCollisions, Is.EqualTo(!proxy), "Observar no puede activar física del cliente.");
             }
             finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void SerializedCrateNormalPushReachesObservedChaseBeforeLosingImpactMomentum(float dt)
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            var previousMode = UnityEngine.Physics.simulationMode;
+            var registry = new ManipulationRegistry();
+            try
+            {
+                UnityEngine.Physics.simulationMode = SimulationMode.Script;
+                var body = Object.FindObjectsByType<ManipulableBody>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b.name == "Caja_03");
+                for (Transform parent = body.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                var rb = body.GetComponent<Rigidbody>();
+                var collider = body.GetComponentInChildren<BoxCollider>();
+                var box = EquivalenceShotGeometry.BoxBounds(collider);
+                var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
+                var data = AssetDatabase.LoadAssetAtPath<SentinelData>("Assets/_SO/AI/SentinelData_Default.asset");
+                Vector3 feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
+                Vector3 eye = feet + Vector3.up * 1.68f;
+                registry.Register(body);
+                var world = new GameObject("QA_rayo_normal").AddComponent<RaycastManipulationWorld>();
+                var serializedWorld = new SerializedObject(world);
+                serializedWorld.FindProperty("_targetLayers").intValue = 1 << collider.gameObject.layer;
+                serializedWorld.ApplyModifiedPropertiesWithoutUndo();
+                world.Initialize(registry);
+                UnityEngine.Physics.SyncTransforms();
+                var service = new AbilityService(new PlayerId(1), world, push);
+                Vector3 aim = box.center - eye;
+                var request = new AbilityRequest(new CommandId(new PlayerId(1), 1, 1), AbilityKind.Push, aim.normalized);
+                Assert.That(service.Simulate(request, eye, aim.normalized, new SimulationStep(1, dt, 0)).Accepted, Is.True);
+                Assert.That(rb.linearVelocity.magnitude, Is.EqualTo(Mathf.Min(push.Impulse / rb.mass, push.MaxSpeed)).Within(.001f));
+                Assert.That(Vector3.Distance(rb.linearVelocity.normalized, PushRules.ImpulseDirection(aim)), Is.LessThan(.001f));
+                // S1 observado en x=0; solo se calcula su posición, no se modifica su IA/collider.
+                // La caja sí conserva suelo, fricción, masa y colliders serializados en PhysX.
+                Vector3 sentinel = new Vector3(0, .083f, 26.7f) + Vector3.back * (data.ChaseSpeed * .3f);
+                bool contact = false;
+                for (float time = dt; time <= EquivalenceContinuousRoute.ImpactFlightLimit; time += dt)
+                {
+                    UnityEngine.Physics.Simulate(dt);
+                    Vector3 separation = sentinel + Vector3.back * (data.ChaseSpeed * time)
+                        - EquivalenceShotGeometry.BoxBounds(collider).center;
+                    separation.y = 0;
+                    if (separation.magnitude > .95f - EquivalenceContinuousRoute.ImpactContactMargin) continue;
+                    contact = true;
+                    Vector3 normal = separation.normalized;
+                    Assert.That(Vector3.Dot(rb.linearVelocity, normal) * rb.mass, Is.GreaterThanOrEqualTo(data.ImpactMinMomentum),
+                        "Una intercepción sin momento suficiente no demuestra neutralización.");
+                    break;
+                }
+                Assert.That(contact, Is.True, "El empuje normal debe alcanzar el corredor con margen antes de 0,25 s.");
+            }
+            finally
+            {
+                registry.Dispose();
+                UnityEngine.Physics.simulationMode = previousMode;
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
         }
 
         [Test]
