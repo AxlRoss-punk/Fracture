@@ -98,7 +98,7 @@ namespace Fracture.QA
 
         private void TryBind()
         {
-            var world = new EquivalenceWorld(Emit) { CausalGravity = _config.Teleport };
+            var world = new EquivalenceWorld(Emit);
             try
             {
                 if (!world.Bind()) { world.Dispose(); return; }
@@ -266,6 +266,9 @@ namespace Fracture.QA
         private void Emit(string name, string actor, string target, string value, Vector3 position, string detail)
         {
             if (_csv == null || _finished) return;
+            // Tick predictivo, recepción y pared son relojes distintos. Este diagnóstico no
+            // sustituye el tick observado que el comparador somete a su tolerancia original.
+            if (name == "gravity" || name == "gravity_confirmed") detail += GravityTiming();
             _world?.ContinuousAuthorityEvent(_source, name, actor, target, value, detail, _step);
             // El cliente recibe los mismos rechazos/derribos por el relé existente.
             // Fallar el guion, sin cerrar suscripciones dentro de un callback de juego.
@@ -282,6 +285,23 @@ namespace Fracture.QA
             if (_world != null && _world.Avatar && _world.Authority && NetMissionState.Current
                 && QaObservationMessage.IsAuthorityEvent(name))
                 Broadcast(name, actor, target, value, position, detail);
+        }
+
+        private string GravityTiming()
+        {
+            var runner = _world?.Runner;
+            string prefix = runner ? runner.IsServer ? ";host_" : ";client_" : ";offline_";
+            return prefix + "frame=" + Time.frameCount
+                + prefix + "wall=" + EquivalenceCsv.N(Time.realtimeSinceStartupAsDouble)
+                + prefix + "stamp=" + System.Diagnostics.Stopwatch.GetTimestamp()
+                + prefix + "frequency=" + System.Diagnostics.Stopwatch.Frequency
+                + prefix + "frame_dt=" + EquivalenceCsv.N(Time.unscaledDeltaTime)
+                + (_probe ? prefix + "forward_ticks=" + _probe.ForwardTicks
+                    + prefix + "forward_frame=" + _probe.ForwardFrame : "")
+                + (runner ? prefix + "runner_tick=" + runner.Tick.Raw
+                    + prefix + "latest_server_tick=" + runner.LatestServerTick.Raw
+                    + prefix + "remote_render_time=" + EquivalenceCsv.N(runner.RemoteRenderTime)
+                    + prefix + "rtt_s=" + EquivalenceCsv.N(runner.GetPlayerRtt(runner.LocalPlayer)) : "");
         }
 
         private void Broadcast(string name, string actor, string target, string value, Vector3 position, string detail)
@@ -312,13 +332,17 @@ namespace Fracture.QA
                 _authorityEvents.Remove(_nextAuthoritySequence++);
                 var message = received.Message;
                 string localActor = message.Actor == "local" ? "peer" : message.Actor == "peer" ? "local" : message.Actor;
-                // En Teleport, gravity compara el hecho autoritativo. Su observación visual conserva
-                // nombre propio y tick de llegada: nunca atribuir latencia del snapshot al disparo.
+                // La confirmación nunca genera gravity: solo Capture observa el snapshot local.
                 if (_config.Teleport && message.Name == "gravity_confirmed")
-                    _csv.RelayedGravity(_epoch, _observationClock.Time, _step, message, received.Arrival);
-                Emit(message.Name, localActor, message.Target, message.Value, message.Position,
-                    message.Detail + ";relay=host;source_tick=" + message.SourceTick
-                    + ";source_seq=" + message.Sequence + ";arrival_tick=" + received.Arrival);
+                {
+                    var confirmation = new QaObservationMessage(message.Name, localActor, message.Target, message.Value,
+                        message.Position, message.Detail + GravityTiming(), message.SourceTick, message.Sequence);
+                    _csv.RelayedGravity(_epoch, _observationClock.Time, _step, confirmation, received.Arrival);
+                }
+                else
+                    Emit(message.Name, localActor, message.Target, message.Value, message.Position,
+                        message.Detail + ";relay=host;source_tick=" + message.SourceTick
+                        + ";source_seq=" + message.Sequence + ";arrival_tick=" + received.Arrival);
             }
         }
         private void Log(string message, string stack, LogType type)
