@@ -265,6 +265,108 @@ namespace Fracture.Tests.EditMode
             }
         }
 
+        [TestCase(.019999992102384567f, 0f)] // Offline
+        [TestCase(1f / 64, 0f)] // Host
+        [TestCase(1f / 64, .103f)] // Cliente: desfase observado entre snapshot y autoridad en fix9e
+        public void C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule(float dt, float snapshotAge)
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            var previousMode = UnityEngine.Physics.simulationMode;
+            var registry = new ManipulationRegistry();
+            try
+            {
+                UnityEngine.Physics.simulationMode = SimulationMode.Script;
+                var bodies = Object.FindObjectsByType<ManipulableBody>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                var body = bodies.Single(b => b.name == "Caja_01");
+                for (Transform parent = body.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                var rb = body.GetComponent<Rigidbody>();
+                var collider = body.GetComponentInChildren<BoxCollider>();
+                var box = EquivalenceShotGeometry.BoxBounds(collider);
+                Assert.That(box.center, Is.EqualTo(new Vector3(0, .5f, 44.5f)));
+                var sentinel = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .OrderBy(s => s.transform.position.z).Last();
+                var data = sentinel.Data;
+                sentinel.enabled = false;
+                sentinel.GetComponent<UnityEngine.AI.NavMeshAgent>().enabled = false;
+                for (Transform parent = sentinel.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                var targetBody = sentinel.GetComponent<Rigidbody>(); targetBody.isKinematic = true;
+                var targetCollider = sentinel.GetComponentInChildren<CapsuleCollider>();
+                Assert.That(targetCollider.radius, Is.EqualTo(.45f));
+                var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
+                Assert.That(data.ImpactMinMomentum, Is.EqualTo(40));
+                Assert.That(rb.mass, Is.EqualTo(10));
+                Assert.That(push.Cooldown, Is.LessThan(.8));
+                var statics = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)
+                    .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
+                UnityEngine.Physics.SyncTransforms();
+                // Z3_Paso_A/C terminan en x=-0,8/+0,8 y z=44,8; B empieza en z=48,75.
+                // El frenado observado en z=46,07 no se explica por un sólido estático frontal.
+                Assert.That(EquivalenceShotGeometry.ClearSweep(box, new Vector3(0, .5f, 46.3f),
+                    statics.Select(c => c.bounds), out int blocked), Is.True,
+                    blocked >= 0 ? statics[blocked].name : "Barrido C3");
+                registry.Register(body);
+                var world = new GameObject("QA_C3_rayo_normal").AddComponent<RaycastManipulationWorld>();
+                var serializedWorld = new SerializedObject(world);
+                serializedWorld.FindProperty("_targetLayers").intValue = 1 << collider.gameObject.layer;
+                serializedWorld.ApplyModifiedPropertiesWithoutUndo(); world.Initialize(registry);
+                var service = new AbilityService(new PlayerId(1), world, push);
+                var source = new EquivalenceInputSequence("T1", continuous: true); source.ResumeAt(22);
+                source.ObserveArrival(new SimulationStep(0, dt, 0), true);
+                source.ObserveArrival(new SimulationStep(1, dt, dt), true);
+                source.ObserveRouteWindow(new SimulationStep(1, dt, dt), false, 21);
+                source.ObserveRouteWindow(new SimulationStep(2, dt, 2 * dt), true, 21);
+                // Release Offline 3519: x=-2,410749. Se conserva fase, velocidad, suelo y caja,
+                // con el retraso adicional medido para el operador cliente (sin callbacks de EditMode).
+                Vector3 release = new Vector3(-2.4107489586f + data.PatrolSpeed * snapshotAge, .083333969f, 47);
+                Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f), eye = feet + Vector3.up * 1.68f;
+                int shots = 0; bool impact = false;
+                for (int tick = 2; tick * dt <= 2; ++tick)
+                {
+                    float elapsed = (tick - 2) * dt;
+                    var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                    Vector3 targetPosition = release + Vector3.right * (data.PatrolSpeed * elapsed);
+                    targetBody.position = targetPosition; UnityEngine.Physics.SyncTransforms();
+                    var frame = source.Sample(step);
+                    if (frame.AbilityPressed)
+                    {
+                        ++shots;
+                        box = EquivalenceShotGeometry.BoxBounds(collider);
+                        Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", box) - eye;
+                        var request = new AbilityRequest(new CommandId(new PlayerId(1), (ulong)shots, 1), AbilityKind.Push, aim.normalized);
+                        Assert.That(service.Simulate(request, eye, aim.normalized, step).Accepted, Is.True,
+                            "Ambos empujes deben atravesar el raycast y cooldown normales.");
+                        if (!source.PreparationShot) source.Outcome.Begin("C3", step.Time, box.center, feet);
+                    }
+                    // Probar la normal de la pareja caja/cápsula al entrar en contacto. PhysX sí
+                    // resuelve suelo/S2; no se inventa una neutralización por solapar centros.
+                    Vector3 nextPosition = rb.position + rb.linearVelocity * dt;
+                    Quaternion nextRotation = Quaternion.AngleAxis(rb.angularVelocity.magnitude * dt * Mathf.Rad2Deg,
+                        rb.angularVelocity.normalized) * rb.rotation;
+                    if (UnityEngine.Physics.ComputePenetration(collider, nextPosition, nextRotation,
+                        targetCollider, targetPosition + Vector3.right * (data.PatrolSpeed * dt), targetBody.rotation,
+                        out var separation, out _))
+                    {
+                        float normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(rb.linearVelocity, -separation,
+                            targetPosition - rb.position, Vector3.zero);
+                        impact = SentinelImpactRules.IsNeutralizingImpact(rb.mass, normalSpeed, data);
+                    }
+                    UnityEngine.Physics.Simulate(dt);
+                    Assert.That(source.Outcome.Observe(step.Time, false, impact,
+                        EquivalenceShotGeometry.BoxBounds(collider).center), Is.Null);
+                    if (impact) break;
+                }
+                Assert.That(shots, Is.EqualTo(2), "El primer vuelo observado no basta para 40 kg·m/s.");
+                Assert.That(impact, Is.True, "El segundo empuje debe producir una normal con momento suficiente.");
+                Assert.That(source.Outcome.Active, Is.False);
+                // Esto valida un replay físico, no eventos de MonoBehaviour ni victoria de la build.
+            }
+            finally
+            {
+                registry.Dispose(); UnityEngine.Physics.simulationMode = previousMode;
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
         [Test]
         public void ProxyObservationStillRejectsWallsOtherBoxesAndOutOfRange()
         {
