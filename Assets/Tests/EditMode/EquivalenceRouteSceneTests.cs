@@ -296,7 +296,6 @@ namespace Fracture.Tests.EditMode
                 var rb = body.GetComponent<Rigidbody>();
                 var collider = body.GetComponentInChildren<BoxCollider>();
                 var box = EquivalenceShotGeometry.BoxBounds(collider);
-                Assert.That(box.center, Is.EqualTo(new Vector3(0, .5f, 44.5f)));
                 var sentinel = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                     .OrderBy(s => s.transform.position.z).Last();
                 var data = sentinel.Data;
@@ -305,34 +304,65 @@ namespace Fracture.Tests.EditMode
                 for (Transform parent = sentinel.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
                 var targetBody = sentinel.GetComponent<Rigidbody>(); targetBody.isKinematic = true;
                 var targetCollider = sentinel.GetComponentInChildren<CapsuleCollider>();
-                Assert.That(targetCollider.radius, Is.EqualTo(.45f));
                 var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
-                Assert.That(data.ImpactMinMomentum, Is.EqualTo(40));
-                Assert.That(rb.mass, Is.EqualTo(10));
-                Assert.That(push.Cooldown, Is.LessThan(.8));
+                int tick = -1, shots = 0, attempts = 0;
+                bool impact = false, predicted = false, rayReady = false, cooldownReady = false;
+                float proposedSpeed = 0, normalSpeed = 0;
+                Vector3 contactNormal = Vector3.zero, targetVelocity = Vector3.right * data.PatrolSpeed;
+                Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f), eye = feet + Vector3.up * 1.68f;
+                string abilityReason = "not_submitted", queryReason = "not_queried", firstHit = "not_queried", followupReason = "not_observed";
+                ulong abilityTick = 0;
+                AbilityService service = null;
+                EquivalenceInputSequence source = null;
+                var history = new System.Collections.Generic.Queue<string>();
+                var shotHistory = new System.Collections.Generic.List<string>();
+                string Snapshot() => "tick=" + tick + ";time=" + (tick * (double)dt).ToString("F9")
+                    + ";shots=" + shots + ";attempts=" + attempts + ";impact=" + impact
+                    + ";AbilityResult.Reason=" + abilityReason + ";ability_tick=" + abilityTick
+                    + ";query=" + queryReason + ";first_hit=" + firstHit + ";ray_ready=" + rayReady + ";followup_reason=" + followupReason
+                    + ";cooldown_ready=" + cooldownReady
+                    + ";ready_at=" + (service == null ? "n/a" : service.GetState(AbilityKind.Push).ReadyAt.ToString("F9"))
+                    + ";predicted=" + predicted + ";proposed_normal_speed=" + proposedSpeed.ToString("F6")
+                    + ";contact_normal=" + contactNormal.ToString("F6") + ";normal_speed=" + normalSpeed.ToString("F6")
+                    + ";eye=" + eye.ToString("F6") + ";aim=" + EquivalenceShotGeometry.BoxBounds(collider).center.ToString("F6")
+                    + ";box=" + rb.position.ToString("F6") + ";box_rotation=" + rb.rotation.ToString("F6")
+                    + ";box_velocity=" + rb.linearVelocity.ToString("F6") + ";box_angular_velocity=" + rb.angularVelocity.ToString("F6")
+                    + ";S2=" + targetBody.position.ToString("F6") + ";S2_rotation=" + targetBody.rotation.ToString("F6")
+                    + ";S2_velocity=" + targetVelocity.ToString("F6") + ";S2_rb_velocity=" + targetBody.linearVelocity.ToString("F6")
+                    + ";S2_angular_velocity=" + targetBody.angularVelocity.ToString("F6")
+                    + ";followup_pending=" + source?.C3FollowupPending + ";preparation=" + source?.PreparationShot
+                    + ";impact_confirmed=" + source?.Outcome.ImpactConfirmed + ";failure=" + source?.Failure
+                    + ";dt=" + dt.ToString("F9") + ";snapshot_age=" + snapshotAge + ";frozen=" + frozen + ";centered=" + centered;
+                string Diagnostic(string message) => message + "\n" + Snapshot()
+                    + "\nDisparos: " + string.Join("\n", shotHistory)
+                    + "\nÚltimos ticks: " + string.Join("\n", history);
+                Assert.That(box.center, Is.EqualTo(new Vector3(0, .5f, 44.5f)), Diagnostic("Pose serializada de C3."));
+                Assert.That(targetCollider.radius, Is.EqualTo(.45f), Diagnostic("Radio serializado de S2."));
+                Assert.That(data.ImpactMinMomentum, Is.EqualTo(40), Diagnostic("Umbral de juego sin cambios."));
+                Assert.That(rb.mass, Is.EqualTo(10), Diagnostic("Masa serializada de C3."));
+                Assert.That(push.Cooldown, Is.LessThan(.8), Diagnostic("Recarga serializada."));
                 var statics = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)
                     .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
                 UnityEngine.Physics.SyncTransforms();
                 // Z3_Paso_A/C terminan en x=-0,8/+0,8 y z=44,8; B empieza en z=48,75.
                 // El frenado observado en z=46,07 no se explica por un sólido estático frontal.
-                Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f), eye = feet + Vector3.up * 1.68f;
                 var preparation = EquivalenceContinuousRoute.CheckC3Preparation(new Vector3(releaseX, .083333969f, 47),
                     Vector3.right * data.PatrolSpeed, box.center, feet, .3f);
                 Assert.That(preparation.Reason, Is.EqualTo("preparation_phase"),
-                    "Las aperturas antiguas, incluida 3516, no deben iniciar el roce lateral.");
+                    Diagnostic("Las aperturas antiguas, incluida 3516, no deben iniciar el roce lateral."));
                 preparation = EquivalenceContinuousRoute.CheckC3Preparation(new Vector3(-1.85f, .083333969f, 47),
                     Vector3.right * data.PatrolSpeed, box.center, feet, .3f);
-                Assert.That(preparation.Reason, Is.EqualTo("ready"));
+                Assert.That(preparation.Reason, Is.EqualTo("ready"), Diagnostic("Debe abrir la preparación centrada."));
                 Assert.That(EquivalenceShotGeometry.ClearSweep(box, preparation.End,
                     statics.Select(c => c.bounds), out int blocked), Is.True,
-                    blocked >= 0 ? statics[blocked].name : "Barrido C3");
+                    Diagnostic(blocked >= 0 ? statics[blocked].name : "Barrido C3"));
                 registry.Register(body);
                 var world = new GameObject("QA_C3_rayo_normal").AddComponent<RaycastManipulationWorld>();
                 var serializedWorld = new SerializedObject(world);
                 serializedWorld.FindProperty("_targetLayers").intValue = 1 << collider.gameObject.layer;
                 serializedWorld.ApplyModifiedPropertiesWithoutUndo(); world.Initialize(registry);
-                var service = new AbilityService(new PlayerId(1), world, push);
-                var source = new EquivalenceInputSequence("T1", continuous: true); source.ResumeAt(22);
+                service = new AbilityService(new PlayerId(1), world, push);
+                source = new EquivalenceInputSequence("T1", continuous: true); source.ResumeAt(22);
                 source.ConfigureContinuousPush(push.Cooldown);
                 source.ObserveArrival(new SimulationStep(0, dt, 0), true);
                 source.ObserveArrival(new SimulationStep(1, dt, dt), true);
@@ -343,9 +373,9 @@ namespace Fracture.Tests.EditMode
                 // Conservar también las tres fixtures originales; el desfase del cliente desplaza
                 // solo la autoridad, no la pose observada que abrió su ventana de preparación.
                 Vector3 release = new Vector3(releaseX + data.PatrolSpeed * snapshotAge, .083333969f, 47);
-                int shots = 0; bool impact = false;
-                for (int tick = 2; tick * dt <= (centered ? 2.5 : 2); ++tick)
+                for (int simulationTick = 2; simulationTick * dt <= (centered ? 2.5 : 2); ++simulationTick)
                 {
+                    tick = simulationTick;
                     float elapsed = (tick - 2) * dt;
                     var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
                     if (!centered && ((frozen == 1 && tick == 48) || (frozen == 2 && tick == 60)))
@@ -372,30 +402,48 @@ namespace Fracture.Tests.EditMode
                     if (centered)
                         source.ObserveRouteWindow(step, EquivalenceContinuousRoute.CheckC3Preparation(observedPosition,
                             Vector3.right * data.PatrolSpeed, box.center, feet, .3f).Reason == "ready", 21);
-                    Vector3 pushDirection = box.center - feet; pushDirection.y = 0;
-                    Vector3 pushed = Vector3.ClampMagnitude(rb.linearVelocity + pushDirection.normalized * (push.Impulse / rb.mass), push.MaxSpeed);
+                    // La caja ya puede estar inclinada/rodando. Consultar el mismo rayo que usará
+                    // AbilityService AHORA, sin reutilizar el apuntado del primer vuelo.
+                    Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", box) - eye;
+                    var selection = world.Query(new TargetQuery(eye, aim, push.Range, push.Capability));
+                    queryReason = selection.Reason.ToString() + ";query_target=" + selection.TargetId;
+                    firstHit = UnityEngine.Physics.Raycast(eye, aim.normalized, out var rayHit,
+                        Mathf.Infinity, ~0, QueryTriggerInteraction.Ignore)
+                        ? rayHit.collider.name + ";distance=" + rayHit.distance.ToString("F6") : "none";
+                    rayReady = selection.IsValid && selection.TargetId == body.Id;
+                    cooldownReady = step.Time >= service.GetState(AbilityKind.Push).ReadyAt;
+                    Vector3 pushed = Vector3.ClampMagnitude(rb.linearVelocity
+                        + PushRules.ImpulseDirection(aim) * (push.Impulse / rb.mass), push.MaxSpeed);
                     Vector3 capsuleCenter = targetCollider.transform.TransformPoint(targetCollider.center);
                     float segmentHalf = targetCollider.height * .5f - targetCollider.radius;
-                    bool predicted = EquivalenceShotGeometry.PredictImmediateContact(box.center, collider.transform.rotation,
+                    predicted = EquivalenceShotGeometry.PredictImmediateContact(box.center, collider.transform.rotation,
                         collider.size * .5f, pushed, rb.angularVelocity,
                         capsuleCenter - Vector3.up * segmentHalf, capsuleCenter + Vector3.up * segmentHalf,
-                        targetCollider.radius, Vector3.right * data.PatrolSpeed, 0, dt, out _, out _, out float proposedSpeed);
-                    source.ObserveC3Followup(step, predicted && SentinelImpactRules.IsNeutralizingImpact(rb.mass, proposedSpeed, data));
+                        targetCollider.radius, targetVelocity, 0, dt, out _, out _, out proposedSpeed);
+                    followupReason = !rayReady ? "raycast:" + selection.Reason : !cooldownReady ? "cooldown"
+                        : !predicted ? "contact" : !SentinelImpactRules.IsNeutralizingImpact(rb.mass, proposedSpeed, data) ? "momentum" : "ready";
+                    source.ObserveC3Followup(step, followupReason == "ready");
                     var frame = source.Sample(step);
                     if (frozen == 1 && tick == 49)
-                        Assert.That(frame.AbilityPressed, Is.False, "Rechazar el primer tick legal que falló en la build Offline.");
+                        Assert.That(frame.AbilityPressed, Is.False,
+                            Diagnostic("Rechazar el primer tick legal que falló en la build Offline."));
                     if (frame.AbilityPressed)
                     {
-                        ++shots;
-                        box = EquivalenceShotGeometry.BoxBounds(collider);
-                        Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", box) - eye;
-                        var request = new AbilityRequest(new CommandId(new PlayerId(1), (ulong)shots, 1), AbilityKind.Push, aim.normalized);
-                        Assert.That(service.Simulate(request, eye, aim.normalized, step).Accepted, Is.True,
-                            "Ambos empujes deben atravesar el raycast y cooldown normales.");
-                        if (!source.PreparationShot) source.Outcome.Begin("C3", step.Time, box.center, feet);
+                        ++attempts;
+                        var request = new AbilityRequest(new CommandId(new PlayerId(1), (ulong)attempts, 1), AbilityKind.Push, aim.normalized);
+                        var result = service.Simulate(request, eye, aim.normalized, step);
+                        abilityReason = result.Reason.ToString(); abilityTick = result.Tick;
+                        if (result.Accepted) ++shots;
+                        shotHistory.Add(Snapshot());
+                        Assert.That(result.Accepted, Is.True,
+                            Diagnostic("Cada empuje emitido debe atravesar el raycast y cooldown normales."));
+                        source.Outcome.Begin("C3", step.Time, box.center, feet, transportGrace: snapshotAge > 0 ? .25 : 0,
+                            submittedTick: step.Tick, preparation: source.PreparationShot);
+                        source.Outcome.AcceptPush(result.Tick, step.Time, box.center);
                     }
                     // Probar la normal de la pareja caja/cápsula al entrar en contacto. PhysX sí
                     // resuelve suelo/S2; no se inventa una neutralización por solapar centros.
+                    contactNormal = Vector3.zero; normalSpeed = 0;
                     Vector3 nextPosition = rb.position + rb.linearVelocity * dt;
                     Quaternion nextRotation = Quaternion.AngleAxis(rb.angularVelocity.magnitude * dt * Mathf.Rad2Deg,
                         rb.angularVelocity.normalized) * rb.rotation;
@@ -403,22 +451,26 @@ namespace Fracture.Tests.EditMode
                         targetCollider, targetPosition + Vector3.right * (data.PatrolSpeed * dt), targetBody.rotation,
                         out var separation, out _))
                     {
-                        Vector3 targetVelocity = Vector3.right * data.PatrolSpeed;
-                        float normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(rb.linearVelocity - targetVelocity, -separation,
+                        contactNormal = -separation;
+                        normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(rb.linearVelocity - targetVelocity, contactNormal,
                             targetPosition - rb.position, targetVelocity);
                         impact = SentinelImpactRules.IsNeutralizingImpact(rb.mass, normalSpeed, data);
                     }
+                    history.Enqueue("before_physics;" + Snapshot());
                     UnityEngine.Physics.Simulate(dt);
+                    if (impact) source.Outcome.ConfirmImpact("S2", "Impact", "C3", step.Tick);
+                    history.Enqueue("after_physics;" + Snapshot());
+                    while (history.Count > 16) history.Dequeue();
                     Assert.That(source.Outcome.Observe(step.Time, false, impact,
                         EquivalenceShotGeometry.BoxBounds(collider).center), Is.Null,
-                        "tick=" + tick + ";shots=" + shots + ";box=" + rb.position.ToString("F6")
-                        + ";velocity=" + rb.linearVelocity.ToString("F6") + ";S2=" + targetPosition.ToString("F6"));
+                        Diagnostic("El observador no debe abortar antes de un Impact válido."));
                     if (impact) break;
                 }
-                Assert.That(shots, Is.EqualTo(2), "El primer vuelo observado no basta para 40 kg·m/s.");
-                Assert.That(source.Failure, Is.Null);
-                Assert.That(impact, Is.True, "El segundo empuje debe producir una normal con momento suficiente.");
-                Assert.That(source.Outcome.Active, Is.False);
+                Assert.That(shots, Is.InRange(1, 2), Diagnostic("C3 admite éxito con el primer o segundo empuje."));
+                Assert.That(source.Failure, Is.Null, Diagnostic("La ruta no debe fallar."));
+                Assert.That(impact, Is.True, Diagnostic("Exigir contacto real caja/S2 con normal y momento neutralizantes."));
+                Assert.That(source.Outcome.ImpactConfirmed, Is.True, Diagnostic("Exigir causa Impact de C3 sobre S2."));
+                Assert.That(source.Outcome.Active, Is.False, Diagnostic("El Impact debe cerrar el observador."));
                 // Esto valida un replay físico, no eventos de MonoBehaviour ni victoria de la build.
             }
             finally

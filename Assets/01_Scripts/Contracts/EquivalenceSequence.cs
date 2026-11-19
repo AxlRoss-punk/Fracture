@@ -283,8 +283,9 @@ namespace Fracture.QA
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
         public bool PreparationShot { get; private set; }
+        private bool C3ImpactConfirmed => !double.IsNaN(_c3PreparationAt) && Outcome.Stage == "C3" && Outcome.ImpactConfirmed;
         public bool C3FollowupPending => Continuous && Legs[Index].Name == "C3"
-            && !double.IsNaN(_c3PreparationAt) && !_c3FinalSubmitted;
+            && !double.IsNaN(_c3PreparationAt) && !_c3FinalSubmitted && !C3ImpactConfirmed;
         // Duración de una pulsación QA; no cuenta como un segundo uso.
         public bool AbilityHeld => Continuous && Failure == null && !Finished
             && _heldIndex == Index && _sampleTime < _heldUntil;
@@ -426,7 +427,8 @@ namespace Fracture.QA
             PreparationShot = false;
             if (C3FollowupPending && step.Time - _c3PreparationAt >= 1.5)
                 Fail("impacto_no_disponible:C3");
-            if (Failure == null && !Finished && !StageBlocked && leg.Fire)
+            if (Failure == null && !Finished && !StageBlocked && leg.Fire
+                && !(Continuous && leg.Name == "C3" && C3ImpactConfirmed))
                 for (int pulse = 0; pulse < leg.Pulses; ++pulse)
                     // C3: recarga desde el pulso REAL y contacto viable en la pose actual.
                     // El primer tick legal puede ser un roce incapaz de neutralizar.
