@@ -281,11 +281,12 @@ namespace Fracture.Networking.FusionAdapter
             if (_disposed) return;
             RefreshLocalInput();
             PrepareAutoMag(runner);
-            PlayerInputFrame frame = _input != null ? _input.ConsumeFrame(new SimulationStep((ulong)runner.Tick.Raw, runner.DeltaTime,
-                (double)runner.Tick.Raw * runner.DeltaTime)) : default;
+            var step = NetInputMapper.ScriptedStep(_input != null ? _input.ScriptedInput : null,
+                (ulong)runner.Tick.Raw, (ulong)runner.InputTick.Raw, runner.DeltaTime);
+            PlayerInputFrame frame = _input != null ? _input.ConsumeFrame(step) : default;
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
             var data = _input != null && _input.ScriptedInput != null
-                ? _inputMapper.MapScriptedHeld(frame, _input.IsCapturing, (ulong)runner.Tick.Raw,
+                ? _inputMapper.MapScriptedHeld(frame, _input.IsCapturing, step.Tick,
                     life != null ? life.LifeGeneration : 0,
                     _input.ScriptedInput is IScriptedAbilityHold hold && hold.AbilityHeld)
                 : _inputMapper.Map(frame, _input != null && _input.IsCapturing);

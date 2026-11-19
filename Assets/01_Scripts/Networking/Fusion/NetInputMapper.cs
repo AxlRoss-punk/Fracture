@@ -13,6 +13,15 @@ namespace Fracture.Networking.FusionAdapter
         private ulong _scriptedTick;
         private NetPlayerInput _scriptedLast;
 
+        public static SimulationStep ScriptedStep(IScriptedPlayerInput source, ulong simulationTick,
+            ulong inputTick, float deltaTime)
+        {
+            // Fusion recoge el lote completo antes de simularlo: Tick permanece fijo en OnInput.
+            // Conservar el reloj del continuo; su navegación depende de snapshots ya simulados.
+            ulong tick = source is IScriptedInputClock clock && clock.UseInputTick ? inputTick : simulationTick;
+            return new SimulationStep(tick, deltaTime, tick * (double)deltaTime);
+        }
+
         /// <summary>QA continuo: mantener el mismo botón atraviesa huecos de entrada sin crear
         /// otros flancos. El host sigue usando WasPressed y validando su raycast/cooldown.</summary>
         public NetPlayerInput MapScriptedHeld(PlayerInputFrame frame, bool capturing, ulong tick,
