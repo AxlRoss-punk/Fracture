@@ -6,6 +6,7 @@ using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fracture.AI;
 using Fracture.Physics;
+using Fracture.Missions;
 using Fracture.QA;
 using NUnit.Framework;
 using UnityEngine;
@@ -35,7 +36,7 @@ namespace Fracture.Tests.EditMode
         {
             public bool UseInputTick { get; set; }
             public readonly EquivalenceInputSequence Sequence = new EquivalenceInputSequence("T4");
-            public PlayerInputFrame Sample(in SimulationStep step) => Sequence.Sample(step);
+            public PlayerInputFrame Sample(in SimulationStep step) => Sequence.SampleProjected(step);
         }
 
         private static Type Mapper => Type.GetType("Fracture.Networking.FusionAdapter.NetInputMapper, Fracture.Networking.Fusion", true);
@@ -137,6 +138,178 @@ namespace Fracture.Tests.EditMode
                 Assert.That(events, Does.Not.Contain("stage"));
                 Assert.That(events, Does.Not.Contain("qa_clock"));
                 Assert.That(events, Does.Not.Contain("qa_body_place"));
+            }
+            finally { Object.DestroyImmediate(box); Object.DestroyImmediate(sentinel); Object.DestroyImmediate(pivot); }
+        }
+
+        [TestCase(21), TestCase(53)]
+        public void TeleportBVisitWaitsForConsumedInteractionAndCachesNonconsecutivePolls(int batch)
+        {
+            var target = new GameObject("B del replay fix9m");
+            var sentinel = new GameObject("S2 observado"); sentinel.SetActive(false);
+            var pivot = new GameObject("Ojos del replay");
+            var runnerObject = new GameObject("Runner QA del replay");
+            try
+            {
+                _root.SetActive(false);
+                var motor = _root.AddComponent<FpsMotor>();
+                typeof(FpsMotor).GetField("_movementData", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(motor, _data);
+                _root.SetActive(true);
+                pivot.transform.SetParent(_root.transform, false); pivot.transform.localPosition = Vector3.up * 1.68f;
+                target.transform.position = new Vector3(0, 1, 49); target.AddComponent<BoxCollider>();
+                sentinel.AddComponent<SentinelController>();
+                sentinel.GetComponent<Rigidbody>().position = new Vector3(-6, .08333397f, 47);
+                sentinel.transform.position = sentinel.GetComponent<Rigidbody>().position;
+                var events = new List<string>();
+                Type worldType = Type.GetType("Fracture.QA.EquivalenceWorld, Assembly-CSharp", true);
+                object world = Activator.CreateInstance(worldType, new object[] {
+                    (Action<string, string, string, string, Vector3, string>)((name, actor, t, value, p, detail) => events.Add(name + ":" + t)) });
+                worldType.GetField("Input").SetValue(world, _reader);
+                worldType.GetField("_pivot", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(world, pivot.transform);
+                var targets = (Dictionary<string, Transform>)worldType.GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(world);
+                targets.Add("B", target.transform); targets.Add("S2", sentinel.transform);
+                MethodInfo prepare = worldType.GetMethod("Prepare");
+                var source = new EquivalenceInputSequence("T3"); source.ResumeAt(47.5);
+                const float dt = 1f / 64;
+                var waiting = new SimulationStep(4204, dt, 4204 / 64d);
+                prepare.Invoke(world, new object[] { source, waiting, true, null, true });
+                int observedEvents = events.Count;
+
+                Type runnerType = Type.GetType("Fracture.QA.EquivalenceRunner, Assembly-CSharp", true);
+                object runner = runnerObject.AddComponent(runnerType);
+                Assert.That(EquivalenceArguments.TryParse(new[] { "-fracture-qa-run", "T3", "-fracture-qa-out", ".", "-fracture-qa-teleport" },
+                    out var config, out _), Is.True);
+                foreach (var field in new Dictionary<string, object> { { "_config", config }, { "_source", source },
+                    { "_world", world }, { "_ready", true }, { "_step", waiting } })
+                    runnerType.GetField(field.Key, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(runner, field.Value);
+                MethodInfo sample = runnerType.GetMethod("Sample");
+                var firstStep = new SimulationStep(4384, dt, 4384 / 64d);
+                var first = (PlayerInputFrame)sample.Invoke(runner, new object[] { firstStep });
+                for (ulong tick = 4385; tick < 4384UL + (ulong)batch; ++tick)
+                    Assert.That(((PlayerInputFrame)sample.Invoke(runner, new object[] { new SimulationStep(tick, dt, tick / 64d) })).InteractHeld, Is.False);
+                Assert.That(events.Count, Is.EqualTo(observedEvents), "Ningún poll publica ready, stage o teleport.");
+                Assert.That(source.WaitElapsed, Is.Zero);
+
+                // BeforeStep abre la ventana; la visita espera a E. El input antiguo sigue bloqueado.
+                prepare.Invoke(world, new object[] { source, firstStep, true, null, true });
+                Assert.That(events, Does.Not.Contain("qa_teleport:B_entrada_desde_refugio"));
+                Assert.That((PlayerInputFrame)sample.Invoke(runner, new object[] { firstStep }), Is.EqualTo(first));
+                Assert.That(first.InteractHeld, Is.False);
+                ulong interactTick = 4384UL + (ulong)batch;
+                var interactStep = new SimulationStep(interactTick, dt, interactTick / 64d);
+                var input = (PlayerInputFrame)sample.Invoke(runner, new object[] { interactStep });
+                Assert.That(input.InteractHeld, Is.True);
+                prepare.Invoke(world, new object[] { source, interactStep, true, null, true });
+                Vector3 safeSentinel = sentinel.GetComponent<Rigidbody>().position;
+                sentinel.GetComponent<Rigidbody>().position = source.Legs[source.Index].Feet + Vector3.forward * 2;
+                worldType.GetMethod("PrepareConsumedInput").Invoke(world, new object[] { input, 0UL, source, true });
+                Assert.That(events, Does.Not.Contain("qa_teleport:B_entrada_desde_refugio"), "Revalidar S2 al consumir un input retrasado.");
+                sentinel.GetComponent<Rigidbody>().position = safeSentinel;
+                ++interactTick;
+                prepare.Invoke(world, new object[] { source, new SimulationStep(interactTick, dt, interactTick / 64d), true, null, true });
+                worldType.GetMethod("PrepareConsumedInput").Invoke(world, new object[] { input, 0UL, source, true });
+                Assert.That(events, Does.Contain("qa_teleport:B_entrada_desde_refugio"));
+                Vector3 direction = Quaternion.Euler(input.Pitch, input.Yaw, 0) * Vector3.forward;
+                UnityEngine.Physics.SyncTransforms();
+                Assert.That(UnityEngine.Physics.Raycast(pivot.transform.position, direction, out var hit, 2.5f), Is.True);
+                Assert.That(hit.collider.gameObject, Is.EqualTo(target), "El input apunta desde B, no desde CP1.");
+                var activation = new HoldActivation(1);
+                var start = new SimulationStep(interactTick, dt, interactTick / 64d);
+                activation.TryInteract(new ValidatedInteraction(new PlayerId(1), 1, start, input.InteractHeld));
+                activation.EndStep(start);
+                for (ulong tick = interactTick + 1; tick < interactTick + 80; ++tick)
+                {
+                    var step = new SimulationStep(tick, dt, tick / 64d);
+                    prepare.Invoke(world, new object[] { source, step, true, null, true });
+                    Assert.That(_root.transform.position, Is.EqualTo(source.Legs[source.Index].Feet), "Conservar 1,25 s desde la E consumida.");
+                    activation.TryInteract(new ValidatedInteraction(new PlayerId(1), 1, step, input.InteractHeld));
+                    activation.EndStep(step);
+                }
+                Assert.That(activation.IsActivated, Is.True, "La espera real de B cabe antes de retirarse.");
+                prepare.Invoke(world, new object[] { source, new SimulationStep(interactTick + 80, dt, (interactTick + 80) / 64d), true, null, true });
+                Assert.That(events, Does.Contain("qa_teleport:B_retirada_al_refugio"));
+                Assert.That(_root.transform.position, Is.EqualTo(new Vector3(-10.5f, 1, 40.5f)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(runnerObject); Object.DestroyImmediate(target);
+                Object.DestroyImmediate(sentinel); Object.DestroyImmediate(pivot);
+            }
+        }
+
+        [Test]
+        public void TeleportPendingBVisitProjectsAimFromBForAllTwentyOneInputs()
+        {
+            var target = new GameObject("B pendiente");
+            var pivot = new GameObject("Ojos");
+            try
+            {
+                _root.transform.position = new Vector3(-10.5f, 1, 40.5f);
+                pivot.transform.SetParent(_root.transform, false); pivot.transform.localPosition = Vector3.up * 1.68f;
+                target.transform.position = new Vector3(0, 1, 49); target.AddComponent<BoxCollider>();
+                Type worldType = Type.GetType("Fracture.QA.EquivalenceWorld, Assembly-CSharp", true);
+                var events = new List<string>();
+                object world = Activator.CreateInstance(worldType, new object[] {
+                    (Action<string, string, string, string, Vector3, string>)((name, a, t, v, p, d) => events.Add(name)) });
+                worldType.GetField("Input").SetValue(world, _reader);
+                worldType.GetField("_pivot", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(world, pivot.transform);
+                ((Dictionary<string, Transform>)worldType.GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(world)).Add("B", target.transform);
+                var source = new EquivalenceInputSequence("T3"); source.ResumeAt(47.5);
+                var ready = new SimulationStep(4384, 1f / 64, 4384 / 64d);
+                source.ObserveSentinelWindow(ready, false, 21); source.ObserveSentinelWindow(ready, true, 21);
+                for (ulong tick = 4384; tick <= 4404; ++tick)
+                {
+                    var step = new SimulationStep(tick, 1f / 64, tick / 64d);
+                    worldType.GetMethod("Prepare").Invoke(world, new object[] { source, step, true, null, false });
+                    var input = source.SampleProjected(step);
+                    Assert.That(input.InteractHeld, Is.True);
+                    Assert.That(Math.Abs(input.Yaw), Is.EqualTo(180).Within(.01), "El refugio daba yaw=51,009.");
+                    Assert.That(input.Pitch, Is.GreaterThan(0));
+                    Assert.That(source.Time, Is.EqualTo(47.5));
+                }
+                Assert.That(_root.transform.position, Is.EqualTo(new Vector3(-10.5f, 1, 40.5f)));
+                Assert.That(events, Is.Empty);
+            }
+            finally { Object.DestroyImmediate(target); Object.DestroyImmediate(pivot); }
+        }
+
+        [Test]
+        public void TeleportExpulsionDoesNotRetireBeforeTheShotFromALateBatchIsConsumed()
+        {
+            var box = new GameObject("C3 del lote retrasado");
+            var sentinel = new GameObject("S1 observado"); sentinel.SetActive(false);
+            var pivot = new GameObject("Ojos");
+            try
+            {
+                _root.SetActive(false);
+                var motor = _root.AddComponent<FpsMotor>();
+                typeof(FpsMotor).GetField("_movementData", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(motor, _data);
+                _root.SetActive(true);
+                pivot.transform.SetParent(_root.transform, false); pivot.transform.localPosition = Vector3.up * 1.68f;
+                box.AddComponent<Rigidbody>().useGravity = false; box.AddComponent<BoxCollider>(); box.AddComponent<ManipulableBody>();
+                sentinel.AddComponent<SentinelController>(); sentinel.GetComponent<Rigidbody>().position = new Vector3(4, 0, 26);
+                Type worldType = Type.GetType("Fracture.QA.EquivalenceWorld, Assembly-CSharp", true);
+                object world = Activator.CreateInstance(worldType, new object[] {
+                    (Action<string, string, string, string, Vector3, string>)((n, a, t, v, p, d) => { }) });
+                worldType.GetField("Input").SetValue(world, _reader);
+                worldType.GetField("_pivot", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(world, pivot.transform);
+                var targets = (Dictionary<string, Transform>)worldType.GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(world);
+                targets.Add("C3", box.transform); targets.Add("S1", sentinel.transform);
+                var source = new EquivalenceInputSequence("T4"); source.ResumeAt(16);
+                MethodInfo prepare = worldType.GetMethod("Prepare");
+                const float dt = 1f / 64;
+                foreach (ulong tick in new[] { 0UL, 1UL, 40UL })
+                    prepare.Invoke(world, new object[] { source, new SimulationStep(tick, dt, tick / 64d), true, null, true });
+                Assert.That(_root.transform.position, Is.EqualTo(source.Legs[source.Index].Feet), "Los 0,6 s no retiran un disparo aún pendiente.");
+                var step = new SimulationStep(53, dt, 53 / 64d);
+                prepare.Invoke(world, new object[] { source, step, true, null, false });
+                var input = source.SampleProjected(step);
+                Assert.That(input.AbilityPressed, Is.True);
+                prepare.Invoke(world, new object[] { source, step, true, null, true });
+                worldType.GetMethod("PrepareConsumedInput").Invoke(world, new object[] { input, 0UL, source, true });
+                Assert.That(_root.transform.position, Is.EqualTo(source.Legs[source.Index].Feet));
+                prepare.Invoke(world, new object[] { source, new SimulationStep(54, dt, 54 / 64d), true, null, true });
+                Assert.That(_root.transform.position, Is.EqualTo(new Vector3(-2, 0, 3)));
             }
             finally { Object.DestroyImmediate(box); Object.DestroyImmediate(sentinel); Object.DestroyImmediate(pivot); }
         }

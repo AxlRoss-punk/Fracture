@@ -4,11 +4,46 @@ using System.IO;
 using Fracture.Contracts;
 using Fracture.QA;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Fracture.Tests.EditMode
 {
     public sealed class EquivalenceCsvTests
     {
+        [TestCase(2449UL), TestCase(2508UL)]
+        public void TeleportGravityUsesConfirmedTickAndPreservesSnapshotAndArrivalEvidence(ulong arrival)
+        {
+            // fix9m-tp/T4-10: host 2408/64=37.625; snapshot cliente 2446/64=38.21875.
+            // El retraso real (38 ticks) sigue visible. La identidad causal procede del relé.
+            const float dt = 1f / 64;
+            double observedTime = 27.15625 + (arrival - 2449) * (double)dt;
+            var writer = new StringWriter();
+            using (var csv = new EquivalenceCsv(writer, "r", "Quieto", "T4", "Cliente", "N1_Experimento"))
+            {
+                var observed = new SimulationStep(arrival, dt, arrival * (double)dt);
+                csv.Row(0, 27.109375, 2446, dt, "event", "gravity_snapshot", target: "C4", value: "1");
+                var message = new QaObservationMessage("gravity_confirmed", "", "C4", "1", Vector3.zero,
+                    "source_epoch=0;source_dt=0.015625", 2408, 56);
+                csv.RelayedGravity(0, observedTime, observed, message, arrival);
+            }
+            string[] rows = writer.ToString().Split('\n');
+            Assert.That(rows[1], Does.Contain("\"2446\",\"0.015625\",\"event\",\"gravity_snapshot\""));
+            Assert.That(rows[2], Does.Contain("\"" + EquivalenceCsv.N(observedTime) + "\",\"2408\",\"0.015625\",\"event\",\"gravity\""));
+            Assert.That(rows[2], Does.Contain("source_tick=2408;source_seq=56;observation_tick=" + arrival + ";arrival_tick=" + arrival));
+            Assert.That((arrival - 2408) * (double)dt, Is.GreaterThan(.55), "No borrar ni reducir el retraso observado.");
+        }
+
+        [Test]
+        public void SnapshotCannotBeUsedAsAuthorityGravityConfirmation()
+        {
+            using (var csv = new EquivalenceCsv(new StringWriter(), "r", "Quieto", "T4", "Cliente", "N1_Experimento"))
+            {
+                var snapshot = new QaObservationMessage("gravity_snapshot", "", "C4", "1", Vector3.zero, "", 2446, 56);
+                Assert.Throws<ArgumentException>(() => csv.RelayedGravity(0, 27.109375,
+                    new SimulationStep(2446, 1f / 64, 2446 / 64d), snapshot, 2446));
+            }
+        }
+
         [TestCase("Host", 631UL, 632UL)]
         [TestCase("Cliente", 639UL, 641UL)]
         public void FutureInputBatchDoesNotRewindCsvObservationClock(string role, ulong simulated, ulong polled)
