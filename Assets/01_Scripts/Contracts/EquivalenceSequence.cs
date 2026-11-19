@@ -282,7 +282,8 @@ namespace Fracture.QA
         public double Time { get; private set; }
         public double ElapsedTime => Time + _delay;
         public double WaitElapsed { get; private set; }
-        public bool StageBlocked => _gateIndex == Index && _gateState != "ready";
+        public bool StageBlocked => (_gateIndex == Index && _gateState != "ready")
+            || (_projecting && _gateIndex != Index && NeedsGate(Legs[Index]));
         public bool Navigating => StageBlocked && _gatePhase == "arrival" && _gateState == "waiting";
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
@@ -306,6 +307,40 @@ namespace Fracture.QA
         private int _departedIndex = -1;
         private double _waitingAt = double.NaN, _delay, _completedDelay, _epochDelay;
         private PlayerInputFrame _last;
+        private bool _projecting;
+
+        private static bool NeedsGate(EquivalenceSequence.Leg leg) => leg.Target == "B"
+            || EquivalenceSequence.NeedsEvasionWindow(leg.Name)
+            || (EquivalenceSequence.NeedsSentinelWindow(leg.Name) && (leg.Name != "C2_impacto" || leg.Fire));
+
+        /// <summary>Proyecta el reloj de emisión sin adelantar el estado observado del mundo.
+        /// La época se fija con la primera entrada; las esperas solo las resuelve BeforeStep.</summary>
+        public ClockProjection ProjectClock(in SimulationStep step) => new ClockProjection(this, step);
+
+        public readonly struct ClockProjection : IDisposable
+        {
+            private readonly EquivalenceInputSequence _source;
+            private readonly double _time, _wait, _delay;
+            private readonly int _index;
+            private readonly bool _projecting;
+            public ClockProjection(EquivalenceInputSequence source, in SimulationStep step)
+            {
+                _source = source; _time = source.Time; _wait = source.WaitElapsed;
+                _delay = source._delay; _index = source.Index; _projecting = source._projecting;
+                source._projecting = true;
+                source.Clock(step);
+            }
+            public void Dispose()
+            {
+                _source.Time = _time; _source.WaitElapsed = _wait; _source._delay = _delay;
+                _source.Index = _index; _source._projecting = _projecting;
+            }
+        }
+
+        public PlayerInputFrame SampleProjected(in SimulationStep step)
+        {
+            using (ProjectClock(step)) return Sample(step);
+        }
         public EquivalenceInputSequence(string scenario, double quietSeconds = 120, bool continuous = false)
         {
             Continuous = continuous && scenario == "T1";
@@ -422,7 +457,9 @@ namespace Fracture.QA
             bool active = Failure == null && !Finished;
             _last = new PlayerInputFrame(!active || (StageBlocked && !Navigating) ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,
                 fire, _shots, leg.Ability, active && !StageBlocked && leg.Interact, active && !StageBlocked && leg.Retry);
-            _previous = Time; _tick = step.Tick; _sampled = true;
+            // Un lote puede cruzar la entrada de una etapa aún no preparada. No consumir su
+            // umbral de disparo mientras espera: al abrirse la ventana sigue pendiente un flanco.
+            _previous = _projecting && StageBlocked ? begin : Time; _tick = step.Tick; _sampled = true;
             return _last;
         }
     }

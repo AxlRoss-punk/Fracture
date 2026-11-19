@@ -59,6 +59,19 @@ namespace Fracture.QA
             _writer.WriteLine();
         }
         public void Flush() => _writer.Flush();
+
+        /// <summary>Hecho de gravedad recibido por el relé en Teleport. t conserva la observación;
+        /// tick identifica el cambio autoritativo. gravity_snapshot conserva el retraso visual.</summary>
+        public void RelayedGravity(int epoch, double observedTime, in Fracture.Contracts.SimulationStep observed,
+            in QaObservationMessage message, ulong arrival)
+        {
+            if (message.Name != "gravity_confirmed" || message.SourceTick < 0)
+                throw new ArgumentException("Se requiere confirmación autoritativa de gravedad.", nameof(message));
+            Row(epoch, observedTime, (ulong)message.SourceTick, observed.DeltaTime, "event", "gravity",
+                target: message.Target, value: message.Value, x: message.Position.x, y: message.Position.y, z: message.Position.z,
+                detail: message.Detail + ";relay=host;source_tick=" + message.SourceTick
+                    + ";source_seq=" + message.Sequence + ";observation_tick=" + observed.Tick + ";arrival_tick=" + arrival);
+        }
         public void Dispose() => _writer.Dispose();
     }
 }

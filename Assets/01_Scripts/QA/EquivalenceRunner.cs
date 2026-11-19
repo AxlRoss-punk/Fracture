@@ -27,6 +27,7 @@ namespace Fracture.QA
         private readonly EquivalenceObservationClock _observationClock = new EquivalenceObservationClock();
         private bool _ready, _finished, _submitted;
         private ulong _submittedTick;
+        private readonly Dictionary<ulong, PlayerInputFrame> _submittedInputs = new Dictionary<ulong, PlayerInputFrame>();
         private int _epoch;
         private int _broadcastSequence;
         private readonly SortedDictionary<int, (QaObservationMessage Message, ulong Arrival)> _authorityEvents
@@ -97,7 +98,7 @@ namespace Fracture.QA
 
         private void TryBind()
         {
-            var world = new EquivalenceWorld(Emit);
+            var world = new EquivalenceWorld(Emit) { CausalGravity = _config.Teleport };
             try
             {
                 if (!world.Bind()) { world.Dispose(); return; }
@@ -137,6 +138,7 @@ namespace Fracture.QA
         public PlayerInputFrame Sample(in SimulationStep step)
         {
             if (!_ready || _finished) return default;
+            if (_config.Teleport && _submittedInputs.TryGetValue(step.Tick, out var submitted)) return submitted;
             // OnInput de Fusion puede preceder BeforeTick; preparar aquí también es idempotente por etapa.
             // El cliente solo orienta entrada. Las colocaciones de su avatar se hacen en el host con peer-run.
             // InputTick puede estar por delante de BeforeTick. Su tick identifica la entrada,
@@ -146,7 +148,8 @@ namespace Fracture.QA
             {
                 _step = step;
                 _world.Prepare(_source, step, _config.Teleport, place: false);
-                PlayerInputFrame frame = _source.Sample(step);
+                PlayerInputFrame frame = _config.Teleport ? _source.SampleProjected(step) : _source.Sample(step);
+                if (_config.Teleport) _submittedInputs.Add(step.Tick, frame);
                 if (frame.AbilityPressed && (!_submitted || _submittedTick != step.Tick))
                     _world.ContinuousShotSubmitted(_source, step);
                 if (!_submitted || _submittedTick != step.Tick)
@@ -188,8 +191,8 @@ namespace Fracture.QA
                 _peer.Clock(step);
                 Emit("peer_epoch", "peer", "", "1", Vector3.zero, _config.PeerScenario);
             }
+            _world.PrepareConsumedInput(input, player, actor == "peer" ? _peer : _source, _config.Teleport);
             WriteInput("input_consumed", input, actor);
-            _world.PrepareConsumedShot(input, player, actor == "peer" ? _peer : _source, _config.Teleport);
             if (input.AbilityPressed) Emit("ability_used", actor, "", input.SelectedAbility.ToString(), Vector3.zero, "entrada_recibida");
             if (!_retry.TryGetValue(player, out bool previous) || previous != input.RetryHeld)
             {
@@ -309,6 +312,10 @@ namespace Fracture.QA
                 _authorityEvents.Remove(_nextAuthoritySequence++);
                 var message = received.Message;
                 string localActor = message.Actor == "local" ? "peer" : message.Actor == "peer" ? "local" : message.Actor;
+                // En Teleport, gravity compara el hecho autoritativo. Su observación visual conserva
+                // nombre propio y tick de llegada: nunca atribuir latencia del snapshot al disparo.
+                if (_config.Teleport && message.Name == "gravity_confirmed")
+                    _csv.RelayedGravity(_epoch, _observationClock.Time, _step, message, received.Arrival);
                 Emit(message.Name, localActor, message.Target, message.Value, message.Position,
                     message.Detail + ";relay=host;source_tick=" + message.SourceTick
                     + ";source_seq=" + message.Sequence + ";arrival_tick=" + received.Arrival);
@@ -333,6 +340,7 @@ namespace Fracture.QA
         private void Detach()
         {
             _ready = false;
+            _submittedInputs.Clear();
             _bindStarted = Time.realtimeSinceStartup;
             if (ReferenceEquals(SimulationInstrumentation.Observer, this)) SimulationInstrumentation.Observer = null;
             if (_world != null)

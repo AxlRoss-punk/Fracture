@@ -30,6 +30,7 @@ namespace Fracture.QA
         public Transform Player => Avatar ? Avatar.transform : Input.transform;
         public ulong LocalId => Avatar ? (ulong)Avatar.Object.InputAuthority.PlayerId : Offline.Life.Snapshot.Player.Value;
         public MissionDirector Director;
+        public bool CausalGravity;
         private readonly Action<string, string, string, string, Vector3, string> _emit;
         private readonly List<Action> _unsubscribe = new List<Action>();
         private readonly Dictionary<string, string> _states = new Dictionary<string, string>();
@@ -41,6 +42,7 @@ namespace Fracture.QA
         private readonly Dictionary<int, string> _impactCheckReasons = new Dictionary<int, string>();
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
         private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
+        private readonly HashSet<int> _expulsionShots = new HashSet<int>();
         private readonly HashSet<int> _impactShots = new HashSet<int>();
         private readonly HashSet<int> _impactBoxes = new HashSet<int>();
         private readonly HashSet<int> _impactRetired = new HashSet<int>();
@@ -169,14 +171,29 @@ namespace Fracture.QA
         private string LogicalId(EntityId id) => _logicalIds.TryGetValue(id, out string name) ? name : Id(id);
         public void Consumed(PlayerInputFrame input, ulong id) { _kinds[id] = input.SelectedAbility; }
 
-        // Preparación exactamente al recibir el flanco real, también para cliente operador.
+        // Preparación exactamente al recibir la entrada real, también para cliente operador.
         // El reloj peer independiente no decide en qué tick se expone al jugador.
-        public void PrepareConsumedShot(in PlayerInputFrame input, ulong id, EquivalenceInputSequence source, bool teleport)
+        public void PrepareConsumedInput(in PlayerInputFrame input, ulong id, EquivalenceInputSequence source, bool teleport)
         {
-            if (!teleport || !Authority || source == null || source.Finished || !input.AbilityPressed
-                || input.SelectedAbility != AbilityKind.Push) return;
+            if (!teleport || !Authority || source == null || source.Finished) return;
             var leg = source.Legs[source.Index];
             int actorKey = Actor(id) == "local" ? -1 : checked((int)id);
+            if (input.InteractHeld && !source.StageBlocked && (leg.Target == "B" || leg.Name == "A_despues_B")
+                && !_bVisits.ContainsKey(actorKey))
+            {
+                double end = 0;
+                for (int i = 0; i <= source.Index; ++i) end += source.Legs[i].Seconds;
+                if (end - source.Time > 1.2 && VisitReady(leg, source.Scenario))
+                {
+                    // Entrar al consumir E, antes del motor/interacción. Un lote anticipado no gasta
+                    // la visita en el refugio ni alarga la exposición a S2 mientras espera otra entrada.
+                    _bVisits[actorKey] = source.Time;
+                    PlacePlayer(RemotePlayer(actorKey), leg.Feet, leg.Target + "_entrada_desde_refugio");
+                }
+            }
+            if (input.AbilityPressed && leg.Name.StartsWith("expulsar_seguro_", StringComparison.Ordinal))
+                _expulsionShots.Add(actorKey);
+            if (!input.AbilityPressed || input.SelectedAbility != AbilityKind.Push) return;
             if (leg.Name != "C2_impacto" || !leg.Fire || _impactShots.Contains(actorKey)) return;
             var sentinel = _targets["S1"].GetComponent<SentinelController>();
             ObserveSentinel(sentinel.transform, out var position, out var forward);
@@ -209,6 +226,24 @@ namespace Fracture.QA
         private NetPlayer RemotePlayer(int actorKey) => Avatar && actorKey != -1
             ? NetPlayer.All.First(p => p && p.Object && p.Object.IsValid && p.Runner == Runner
                 && p.Object.InputAuthority.PlayerId == actorKey) : null;
+
+        private bool VisitReady(EquivalenceSequence.Leg leg, string scenario)
+        {
+            var threat = _targets["S2"];
+            ObserveSentinel(threat, out var position, out _);
+            var state = threat.GetComponent<SentinelController>().State;
+            if (!EvasionWindow(leg, scenario, position, state)) return false;
+            if (leg.Name != "A_despues_B") return true;
+            ObserveSentinel(_targets["S1"], out position, out _);
+            Vector3 delta = position - leg.Feet; delta.y = 0;
+            return delta.magnitude >= 6.9f;
+        }
+
+        private static bool EvasionWindow(EquivalenceSequence.Leg leg, string scenario, Vector3 position, SentinelState state)
+        {
+            Vector3 delta = position - leg.Feet; delta.y = 0;
+            return state == SentinelState.Neutralized || (delta.magnitude >= 6.9f && (scenario != "T2" || state == SentinelState.Patrol));
+        }
 
         private void RetireImpact(ulong id)
         {
@@ -302,6 +337,15 @@ namespace Fracture.QA
         /// <summary>Solo la autoridad coloca cuerpos; el cliente nunca modifica snapshots ni física.</summary>
         public void Prepare(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote = null, bool place = true)
         {
+            if (teleport && !place)
+            {
+                using (source.ProjectClock(step)) PrepareCurrent(source, step, teleport, remote, place);
+            }
+            else PrepareCurrent(source, step, teleport, remote, place);
+        }
+
+        private void PrepareCurrent(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote, bool place)
+        {
             double begin = source.Clock(step);
             if (source.Finished) return;
             var leg = source.Legs[source.Index];
@@ -318,6 +362,7 @@ namespace Fracture.QA
             {
                 _legs[actorKey] = source.Index;
                 _bVisits.Remove(actorKey);
+                _expulsionShots.Remove(actorKey);
                 _impactShots.Remove(actorKey);
                 _impactBoxes.Remove(actorKey);
                 _impactRetired.Remove(actorKey);
@@ -350,7 +395,7 @@ namespace Fracture.QA
             bool evasion = EquivalenceSequence.NeedsEvasionWindow(leg.Name);
             bool sentinelWindow = (leg.Name != "C2_impacto" || leg.Fire)
                 && (EquivalenceSequence.NeedsSentinelWindow(leg.Name) || leg.Target == "B" || evasion);
-            if (sentinelWindow)
+            if (sentinelWindow && (place || !teleport))
             {
                 Transform threat = _targets[leg.Target == "B" || evasion ? "S2" : "S1"];
                 var sentinel = threat.GetComponent<SentinelController>();
@@ -359,9 +404,7 @@ namespace Fracture.QA
                 // El host consulta al controlador vivo: State replicado se publica después de simular.
                 SentinelState state = Authority || !net ? sentinel.State : (SentinelState)net.State;
                 ObserveSentinel(threat, out var observedPosition, out var observedForward);
-                Vector3 separation = observedPosition - leg.Feet; separation.y = 0;
-                bool ready = leg.Target == "B" || evasion ? state == SentinelState.Neutralized
-                    || (separation.magnitude >= 6.9f && (source.Scenario != "T2" || state == SentinelState.Patrol))
+                bool ready = leg.Target == "B" || evasion ? EvasionWindow(leg, source.Scenario, observedPosition, state)
                     : EquivalenceSequence.SentinelWindow(leg.Name, observedPosition, observedForward, state);
                 if (leg.Name == "C2_impacto")
                     ready &= ImpactGeometry(leg, sentinel, observedPosition, observedForward, state, (float)leg.FireAt);
@@ -440,7 +483,7 @@ namespace Fracture.QA
                     }
                 }
             if (place && teleport && Authority && safeExpulsion && !source.StageBlocked
-                && source.Time - begin >= .6 && !_bVisits.ContainsKey(actorKey))
+                && source.Time - begin >= .6 && _expulsionShots.Contains(actorKey) && !_bVisits.ContainsKey(actorKey))
             {
                 _bVisits[actorKey] = double.PositiveInfinity;
                 PlacePlayer(remote, new Vector3(-2, 0, 3), leg.Name + "_retirada_al_refugio");
@@ -450,17 +493,8 @@ namespace Fracture.QA
                 // Esperar en CP1 protegido por Z3_Paso_A (z=44.5), entrar solo con separación
                 // suficiente para E=1 s y salir antes de que S2 llegue. Ventana acotada: si no
                 // aparece oportunidad, B queda sin evidencia; no se cambia ni congela la IA.
-                if (!_bVisits.TryGetValue(actorKey, out double entered))
-                {
-                    // La ventana ya se resolvió con la pose autoritativa. No volver a consultar
-                    // el Transform interpolado ni usar otro criterio de entrada.
-                    if (leg.Seconds - (source.Time - begin) > 1.2)
-                    {
-                        _bVisits[actorKey] = source.Time;
-                        PlacePlayer(remote, leg.Feet, leg.Target + "_entrada_desde_refugio");
-                    }
-                }
-                else if (source.Time - entered >= 1.25 && !double.IsPositiveInfinity(entered))
+                if (_bVisits.TryGetValue(actorKey, out double entered)
+                    && source.Time - entered >= 1.25 && !double.IsPositiveInfinity(entered))
                 {
                     _bVisits[actorKey] = double.PositiveInfinity;
                     PlacePlayer(remote, new Vector3(-10.5f, 1, 40.5f), leg.Target + "_retirada_al_refugio");
@@ -477,9 +511,13 @@ namespace Fracture.QA
             if (impactHeld) eye += leg.Feet - feet;
             bool pendingPlacement = teleport && !place && !source.StageBlocked
                 && (!_placements.TryGetValue(actorKey, out int currentPlacement) || currentPlacement != placement);
+            bool pendingVisit = teleport && !place && !source.StageBlocked
+                && (leg.Target == "B" || leg.Name == "A_despues_B") && !_bVisits.ContainsKey(actorKey);
             // En un lote el poll del disparo puede preceder incluso a la colocación del operador/caja.
             // Proyectar solo el apuntado del montaje ya definido; las poses se escriben en BeforeStep.
-            if (pendingPlacement && safeExpulsion) eye += leg.Feet - feet;
+            if ((pendingPlacement || pendingVisit) && !waiting && !impactHeld)
+                eye += (leg.Name == "S_empuje_vacio"
+                    ? EquivalenceSequence.PitFiringFeet(_targets["S1"].GetComponent<Rigidbody>().position) : leg.Feet) - feet;
             Vector3 direction = walking ? delta : player.forward;
             if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
             {
@@ -753,7 +791,8 @@ namespace Fracture.QA
             string key = name + ":" + actor + ":" + target;
             if (_states.TryGetValue(key, out string previous) && previous == value) return;
             _states[key] = value;
-            _emit(_observed ? name : "initial_" + name, actor, target, value, position, detail);
+            _emit(_observed ? CausalGravity && !Authority && name == "gravity" ? "gravity_snapshot" : name
+                : "initial_" + name, actor, target, value, position, detail);
             if (_observed && Authority && (name == "gravity" || name == "downed"))
                 _emit(name + "_confirmed", actor, target, value, position, detail);
         }

@@ -12,6 +12,83 @@ namespace Fracture.Tests.EditMode
     {
         private static SimulationStep Step(double time) => new SimulationStep((ulong)Math.Round(time * 50), .02f, time);
 
+        [TestCase(1), TestCase(21), TestCase(53)]
+        public void TeleportPollCannotReleaseBOrAdvanceTheObservedWait(int batch)
+        {
+            const float dt = 1f / 64;
+            var sequence = new EquivalenceInputSequence("T3");
+            sequence.ResumeAt(47.5);
+            var waiting = new SimulationStep(4204, dt, 4204 * (double)dt);
+            Assert.That(sequence.ObserveSentinelWindow(waiting, false, 21), Is.EqualTo("waiting"));
+            for (ulong tick = 4384; tick < 4384UL + (ulong)batch; ++tick)
+            {
+                var input = sequence.SampleProjected(new SimulationStep(tick, dt, tick * (double)dt));
+                Assert.That(input.InteractHeld, Is.False, "La emisión no resuelve la ventana ni visita B.");
+                Assert.That(sequence.Time, Is.EqualTo(47.5));
+                Assert.That(sequence.WaitElapsed, Is.Zero, "El reloj futuro no pertenece al mundo observado.");
+            }
+            var ready = new SimulationStep(4384, dt, 4384 * (double)dt);
+            Assert.That(sequence.ObserveSentinelWindow(ready, true, 21), Is.EqualTo("ready"));
+            Assert.That(sequence.WaitElapsed, Is.EqualTo(2.8125));
+            ulong next = 4384UL + (ulong)batch;
+            Assert.That(sequence.SampleProjected(new SimulationStep(next, dt, next * (double)dt)).InteractHeld, Is.True);
+            Assert.That(sequence.Time, Is.EqualTo(47.5));
+            Assert.That(sequence.WaitElapsed, Is.EqualTo(2.8125));
+        }
+
+        [Test]
+        public void TeleportPollAcrossUnpreparedC4DoesNotConsumeItsShotOrCreateAGate()
+        {
+            var sequence = new EquivalenceInputSequence("T4");
+            sequence.ResumeAt(23.98); sequence.Clock(Step(0));
+            // El lote se recoge antes de BeforeStep: todavía no se conoce la ventana de C4.
+            for (int i = 1; i <= 30; ++i)
+                Assert.That(sequence.SampleProjected(Step(i * .02)).AbilityPressed, Is.False);
+            Assert.That(sequence.Time, Is.EqualTo(23.98));
+            Assert.That(sequence.Index, Is.EqualTo(5));
+            Assert.That(sequence.ObserveSentinelWindow(Step(.02), false), Is.EqualTo("waiting"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(.04), true), Is.EqualTo("ready"));
+            var shot = sequence.SampleProjected(Step(.62));
+            Assert.That(shot.AbilityPressed, Is.True, "El umbral bloqueado sigue pendiente tras la preparación.");
+            Assert.That(shot.AbilitySequence, Is.EqualTo(1));
+            Assert.That(sequence.SampleProjected(Step(.62)), Is.EqualTo(shot));
+            Assert.That(sequence.SampleProjected(Step(.64)).AbilityPressed, Is.False);
+        }
+
+        [TestCase(1699UL, 1737UL, 1701UL)]
+        [TestCase(1750UL, 1801UL, 1734UL)]
+        [TestCase(1745UL, 1798UL, 1759UL)]
+        public void ProjectedTeleportKeepsFix9lShotTickWithoutChangingWorldClock(ulong frozen, ulong end, ulong placed)
+        {
+            var sequence = new EquivalenceInputSequence("T4"); sequence.ResumeAt(16);
+            const float dt = 1f / 64;
+            var ready = new SimulationStep(placed - 1, dt, (placed - 1) * (double)dt);
+            sequence.ObserveSentinelWindow(ready, false); sequence.ObserveSentinelWindow(ready, true);
+            int shots = 0;
+            for (ulong tick = Math.Min(frozen, placed - 1); tick <= end + 3; ++tick)
+            {
+                var frame = sequence.SampleProjected(new SimulationStep(tick, dt, tick * (double)dt));
+                Assert.That(sequence.Time, Is.EqualTo(16));
+                if (!frame.AbilityPressed) continue;
+                ++shots; Assert.That(tick, Is.EqualTo(placed + 19));
+            }
+            Assert.That(shots, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ProjectionRestoresClockEvenWhenPreparationThrowsAndRestartClearsWait()
+        {
+            var sequence = new EquivalenceInputSequence("T4"); sequence.ResumeAt(24);
+            sequence.ObserveSentinelWindow(Step(0), false);
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                using (sequence.ProjectClock(Step(10))) throw new InvalidOperationException();
+            });
+            Assert.That(sequence.Time, Is.EqualTo(24)); Assert.That(sequence.WaitElapsed, Is.Zero);
+            sequence.ResumeAt(0); sequence.Clock(Step(100));
+            Assert.That(sequence.Time, Is.Zero); Assert.That(sequence.StageBlocked, Is.False);
+        }
+
         [Test]
         public void PatrolWaitHoldsActionsButNotElapsedTimeAndReleaseProducesOneNormalShot()
         {
