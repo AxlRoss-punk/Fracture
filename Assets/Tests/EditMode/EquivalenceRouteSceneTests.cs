@@ -265,8 +265,22 @@ namespace Fracture.Tests.EditMode
             }
         }
 
-        [TestCase(.02f, 0f), TestCase(1f / 64, 0f), TestCase(1f / 64, .103f)]
-        public void C3OneNormalPushClearsSerializedDoorwayWithPhysX(float dt, float snapshotAge)
+        [TestCase(.02f, 0f, 0f, 41f, 0f)]
+        [TestCase(1f / 64, 0f, 0f, 41f, 0f)]
+        [TestCase(1f / 64, .103f, 0f, 41f, 0f)]
+        [TestCase(1f / 64, 0f, -.0004513205f, 40.9637146f, 60f)]
+        [TestCase(.02f, 0f, -.04f, 40.96f, 60f)]
+        [TestCase(.02f, 0f, .04f, 41.04f, 60f)]
+        [TestCase(1f / 64, 0f, -.04f, 40.96f, 60f)]
+        [TestCase(1f / 64, 0f, .04f, 41.04f, 60f)]
+        [TestCase(1f / 64, .103f, -.04f, 40.96f, 60f)]
+        [TestCase(1f / 64, .103f, .04f, 41.04f, 60f)]
+        [TestCase(.02f, 0f, -.079f, 41f, 60f)]
+        [TestCase(.02f, 0f, .079f, 41f, 60f)]
+        [TestCase(1f / 64, .103f, -.079f, 41f, 60f)]
+        [TestCase(1f / 64, .103f, .079f, 41f, 60f)]
+        public void C3OneNormalPushClearsSerializedDoorwayWithPhysX(float dt, float snapshotAge,
+            float arrivalX, float arrivalZ, float settleSeconds)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             var previousMode = UnityEngine.Physics.simulationMode;
@@ -294,9 +308,15 @@ namespace Fracture.Tests.EditMode
                 var service = new AbilityService(new PlayerId(1), world, push);
                 var source = new EquivalenceInputSequence("T1", continuous: true);
                 source.ResumeAt(22);
-                Vector3 feet = EquivalenceContinuousRoute.Waypoints("C3").Last();
+                // La prueba anterior partía exactamente del waypoint y de una caja recién
+                // cargada. El fallo real llega con deriva tras un minuto de simulación.
+                UnityEngine.Physics.SyncTransforms();
+                for (int tick = 0; tick * dt < settleSeconds; ++tick) UnityEngine.Physics.Simulate(dt);
+                Vector3 feet = new Vector3(arrivalX, 0, arrivalZ);
                 Vector3 eye = feet + Vector3.up * (snapshotAge > 0 ? 1.68f : 1.65f);
                 var snapshots = new System.Collections.Generic.List<Bounds>();
+                var rotations = new System.Collections.Generic.List<Quaternion>();
+                var settledSnapshots = new System.Collections.Generic.List<bool>();
                 int submitted = -1, accepted = -1, shots = 0;
                 bool acceptanceRelayed = false;
                 string failure = null;
@@ -306,6 +326,8 @@ namespace Fracture.Tests.EditMode
                     var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
                     var box = EquivalenceShotGeometry.BoxBounds(collider);
                     snapshots.Add(box);
+                    rotations.Add(collider.transform.rotation);
+                    settledSnapshots.Add(rb.linearVelocity.sqrMagnitude <= .01f && rb.angularVelocity.sqrMagnitude <= .01f);
                     int observedTick = Mathf.Max(0, tick - Mathf.CeilToInt(snapshotAge / dt));
                     var observed = snapshots[observedTick];
                     // Sample actualiza Index con el reloj del guion; mirar el tramo después de muestrear.
@@ -320,11 +342,13 @@ namespace Fracture.Tests.EditMode
                     // y ejecuta el raycast/Push de producción; no se aplica otro impulso al proxy.
                     if (submitted >= 0 && accepted < 0 && (tick - submitted) * dt + 1e-7 >= snapshotAge)
                     {
-                        Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", observed) - eye;
+                        Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", observed, eye) - eye;
                         var request = new AbilityRequest(new CommandId(new PlayerId(1), (ulong)tick, 1), AbilityKind.Push, aim.normalized);
                         var result = service.Simulate(request, eye, aim.normalized, step);
                         Assert.That(result.Accepted, Is.True, "AbilityResult=" + result.Reason + ";tick=" + tick);
                         Assert.That(rb.linearVelocity.magnitude, Is.EqualTo(Mathf.Min(push.Impulse / rb.mass, push.MaxSpeed)).Within(.001f));
+                        Assert.That(rb.linearVelocity.z, Is.EqualTo(rb.linearVelocity.magnitude).Within(.001f));
+                        Assert.That(rb.linearVelocity.x, Is.EqualTo(0).Within(.00001f));
                         accepted = tick;
                     }
                     if (accepted >= 0 && !acceptanceRelayed && (tick - accepted) * dt + 1e-7 >= snapshotAge)
@@ -333,7 +357,9 @@ namespace Fracture.Tests.EditMode
                         acceptanceRelayed = true;
                     }
                     failure = source.Outcome.Observe(step.Time, false, false, observed.center,
-                        EquivalenceContinuousRoute.C3Cleared(observed));
+                        EquivalenceContinuousRoute.C3Cleared(observed),
+                        source.Outcome.ObserveClearancePose(step.Time, observed.center, rotations[observedTick])
+                            && settledSnapshots[observedTick]);
                     Assert.That(failure, Is.Null, "tick=" + tick + ";box=" + box + ";velocity=" + rb.linearVelocity);
                     UnityEngine.Physics.Simulate(dt);
                 }
@@ -341,7 +367,8 @@ namespace Fracture.Tests.EditMode
                 Assert.That(shots, Is.EqualTo(1));
                 Assert.That(source.Outcome.ClearanceConfirmed, Is.True, "box=" + finalBox + ";velocity=" + rb.linearVelocity);
                 Assert.That(source.Outcome.ImpactConfirmed, Is.False, "S2 no es objetivo de este tiro.");
-                Assert.That(finalBox.min.z, Is.GreaterThan(doorway.bounds.max.z), "Todo el volumen debe salir del paso.");
+                Assert.That(finalBox.min.z, Is.GreaterThan(doorway.bounds.max.z + .05f),
+                    "Todo el volumen debe salir del paso con margen, sin depender de milímetros.");
                 Assert.That(EquivalenceContinuousRoute.C3Cleared(finalBox), Is.True, "El despeje debe persistir al asentarse.");
                 // El recorrido elegido esquiva la caja asentada, con ambas cápsulas.
                 foreach (float radius in new[] { .35f, .5f })

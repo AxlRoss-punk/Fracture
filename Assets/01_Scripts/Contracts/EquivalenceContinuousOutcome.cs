@@ -16,6 +16,11 @@ namespace Fracture.QA
         private Vector3 _origin, _direction;
         private float _furthest;
         private double _reversedAt = double.NaN;
+        private double _clearedSince = double.NaN;
+        private double _poseTime = double.NaN;
+        private Vector3 _posePosition;
+        private Quaternion _poseRotation;
+        private bool _poseSettled;
 
         public void Begin(string stage, double time, Vector3 box, Vector3 feet, Vector3? aimPoint = null,
             double transportGrace = 0, ulong submittedTick = 0)
@@ -24,6 +29,8 @@ namespace Fracture.QA
             _transportGrace = transportGrace; _submittedTick = submittedTick;
             _accepted = _confirmedImpact = false;
             ClearanceConfirmed = false;
+            _clearedSince = double.NaN;
+            _poseTime = double.NaN; _poseSettled = false;
             _direction = (aimPoint ?? box) - feet; _direction.y = 0; _direction.Normalize();
             _furthest = 0; _reversedAt = double.NaN; Active = true;
         }
@@ -46,14 +53,34 @@ namespace Fracture.QA
                 _confirmedImpact = true;
         }
 
-        public string Observe(double time, bool downed, bool neutralized, Vector3 box, bool cleared = false)
+        /// <summary>El proxy cinemático no publica velocidad de Rigidbody: medir también la pose
+        /// observada. Umbrales iguales a la autoridad: 0,1 m/s y 0,1 rad/s.</summary>
+        public bool ObserveClearancePose(double time, Vector3 position, Quaternion rotation)
+        {
+            if (!double.IsNaN(_poseTime) && time <= _poseTime) return _poseSettled;
+            double dt = time - _poseTime;
+            _poseSettled = !double.IsNaN(_poseTime)
+                && (position - _posePosition).sqrMagnitude <= .01 * dt * dt
+                && Quaternion.Angle(rotation, _poseRotation) * Mathf.Deg2Rad <= .1 * dt;
+            _poseTime = time; _posePosition = position; _poseRotation = rotation;
+            return _poseSettled;
+        }
+
+        public string Observe(double time, bool downed, bool neutralized, Vector3 box, bool cleared = false, bool settled = false)
         {
             if (downed) return "derribado_en_ruta";
             if (!Active) return null;
             if (Stage == "C3")
             {
-                if (_accepted && cleared) { ClearanceConfirmed = true; Active = false; return null; }
-                return time - _firedAt >= 1.5 + _transportGrace ? "despeje_fallido:C3" : null;
+                // Un AABB despejado durante el vuelo no acredita la pose final. El rebote
+                // y el giro pueden devolver su borde al paso aunque el centro siga al norte.
+                if (_accepted && cleared && settled)
+                { if (double.IsNaN(_clearedSince)) _clearedSince = time; }
+                else _clearedSince = double.NaN;
+                if (!double.IsNaN(_clearedSince) && time - _clearedSince + 1e-7 >= .25)
+                { ClearanceConfirmed = true; Active = false; return null; }
+                // Presupuesto QA para asentarse, no duración/fuerza de una habilidad.
+                return time - _firedAt >= 3 + _transportGrace ? "despeje_fallido:C3" : null;
             }
             if (_confirmedImpact || (neutralized && _transportGrace == 0)) { Active = false; return null; }
             float progress = Vector3.Dot(box - _origin, _direction);
