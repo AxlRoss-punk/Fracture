@@ -274,6 +274,15 @@ namespace Fracture.Tests.EditMode
         [TestCase(1f / 64, 0f, -2.4326190948f, 2)] // fix9g Host: conservar el contacto bueno 5623
         public void C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule(float dt, float snapshotAge, float releaseX,
             int frozen)
+            => SimulateC3Pushes(dt, snapshotAge, releaseX, frozen, false);
+
+        [TestCase(.019999992102384567f, 0f, -2.4393150806f)]
+        [TestCase(1f / 64, 0f, -2.4326190948f)]
+        [TestCase(1f / 64, .103f, -2.4107489586f)]
+        public void C3CenteredPreparationReachesRealImpactInOfflineHostAndClient(float dt, float snapshotAge, float releaseX)
+            => SimulateC3Pushes(dt, snapshotAge, releaseX, 0, true);
+
+        private static void SimulateC3Pushes(float dt, float snapshotAge, float releaseX, int frozen, bool centered)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             var previousMode = UnityEngine.Physics.simulationMode;
@@ -309,6 +318,10 @@ namespace Fracture.Tests.EditMode
                 Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f), eye = feet + Vector3.up * 1.68f;
                 var preparation = EquivalenceContinuousRoute.CheckC3Preparation(new Vector3(releaseX, .083333969f, 47),
                     Vector3.right * data.PatrolSpeed, box.center, feet, .3f);
+                Assert.That(preparation.Reason, Is.EqualTo("preparation_phase"),
+                    "Las aperturas antiguas, incluida 3516, no deben iniciar el roce lateral.");
+                preparation = EquivalenceContinuousRoute.CheckC3Preparation(new Vector3(-1.85f, .083333969f, 47),
+                    Vector3.right * data.PatrolSpeed, box.center, feet, .3f);
                 Assert.That(preparation.Reason, Is.EqualTo("ready"));
                 Assert.That(EquivalenceShotGeometry.ClearSweep(box, preparation.End,
                     statics.Select(c => c.bounds), out int blocked), Is.True,
@@ -324,19 +337,20 @@ namespace Fracture.Tests.EditMode
                 source.ObserveArrival(new SimulationStep(0, dt, 0), true);
                 source.ObserveArrival(new SimulationStep(1, dt, dt), true);
                 source.ObserveRouteWindow(new SimulationStep(1, dt, dt), false, 21);
-                source.ObserveRouteWindow(new SimulationStep(2, dt, 2 * dt), true, 21);
+                // La regresión antigua fuerza su apertura y restaura sus poses congeladas:
+                // el filtro del segundo empuje debe resolver también ese estado real.
+                if (!centered) source.ObserveRouteWindow(new SimulationStep(2, dt, 2 * dt), true, 21);
                 // Conservar también las tres fixtures originales; el desfase del cliente desplaza
                 // solo la autoridad, no la pose observada que abrió su ventana de preparación.
                 Vector3 release = new Vector3(releaseX + data.PatrolSpeed * snapshotAge, .083333969f, 47);
                 int shots = 0; bool impact = false;
-                for (int tick = 2; tick * dt <= 2; ++tick)
+                for (int tick = 2; tick * dt <= (centered ? 2.5 : 2); ++tick)
                 {
                     float elapsed = (tick - 2) * dt;
                     var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
-                    if ((frozen == 1 && tick == 48) || (frozen == 2 && tick == 60))
+                    if (!centered && ((frozen == 1 && tick == 48) || (frozen == 2 && tick == 60)))
                     {
-                        // Restaurar SOLO la fixture de la prueba: continuación contrafactual sin
-                        // el segundo impulso de fix9g. No es una acción disponible al guion runtime.
+                        // Fixture original fix9h: continuación física sin su segundo impulso.
                         rb.position = frozen == 1 ? new Vector3(.5685643554f, .8341691494f, 46.120990753f)
                             : new Vector3(.4433987439f, .835793078f, 46.091983795f);
                         rb.rotation = frozen == 1 ? new Quaternion(.4505794048f, -.0582127646f, -.2550715804f, .8535385728f)
@@ -345,8 +359,7 @@ namespace Fracture.Tests.EditMode
                             : new Vector3(.8950520754f, .0996491387f, .6277313828f);
                         Quaternion previous = frozen == 1 ? new Quaternion(.4588684142f, -.0476781055f, -.2349397987f, .855552435f)
                             : new Quaternion(.5194519162f, -.2957571149f, -.0891134739f, .7967159152f);
-                        // El CSV no publica velocidad angular: estimarla solo para la fixture
-                        // desde las dos rotaciones consecutivas, sin adjudicarla a un dato medido.
+                        // Velocidad angular estimada de las dos rotaciones consecutivas del CSV.
                         (rb.rotation * Quaternion.Inverse(previous)).ToAngleAxis(out float angle, out var axis);
                         rb.angularVelocity = axis * (angle * Mathf.Deg2Rad / dt);
                         release = new Vector3(frozen == 1 ? -.1892715544f : -.1669922918f, .083333969f, 47)
@@ -355,16 +368,18 @@ namespace Fracture.Tests.EditMode
                     Vector3 targetPosition = release + Vector3.right * (data.PatrolSpeed * elapsed);
                     targetBody.position = targetPosition; UnityEngine.Physics.SyncTransforms();
                     box = EquivalenceShotGeometry.BoxBounds(collider);
+                    var observedPosition = targetPosition - Vector3.right * (data.PatrolSpeed * snapshotAge);
+                    if (centered)
+                        source.ObserveRouteWindow(step, EquivalenceContinuousRoute.CheckC3Preparation(observedPosition,
+                            Vector3.right * data.PatrolSpeed, box.center, feet, .3f).Reason == "ready", 21);
                     Vector3 pushDirection = box.center - feet; pushDirection.y = 0;
                     Vector3 pushed = Vector3.ClampMagnitude(rb.linearVelocity + pushDirection.normalized * (push.Impulse / rb.mass), push.MaxSpeed);
                     Vector3 capsuleCenter = targetCollider.transform.TransformPoint(targetCollider.center);
                     float segmentHalf = targetCollider.height * .5f - targetCollider.radius;
-                    bool predicted = EquivalenceShotGeometry.PredictContact(box.center, collider.transform.rotation,
+                    bool predicted = EquivalenceShotGeometry.PredictImmediateContact(box.center, collider.transform.rotation,
                         collider.size * .5f, pushed, rb.angularVelocity,
                         capsuleCenter - Vector3.up * segmentHalf, capsuleCenter + Vector3.up * segmentHalf,
-                        targetCollider.radius, Vector3.right * data.PatrolSpeed, 0, .25f, dt * .25f, out var normal, out _);
-                    float proposedSpeed = SentinelImpactRules.ImpactorNormalSpeed(pushed - Vector3.right * data.PatrolSpeed,
-                        normal, targetPosition - rb.position, Vector3.right * data.PatrolSpeed);
+                        targetCollider.radius, Vector3.right * data.PatrolSpeed, 0, dt, out _, out _, out float proposedSpeed);
                     source.ObserveC3Followup(step, predicted && SentinelImpactRules.IsNeutralizingImpact(rb.mass, proposedSpeed, data));
                     var frame = source.Sample(step);
                     if (frozen == 1 && tick == 49)
