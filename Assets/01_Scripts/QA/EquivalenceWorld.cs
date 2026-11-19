@@ -491,10 +491,11 @@ namespace Fracture.QA
             EquivalenceSequence.Leg leg, Transform player, int actorKey, string actor)
         {
             if (source.Failure != null) { source.Move = Vector2.zero; return; }
-            if (_push && _push.IsValid) source.ConfigureContinuousPush(_push.Cooldown);
             if (!_routes.TryGetValue(actorKey, out var route))
                 _routes[actorKey] = route = new EquivalenceContinuousRoute();
             Vector3 feet = Feet(player);
+            if (EquivalenceContinuousRoute.S2Detected(ContinuousState("S2")))
+            { source.Fail("detectado_en_ruta:S2:" + leg.Name); return; }
             if (leg.Name == "C2_impacto" && source.Outcome.Stage != leg.Name)
             {
                 var threat = _targets["S1"];
@@ -519,9 +520,27 @@ namespace Fracture.QA
                         + ";source_tick=" + step.Tick);
                 if (!source.Departed) { source.Move = Vector2.zero; return; }
             }
+            if (leg.Name == "B" && !source.Departed)
+            {
+                var threat = _targets["S2"];
+                ObserveSentinel(threat, out var position, out var forward);
+                var state = ContinuousState("S2");
+                // El proxy aporta la pose observada. No consultar una fase por reloj ni mover la IA.
+                bool ready = EquivalenceContinuousRoute.S2CrossingWindow(position,
+                    ContinuousVelocity(threat, forward, state), state);
+                string crossing = source.ObserveDeparture(step, ready, 21);
+                if (crossing != null)
+                    _emit("route_wait", actor, leg.Name, crossing, feet,
+                        "phase=cruce_S2;sentinel=" + Vector(position) + ";state=" + state
+                        + ";forward=" + Vector(forward) + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
+                if (!source.Departed) { source.Move = Vector2.zero; return; }
+            }
             bool arrived = route.Observe(source.Index, leg.Name, feet, step);
             bool prerequisite = leg.Name != "rodeo_Z2" || ContinuousState("S1") == SentinelState.Neutralized;
-            prerequisite &= (leg.Name != "rodeo_Z3" && leg.Name != "B") || ContinuousState("S2") == SentinelState.Neutralized;
+            prerequisite &= leg.Name != "rodeo_Z3" || (source.Outcome.ClearanceConfirmed
+                && EquivalenceContinuousRoute.C3Cleared(EquivalenceShotGeometry.BoxBounds(
+                    _targets["C3"].GetComponentInChildren<BoxCollider>())));
             prerequisite &= leg.Name != "CP1" || (Avatar ? (bool)NetMissionState.Current.FirstActivated : Director.Snapshot.First.IsActivated);
             prerequisite &= leg.Name != "salida" || (Avatar ? (bool)NetMissionState.Current.SecondActivated : Director.Snapshot.Second.IsActivated);
             bool completed = Completed;
@@ -532,14 +551,12 @@ namespace Fracture.QA
                     + ";prerequisite=" + (prerequisite ? "1" : "0") + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
                     + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
             if (source.Failure != null) return;
-            if (!source.Navigating && (leg.Name == "C2_impacto" || leg.Name == "C3" || leg.Target == "B"))
+            if (!source.Navigating && (leg.Name == "C2_impacto" || leg.Name == "C3"))
             {
-                bool ready = leg.Target == "B" ? ContinuousState("S2") == SentinelState.Neutralized
-                    : source.C3FollowupPending ? ContinuousFollowupReady(feet, player, actorKey, actor, step)
+                bool ready = leg.Name == "C3" ? ContinuousClearanceReady(player)
                     : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay, actorKey, actor, step);
-                if (source.C3FollowupPending) source.ObserveC3Followup(step, ready);
                 transition = leg.Name == "C3" ? source.ObserveRouteWindow(step, ready, 21)
-                    : source.ObserveSentinelWindow(step, ready, leg.Target == "B" ? 21 : EquivalenceSequence.SentinelWaitLimit);
+                    : source.ObserveSentinelWindow(step, ready);
                 if (transition != null)
                 {
                     _emit(leg.Name == "C3" ? "route_window" : Authority ? "stage_wait" : "stage_wait_snapshot",
@@ -571,67 +588,14 @@ namespace Fracture.QA
             return Authority || !net ? target.GetComponent<SentinelController>().State : (SentinelState)net.State;
         }
 
-        private bool ContinuousFollowupReady(Vector3 feet, Transform player, int actorKey,
-            string actor, in SimulationStep step)
+        private bool ContinuousClearanceReady(Transform player)
         {
-            var threat = _targets["S2"];
-            ObserveSentinel(threat, out var position, out var forward);
-            var state = ContinuousState("S2");
-            var sentinel = threat.GetComponent<SentinelController>();
-            var capsule = threat.GetComponentInChildren<CapsuleCollider>();
+            if (!_push || !_push.IsValid) return false;
             var collider = _targets["C3"].GetComponentInChildren<BoxCollider>();
-            var body = collider.attachedRigidbody;
-            var box = EquivalenceShotGeometry.BoxBounds(collider);
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
-            Vector3 normal = Vector3.zero, end = box.center;
-            float normalSpeed = 0;
-            string reason = "ready";
-            if (state != SentinelState.Patrol || capsule.direction != 1) reason = "state";
-            else if (!_push || !_push.IsValid) reason = "push_data";
-            else if (Authority && (!_services.TryGetValue(LocalId, out var service)
-                || step.Time < service.GetState(AbilityKind.Push).ReadyAt)) reason = "cooldown";
-            // PushReadyTick está redondeado por el HUD: esperar a rebasarlo evita adelantar
-            // la recarga real del host en una fracción de tick. El cliente conserva solo entrada.
-            else if (!Authority && step.Tick <= (ulong)Math.Max(0, Avatar.GetComponent<NetAbilities>().PushReadyTick)) reason = "cooldown";
-            else if (!EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes)) reason = "visible";
-            else if (Authority && !ContinuousRayReaches(collider, eye, box.center)) reason = "raycast";
-            else
-            {
-                Vector3 direction = PushRules.ImpulseDirection(box.center - eye);
-                Vector3 pushed = Vector3.ClampMagnitude(body.linearVelocity
-                    + direction.normalized * (_push.Impulse / body.mass), _push.MaxSpeed);
-                Vector3 scale = capsule.transform.lossyScale;
-                float radius = capsule.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
-                float segmentHalf = Mathf.Max(0, capsule.height * Mathf.Abs(scale.y) * .5f - radius);
-                Vector3 axis = capsule.transform.up * segmentHalf;
-                Vector3 center = capsule.transform.TransformPoint(capsule.center) + position - threat.position;
-                Vector3 half = Vector3.Scale(collider.size * .5f, collider.transform.lossyScale);
-                half = new Vector3(Mathf.Abs(half.x), Mathf.Abs(half.y), Mathf.Abs(half.z));
-                Vector3 velocity = ContinuousVelocity(threat, forward, state);
-                float lead = Avatar ? step.DeltaTime : 0; // consumo de entrada, sin inventar autoridad local
-                if (!EquivalenceShotGeometry.PredictImmediateContact(box.center + body.linearVelocity * lead,
-                    collider.transform.rotation, half, pushed, body.angularVelocity,
-                    center - axis, center + axis, radius, velocity, lead, step.DeltaTime,
-                    out normal, out end, out normalSpeed))
-                    reason = "contact";
-                else
-                {
-                    if (!SentinelImpactRules.IsNeutralizingImpact(body.mass, normalSpeed, sentinel.Data)) reason = "momentum";
-                    else if (!EquivalenceShotGeometry.ClearSweep(box, end,
-                        _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds)))
-                        reason = "sweep";
-                }
-            }
-            string key = "followup_" + reason;
-            if (!_impactCheckReasons.TryGetValue(actorKey, out string previous) || previous != key)
-            {
-                _impactCheckReasons[actorKey] = key;
-                _emit("impact_check", actor, "C3", key, position,
-                    "box=" + Vector(box.center) + ";body_velocity=" + Vector(body.linearVelocity)
-                    + ";normal=" + Vector(normal) + ";normal_speed=" + EquivalenceCsv.N(normalSpeed)
-                    + ";momentum=" + EquivalenceCsv.N(body.mass * normalSpeed) + ";source_tick=" + step.Tick);
-            }
-            return reason == "ready";
+            return collider.attachedRigidbody.linearVelocity.sqrMagnitude <= .01f
+                && EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes)
+                && (!Authority || ContinuousRayReaches(collider, eye, EquivalenceShotGeometry.BoxBounds(collider).center));
         }
 
         private bool ContinuousRayReaches(BoxCollider collider, Vector3 eye, Vector3 aim)
@@ -652,9 +616,9 @@ namespace Fracture.QA
         private bool ContinuousImpactReady(EquivalenceSequence.Leg leg, Vector3 feet, Transform player, float lead,
             int actorKey, string actor, in SimulationStep step, string failure = null)
         {
-            Transform threat = _targets[leg.Name == "C3" ? "S2" : "S1"];
+            Transform threat = _targets["S1"];
             ObserveSentinel(threat, out var position, out var forward);
-            SentinelState state = ContinuousState(leg.Name == "C3" ? "S2" : "S1");
+            SentinelState state = ContinuousState("S1");
             var target = _targets[leg.Target];
             var boxCollider = target.GetComponentInChildren<BoxCollider>();
             var box = EquivalenceShotGeometry.BoxBounds(boxCollider);
@@ -668,16 +632,12 @@ namespace Fracture.QA
             // Las cajas proxy tienen detectCollisions=false: observar su OBB sin activarlas.
             // Muros y otras cajas siguen ocluyendo; la habilidad real se valida siempre en el host.
             Vector3 aim = EquivalenceContinuousRoute.AimPoint(leg.Name, box);
-            var check = leg.Name == "C3"
-                ? EquivalenceContinuousRoute.CheckC3Preparation(position, velocity, box.center, feet, lead)
-                : EquivalenceContinuousRoute.CheckIntercept(position, velocity, state, box.center, feet,
-                speed, corridor, lead, leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f,
-                aim, leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactContactMargin : 0);
+            var check = EquivalenceContinuousRoute.CheckIntercept(position, velocity, state, box.center, feet,
+                speed, corridor, lead, EquivalenceContinuousRoute.ImpactFlightLimit,
+                aim, EquivalenceContinuousRoute.ImpactContactMargin);
             string reason = "ready", blocker = "";
             // Conservar el orden de los filtros; el cálculo puro anterior solo aporta números al diagnóstico.
-            if (leg.Name == "C2_impacto" && state != SentinelState.Chase) reason = "state";
-            else if (leg.Name == "C3" && (state != SentinelState.Patrol || position.z < 46.7f || position.z > 47.3f
-                || Math.Abs(forward.x) < .9f)) reason = "state";
+            if (state != SentinelState.Chase) reason = "state";
             else if (!pushValid) reason = "push_data";
             else if (body.linearVelocity.sqrMagnitude > .01f) reason = "box_moving";
             else if (box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) reason = "height";
@@ -699,8 +659,8 @@ namespace Fracture.QA
                     + ";allowed=" + EquivalenceCsv.N(check.Allowed) + ";flight=" + EquivalenceCsv.N(check.Flight)
                     + ";fraction=" + EquivalenceCsv.N(check.Fraction) + ";end=" + Vector(check.End)
                     + ";velocity=" + Vector(velocity) + ";speed=" + EquivalenceCsv.N(speed) + ";lead=" + EquivalenceCsv.N(lead)
-                    + ";corridor=" + EquivalenceCsv.N(corridor) + ";max_flight=" + EquivalenceCsv.N(leg.Name == "C3" ? 1.25f : EquivalenceContinuousRoute.ImpactFlightLimit)
-                    + ";contact_margin=" + EquivalenceCsv.N(leg.Name == "C3" ? 0 : EquivalenceContinuousRoute.ImpactContactMargin)
+                    + ";corridor=" + EquivalenceCsv.N(corridor) + ";max_flight=" + EquivalenceCsv.N(EquivalenceContinuousRoute.ImpactFlightLimit)
+                    + ";contact_margin=" + EquivalenceCsv.N(EquivalenceContinuousRoute.ImpactContactMargin)
                     + ";feet=" + Vector(feet) + ";eye=" + Vector(eye) + ";box=" + Vector(box.center) + ";aim=" + Vector(aim)
                     + ";body_velocity=" + Vector(body.linearVelocity) + ";state=" + state + ";blocker=" + blocker
                     + ";intercept_reason=" + check.Reason
@@ -715,15 +675,10 @@ namespace Fracture.QA
             var leg = source.Legs[source.Index];
             if (leg.Name != "C2_impacto" && leg.Name != "C3") return;
             var box = EquivalenceShotGeometry.BoxBounds(_targets[leg.Target].GetComponentInChildren<BoxCollider>());
-            if (source.PreparationShot)
-            {
-                _emit("impact_preparation", "local", leg.Name, "Push", box.center,
-                    "segundo_empuje_tras_recarga;source_tick=" + step.Tick);
-            }
-            // fix9g cliente: Impact 4593 se transporta unos 7 ticks después; el retroceso
-            // de la caja no puede cerrar el observador antes de recibir esa causa.
+            // fix9i: conservar 250 ms para aceptación/causa relayadas. C3 espera despeje;
+            // C2 sigue esperando el Impact de la caja correcta, también en el cliente.
             source.Outcome.Begin(leg.Name, step.Time, box.center, Feet(Player), EquivalenceContinuousRoute.AimPoint(leg.Name, box),
-                transportGrace: Authority ? 0 : .25, submittedTick: step.Tick, preparation: source.PreparationShot);
+                transportGrace: Authority ? 0 : .25, submittedTick: step.Tick);
         }
 
         public void ContinuousAuthorityEvent(EquivalenceInputSequence source, string name, string actor,
@@ -748,10 +703,18 @@ namespace Fracture.QA
             bool downed = Avatar ? Avatar.GetComponent<NetLife>().IsDowned : Offline.Life.State == PlayerLifeState.Downed;
             bool s2 = source.Outcome.Stage == "C3";
             var box = _targets[s2 ? "C3" : "C2"].GetComponentInChildren<BoxCollider>();
+            var bounds = EquivalenceShotGeometry.BoxBounds(box);
+            bool wasCleared = source.Outcome.ClearanceConfirmed;
             string failure = source.Outcome.Observe(step.Time, downed,
-                ContinuousState(s2 ? "S2" : "S1") == SentinelState.Neutralized, EquivalenceShotGeometry.BoxBounds(box).center);
+                ContinuousState(s2 ? "S2" : "S1") == SentinelState.Neutralized, bounds.center,
+                s2 && EquivalenceContinuousRoute.C3Cleared(bounds));
+            if (!wasCleared && source.Outcome.ClearanceConfirmed)
+                _emit("route_clearance", "local", "C3", "1", bounds.center,
+                    "min=" + Vector(bounds.min) + ";max=" + Vector(bounds.max) + ";source_tick=" + step.Tick);
             if (failure != null) source.Fail(failure == "derribado_en_ruta"
                 ? failure + ":" + source.Legs[source.Index].Name : failure);
+            if (EquivalenceContinuousRoute.S2Detected(ContinuousState("S2")))
+                source.Fail("detectado_en_ruta:S2:" + source.Legs[source.Index].Name);
         }
 
         private void PlacePlayer(NetPlayer remote, Vector3 feet, string stage)
