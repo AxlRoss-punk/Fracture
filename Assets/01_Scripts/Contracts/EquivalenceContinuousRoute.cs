@@ -9,6 +9,9 @@ namespace Fracture.QA
     public sealed class EquivalenceContinuousRoute
     {
         public const double TravelLimit = 12;
+        // El tiro de S1 debe contactar antes de que la caja apoyada pierda momento/empiece a volcar.
+        // Es una ventana del guion QA, no un cambio de fuerza, fricción ni umbral del Centinela.
+        public const float ImpactFlightLimit = .25f;
         // Once llegadas, aproximación a S1 y tiro a S2. No es tiempo de balance.
         public const double ExtraBudget = 11 * TravelLimit + EquivalenceSequence.SentinelWaitLimit + 21;
         private int _stage = -1, _waypoint;
@@ -27,8 +30,10 @@ namespace Fracture.QA
                 // Pasar al sur de Pantalla_Z2 (empieza en z=20.5).
                 case "Z2": return new[] { new Vector3(-9.75f, 0, 19) };
                 // La aproximación expuesta pertenece al tiro, no a los cuatro segundos de Z2.
-                case "C2_impacto": return new[] { new Vector3(-1.5f, 0, 19), new Vector3(-1.5f, 0, 20) };
-                case "rodeo_Z2": return new[] { new Vector3(-1.5f, 0, 19), new Vector3(-9.75f, 0, 19), new Vector3(-9.75f, 0, 34) };
+                // Rodear el extremo oeste del muro antes de girar. La caja queda delante,
+                // fuera de la cápsula, y el tiro apunta al noroeste hacia el rodeo real de S1.
+                case "C2_impacto": return new[] { new Vector3(-1.75f, 0, 19), new Vector3(-1.75f, 0, 22.9f), new Vector3(-1.05f, 0, 22.9f) };
+                case "rodeo_Z2": return new[] { new Vector3(-1.75f, 0, 22.9f), new Vector3(-1.75f, 0, 19), new Vector3(-9.75f, 0, 19), new Vector3(-9.75f, 0, 34) };
                 case "A": return new[] { new Vector3(-6, 0, 34) };
                 // El volumen CP1 cubre el ancho del nivel. Se cruza por el portal central,
                 // sin intentar subir diagonalmente el bloque Refugio_CP1 de un metro.
@@ -58,6 +63,10 @@ namespace Fracture.QA
         }
 
         public static float Horizontal(Vector3 delta) => new Vector2(delta.x, delta.z).magnitude;
+        // Apuntar dentro de la cara oeste produce un lanzamiento ligeramente al noroeste.
+        // S1 rodea por ese lado la caja todavía quieta; el centro la enviaba al noreste.
+        public static Vector3 AimPoint(string stage, Bounds box) => box.center
+            + (stage == "C2_impacto" ? Vector3.left * (box.extents.x * .8f) : Vector3.zero);
         // S1 se aleja por el lado este. Hay tiempo para rodear el extremo sur de la pantalla
         // y detenerse antes de que vuelva por x=0. Después puede detectar y perseguir normalmente.
         public static bool DepartureWindow(Vector3 position, Vector3 forward, SentinelState state)
@@ -73,14 +82,21 @@ namespace Fracture.QA
         /// <summary>Intercepción de una caja en su pose real. Admite atraer a S1 como un jugador;
         /// no exige Patrol ni una caja trasladada por QA. Se comprueban dos velocidades de cruce.</summary>
         public static bool Intercepts(Vector3 sentinel, Vector3 velocity, SentinelState state,
-            Vector3 box, Vector3 feet, float speed, float corridor, float lead)
+            Vector3 box, Vector3 feet, float speed, float corridor, float lead, float maxFlight = 1.25f)
+            => TryIntercept(sentinel, velocity, state, box, feet, speed, corridor, lead, maxFlight, out _);
+
+        public static bool TryIntercept(Vector3 sentinel, Vector3 velocity, SentinelState state,
+            Vector3 box, Vector3 feet, float speed, float corridor, float lead, float maxFlight, out Vector3 end,
+            Vector3? aimPoint = null)
         {
+            end = box;
             if (!float.IsFinite(sentinel.x + sentinel.y + sentinel.z + velocity.x + velocity.y + velocity.z
-                + box.x + box.y + box.z + feet.x + feet.y + feet.z + speed + corridor + lead)
-                || speed <= 0 || corridor <= 0 || lead < 0
+                + box.x + box.y + box.z + feet.x + feet.y + feet.z + speed + corridor + lead + maxFlight)
+                || speed <= 0 || corridor <= 0 || lead < 0 || maxFlight <= 0
                 || (state != SentinelState.Patrol && state != SentinelState.Chase && state != SentinelState.Search)) return false;
-            Vector3 ray = box - feet; ray.y = 0;
-            if (ray.magnitude < 2 || ray.magnitude > 8 || Horizontal(sentinel - feet) < 3) return false;
+            Vector3 ray = (aimPoint ?? box) - feet; ray.y = 0;
+            if (!float.IsFinite(ray.x + ray.z) || ray.sqrMagnitude < .001f || ray.magnitude > 8
+                || Horizontal(sentinel - feet) < 3) return false;
             ray.Normalize(); velocity.y = 0;
             Vector3 offset = sentinel + velocity * lead - box; offset.y = 0;
             foreach (float fraction in new[] { 1f, .5f })
@@ -88,7 +104,9 @@ namespace Fracture.QA
                 Vector3 relative = velocity - ray * (speed * fraction);
                 if (relative.sqrMagnitude < .001f) return false;
                 float time = -Vector3.Dot(offset, relative) / relative.sqrMagnitude;
-                if (time < 0 || time > 1.25f || (offset + relative * time).magnitude > corridor * .85f) return false;
+                if (time < 0 || time > maxFlight || (offset + relative * time).magnitude > corridor * .85f) return false;
+                Vector3 candidate = box + ray * (speed * fraction * time);
+                if ((candidate - box).sqrMagnitude > (end - box).sqrMagnitude) end = candidate;
             }
             return true;
         }

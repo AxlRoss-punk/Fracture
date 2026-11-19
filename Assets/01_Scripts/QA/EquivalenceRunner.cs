@@ -138,6 +138,8 @@ namespace Fracture.QA
             _step = step;
             _world.Prepare(_source, step, _config.Teleport, place: false);
             PlayerInputFrame frame = _source.Sample(step);
+            if (frame.AbilityPressed && (!_submitted || _submittedTick != step.Tick))
+                _world.ContinuousShotSubmitted(_source, step);
             if (!_submitted || _submittedTick != step.Tick)
             {
                 _submitted = true; _submittedTick = step.Tick;
@@ -190,6 +192,7 @@ namespace Fracture.QA
             try
             {
                 _source.Clock(step);
+                _world.ObserveContinuousOutcome(_source, step);
                 if (_source.Failure != null) { Stop(false, _source.Failure); return; }
                 // R retira los NetworkObjects antes de este callback. Cambiar de época antes
                 // de capturar evita leer propiedades tejidas de Centinelas ya despawned.
@@ -241,6 +244,14 @@ namespace Fracture.QA
         private void Emit(string name, string actor, string target, string value, Vector3 position, string detail)
         {
             if (_csv == null || _finished) return;
+            // El cliente recibe los mismos rechazos/derribos por el relé existente.
+            // Fallar el guion, sin cerrar suscripciones dentro de un callback de juego.
+            if (_source.Continuous && actor == "local")
+            {
+                if (name == "downed_cause") _source.Fail("derribado_en_ruta:" + _source.Legs[_source.Index].Name);
+                if (name == "ability_result" && _source.Outcome.Active && value != ActionReason.Accepted.ToString())
+                    _source.Fail("impacto_fallido:" + _source.Outcome.Stage + ":" + value);
+            }
             string type = name.EndsWith("_pose", StringComparison.Ordinal) ? "pose" : "event";
             _csv.Row(_epoch, _source.ElapsedTime, _step.Tick, _step.DeltaTime, type, name, actor, target,
                 value, position.x, position.y, position.z, detail);

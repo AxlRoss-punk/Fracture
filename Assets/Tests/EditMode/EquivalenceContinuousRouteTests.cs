@@ -141,6 +141,108 @@ namespace Fracture.Tests.EditMode
                 box, feet, float.NaN, .9f, .3f), Is.False);
         }
 
+        [Test]
+        public void S1RejectsEarlyFix9ShotAndWaitsForShortFlightBeforeCrateLosesMomentum()
+        {
+            var box = new Vector3(-1, .5f, 24);
+            var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
+            var velocity = new Vector3(-.5f, 0, -3.75f);
+            var early = new Vector3(0, .083f, 31.06f);
+            Assert.That(EquivalenceContinuousRoute.Intercepts(early, velocity, SentinelState.Chase,
+                box, feet, 8, .95f, .3f), Is.True, "El predicado anterior aceptaba este tiro demasiado largo.");
+            Assert.That(EquivalenceContinuousRoute.Intercepts(early, velocity, SentinelState.Chase,
+                box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit), Is.False);
+            Assert.That(EquivalenceContinuousRoute.Intercepts(new Vector3(-.9f, .083f, 26.4f), velocity,
+                SentinelState.Chase, box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit), Is.True);
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void ShortFlightWindowAppearsBeforeCaptureWithNormalChase(float dt)
+        {
+            Vector3 feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
+            Vector3 box = new Vector3(-1, .5f, 24);
+            Vector3 position = new Vector3(0, 0, 31.06f);
+            Vector3 velocity = (feet - position).normalized * 3.8f;
+            double waited = 0;
+            while (!EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
+                box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _))
+            {
+                position += velocity * dt; waited += dt;
+                Assert.That(waited, Is.LessThan(2));
+            }
+            Assert.That(waited, Is.GreaterThan(1), "Esperar a S1, sin adelantar ni trasladar la caja.");
+            Assert.That(EquivalenceContinuousRoute.Horizontal(position + velocity * (.3f + EquivalenceContinuousRoute.ImpactFlightLimit)
+                - feet), Is.GreaterThan(1.2f));
+        }
+
+        [Test]
+        public void ClientSnapshotWestDetourNeedsWestFaceAimFromReachableFiringPosition()
+        {
+            // fix9-T1-cont-cli-r1, S1 alrededor del tick 3014: caja sin disparar.
+            var box = new Bounds(new Vector3(-1, .5f, 24), Vector3.one);
+            var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
+            var position = new Vector3(-1.358f, .083f, 26.912f);
+            var velocity = new Vector3(-1.212f, 0, -3.602f);
+            Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
+                box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _), Is.False);
+            Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
+                box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
+                EquivalenceContinuousRoute.AimPoint("C2_impacto", box)), Is.True);
+            Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
+                box.center, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
+                Vector3.one * float.NaN), Is.False);
+        }
+
+        [Test]
+        public void OutcomeRejectsDowningStoppedShotReboundAndUnconfirmedHitWithoutTravelTimeout()
+        {
+            Vector3 box = new Vector3(-1, .5f, 24), feet = new Vector3(-1, 0, 20);
+            var outcome = new EquivalenceContinuousOutcome();
+            Assert.That(outcome.Observe(0, true, false, box), Is.EqualTo("derribado_en_ruta"));
+            outcome.Begin("C2_impacto", 0, box, feet);
+            Assert.That(outcome.Observe(.49, false, false, box), Is.Null);
+            Assert.That(outcome.Observe(.5, false, false, box), Is.EqualTo("impacto_fallido:C2_impacto"));
+            outcome.Begin("C2_impacto", 0, box, feet);
+            outcome.Observe(.2, false, false, box + Vector3.forward);
+            Assert.That(outcome.Observe(.22, false, false, box + Vector3.forward * .8f), Is.Null);
+            Assert.That(outcome.Observe(.32, false, false, box + Vector3.forward * .7f), Is.EqualTo("impacto_fallido:C2_impacto"));
+            outcome.Begin("C3", 0, box, feet);
+            Assert.That(outcome.Observe(1.5, false, false, box + Vector3.forward), Is.EqualTo("impacto_fallido:C3"));
+        }
+
+        [Test]
+        public void OutcomeAcceptsNeutralizationPublishedAfterContactAndSourceSuppressesFailedInputs()
+        {
+            Vector3 box = Vector3.forward * 24;
+            var outcome = new EquivalenceContinuousOutcome();
+            outcome.Begin("C2_impacto", 0, box, Vector3.forward * 20);
+            outcome.Observe(.1, false, false, box + Vector3.forward);
+            outcome.Observe(.2, false, false, box + Vector3.forward * .8f);
+            Assert.That(outcome.Observe(.25, false, true, box + Vector3.forward * .7f), Is.Null);
+            Assert.That(outcome.Active, Is.False);
+            Assert.That(outcome.Observe(20, false, false, box), Is.Null);
+            var source = new EquivalenceInputSequence("T1", continuous: true) { Move = Vector2.up };
+            Assert.That(source.Sample(Step(0)).Move, Is.EqualTo(Vector2.up));
+            source.Fail("derribado_en_ruta:C2_impacto"); source.Fail("timeout_recorrido:rodeo_Z2");
+            var input = source.Sample(Step(0));
+            Assert.That(source.Failure, Is.EqualTo("derribado_en_ruta:C2_impacto"));
+            Assert.That(input.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(input.AbilityPressed || input.InteractHeld || input.RetryHeld, Is.False);
+        }
+
+        [Test]
+        public void SweepIncludesCrateVolumeAndRejectsStepAheadWhileAllowingQuantizedFloorSupport()
+        {
+            var box = new Bounds(new Vector3(0, .5f, 0), new Vector3(1.01f, 1.01f, 1.01f));
+            var floor = new Bounds(new Vector3(0, -.5f, 2), new Vector3(10, 1, 10));
+            var thinWallAtSide = new Bounds(new Vector3(.6f, 1, 1), new Vector3(.3f, 2, .2f));
+            var stepAhead = new Bounds(new Vector3(0, .1f, 1), new Vector3(2, .2f, .2f));
+            Vector3 end = box.center + Vector3.forward * 2;
+            Assert.That(EquivalenceShotGeometry.ClearSweep(box, end, new[] { floor }), Is.True);
+            Assert.That(EquivalenceShotGeometry.ClearSweep(box, end, new[] { floor, thinWallAtSide }), Is.False);
+            Assert.That(EquivalenceShotGeometry.ClearSweep(box, end, new[] { floor, stepAhead }), Is.False);
+        }
+
         [TestCase(.02f), TestCase(1f / 64)]
         public void NaturalLureWindowAllowsCrateToHitBeforeSentinelCanCatchOperator(float dt)
         {

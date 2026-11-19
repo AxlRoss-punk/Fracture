@@ -49,6 +49,8 @@ namespace Fracture.QA
         private readonly Dictionary<ManipulableBody, string> _bodyIds = new Dictionary<ManipulableBody, string>();
         private readonly Dictionary<string, Transform> _targets = new Dictionary<string, Transform>();
         private ManipulableBody[] _bodies;
+        private BoxCollider[] _bodyBoxes;
+        private Collider[] _staticColliders;
         private SentinelController[] _sentinels;
         private NetWorldLayout _layout;
         private Transform _pivot;
@@ -88,6 +90,9 @@ namespace Fracture.QA
                 .Where(b => b.Object && b.Object.IsValid && b.Runner == Runner).OrderBy(b => b.CatalogId)
                 .Select(b => b.GetComponent<ManipulableBody>()).ToArray() : templates;
             if (_bodies.Length != 5) return false;
+            _bodyBoxes = _bodies.Select(b => b.GetComponentInChildren<BoxCollider>()).ToArray();
+            _staticColliders = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)
+                .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
             if (Avatar && (_bodies.Select(b => b.GetComponent<NetManipulableBody>().CatalogId).Distinct().Count() != 5
                 || _bodies.Any(b => b.GetComponent<NetManipulableBody>().CatalogId < 1 || b.GetComponent<NetManipulableBody>().CatalogId > 5))) return false;
             foreach (var body in _bodies)
@@ -531,7 +536,8 @@ namespace Fracture.QA
             Vector3 direction = route.Destination - feet; direction.y = 0;
             bool walking = source.Navigating && prerequisite && !completed;
             if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
-                direction = target.GetComponentInChildren<Collider>().bounds.center - eye;
+                direction = EquivalenceContinuousRoute.AimPoint(leg.Name,
+                    EquivalenceShotGeometry.ObservedBounds(target.GetComponentInChildren<Collider>())) - eye;
             if (direction.sqrMagnitude > .0001f)
             {
                 source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
@@ -560,9 +566,10 @@ namespace Fracture.QA
             if (leg.Name == "C3" && (state != SentinelState.Patrol || position.z < 46.7f || position.z > 47.3f
                 || Math.Abs(forward.x) < .9f)) return false;
             var target = _targets[leg.Target];
-            var box = target.GetComponentInChildren<Collider>().bounds;
+            var boxCollider = target.GetComponentInChildren<BoxCollider>();
+            var box = EquivalenceShotGeometry.BoxBounds(boxCollider);
             var body = target.GetComponent<Rigidbody>();
-            var obstacle = threat.GetComponentInChildren<Collider>().bounds;
+            var obstacle = EquivalenceShotGeometry.ObservedBounds(threat.GetComponentInChildren<Collider>());
             if (!_push || !_push.IsValid || body.linearVelocity.sqrMagnitude > .01f
                 || box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) return false;
             var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
@@ -570,12 +577,36 @@ namespace Fracture.QA
                 ? agent.velocity : forward * (state == SentinelState.Chase ? sentinel.Data.ChaseSpeed : sentinel.Data.PatrolSpeed);
             float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
-            Vector3 direction = box.center - eye;
-            // El raycast normal debe encontrar la caja primero: no ignorar muros para liberar el tiro.
-            if (!UnityEngine.Physics.Raycast(eye, direction.normalized, out var hit, _push.Range, ~0, QueryTriggerInteraction.Ignore)
-                || hit.collider.GetComponentInParent<ManipulableBody>() != target.GetComponent<ManipulableBody>()) return false;
-            return EquivalenceContinuousRoute.Intercepts(position, velocity, state, box.center, feet,
-                Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed), corridor, lead);
+            // Las cajas proxy tienen detectCollisions=false: observar su OBB sin activarlas.
+            // Muros y otras cajas siguen ocluyendo; la habilidad real se valida siempre en el host.
+            Vector3 aim = EquivalenceContinuousRoute.AimPoint(leg.Name, box);
+            if (!EquivalenceShotGeometry.Visible(eye, _push.Range, boxCollider, _bodyBoxes, aim)) return false;
+            if (!EquivalenceContinuousRoute.TryIntercept(position, velocity, state, box.center, feet,
+                Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed), corridor, lead,
+                leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f, out var end, aim)) return false;
+            return EquivalenceShotGeometry.ClearSweep(box, end,
+                _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds));
+        }
+
+        public void ContinuousShotSubmitted(EquivalenceInputSequence source, in SimulationStep step)
+        {
+            if (!source.Continuous) return;
+            var leg = source.Legs[source.Index];
+            if (leg.Name != "C2_impacto" && leg.Name != "C3") return;
+            var box = EquivalenceShotGeometry.BoxBounds(_targets[leg.Target].GetComponentInChildren<BoxCollider>());
+            source.Outcome.Begin(leg.Name, step.Time, box.center, Feet(Player), EquivalenceContinuousRoute.AimPoint(leg.Name, box));
+        }
+
+        public void ObserveContinuousOutcome(EquivalenceInputSequence source, in SimulationStep step)
+        {
+            if (!source.Continuous || source.Failure != null) return;
+            bool downed = Avatar ? Avatar.GetComponent<NetLife>().IsDowned : Offline.Life.State == PlayerLifeState.Downed;
+            bool s2 = source.Outcome.Stage == "C3";
+            var box = _targets[s2 ? "C3" : "C2"].GetComponentInChildren<BoxCollider>();
+            string failure = source.Outcome.Observe(step.Time, downed,
+                ContinuousState(s2 ? "S2" : "S1") == SentinelState.Neutralized, EquivalenceShotGeometry.BoxBounds(box).center);
+            if (failure != null) source.Fail(failure == "derribado_en_ruta"
+                ? failure + ":" + source.Legs[source.Index].Name : failure);
         }
 
         private void PlacePlayer(NetPlayer remote, Vector3 feet, string stage)
