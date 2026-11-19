@@ -23,6 +23,22 @@ namespace Fracture.UI
         private TMP_InputField _roomField;
         private TMP_Text _coopMessage;
         private Button _hostButton, _joinButton;
+        private Button _individualButton, _continueButton, _cooperativeButton;
+        private TMP_Text _campaignMessage;
+        private CampaignMenuPresentation _campaignMenu;
+        private string _sessionNotice;
+
+        /// <summary>La composición aporta el dominio sin añadir dependencias de UI a Missions.</summary>
+        public void ConfigureCampaign(ICampaignCatalog catalog, LevelId saved, bool hasProgress,
+            string notice = "", ICampaignSceneLoader loader = null)
+        {
+            if (_campaignMenu != null) { _campaignMenu.Changed -= RefreshCampaign; _campaignMenu.Close(); }
+            _campaignMenu = new CampaignMenuPresentation(catalog, loader ?? new CampaignSceneLoader(), saved, hasProgress, notice);
+            _campaignMenu.Changed += RefreshCampaign;
+        }
+
+        public bool TryStartNewCampaign() => _campaignMenu != null && _campaignMenu.TryStartNew();
+        public bool TryContinueCampaign() => _campaignMenu != null && _campaignMenu.TryContinue();
 
         private static readonly Color Background = new Color(0.04f, 0.05f, 0.1f, 1f);
         private static readonly Color Panel = new Color(0.08f, 0.1f, 0.2f, 0.95f);
@@ -34,15 +50,20 @@ namespace Fracture.UI
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             Time.timeScale = 1f;
-            EnsureEventSystem();
-            BuildUi();
+            CampaignLaunch.Clear();
             // QA sin clic: -fracture-host <sala> | -fracture-join <sala> saltan directamente a la sala cooperativa
             // Una sola vez por proceso y compartido con el selector de composición: al volver al menú no se repite.
             string[] args = SessionLaunch.TakeCommandLineOnce();
             // QA (F5, D-039 p. 10): -fracture-scene <escena> elige N1 o el laboratorio del MVP en la misma build.
             int sceneArg = System.Array.IndexOf(args, "-fracture-scene");
             if (sceneArg >= 0 && sceneArg + 1 < args.Length && Application.CanStreamedLevelBeLoaded(args[sceneArg + 1]))
+            {
                 _individualScene = _cooperativeScene = args[sceneArg + 1];
+                // El selector QA conserva sus botones/escenas y nunca crea un contexto que escriba progreso.
+                if (_campaignMenu != null) { _campaignMenu.Changed -= RefreshCampaign; _campaignMenu.Close(); _campaignMenu = null; }
+            }
+            EnsureEventSystem();
+            BuildUi();
             if (System.Array.IndexOf(args, "-fracture-individual") >= 0)
             {
                 SceneManager.LoadScene(_individualScene); // QA (F4-05): entra directo a la misión individual
@@ -73,13 +94,18 @@ namespace Fracture.UI
             var background = NewImage(canvasGo.transform, "Fondo", Background);
             Stretch(background.rectTransform);
 
-            _mainPanel = NewPanel(canvasGo.transform, "PanelPrincipal", new Vector2(520, 520));
-            NewText(_mainPanel.transform, "Titulo", "FRACTURE", 64, FontStyles.Bold, Accent, new Vector2(0, 190), new Vector2(480, 90));
-            NewText(_mainPanel.transform, "Subtitulo", "Reality Warfare", 28, FontStyles.Normal, Violet, new Vector2(0, 135), new Vector2(480, 40));
-            NewButton(_mainPanel.transform, "Individual", "Individual", new Vector2(0, 40), OnIndividual);
-            NewButton(_mainPanel.transform, "Cooperativo", "Cooperativo (2 jugadores)", new Vector2(0, -40), OnCooperative);
-            NewButton(_mainPanel.transform, "Salir", "Salir", new Vector2(0, -120), OnExit);
-            NewText(_mainPanel.transform, "Pie", "Dispara al mundo, no al enemigo", 20, FontStyles.Italic, new Color(0.7f, 0.75f, 0.9f), new Vector2(0, -205), new Vector2(480, 30));
+            bool campaign = _campaignMenu != null;
+            _mainPanel = NewPanel(canvasGo.transform, "PanelPrincipal", new Vector2(campaign ? 560 : 520, campaign ? 650 : 520));
+            NewText(_mainPanel.transform, "Titulo", "FRACTURE", 64, FontStyles.Bold, Accent, new Vector2(0, campaign ? 260 : 190), new Vector2(480, 90));
+            NewText(_mainPanel.transform, "Subtitulo", "Reality Warfare", 28, FontStyles.Normal, Violet, new Vector2(0, campaign ? 205 : 135), new Vector2(480, 40));
+            _individualButton = NewButton(_mainPanel.transform, "Individual", campaign ? "Nueva campaña" : "Individual", new Vector2(0, campaign ? 120 : 40), OnIndividual);
+            if (campaign)
+                _continueButton = NewButton(_mainPanel.transform, "Continuar", _campaignMenu.ContinueLabel, new Vector2(0, 45), OnContinue);
+            _cooperativeButton = NewButton(_mainPanel.transform, "Cooperativo", "Cooperativo (2 jugadores)", new Vector2(0, campaign ? -30 : -40), OnCooperative);
+            NewButton(_mainPanel.transform, "Salir", "Salir", new Vector2(0, campaign ? -105 : -120), OnExit);
+            if (campaign)
+                _campaignMessage = NewText(_mainPanel.transform, "Progreso", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, -190), new Vector2(520, 90));
+            NewText(_mainPanel.transform, "Pie", "Dispara al mundo, no al enemigo", 20, FontStyles.Italic, new Color(0.7f, 0.75f, 0.9f), new Vector2(0, campaign ? -275 : -205), new Vector2(480, 30));
 
             _coopPanel = NewPanel(canvasGo.transform, "PanelCooperativo", new Vector2(620, 520));
             NewText(_coopPanel.transform, "TituloCoop", "Cooperativo", 48, FontStyles.Bold, Accent, new Vector2(0, 205), new Vector2(560, 70));
@@ -93,9 +119,29 @@ namespace Fracture.UI
 
             _coopPanel.SetActive(false);
             string notice = SessionLaunch.ConsumeNotice();
-            if (!string.IsNullOrEmpty(notice))
+            if (!string.IsNullOrEmpty(notice) && campaign)
+                _sessionNotice = notice;
+            else if (!string.IsNullOrEmpty(notice))
                 NewText(_mainPanel.transform, "Aviso", notice, 22, FontStyles.Bold, new Color(1f, 0.7f, 0.3f), new Vector2(0, -250), new Vector2(500, 60));
             RefreshCoop();
+            RefreshCampaign();
+        }
+
+        private void RefreshCampaign()
+        {
+            if (_campaignMenu == null) return;
+            if (_individualButton) _individualButton.interactable = _campaignMenu.CanStartNew;
+            if (_continueButton) _continueButton.interactable = _campaignMenu.CanContinue;
+            if (_cooperativeButton) _cooperativeButton.interactable = !_campaignMenu.IsLoading;
+            if (_campaignMessage)
+            {
+                string message = _campaignMenu.Message;
+                if (!string.IsNullOrEmpty(_sessionNotice))
+                    message = _sessionNotice + (string.IsNullOrEmpty(message) ? string.Empty : "\n" + message);
+                string explanation = _campaignMenu.ContinueExplanation;
+                _campaignMessage.text = string.IsNullOrEmpty(message) ? explanation : message
+                    + (string.IsNullOrEmpty(explanation) ? string.Empty : "\n" + explanation);
+            }
         }
 
         private void RefreshCoop()
@@ -108,10 +154,19 @@ namespace Fracture.UI
 
         private void OnIndividual()
         {
+            if (_campaignMenu != null)
+            {
+                if (TryStartNewCampaign()) ProvisionalSounds.Play(SoundCue.Click);
+                return;
+            }
+            CampaignLaunch.Clear();
             SessionLaunch.Set(SessionRole.None, null);
             ProvisionalSounds.Play(SoundCue.Click);
             SceneManager.LoadScene(_individualScene);
         }
+
+        private void OnContinue()
+        { if (TryContinueCampaign()) ProvisionalSounds.Play(SoundCue.Click); }
 
         private void OnCooperative()
         {
@@ -132,11 +187,19 @@ namespace Fracture.UI
         {
             if (!SessionRequest.TryNormalizeName(_roomField.text, out string room)) { ProvisionalSounds.Play(SoundCue.Invalid); RefreshCoop(); return; }
             ProvisionalSounds.Play(SoundCue.Click);
+            CampaignLaunch.Clear();
             SessionLaunch.Set(role, room);
             _hostButton.interactable = false;
             _joinButton.interactable = false;
             _coopMessage.text = role == SessionRole.Host ? "Cargando… la sala tarda en crearse." : "Cargando… uniéndose a la sala.";
             SceneManager.LoadScene(_cooperativeScene);
+        }
+
+        private void OnDestroy()
+        {
+            if (_campaignMenu == null) return;
+            _campaignMenu.Changed -= RefreshCampaign;
+            _campaignMenu.Close();
         }
 
         private static void OnExit()

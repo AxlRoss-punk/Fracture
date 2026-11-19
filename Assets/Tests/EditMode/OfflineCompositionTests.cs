@@ -67,6 +67,7 @@ namespace Fracture.Tests.EditMode
         [SetUp]
         public void SetUp()
         {
+            CampaignLaunch.Clear();
             _root = new GameObject("Composición offline de prueba");
             GameObject player = Child("Jugador");
             var motor = player.AddComponent<FpsMotor>();
@@ -101,6 +102,7 @@ namespace Fracture.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
+            CampaignLaunch.Clear();
             if (_hudComposition) Call(_hudComposition, "OnDisable");
             if (_driver) Call(_driver, "OnDisable");
             if (_targets) Call(_targets, "OnDisable");
@@ -654,6 +656,112 @@ namespace Fracture.Tests.EditMode
             Call(_hudComposition, "OnEnable");
             Assert.That(_hudComposition.enabled, Is.False);
             Assert.That(Field<Func<double>>(_hud, "_simulationTime"), Is.Null);
+        }
+
+        // El fixture no abre escenas. Inyecta el enlace ya validado para ejercitar driver/Update reales;
+        // la ruta de escena y el orden de activación de N1/N2 siguen siendo prueba de integración de Claude.
+        private Behaviour CampaignRuntime(out CampaignFlow flow, out CampaignMemoryStore store,
+            out CampaignLoaderDouble loader, RestartDuringCountdown policy = RestartDuringCountdown.RestartsLevel)
+        {
+            ConfigureMission();
+            Call(_driver, "Awake");
+            CampaignData data = CampaignTestObjects.Catalog();
+            _assets.Add(data);
+            Set(data, "_restartDuringCountdown", policy);
+            Behaviour adapter = Composition("OfflineCampaignAdapter");
+            var context = CampaignTestObjects.Context();
+            flow = new CampaignFlow(data, context);
+            store = new CampaignMemoryStore(); loader = new CampaignLoaderDouble();
+            Set(adapter, "_driver", _driver); Set(adapter, "_input", _input);
+            Set(adapter, "_context", context); Set(adapter, "_flow", flow);
+            Set(adapter, "_loader", loader); Set(adapter, "_progress", new CampaignProgress(data, store));
+            Set(_driver, "<Campaign>k__BackingField", adapter);
+            flow.SnapshotChanged += (Action<CampaignSnapshot>)Delegate.CreateDelegate(typeof(Action<CampaignSnapshot>),
+                adapter, adapter.GetType().GetMethod("OnSnapshot", PrivateInstance));
+            return adapter;
+        }
+
+        [Test]
+        public void CampaignDriverQueuesProgressButOnlyAdapterUpdateSavesTheReadyArrival()
+        {
+            Behaviour adapter = CampaignRuntime(out _, out CampaignMemoryStore store, out CampaignLoaderDouble loader);
+            AdvanceDriver(0);
+            Assert.That(store.Writes + store.Saves + loader.Loads, Is.Zero);
+            Call(adapter, "Update");
+            Assert.That(store.Value, Is.EqualTo("1|fracture|N1"));
+            Assert.That(store.Saves, Is.EqualTo(1));
+            Call(adapter, "Update");
+            Assert.That(store.Saves, Is.EqualTo(1));
+        }
+
+        [TestCase(RestartDuringCountdown.RestartsLevel, LevelId.N1)]
+        [TestCase(RestartDuringCountdown.Ignored, LevelId.N2)]
+        public void ActualDriverArbitratesRAtExpiryBeforeAdapterDispatch(RestartDuringCountdown policy, LevelId expected)
+        {
+            Behaviour adapter = CampaignRuntime(out CampaignFlow flow, out CampaignMemoryStore store,
+                out CampaignLoaderDouble loader, policy);
+            var input = new CampaignRetryInput(); _input.ScriptedInput = input;
+            OpenExit(); AdvanceDriver(0);
+            Assert.That(flow.Snapshot.State, Is.EqualTo(CampaignState.VictoryCountdown));
+            input.Held = true; AdvanceDriver(5);
+            Assert.That(flow.Snapshot.State, Is.EqualTo(CampaignState.Loading));
+            Assert.That(flow.Snapshot.Target.Id, Is.EqualTo(expected));
+            Assert.That(store.Saves + loader.Loads, Is.Zero);
+            Call(adapter, "Update"); Call(adapter, "Update");
+            Assert.That(loader.Loads, Is.EqualTo(1));
+            Assert.That(CampaignLaunch.Pending.Level, Is.EqualTo(expected));
+            Assert.That(store.Value, Is.EqualTo("1|fracture|N1"), "Cargar N2 no concede haber llegado a N2.");
+        }
+
+        [Test]
+        public void RCarriedAcrossArrivalMustBeReleasedBeforeRetryHoldCanSeeIt()
+        {
+            Behaviour adapter = CampaignRuntime(out _, out _, out _);
+            Set(adapter, "_requireRetryRelease", true);
+            MethodInfo filter = adapter.GetType().GetMethod("FilterRetryHeld");
+            Assert.That(filter.Invoke(adapter, new object[] { true }), Is.False);
+            Assert.That(filter.Invoke(adapter, new object[] { true }), Is.False);
+            Assert.That(filter.Invoke(adapter, new object[] { false }), Is.False);
+            Assert.That(filter.Invoke(adapter, new object[] { true }), Is.True);
+        }
+
+        [Test]
+        public void AdapterIgnoresDuplicateLoadCallbackAndCallbacksAfterDisable()
+        {
+            Behaviour adapter = CampaignRuntime(out CampaignFlow flow, out _, out CampaignLoaderDouble loader);
+            OpenExit(); AdvanceDriver(0); AdvanceDriver(5);
+            Call(adapter, "Update");
+            loader.Completions[0](true); loader.Completions[0](false);
+            Assert.That(flow.Snapshot.State, Is.EqualTo(CampaignState.Loading));
+            Call(adapter, "OnDisable");
+            loader.Completions[0](false);
+            Assert.That(flow.Snapshot.State, Is.EqualTo(CampaignState.Loading));
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void DirectLaboratoryOrQaSceneWithoutLaunchContextKeepsStableVictoryAndDoesNotSave(bool hasData)
+        {
+            ConfigureMission();
+            Behaviour adapter = Composition("OfflineCampaignAdapter");
+            var store = new CampaignMemoryStore(); var loader = new CampaignLoaderDouble();
+            Set(adapter, "_loader", loader); Set(adapter, "_store", store);
+            if (hasData)
+            {
+                CampaignData data = CampaignTestObjects.Catalog(); _assets.Add(data);
+                Set(adapter, "_campaignData", data);
+            }
+            Call(_driver, "Awake"); OpenExit(); AdvanceDriver(0); AdvanceDriver(10);
+            Call(adapter, "Update");
+            Assert.That(_mission.Snapshot.IsCompleted, Is.True);
+            Assert.That(Property<bool>(adapter, "IsCampaign"), Is.False);
+            Assert.That(store.Writes + store.Saves + loader.Loads, Is.Zero);
+        }
+
+        private sealed class CampaignRetryInput : IScriptedPlayerInput
+        {
+            public bool Held;
+            public PlayerInputFrame Sample(in SimulationStep step)
+                => new PlayerInputFrame(Vector2.zero, 0f, 0f, false, false, 0, retryHeld: Held);
         }
     }
 }

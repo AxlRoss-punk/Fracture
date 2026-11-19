@@ -23,6 +23,8 @@ namespace Fracture.UI
         }
         public void SetLife(PlayerLifeSnapshot snapshot) { if (_status) _status.SetLife(snapshot); }
         public void SetRetry(RetrySnapshot snapshot) { if (_status) _status.SetRetry(snapshot); }
+        public void SetCampaign(CampaignSnapshot snapshot) { if (_status) _status.SetCampaign(snapshot); }
+        public void SetCampaignMessage(string message) { if (_status) _status.SetCampaignMessage(message); }
         public void SetInteraction(string displayName, ObjectiveSnapshot state)
         {
             if (_interaction) _interaction.Show(displayName, state);

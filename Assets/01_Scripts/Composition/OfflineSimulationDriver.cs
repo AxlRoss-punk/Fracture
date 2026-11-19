@@ -29,6 +29,10 @@ namespace Fracture.Offline
         public RetrySnapshot Retry => _retry?.Snapshot ?? default;
         public event System.Action<RetrySnapshot> RetryChanged;
         public MissionDirector Mission => _mission;
+        public OfflineCampaignAdapter Campaign { get; private set; }
+        public bool IsCampaignReady => enabled && gameObject.activeInHierarchy && Abilities != null
+            && Life != null && Interactions != null && Available(_mission) && _mission.IsInitialized
+            && _targets && _targets.IsReady && Available(_motorComponent) && Available(_input);
         private IPlayerMotor _motor;
         private OfflineMagnetismComposition _magnetism;
         private FpsMotor _fpsMotor;
@@ -91,6 +95,8 @@ namespace Fracture.Offline
             _retry = new RetryHold(_lifeData.CheckpointHold, _lifeData.RestartHold);
             _pitBounds = new Bounds[_fallZones.Length];
             _mission.MissionCompleted += OnMissionCompleted;
+            Campaign = GetComponent<OfflineCampaignAdapter>();
+            if (Campaign) Campaign.Initialize(this, _input);
         }
 
         // Desactivar el objeto completo retira también colisiones y presentación, no solo el cerebro.
@@ -119,6 +125,7 @@ namespace Fracture.Offline
             bool completed = _mission && _mission.Snapshot.IsCompleted;
             bool canAct = Available(_motorComponent) && Available(_input) && Abilities.IsActive
                 && (Life == null || Life.State == PlayerLifeState.Active) && !completed
+                && (!Campaign || !Campaign.BlocksGameplay)
                 && (Interactions == null || Available(_mission));
             Interactions?.SetActive(canAct);
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
@@ -152,17 +159,22 @@ namespace Fracture.Offline
                 _mission.EvaluatePlayer(new PlayerId(_playerId), Life.State, PlayerCenter, step);
                 if (!_mission.Snapshot.IsCompleted) TryRespawn(step);
             }
+            bool restartRequested = false;
             if (_retry != null)
             {
-                RetryAction action = _retry.Advance(input.RetryHeld, step, _mission.Snapshot.IsCompleted);
+                bool retryHeld = Campaign && Campaign.IsCampaign ? Campaign.FilterRetryHeld(input.RetryHeld) : input.RetryHeld;
+                RetryAction action = _retry.Advance(retryHeld, step, _mission.Snapshot.IsCompleted);
                 RetryChanged?.Invoke(Retry);
-                if (action == RetryAction.RestartMission) RestartMission();
+                if (action == RetryAction.RestartMission) restartRequested = true;
                 else if (action == RetryAction.Checkpoint && !_mission.Snapshot.IsCompleted)
                 {
                     Life.RequestCheckpoint(step);
                     TryRespawn(step);
                 }
             }
+            if (Campaign && Campaign.IsCampaign)
+                Campaign.EndStep(step, _mission.Snapshot.IsCompleted, restartRequested);
+            else if (restartRequested) RestartMission();
             SimulationInstrumentation.Observer?.AfterStep(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
@@ -246,6 +258,7 @@ namespace Fracture.Offline
         public void SetPlayerActive(bool active)
         {
             if (_mission && _mission.Snapshot.IsCompleted) active = false;
+            if (Campaign && Campaign.BlocksGameplay) active = false;
             if (_input) _input.SetGameplayEnabled(active);
             Abilities?.SetActive(active);
             Interactions?.SetActive(active);

@@ -10,17 +10,26 @@ namespace Fracture.UI
         private PlayerLifeSnapshot _life;
         private MissionSnapshot _mission;
         private RetrySnapshot _retry;
+        private CampaignSnapshot _campaign;
+        private string _campaignMessage;
         private bool _bound;
         public void SetLife(PlayerLifeSnapshot snapshot) { _life = snapshot; _bound = true; }
         public void SetMission(MissionSnapshot snapshot) => _mission = snapshot;
         public void SetRetry(RetrySnapshot snapshot) => _retry = snapshot;
+        public void SetCampaign(CampaignSnapshot snapshot) => _campaign = snapshot;
+        public void SetCampaignMessage(string message) => _campaignMessage = message;
         public void Render(double now)
         {
-            if (_text) _text.text = _bound ? PlayerStatusPresentation.Format(_life, _mission, _retry, now) : string.Empty;
+            string campaign = CampaignPresentation.Format(_campaign, now);
+            string text = !string.IsNullOrEmpty(campaign) ? campaign
+                : _bound ? PlayerStatusPresentation.Format(_life, _mission, _retry, now) : string.Empty;
+            if (!string.IsNullOrEmpty(_campaignMessage)) text += "\n" + _campaignMessage;
+            if (_text) _text.text = text;
         }
         public void Clear()
         {
             _life = default; _mission = default; _retry = default; _bound = false;
+            _campaign = default; _campaignMessage = null;
             if (_text) _text.text = string.Empty;
         }
     }
