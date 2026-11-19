@@ -118,10 +118,61 @@ namespace Fracture.Tests.EditMode
                     box, feet, 8, .95f, .3f, 1.25f).Reason, Is.EqualTo("ready"),
                     "El filtro viejo aceptaba la llegada tardía del cliente.");
             Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box, .3f), Is.EqualTo(expected));
+            Assert.That(EquivalenceContinuousRoute.CheckC3Preparation(position, velocity, box, feet, .3f).Reason == "ready",
+                Is.EqualTo(expected), "El adaptador usa la preparación de dos pulsos, también para rechazar al cliente tardío.");
             Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, Vector3.zero, box, .3f), Is.False);
             // Simetría del cruce: el signo del mundo no es un reloj ni una identidad de rol.
             position.x = -position.x; velocity.x = -velocity.x;
             Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box, .3f), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void C3FrozenHostBuildOpensBeforeItsNextSampleSkipsTheOldSingleFlightIntersection()
+        {
+            // fix9f-T1-cont-coop-r2/equiv_n1_Host.csv, impact_check: agent.nextPosition,
+            // no Transform del CSV (la navegación puede avanzar varios pasos entre muestras).
+            var box = new Vector3(0, .5f, 44.5f);
+            var feet = new Vector3(-.0004625606f, .0799999237f, 40.96240616f);
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ConfigureContinuousPush(.6f);
+            source.ResumeAt(22);
+            const float dt = 1f / 64;
+            source.ObserveArrival(new SimulationStep(4498, dt, 0), true);
+            source.ObserveArrival(new SimulationStep(4514, dt, 16 * dt), true);
+            source.ObserveRouteWindow(new SimulationStep(4514, dt, 16 * dt), false, 21);
+            int ready = -1, preparation = -1, final = -1, oldReady = 0;
+            foreach (var sample in new[] {
+                (4515, -1.2214967012f, 2.4998736382f),
+                (5561, -2.4328911304f, 2.4996497631f),
+                (5562, -2.3928723335f, 2.5000019073f),
+                (5563, -2.2378401756f, 2.5000019073f) })
+            {
+                var position = new Vector3(sample.Item2, .083333969f, 47);
+                var velocity = Vector3.right * sample.Item3;
+                bool phase = EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box, .3f);
+                var single = EquivalenceContinuousRoute.CheckIntercept(position, velocity, SentinelState.Patrol,
+                    box, feet, 8, .95f, .3f, 1.25f);
+                if (phase && single.Reason == "ready") ++oldReady;
+                var check = EquivalenceContinuousRoute.CheckC3Preparation(position, velocity, box, feet, .3f);
+                var step = new SimulationStep((ulong)sample.Item1, dt, (sample.Item1 - 4498) * (double)dt);
+                if (source.ObserveRouteWindow(step, check.Reason == "ready", 21) == "ready")
+                {
+                    ready = sample.Item1;
+                    Assert.That(check.End.z, Is.EqualTo(47).Within(.001), "Barrer todo el cruce, no solo el primer vuelo.");
+                }
+                Assert.That(source.Sample(step).AbilityPressed, Is.False);
+            }
+            for (int tick = 5564; tick <= 5630; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, (tick - 4498) * (double)dt);
+                if (!source.Sample(step).AbilityPressed) continue;
+                if (source.PreparationShot) preparation = tick; else final = tick;
+            }
+            Assert.That(oldReady, Is.Zero, "Reproducir la ausencia de tiros de la build fix9f.");
+            Assert.That(ready, Is.EqualTo(5561));
+            Assert.That(preparation, Is.EqualTo(5581));
+            Assert.That(final, Is.EqualTo(5620));
+            Assert.That(source.Failure, Is.Null);
         }
 
         [Test]
@@ -145,10 +196,13 @@ namespace Fracture.Tests.EditMode
             Assert.That(45.701763153f + extentZ, Is.LessThan(47 - .45f - .02f));
         }
 
-        [TestCase(.019999992102384567f), TestCase(1f / 64)]
-        public void C3TwoNormalPushesAreQuantizedOnceAndOnlyFinalShotStartsOutcome(float dt)
+        [TestCase(.019999992102384567f, 18, 49)] // Offline: 16 ticks hasta preparar, 31 de recarga.
+        [TestCase(1f / 64, 22, 61)] // Host/cliente: 20 ticks hasta preparar, 39 de recarga.
+        public void C3TwoNormalPushesAreQuantizedOnceAndOnlyFinalShotStartsOutcome(float dt, int preparationTick, int finalTick)
         {
             var source = new EquivalenceInputSequence("T1", continuous: true);
+            const float cooldown = .6f; // El test de escena usa el asset serializado.
+            source.ConfigureContinuousPush(cooldown);
             source.ResumeAt(22);
             source.ObserveArrival(new SimulationStep(0, dt, 0), true);
             source.ObserveArrival(new SimulationStep(1, dt, dt), true);
@@ -157,7 +211,7 @@ namespace Fracture.Tests.EditMode
             source.ObserveRouteWindow(new SimulationStep(2, dt, 2 * dt), true, 21);
             Vector3 box = new Vector3(0, .5f, 44.5f), feet = new Vector3(0, .05f, 40.9637756f);
             int shots = 0; double preparationAt = 0, finalAt = 0;
-            for (int tick = 2; tick * dt < 1.6; ++tick)
+            for (int tick = 2; tick * dt < 1.4; ++tick)
             {
                 var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
                 var frame = source.Sample(step);
@@ -165,15 +219,18 @@ namespace Fracture.Tests.EditMode
                 if (frame.AbilityPressed)
                 {
                     ++shots;
-                    if (source.PreparationShot) preparationAt = step.Time;
-                    else { finalAt = step.Time; source.Outcome.Begin("C3", step.Time, box, feet); }
+                    if (source.PreparationShot)
+                    { preparationAt = step.Time; Assert.That(tick, Is.EqualTo(preparationTick)); }
+                    else
+                    { finalAt = step.Time; Assert.That(tick, Is.EqualTo(finalTick)); source.Outcome.Begin("C3", step.Time, box, feet); }
                 }
                 Assert.That(source.Outcome.Observe(step.Time, false, false, box), Is.Null,
                     "La preparación no es todavía el intento final; no ampliar los límites de Outcome.");
             }
             Assert.That(shots, Is.EqualTo(2));
-            Assert.That(finalAt - preparationAt, Is.InRange(.8 - dt, .8 + dt));
-            Assert.That(finalAt - preparationAt, Is.GreaterThan(.6), "Respetar cooldown normal, incluso a 50/64 Hz.");
+            Assert.That(finalAt - preparationAt, Is.GreaterThanOrEqualTo((double)cooldown));
+            Assert.That(finalAt - preparationAt, Is.LessThan(cooldown + (double)dt),
+                "Renovar en el primer tick legal, sin esperar hasta 1,1 s ni adelantar la recarga por épsilon.");
             Assert.That(source.Outcome.Observe(finalAt + .51, false, false, box), Is.EqualTo("impacto_fallido:C3"));
             // El catálogo con Teleport conserva un solo tiro y FireAt=1,2; los demás guiones también.
             var teleport = new EquivalenceInputSequence("T1");
@@ -183,10 +240,11 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
-        public void C3FrozenOfflineFlightReproducesOldAbortAndSubmitsFinalPushAt3575()
+        public void C3FrozenOfflineFlightReproducesOldAbortAndSubmitsFinalPushAt3566()
         {
             const float dt = .019999992102384567f;
             var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ConfigureContinuousPush(.6f);
             source.ResumeAt(22.019991304725409); // logical_t de route_window ready=3520
             var oldOutcome = new EquivalenceContinuousOutcome();
             Vector3 feet = new Vector3(-.0003958446f, .05f, 40.9637756f);
@@ -209,9 +267,12 @@ namespace Fracture.Tests.EditMode
             }
             Assert.That(shots, Is.EqualTo(2));
             Assert.That(preparation, Is.EqualTo(3535));
-            Assert.That(final, Is.EqualTo(3575));
+            Assert.That(final, Is.EqualTo(3566));
             Assert.That(oldAbort, Is.EqualTo(3575), "Reproducir el aborto con las poses congeladas y el guard original.");
             Assert.That(source.Outcome.Active, Is.True, "Aún debe demostrar S2 neutralizado tras el segundo empuje.");
+            Assert.That(source.Outcome.Observe((final - 3520) * (double)dt + 1.51, false, false,
+                new Vector3(C3OfflineFlight[39, 0], C3OfflineFlight[39, 1], C3OfflineFlight[39, 2])),
+                Is.EqualTo("impacto_fallido:C3"), "Sin neutralización real, el nuevo intento también debe fallar.");
         }
 
         // fix9e Offline, C1 del catálogo (lógica C3), poses 3535..3574, sin datos externos.
