@@ -19,6 +19,7 @@ namespace Fracture.QA
             || name == "checkpoint" || name == "recovered" || name == "respawn_checkpoint" || name == "retry"
             || name == "qa_teleport" || name == "qa_body_place" || name == "sentinel_transition" || name == "stage_wait"
             || name == "objective_confirmed" || name == "victory_confirmed" || name == "stage"
+            || name == "route_wait" || name == "route_window" || name == "route_departure"
             || name == "gravity_confirmed" || name == "downed_confirmed" || name == "restart_confirmed" || name == "qa_clock";
         public static int EventTick(string detail, int fallback)
         {
