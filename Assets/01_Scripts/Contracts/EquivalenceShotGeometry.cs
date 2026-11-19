@@ -49,7 +49,12 @@ namespace Fracture.QA
         }
 
         public static bool Visible(Vector3 eye, float range, BoxCollider target, IEnumerable<BoxCollider> boxes, Vector3? aimPoint = null)
+            => Visible(eye, range, target, boxes, out _, aimPoint);
+
+        public static bool Visible(Vector3 eye, float range, BoxCollider target, IEnumerable<BoxCollider> boxes,
+            out Collider blocker, Vector3? aimPoint = null)
         {
+            blocker = null;
             if (!target || !target.enabled || !target.gameObject.activeInHierarchy || !float.IsFinite(range) || range <= 0) return false;
             var ray = new Ray(eye, (aimPoint ?? BoxBounds(target).center) - eye);
             // Ray normaliza en el constructor; usar explícitamente una dirección unitaria.
@@ -57,29 +62,36 @@ namespace Fracture.QA
             if (!RayBox(ray, target, out float distance) || distance > range) return false;
             foreach (var box in boxes)
                 if (box && box != target && box.enabled && box.gameObject.activeInHierarchy
-                    && RayBox(ray, box, out float other) && other <= distance) return false;
+                    && RayBox(ray, box, out float other) && other <= distance) { blocker = box; return false; }
             foreach (var hit in UnityEngine.Physics.RaycastAll(ray, distance, ~0, QueryTriggerInteraction.Ignore))
-                if (hit.collider != target && hit.collider.attachedRigidbody != target.attachedRigidbody) return false;
+                if (hit.collider != target && hit.collider.attachedRigidbody != target.attachedRigidbody)
+                { blocker = hit.collider; return false; }
             return true;
         }
 
         /// <summary>AABB barrida completa hasta la intercepción. Los soportes bajo la caja no son
         /// obstáculos frontales. Bounds de obstáculos rotados es conservador: nunca los salta.</summary>
         public static bool ClearSweep(Bounds box, Vector3 end, IEnumerable<Bounds> obstacles)
+            => ClearSweep(box, end, obstacles, out _);
+
+        public static bool ClearSweep(Bounds box, Vector3 end, IEnumerable<Bounds> obstacles, out int blockedIndex)
         {
+            blockedIndex = -1;
+            int index = -1;
             Vector3 delta = end - box.center;
             float distance = delta.magnitude;
             foreach (var obstacle in obstacles)
             {
+                ++index;
                 if (obstacle.max.y <= box.min.y) continue;
                 // El proxy cuantiza el giro: su AABB puede penetrar milímetros en el suelo.
                 // Reconocer el soporte que contiene toda la base inicial; no ignorar escalones delante.
                 if (obstacle.max.y <= box.center.y && obstacle.min.x <= box.min.x && obstacle.max.x >= box.max.x
                     && obstacle.min.z <= box.min.z && obstacle.max.z >= box.max.z) continue;
                 var expanded = new Bounds(obstacle.center, obstacle.size + box.size);
-                if (expanded.Contains(box.center)) return false;
+                if (expanded.Contains(box.center)) { blockedIndex = index; return false; }
                 if (distance > 0 && expanded.IntersectRay(new Ray(box.center, delta.normalized), out float hit)
-                    && hit <= distance) return false;
+                    && hit <= distance) { blockedIndex = index; return false; }
             }
             return true;
         }
