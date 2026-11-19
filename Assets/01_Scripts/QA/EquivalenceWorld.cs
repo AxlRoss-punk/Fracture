@@ -535,7 +535,9 @@ namespace Fracture.QA
             if (!source.Navigating && (leg.Name == "C2_impacto" || leg.Name == "C3" || leg.Target == "B"))
             {
                 bool ready = leg.Target == "B" ? ContinuousState("S2") == SentinelState.Neutralized
+                    : source.C3FollowupPending ? ContinuousFollowupReady(feet, player, actorKey, actor, step)
                     : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay, actorKey, actor, step);
+                if (source.C3FollowupPending) source.ObserveC3Followup(step, ready);
                 transition = leg.Name == "C3" ? source.ObserveRouteWindow(step, ready, 21)
                     : source.ObserveSentinelWindow(step, ready, leg.Target == "B" ? 21 : EquivalenceSequence.SentinelWaitLimit);
                 if (transition != null)
@@ -567,6 +569,65 @@ namespace Fracture.QA
             var target = _targets[id];
             var net = target.GetComponent<NetSentinel>();
             return Authority || !net ? target.GetComponent<SentinelController>().State : (SentinelState)net.State;
+        }
+
+        private bool ContinuousFollowupReady(Vector3 feet, Transform player, int actorKey,
+            string actor, in SimulationStep step)
+        {
+            var threat = _targets["S2"];
+            ObserveSentinel(threat, out var position, out var forward);
+            var state = ContinuousState("S2");
+            var sentinel = threat.GetComponent<SentinelController>();
+            var capsule = threat.GetComponentInChildren<CapsuleCollider>();
+            var collider = _targets["C3"].GetComponentInChildren<BoxCollider>();
+            var body = collider.attachedRigidbody;
+            var box = EquivalenceShotGeometry.BoxBounds(collider);
+            Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            Vector3 normal = Vector3.zero, end = box.center;
+            float normalSpeed = 0;
+            string reason = "ready";
+            if (state != SentinelState.Patrol || capsule.direction != 1) reason = "state";
+            else if (!_push || !_push.IsValid) reason = "push_data";
+            else if (!EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes)) reason = "visible";
+            else
+            {
+                Vector3 direction = box.center - feet; direction.y = 0;
+                Vector3 pushed = Vector3.ClampMagnitude(body.linearVelocity
+                    + direction.normalized * (_push.Impulse / body.mass), _push.MaxSpeed);
+                Vector3 scale = capsule.transform.lossyScale;
+                float radius = capsule.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+                float segmentHalf = Mathf.Max(0, capsule.height * Mathf.Abs(scale.y) * .5f - radius);
+                Vector3 axis = capsule.transform.up * segmentHalf;
+                Vector3 center = capsule.transform.TransformPoint(capsule.center) + position - threat.position;
+                Vector3 half = Vector3.Scale(collider.size * .5f, collider.transform.lossyScale);
+                half = new Vector3(Mathf.Abs(half.x), Mathf.Abs(half.y), Mathf.Abs(half.z));
+                Vector3 velocity = ContinuousVelocity(threat, forward, state);
+                float lead = Avatar ? step.DeltaTime : 0; // consumo de entrada, sin inventar autoridad local
+                if (!EquivalenceShotGeometry.PredictContact(box.center + body.linearVelocity * lead,
+                    collider.transform.rotation, half, pushed, body.angularVelocity,
+                    center - axis, center + axis, radius, velocity, lead,
+                    EquivalenceContinuousRoute.ImpactFlightLimit, step.DeltaTime * .25f, out normal, out end))
+                    reason = "contact";
+                else
+                {
+                    normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(pushed - velocity, normal,
+                        position - box.center, velocity);
+                    if (!SentinelImpactRules.IsNeutralizingImpact(body.mass, normalSpeed, sentinel.Data)) reason = "momentum";
+                    else if (!EquivalenceShotGeometry.ClearSweep(box, end,
+                        _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds)))
+                        reason = "sweep";
+                }
+            }
+            string key = "followup_" + reason;
+            if (!_impactCheckReasons.TryGetValue(actorKey, out string previous) || previous != key)
+            {
+                _impactCheckReasons[actorKey] = key;
+                _emit("impact_check", actor, "C3", key, position,
+                    "box=" + Vector(box.center) + ";body_velocity=" + Vector(body.linearVelocity)
+                    + ";normal=" + Vector(normal) + ";normal_speed=" + EquivalenceCsv.N(normalSpeed)
+                    + ";momentum=" + EquivalenceCsv.N(body.mass * normalSpeed) + ";source_tick=" + step.Tick);
+            }
+            return reason == "ready";
         }
 
         private Vector3 ContinuousVelocity(Transform threat, Vector3 forward, SentinelState state)

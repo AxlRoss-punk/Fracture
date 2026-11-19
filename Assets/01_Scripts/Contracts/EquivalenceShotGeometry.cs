@@ -19,6 +19,52 @@ namespace Fracture.QA
 
         private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
+        /// <summary>Primer contacto previsto entre una caja orientada y el segmento de una cápsula.
+        /// Solo geometría: no adelanta la simulación ni modifica cuerpos. Conserva giro y velocidad
+        /// observados; el llamador comprueba el momento con las reglas reales del Centinela.</summary>
+        public static bool PredictContact(Vector3 center, Quaternion rotation, Vector3 half,
+            Vector3 velocity, Vector3 angularVelocity, Vector3 segmentA, Vector3 segmentB,
+            float radius, Vector3 sentinelVelocity, float lead, float horizon, float dt,
+            out Vector3 normal, out Vector3 end)
+        {
+            normal = Vector3.zero; end = center;
+            if (!float.IsFinite(center.sqrMagnitude + rotation.x + rotation.y + rotation.z + rotation.w
+                + half.sqrMagnitude + velocity.sqrMagnitude + angularVelocity.sqrMagnitude
+                + segmentA.sqrMagnitude + segmentB.sqrMagnitude + sentinelVelocity.sqrMagnitude
+                + radius + lead + horizon + dt) || dt <= 0 || radius <= 0 || lead < 0 || horizon <= 0
+                || half.x <= 0 || half.y <= 0 || half.z <= 0 || horizon / dt > 256) return false;
+            for (float t = 0; t <= horizon + dt * .5f; t += dt)
+            {
+                // El lead desplaza solo la observación; velocity ya contiene el impulso propuesto.
+                Vector3 p = center + velocity * t;
+                float angle = angularVelocity.magnitude * t * .5f;
+                Vector3 spin = angularVelocity.normalized * (float)System.Math.Sin(angle);
+                Quaternion q = new Quaternion(spin.x, spin.y, spin.z, (float)System.Math.Cos(angle)) * rotation;
+                Quaternion inverse = new Quaternion(-q.x, -q.y, -q.z, q.w); // rotaciones unitarias
+                Vector3 a = inverse * (segmentA + sentinelVelocity * (t + lead) - p);
+                Vector3 b = inverse * (segmentB + sentinelVelocity * (t + lead) - p);
+                Vector3 axis = b - a;
+                // Distancia segmento/AABB: derivada monótona de una función convexa.
+                float lo = 0, hi = 1;
+                for (int i = 0; i < 24; ++i)
+                {
+                    float mid = (lo + hi) * .5f;
+                    Vector3 point = a + axis * mid;
+                    Vector3 closest = new Vector3(Mathf.Clamp(point.x, -half.x, half.x),
+                        Mathf.Clamp(point.y, -half.y, half.y), Mathf.Clamp(point.z, -half.z, half.z));
+                    if (Vector3.Dot(point - closest, axis) < 0) lo = mid; else hi = mid;
+                }
+                Vector3 onSegment = a + axis * ((lo + hi) * .5f);
+                Vector3 onBox = new Vector3(Mathf.Clamp(onSegment.x, -half.x, half.x),
+                    Mathf.Clamp(onSegment.y, -half.y, half.y), Mathf.Clamp(onSegment.z, -half.z, half.z));
+                Vector3 delta = onSegment - onBox;
+                if (delta.sqrMagnitude > radius * radius) continue;
+                normal = q * delta.normalized; end = p;
+                return normal.sqrMagnitude > .5f;
+            }
+            return false;
+        }
+
         public static Bounds ObservedBounds(Collider collider)
         {
             if (collider is BoxCollider box) return BoxBounds(box);

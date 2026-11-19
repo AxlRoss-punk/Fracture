@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Fracture.Tests.EditMode
 {
-    /// <summary>Datos congelados de fix9d, sin dependencias de QA_Salida ni del Editor.
+    /// <summary>Datos congelados de fix9d a fix9g, sin dependencias de QA_Salida ni del Editor.
     /// Offline: poses 1708..1792 (1793 aborta antes de Capture); cliente: 2930..3044.
     /// Fuentes: fix9d-T1-cont-r1/equiv_n1_Offline.csv y fix9d-T1-cont-cli-r1/equiv_n1_Cliente.csv.
     /// SHA-256: CDB5ECC4E84764C9A4340E6FA74341B9960EDDE56C63CA5F86135E0B43C43F81 (Offline);
@@ -19,6 +19,164 @@ namespace Fracture.Tests.EditMode
         private static readonly Vector3 Box = new Vector3(-.25000003f, .5f, 24);
         private static readonly Vector3 OfflineFeet = new Vector3(-.28669444f, .049999893f, 22.898851f);
         private static readonly Vector3 ClientFeet = new Vector3(-.2890625f, .079999924f, 22.8984375f);
+
+        // Fuentes adicionales, SHA-256 para reconstruir las fixtures sin depender de QA_Salida:
+        // fix9g-T1-cont-r1/Offline: 6152E0495C970F19ED049E968127953583E2E7044438768BF14E14287C73198F
+        // fix9g-T1-cont-r1/Host: 810C35FE57F2300D241FD0AD1EC68A28ABFF2C0D0EA110FA413D0B73BD663556
+        // fix9g-T1-cont-cli-r1/Cliente: 1EED1D7A13D5118A446983569125618D54F58E8A24FA2D82548EC3D318C8550D
+        // fix9g-T1-cont-cli-r1/Host: 5C7678B809A0A7B87AA24C4A9DEF79E44D80F70D4352D78A434859DC48324E0F
+        // fix9f-T1-cont-r1/Offline: 623BA5A5AE02CFA492D063FA33A6751E9EA87CB4E85F30613094976588B48A3F
+        // fix9g-T1-cont-r1: poses inmediatamente ANTES del segundo empuje observado.
+        // Offline 3561 -> Push 3562 (falla); Host 5623 -> Push 5624 (Impact 5625).
+        // fix9f Offline 3574 -> Push 3575 (Impact 3576). No hay trayectorias inventadas
+        // después del tiro rechazado: la continuación contrafactual se prueba con PhysX en escena.
+        [TestCase(0, false, 3531, 3562)]
+        [TestCase(1, true, 5584, 5623)]
+        [TestCase(2, true, 3535, 3575)]
+        public void FrozenC3FollowupRequiresActualNormalMomentumAfterCooldown(int fixture, bool ready,
+            int preparationTick, int decisionTick)
+        {
+            float dt = fixture == 1 ? 1f / 64 : .019999992102384567f;
+            Vector3 p, v, s; Quaternion q;
+            if (fixture == 0)
+            {
+                p = new Vector3(.5685643554f, .8341691494f, 46.120990753f);
+                v = new Vector3(1.271304965f, .1186185479f, .0471376181f);
+                q = new Quaternion(.4505794048f, -.0582127646f, -.2550715804f, .8535385728f);
+                s = new Vector3(-.1892715544f, .083333969f, 47);
+            }
+            else if (fixture == 1)
+            {
+                p = new Vector3(.4433987439f, .835793078f, 46.091983795f);
+                v = new Vector3(.8950520754f, .0996491387f, .6277313828f);
+                q = new Quaternion(.5267589092f, -.3113588989f, -.0916316807f, .7856108546f);
+                s = new Vector3(-.1669922918f, .083333969f, 47);
+            }
+            else
+            {
+                p = new Vector3(.796431005f, .8376386166f, 45.964138031f);
+                v = new Vector3(1.434276342f, -.306655854f, -.077123031f);
+                q = new Quaternion(.5276028514f, -.4646545351f, -.1781444997f, .6884736419f);
+                s = new Vector3(.3392598629f, .083333969f, 47);
+            }
+            Vector3 feet = new Vector3(0, .05f, 40.9637756f);
+            Vector3 aim = p - feet; aim.y = 0;
+            Vector3 pushed = Vector3.ClampMagnitude(v + aim.normalized * 8, 12);
+            Assert.That(EquivalenceShotGeometry.PredictContact(p, q, Vector3.one * .5f, pushed,
+                Vector3.zero, s + Vector3.up * .45f, s + Vector3.up * 1.45f, .45f,
+                Vector3.right * 2.5f, 0, .25f, dt * .25f, out var normal, out _), Is.True);
+            float speed = Vector3.Dot(pushed, normal);
+            Assert.That(speed * 10 >= 40, Is.EqualTo(ready));
+            Assert.That(speed, fixture == 0 ? Is.InRange(1.4f, 1.7f) : Is.GreaterThan(5.5f));
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ConfigureContinuousPush(.6f);
+            source.ResumeAt(22.3 - dt * .5);
+            source.Sample(new SimulationStep((ulong)(preparationTick - 1), dt, (preparationTick - 1) * (double)dt));
+            int shots = 0;
+            for (int tick = preparationTick; tick <= decisionTick; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                source.ObserveC3Followup(step, tick == decisionTick && ready);
+                if (source.Sample(step).AbilityPressed) ++shots;
+            }
+            Assert.That(shots, Is.EqualTo(ready ? 2 : 1));
+            Assert.That(source.C3FollowupPending, Is.EqualTo(!ready));
+            if (ready) return;
+            var stale = new SimulationStep((ulong)(decisionTick + 1), dt, (decisionTick + 1) * (double)dt);
+            Assert.That(source.Sample(stale).AbilityPressed, Is.False, "Una observación anterior nunca concede otro tiro.");
+            var timeout = new SimulationStep((ulong)(preparationTick + 76), dt, (preparationTick + 76) * (double)dt);
+            source.Sample(timeout);
+            Assert.That(source.Failure, Is.EqualTo("impacto_no_disponible:C3"));
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void FrozenClientC2WindowStillSubmitsAndHeldButtonSurvivesRecordedInputGap(bool fix9g)
+        {
+            // fix9e: ready 3011, fire enviado 3031, consumido 3032.
+            // fix9g: ready 3012, fire enviado 3032; el host no consume 3033..3043.
+            int readyTick = fix9g ? 3012 : 3011, fireTick = readyTick + 20;
+            const float dt = 1f / 64;
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(12);
+            source.ObserveArrival(new SimulationStep((ulong)(readyTick - 2), dt, (readyTick - 2) * dt), true);
+            var previousStep = new SimulationStep((ulong)(readyTick - 1), dt, (readyTick - 1) * dt);
+            source.ObserveArrival(previousStep, true);
+            source.ObserveSentinelWindow(previousStep, false); source.Sample(previousStep);
+            Vector3 s = fix9g ? new Vector3(-.8966838121f, .0830078125f, 26.731903076f)
+                : new Vector3(-.8952169418f, .0830078125f, 26.739927292f);
+            Vector3 velocity = new Vector3(-.7623125911f, 0, -3.7227516174f);
+            var aim = new Vector3(-.6875f, .5f, 23.498620987f);
+            var check = EquivalenceContinuousRoute.CheckIntercept(s, velocity, SentinelState.Chase,
+                Box, ClientFeet, 8, .95f, .3f, .25f, aim, .3f);
+            Assert.That(check.Reason, Is.EqualTo("ready"));
+            Assert.That(check.Lateral, Is.EqualTo(fix9g ? .5323186f : .5292662f).Within(.00002f));
+            int edges = 0, bareReceived = 0, heldReceived = 0, consumedTick = -1;
+            bool priorBare = false, priorHeld = false;
+            ulong sequence = 0;
+            for (int tick = readyTick; tick <= fireTick + 20; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                if (tick == readyTick) Assert.That(source.ObserveSentinelWindow(step, true), Is.EqualTo("ready"));
+                else Assert.That(source.ObserveSentinelWindow(step, tick < readyTick + 6), Is.Null,
+                    "La ventana se cierra en lateral a los seis ticks; no cancela el tiro ya programado.");
+                var frame = source.Sample(step);
+                Assert.That(source.PreparationShot, Is.False, "La preparación de C3 no puede afectar al tiro de C2.");
+                Assert.That(source.ShotDelay, Is.EqualTo(.3));
+                if (frame.AbilityPressed)
+                { ++edges; Assert.That(tick, Is.EqualTo(fireTick)); sequence = frame.AbilitySequence; }
+                if (tick >= fireTick) Assert.That(frame.AbilitySequence, Is.EqualTo(sequence));
+                int hostTick = tick + 1;
+                if (fix9g && hostTick >= 3033 && hostTick <= 3043) continue;
+                if (frame.AbilityPressed && !priorBare) ++bareReceived;
+                if (source.AbilityHeld && !priorHeld) { ++heldReceived; consumedTick = hostTick; }
+                priorBare = frame.AbilityPressed; priorHeld = source.AbilityHeld;
+            }
+            Assert.That(edges, Is.EqualTo(1));
+            Assert.That(bareReceived, Is.EqualTo(fix9g ? 0 : 1), "Reproducir la pérdida del pulso, no atribuirla al filtro lateral.");
+            Assert.That(heldReceived, Is.EqualTo(1));
+            Assert.That(consumedTick, Is.EqualTo(fix9g ? 3044 : 3032));
+            Assert.That(source.AbilityHeld, Is.False, "La pulsación tiene final acotado.");
+            source.Fail("derribado_en_ruta:C2_impacto");
+            Assert.That(source.AbilityHeld, Is.False);
+        }
+
+        [Test]
+        public void C3ReadyBeforeCooldownCannotAuthorizeALaterTickWithoutObservation()
+        {
+            const float dt = .02f;
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ConfigureContinuousPush(.6f); source.ResumeAt(22.29);
+            source.Sample(new SimulationStep(0, dt, 0));
+            Assert.That(source.Sample(new SimulationStep(1, dt, .02)).AbilityPressed, Is.True);
+            for (ulong tick = 2; tick <= 31; ++tick)
+            {
+                var step = new SimulationStep(tick, dt, tick * .02);
+                source.ObserveC3Followup(step, true);
+                Assert.That(source.Sample(step).AbilityPressed, Is.False);
+            }
+            Assert.That(source.Sample(new SimulationStep(32, dt, .64)).AbilityPressed, Is.False,
+                "La observación de 31 era válida pero todavía no había recarga; no se puede reutilizar.");
+            var current = new SimulationStep(33, dt, .66);
+            source.ObserveC3Followup(current, true);
+            Assert.That(source.Sample(current).AbilityPressed, Is.True);
+            Assert.That(source.PreparationShot, Is.False);
+        }
+
+        [Test]
+        public void FrozenClientC2LateDeliveryStillHasAContactWithNeutralizingMomentum()
+        {
+            // Host fix9g, pose S1 de 3043 antes del primer input recuperado en 3044.
+            Vector3 s = new Vector3(-1.2702385187f, .083333969f, 24.603069305f);
+            Vector3 velocity = new Quaternion(0, .999980092f, 0, .0063120411f) * Vector3.forward * 3.8f;
+            Vector3 direction = new Vector3(-.6875f, 0, 23.498620987f) - new Vector3(ClientFeet.x, 0, ClientFeet.z);
+            Vector3 pushed = direction.normalized * 8;
+            Assert.That(EquivalenceShotGeometry.PredictContact(Box, Quaternion.identity, Vector3.one * .5f,
+                pushed, Vector3.zero, s + Vector3.up * .45f, s + Vector3.up * 1.45f, .45f,
+                velocity, 0, .25f, 1f / 256, out var normal, out var end), Is.True);
+            Assert.That(Vector3.Dot(pushed - velocity, normal), Is.GreaterThan(0));
+            Assert.That(10 * Vector3.Dot(pushed, normal), Is.GreaterThanOrEqualTo(40));
+            Assert.That((end - Box).magnitude / 8, Is.LessThan((3062 - 3044) / 64f));
+        }
 
         [TestCase(false), TestCase(true)]
         public void Fix9dCenterShotNeverOpensAndReportsLateralBeforeDistance(bool client)
@@ -165,6 +323,7 @@ namespace Fracture.Tests.EditMode
             for (int tick = 5564; tick <= 5630; ++tick)
             {
                 var step = new SimulationStep((ulong)tick, dt, (tick - 4498) * (double)dt);
+                source.ObserveC3Followup(step, true); // Este caso aísla la cuantización, no el contacto.
                 if (!source.Sample(step).AbilityPressed) continue;
                 if (source.PreparationShot) preparation = tick; else final = tick;
             }
@@ -214,6 +373,7 @@ namespace Fracture.Tests.EditMode
             for (int tick = 2; tick * dt < 1.4; ++tick)
             {
                 var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                source.ObserveC3Followup(step, true); // Geometría viable; conservar las exigencias de cooldown.
                 var frame = source.Sample(step);
                 Assert.That(source.Sample(step), Is.EqualTo(frame), "OnInput/BeforeTick no duplican flancos.");
                 if (frame.AbilityPressed)
@@ -254,6 +414,7 @@ namespace Fracture.Tests.EditMode
                 int index = Math.Min(Math.Max(tick - 3535, 0), C3OfflineFlight.GetLength(0) - 1);
                 Vector3 box = new Vector3(C3OfflineFlight[index, 0], C3OfflineFlight[index, 1], C3OfflineFlight[index, 2]);
                 var step = new SimulationStep((ulong)tick, dt, (tick - 3520) * (double)dt);
+                source.ObserveC3Followup(step, true); // Replay del reloj de fix9g, condicionado por el adaptador.
                 var frame = source.Sample(step);
                 if (frame.AbilityPressed)
                 {

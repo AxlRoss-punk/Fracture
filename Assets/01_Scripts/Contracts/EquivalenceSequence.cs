@@ -283,6 +283,11 @@ namespace Fracture.QA
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
         public bool PreparationShot { get; private set; }
+        public bool C3FollowupPending => Continuous && Legs[Index].Name == "C3"
+            && !double.IsNaN(_c3PreparationAt) && !_c3FinalSubmitted;
+        // Duración de una pulsación QA; no cuenta como un segundo uso.
+        public bool AbilityHeld => Continuous && Failure == null && !Finished
+            && _heldIndex == Index && _sampleTime < _heldUntil;
         public string Failure { get; private set; }
         public EquivalenceContinuousOutcome Outcome { get; } = new EquivalenceContinuousOutcome();
         public int Index { get; private set; }
@@ -291,6 +296,10 @@ namespace Fracture.QA
         private double _epoch = double.NaN, _offset, _previous = -1;
         private double _c3PreparationAt = double.NaN, _continuousPushCooldown = double.NaN;
         private bool _c3FinalSubmitted;
+        private bool _c3FollowupReady;
+        private ulong _c3ObservationTick;
+        private int _heldIndex = -1;
+        private double _sampleTime, _heldUntil;
         private ulong _tick, _jumps, _shots;
         private bool _sampled;
         private int _gateIndex = -1;
@@ -325,7 +334,12 @@ namespace Fracture.QA
             _gateIndex = _arrivedIndex = _departedIndex = -1; _gateState = _gatePhase = Failure = null;
             _c3PreparationAt = double.NaN;
             _c3FinalSubmitted = false;
+            _c3FollowupReady = false; _heldIndex = -1;
         }
+
+        /// <summary>El segundo tiro requiere una observación de este mismo tick; no se enclava.</summary>
+        public void ObserveC3Followup(in SimulationStep step, bool ready)
+        { _c3ObservationTick = step.Tick; _c3FollowupReady = ready; }
 
         /// <summary>Datos del empuje normal, suministrados por la composición; no balance del guion QA.</summary>
         public void ConfigureContinuousPush(float cooldown)
@@ -410,14 +424,17 @@ namespace Fracture.QA
             var leg = Legs[Index];
             bool fire = false;
             PreparationShot = false;
+            if (C3FollowupPending && step.Time - _c3PreparationAt >= 1.5)
+                Fail("impacto_no_disponible:C3");
             if (Failure == null && !Finished && !StageBlocked && leg.Fire)
                 for (int pulse = 0; pulse < leg.Pulses; ++pulse)
-                    // C3: renovar en el primer tick con recarga cumplida desde el pulso REAL.
-                    // El plazo absoluto de 1,1 s llegaba después del desvío contra S2 a 64 Hz.
+                    // C3: recarga desde el pulso REAL y contacto viable en la pose actual.
+                    // El primer tick legal puede ser un roce incapaz de neutralizar.
                     // No usar Crossed/épsilon para adelantar el cooldown (AbilityService no lo usa).
                     if (Continuous && leg.Name == "C3" && pulse == 1
                         ? !_c3FinalSubmitted && !double.IsNaN(_c3PreparationAt)
                             && step.Time >= _c3PreparationAt + _continuousPushCooldown
+                            && _c3FollowupReady && _c3ObservationTick == step.Tick
                         : EquivalenceSequence.Crossed(_previous, Time, begin + ShotDelay + pulse * .8))
                     {
                         fire = true;
@@ -427,6 +444,9 @@ namespace Fracture.QA
                     }
             bool jump = !Continuous && Failure == null && !Finished && !StageBlocked && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
             if (fire) ++_shots;
+            _sampleTime = step.Time;
+            if (fire && Continuous && (leg.Name == "C2_impacto" || leg.Name == "C3"))
+            { _heldIndex = Index; _heldUntil = step.Time + .25; }
             if (jump) ++_jumps;
             bool active = Failure == null && !Finished;
             _last = new PlayerInputFrame(!active || (StageBlocked && !Navigating) ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,

@@ -13,6 +13,17 @@ namespace Fracture.Networking.FusionAdapter
         private ulong _scriptedTick;
         private NetPlayerInput _scriptedLast;
 
+        /// <summary>QA continuo: mantener el mismo botón atraviesa huecos de entrada sin crear
+        /// otros flancos. El host sigue usando WasPressed y validando su raycast/cooldown.</summary>
+        public NetPlayerInput MapScriptedHeld(PlayerInputFrame frame, bool capturing, ulong tick,
+            int lifeGeneration, bool abilityHeld)
+        {
+            var input = MapScripted(frame, capturing, tick, lifeGeneration);
+            input.Buttons.Set(NetPlayerInput.ButtonFire,
+                input.Buttons.IsSet(NetPlayerInput.ButtonFire) || (capturing && abilityHeld));
+            return input;
+        }
+
         /// <summary>QA: un poll repetido no vuelve a encolar el mismo flanco en Pulse.</summary>
         public NetPlayerInput MapScripted(PlayerInputFrame frame, bool capturing, ulong tick, int lifeGeneration)
         {

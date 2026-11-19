@@ -13,10 +13,11 @@ using LogType = UnityEngine.LogType;
 namespace Fracture.QA
 {
     /// <summary>Solo nace por CLI explícita. Persiste a R Offline; nunca selecciona composición ni carga escenas.</summary>
-    public sealed class EquivalenceRunner : MonoBehaviour, ISimulationObserver, IScriptedPlayerInput
+    public sealed class EquivalenceRunner : MonoBehaviour, ISimulationObserver, IScriptedPlayerInput, IScriptedAbilityHold
     {
         private EquivalenceArguments _config;
         private EquivalenceInputSequence _source, _peer;
+        public bool AbilityHeld => _ready && !_finished && _source.AbilityHeld;
         private EquivalenceWorld _world;
         private EquivalenceCsv _csv;
         private EquivalenceFusionProbe _probe;
@@ -238,7 +239,9 @@ namespace Fracture.QA
                 "move=" + EquivalenceCsv.N(input.Move.x) + ";" + EquivalenceCsv.N(input.Move.y)
                 + ";yaw=" + EquivalenceCsv.N(input.Yaw) + ";pitch=" + EquivalenceCsv.N(input.Pitch)
                 + ";fire=" + (input.AbilityPressed ? "1" : "0") + ";jump=" + (input.JumpPressed ? "1" : "0")
-                + ";E=" + (input.InteractHeld ? "1" : "0") + ";R=" + (input.RetryHeld ? "1" : "0"));
+                + ";E=" + (input.InteractHeld ? "1" : "0") + ";R=" + (input.RetryHeld ? "1" : "0")
+                + (name == "input_submitted" ? ";button_fire=" + (input.AbilityPressed || AbilityHeld ? "1" : "0")
+                    + ";ability_sequence=" + input.AbilitySequence : ""));
         }
 
         private void Emit(string name, string actor, string target, string value, Vector3 position, string detail)

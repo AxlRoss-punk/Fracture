@@ -209,5 +209,41 @@ namespace Fracture.Tests.EditMode
             object newLife = map.Invoke(mapper, new object[] { default(PlayerInputFrame), true, 12UL, 2 });
             Assert.That(newLife.GetType().GetField("LifeGeneration").GetValue(newLife), Is.EqualTo(2));
         }
+
+        [Test]
+        public void HeldScriptedFireCrossesFrozenClientGapAsOneNormalFusionEdge()
+        {
+            Type type = Type.GetType("Fracture.Networking.FusionAdapter.NetInputMapper, Fracture.Networking.Fusion", true);
+            object mapper = Activator.CreateInstance(type);
+            MethodInfo map = type.GetMethod("MapScriptedHeld");
+            int received = 0, first = -1; bool previous = false;
+            object previousButtons = null;
+            for (ulong tick = 3031; tick <= 3052; ++tick)
+            {
+                var frame = new PlayerInputFrame(Vector2.zero, -33.57857f, 58.59567f, false, false, 0,
+                    tick == 3032, tick >= 3032 ? 2UL : 1UL);
+                bool held = tick >= 3032 && tick < 3048;
+                object input = map.Invoke(mapper, new object[] { frame, true, tick, 1, held });
+                Assert.That(map.Invoke(mapper, new object[] { frame, true, tick, 1, held }), Is.EqualTo(input));
+                object buttons = input.GetType().GetField("Buttons").GetValue(input);
+                MethodInfo isSet = buttons.GetType().GetMethods().Single(m => m.Name == "IsSet" && !m.IsGenericMethod);
+                bool fire = (bool)isSet.Invoke(buttons, new object[] { 2 });
+                ulong hostTick = tick + 1;
+                if (hostTick >= 3033 && hostTick <= 3043) continue;
+                if (previousButtons == null) previousButtons = Activator.CreateInstance(buttons.GetType());
+                var wasPressed = buttons.GetType().GetMethods().Single(m => m.Name == "WasPressed" && !m.IsGenericMethod);
+                if ((bool)wasPressed.Invoke(buttons, new object[] { previousButtons, 2 }))
+                { ++received; first = (int)hostTick; }
+                previousButtons = buttons;
+                previous = fire;
+            }
+            Assert.That(received, Is.EqualTo(1));
+            Assert.That(first, Is.EqualTo(3044));
+            Assert.That(previous, Is.False);
+            object blocked = map.Invoke(mapper, new object[] { default(PlayerInputFrame), false, 3053UL, 2, true });
+            object blockedButtons = blocked.GetType().GetField("Buttons").GetValue(blocked);
+            var query = blockedButtons.GetType().GetMethods().Single(m => m.Name == "IsSet" && !m.IsGenericMethod);
+            Assert.That(query.Invoke(blockedButtons, new object[] { 2 }), Is.False);
+        }
     }
 }

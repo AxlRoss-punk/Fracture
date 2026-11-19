@@ -285,7 +285,9 @@ namespace Fracture.Networking.FusionAdapter
                 (double)runner.Tick.Raw * runner.DeltaTime)) : default;
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
             var data = _input != null && _input.ScriptedInput != null
-                ? _inputMapper.MapScripted(frame, _input.IsCapturing, (ulong)runner.Tick.Raw, life != null ? life.LifeGeneration : 0)
+                ? _inputMapper.MapScriptedHeld(frame, _input.IsCapturing, (ulong)runner.Tick.Raw,
+                    life != null ? life.LifeGeneration : 0,
+                    _input.ScriptedInput is IScriptedAbilityHold hold && hold.AbilityHeld)
                 : _inputMapper.Map(frame, _input != null && _input.IsCapturing);
             data.LifeGeneration = life != null ? life.LifeGeneration : 0;
             _gravitySelected = frame.SelectedAbility == AbilityKind.Gravity;
