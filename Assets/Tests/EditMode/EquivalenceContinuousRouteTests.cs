@@ -305,6 +305,69 @@ namespace Fracture.Tests.EditMode
             Assert.That(input.AbilityPressed || input.InteractHeld || input.RetryHeld, Is.False);
         }
 
+        [TestCase(true), TestCase(false)]
+        public void ClientOutcomeSurvivesFrozen4597AbortButRequiresRelayedImpact(bool relay)
+        {
+            // fix9g-T1-cont-cli-r2/equiv_n1_Cliente.csv, SHA-256
+            // 5CD23910379FA7BE2EDC3F7A77900CD43F90885607346B249B5210084E114538.
+            // Poses reales 4587..4596; aceptación/causa en el host: 4588/4593.
+            const double dt = 1d / 64;
+            var poses = new[] {
+                new Vector3(.23825575f, .78731573f, 45.89406967f),
+                new Vector3(.25440025f, .79028261f, 45.88280487f),
+                new Vector3(.27151209f, .79262733f, 45.86756134f),
+                new Vector3(.28980920f, .79473591f, 45.84976196f),
+                new Vector3(.30898988f, .79491448f, 45.82906342f),
+                new Vector3(.32268620f, .79481387f, 45.81406021f),
+                new Vector3(.33870459f, .79406977f, 45.79588318f),
+                new Vector3(.33870459f, .79406977f, 45.79588318f),
+                new Vector3(.33870459f, .79406977f, 45.79588318f),
+                new Vector3(.38641480f, .78900445f, 45.74058151f) };
+            var old = new EquivalenceContinuousOutcome();
+            var current = new EquivalenceContinuousOutcome();
+            var feet = new Vector3(0, .08f, 40.963867f);
+            old.Begin("C3", 4587 * dt, poses[0], feet);
+            current.Begin("C3", 4587 * dt, poses[0], feet, transportGrace: .25, submittedTick: 4587);
+            int oldAbort = -1;
+            for (int tick = 4587; tick <= 4600; ++tick)
+            {
+                // Tras 4596 solo se mantiene la última observación; no inventar física.
+                Vector3 box = poses[Math.Min(tick - 4587, poses.Length - 1)];
+                if (oldAbort < 0 && old.Observe(tick * dt, false, false, box) != null) oldAbort = tick;
+                if (tick == 4595) current.AcceptPush(4588, tick * dt, box); // Transporte observado: 7 ticks.
+                if (relay && tick == 4600) current.ConfirmImpact("S2", "Impact", "C3", 4593);
+                Assert.That(current.Observe(tick * dt, false, false, box), Is.Null);
+            }
+            Assert.That(oldAbort, Is.EqualTo(4597));
+            Assert.That(current.Active, Is.EqualTo(!relay));
+            if (!relay)
+                Assert.That(current.Observe(4600 * dt + 1.76, false, true, poses.Last()),
+                    Is.EqualTo("impacto_fallido:C3"), "Un snapshot sin causa relayada no acredita el impacto.");
+        }
+
+        [Test]
+        public void ClientOutcomeIgnoresPreparationAndUnrelatedNeutralizations()
+        {
+            var outcome = new EquivalenceContinuousOutcome();
+            Vector3 box = new Vector3(0, .5f, 46);
+            outcome.Begin("C3", 10, box, Vector3.forward * 41, transportGrace: .25, submittedTick: 100);
+            outcome.AcceptPush(99, 10.1, box); // Preparación retrasada.
+            outcome.ConfirmImpact("S2", "Impact", "C3", 105);
+            Assert.That(outcome.Observe(10.2, false, true, box), Is.Null);
+            Assert.That(outcome.Active, Is.True);
+            outcome.AcceptPush(101, 10.2, box);
+            outcome.ConfirmImpact("S1", "Impact", "C3", 105);
+            outcome.ConfirmImpact("S2", "Fall", "C3", 105);
+            outcome.ConfirmImpact("S2", "Impact", "C2", 105);
+            outcome.ConfirmImpact("S2", "Impact", "C3", 100);
+            Assert.That(outcome.Observe(10.3, false, true, box), Is.Null);
+            Assert.That(outcome.Active, Is.True);
+            // La aceptación duplicada tampoco puede extender indefinidamente la espera.
+            outcome.AcceptPush(101, 10.7, box);
+            Assert.That(outcome.Observe(10.951, false, true, box), Is.EqualTo("impacto_fallido:C3"));
+            Assert.That(outcome.Observe(10.4, true, false, box), Is.EqualTo("derribado_en_ruta"));
+        }
+
         [Test]
         public void SweepIncludesCrateVolumeAndRejectsStepAheadWhileAllowingQuantizedFloorSupport()
         {

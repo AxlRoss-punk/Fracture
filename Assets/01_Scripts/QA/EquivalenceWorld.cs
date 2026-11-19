@@ -603,15 +603,13 @@ namespace Fracture.QA
                 half = new Vector3(Mathf.Abs(half.x), Mathf.Abs(half.y), Mathf.Abs(half.z));
                 Vector3 velocity = ContinuousVelocity(threat, forward, state);
                 float lead = Avatar ? step.DeltaTime : 0; // consumo de entrada, sin inventar autoridad local
-                if (!EquivalenceShotGeometry.PredictContact(box.center + body.linearVelocity * lead,
+                if (!EquivalenceShotGeometry.PredictImmediateContact(box.center + body.linearVelocity * lead,
                     collider.transform.rotation, half, pushed, body.angularVelocity,
-                    center - axis, center + axis, radius, velocity, lead,
-                    EquivalenceContinuousRoute.ImpactFlightLimit, step.DeltaTime * .25f, out normal, out end))
+                    center - axis, center + axis, radius, velocity, lead, step.DeltaTime,
+                    out normal, out end, out normalSpeed))
                     reason = "contact";
                 else
                 {
-                    normalSpeed = SentinelImpactRules.ImpactorNormalSpeed(pushed - velocity, normal,
-                        position - box.center, velocity);
                     if (!SentinelImpactRules.IsNeutralizingImpact(body.mass, normalSpeed, sentinel.Data)) reason = "momentum";
                     else if (!EquivalenceShotGeometry.ClearSweep(box, end,
                         _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds)))
@@ -710,7 +708,26 @@ namespace Fracture.QA
                     "segundo_empuje_tras_recarga;source_tick=" + step.Tick);
                 return;
             }
-            source.Outcome.Begin(leg.Name, step.Time, box.center, Feet(Player), EquivalenceContinuousRoute.AimPoint(leg.Name, box));
+            // fix9g cliente: Impact 4593 se transporta unos 7 ticks después; el retroceso
+            // de la caja no puede cerrar el observador antes de recibir esa causa.
+            source.Outcome.Begin(leg.Name, step.Time, box.center, Feet(Player), EquivalenceContinuousRoute.AimPoint(leg.Name, box),
+                transportGrace: Authority ? 0 : .25, submittedTick: step.Tick);
+        }
+
+        public void ContinuousAuthorityEvent(EquivalenceInputSequence source, string name, string actor,
+            string target, string value, string detail, in SimulationStep step)
+        {
+            if (!source.Continuous || !source.Outcome.Active) return;
+            int tick = QaObservationMessage.EventTick(detail, -1);
+            if (tick < 0) return;
+            string logical = source.Outcome.Stage == "C3" ? "C3" : "C2";
+            var fields = (detail ?? "").Split(';');
+            if (name == "ability_result" && actor == "local" && value == ActionReason.Accepted.ToString()
+                && fields.Contains("ability=Push") && fields.Contains("logical_target=" + logical))
+                source.Outcome.AcceptPush((ulong)tick, step.Time,
+                    EquivalenceShotGeometry.BoxBounds(_targets[logical].GetComponentInChildren<BoxCollider>()).center);
+            if (name == "neutralized_cause" && fields.Contains("impactor_logical=" + logical))
+                source.Outcome.ConfirmImpact(target, value, logical, (ulong)tick);
         }
 
         public void ObserveContinuousOutcome(EquivalenceInputSequence source, in SimulationStep step)

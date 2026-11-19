@@ -20,6 +20,29 @@ namespace Fracture.Tests.EditMode
         private static readonly Vector3 OfflineFeet = new Vector3(-.28669444f, .049999893f, 22.898851f);
         private static readonly Vector3 ClientFeet = new Vector3(-.2890625f, .079999924f, 22.8984375f);
 
+        [TestCase(.019999992102384567f, 0f), TestCase(1f / 64, 0f), TestCase(1f / 64, 1f / 64)]
+        public void C3FollowupRequiresImmediateContactWithMomentumAlsoAfterSpeedLoss(float dt, float lead)
+        {
+            Vector3 a = new Vector3(0, .533333969f, 47), b = a + Vector3.up;
+            Vector3 velocity = Vector3.forward * 8, patrol = Vector3.right * 2.5f;
+            Assert.That(EquivalenceShotGeometry.PredictImmediateContact(new Vector3(0, .5f, 44.5f),
+                Quaternion.identity, Vector3.one * .5f, velocity, Vector3.zero, a, b, .45f,
+                patrol, lead, dt, out _, out _, out _), Is.False,
+                "Un vuelo largo sobre suelo no es un contacto inmediato.");
+            Assert.That(EquivalenceShotGeometry.PredictImmediateContact(new Vector3(0, .5f, 46),
+                Quaternion.identity, Vector3.one * .5f, velocity, Vector3.zero, a, b, .45f,
+                patrol, lead, dt, out var normal, out var end, out float speed), Is.True);
+            Assert.That(speed * 10, Is.GreaterThanOrEqualTo(40));
+            Assert.That(normal.z, Is.GreaterThan(.9f));
+            Assert.That(end.z - 46, Is.LessThanOrEqualTo(8 * dt * 2));
+            Vector3 side = Vector3.right * .88f;
+            bool grazes = EquivalenceShotGeometry.PredictImmediateContact(new Vector3(0, .5f, 46),
+                Quaternion.identity, Vector3.one * .5f, velocity, Vector3.zero, a + side, b + side, .45f,
+                patrol, lead, dt, out _, out _, out float grazingSpeed);
+            Assert.That(grazes && grazingSpeed * 10 >= 40, Is.False,
+                "Rechazar el costado aunque el impulso total sea 80 kg·m/s.");
+        }
+
         // Fuentes adicionales, SHA-256 para reconstruir las fixtures sin depender de QA_Salida:
         // fix9g-T1-cont-r1/Offline: 6152E0495C970F19ED049E968127953583E2E7044438768BF14E14287C73198F
         // fix9g-T1-cont-r1/Host: 810C35FE57F2300D241FD0AD1EC68A28ABFF2C0D0EA110FA413D0B73BD663556
@@ -260,10 +283,12 @@ namespace Fracture.Tests.EditMode
             Assert.That(EquivalenceContinuousRoute.AimPoint("C3", bounds), Is.EqualTo(bounds.center));
         }
 
-        [TestCase(-2.4107489585876465f, true)] // Offline, 3519 antes de ready=3520
-        [TestCase(-2.4329242706298828f, true)] // Host, 4482 antes de ready=4483
-        [TestCase(-1.7910995483398438f, false)] // Cliente, 4505 antes de ready=4506
-        public void C3FrozenReleaseRequiresPreparationPhaseAndRejectsLateClient(float x, bool expected)
+        [TestCase(-2.4107489585876465f, false)] // Offline, 3519 antes de ready=3520
+        [TestCase(-2.4329242706298828f, false)] // Host, 4482 antes de ready=4483
+        [TestCase(-2.4393150806f, false)] // Apertura 3516: no iniciar la trayectoria que falla en PhysX.
+        [TestCase(-1.7910995483398438f, true)] // Fase más centrada, antes rechazada por el cliente.
+        [TestCase(-1.9f, true), TestCase(-1.75f, true), TestCase(-1.7f, false)]
+        public void C3PreparationRejectsFrozenGrazingOpeningsAndWaitsForCenteredContact(float x, bool expected)
         {
             // fix9e: S2 cruza z=47 a 2,5 m/s. El cliente abrió tarde desde su primer snapshot.
             // Datos congelados de las tres capturas citadas en la delegación de fix9f.
@@ -271,10 +296,6 @@ namespace Fracture.Tests.EditMode
             var feet = new Vector3(-.0003958446f, .05f, 40.9637756f);
             var position = new Vector3(x, .083333969f, 47);
             var velocity = Vector3.right * 2.5f;
-            if (!expected)
-                Assert.That(EquivalenceContinuousRoute.CheckIntercept(position, velocity, SentinelState.Patrol,
-                    box, feet, 8, .95f, .3f, 1.25f).Reason, Is.EqualTo("ready"),
-                    "El filtro viejo aceptaba la llegada tardía del cliente.");
             Assert.That(EquivalenceContinuousRoute.C3PreparationWindow(position, velocity, box, .3f), Is.EqualTo(expected));
             Assert.That(EquivalenceContinuousRoute.CheckC3Preparation(position, velocity, box, feet, .3f).Reason == "ready",
                 Is.EqualTo(expected), "El adaptador usa la preparación de dos pulsos, también para rechazar al cliente tardío.");
@@ -285,7 +306,7 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
-        public void C3FrozenHostBuildOpensBeforeItsNextSampleSkipsTheOldSingleFlightIntersection()
+        public void C3FrozenHostBuildRejectsOldOpeningThenCanWaitForCenteredPreparation()
         {
             // fix9f-T1-cont-coop-r2/equiv_n1_Host.csv, impact_check: agent.nextPosition,
             // no Transform del CSV (la navegación puede avanzar varios pasos entre muestras).
@@ -320,7 +341,15 @@ namespace Fracture.Tests.EditMode
                 }
                 Assert.That(source.Sample(step).AbilityPressed, Is.False);
             }
-            for (int tick = 5564; tick <= 5630; ++tick)
+            Assert.That(ready, Is.EqualTo(-1), "Ninguna apertura antigua inicia el roce lateral.");
+            // Continuación de la misma patrulla a 2,5 m/s; no es una pose capturada.
+            var centered = new Vector3(-1.85f, .083333969f, 47);
+            var centeredStep = new SimulationStep(5573, dt, (5573 - 4498) * (double)dt);
+            Assert.That(source.ObserveRouteWindow(centeredStep,
+                EquivalenceContinuousRoute.CheckC3Preparation(centered, Vector3.right * 2.5f, box, feet, .3f).Reason == "ready", 21),
+                Is.EqualTo("ready"));
+            source.Sample(centeredStep);
+            for (int tick = 5574; tick <= 5645; ++tick)
             {
                 var step = new SimulationStep((ulong)tick, dt, (tick - 4498) * (double)dt);
                 source.ObserveC3Followup(step, true); // Este caso aísla la cuantización, no el contacto.
@@ -328,9 +357,8 @@ namespace Fracture.Tests.EditMode
                 if (source.PreparationShot) preparation = tick; else final = tick;
             }
             Assert.That(oldReady, Is.Zero, "Reproducir la ausencia de tiros de la build fix9f.");
-            Assert.That(ready, Is.EqualTo(5561));
-            Assert.That(preparation, Is.EqualTo(5581));
-            Assert.That(final, Is.EqualTo(5620));
+            Assert.That(preparation, Is.EqualTo(5593));
+            Assert.That(final, Is.EqualTo(5632));
             Assert.That(source.Failure, Is.Null);
         }
 

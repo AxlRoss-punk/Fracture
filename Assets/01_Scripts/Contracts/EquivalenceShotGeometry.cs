@@ -19,6 +19,31 @@ namespace Fracture.QA
 
         private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
+        /// <summary>El segundo empuje solo se propone para un contacto inmediato y frontal.
+        /// Dos vuelos, conservando giro observado, rechazan un roce que solo supera el umbral
+        /// si se conserva toda la velocidad. Sigue siendo una guarda QA, no un oráculo PhysX.</summary>
+        public static bool PredictImmediateContact(Vector3 center, Quaternion rotation, Vector3 half,
+            Vector3 velocity, Vector3 angularVelocity, Vector3 segmentA, Vector3 segmentB,
+            float radius, Vector3 sentinelVelocity, float lead, float dt,
+            out Vector3 normal, out Vector3 end, out float minimumNormalSpeed)
+        {
+            normal = end = Vector3.zero; minimumNormalSpeed = 0;
+            float minimum = float.PositiveInfinity;
+            // No extrapolar 0,25 s de rodadura/rebotes con un modelo de vuelo libre.
+            float horizon = dt * 2;
+            for (float fraction = 1; fraction >= .75f; fraction -= .25f)
+            {
+                Vector3 proposed = velocity * fraction;
+                if (!PredictContact(center, rotation, half, proposed, angularVelocity, segmentA, segmentB,
+                    radius, sentinelVelocity, lead, horizon, dt * .25f, out var n, out var p)) return false;
+                if (Vector3.Dot(proposed - sentinelVelocity, n) <= 0) return false;
+                minimum = Mathf.Min(minimum, Vector3.Dot(proposed, n));
+                if (fraction == 1) { normal = n; end = p; }
+            }
+            minimumNormalSpeed = minimum;
+            return float.IsFinite(minimum);
+        }
+
         /// <summary>Primer contacto previsto entre una caja orientada y el segmento de una cápsula.
         /// Solo geometría: no adelanta la simulación ni modifica cuerpos. Conserva giro y velocidad
         /// observados; el llamador comprueba el momento con las reglas reales del Centinela.</summary>

@@ -18,7 +18,8 @@ namespace Fracture.QA
         public const int C3PushCount = 2;
 
         /// <summary>Preparar C3 antes del cruce, por fase observada, no por reloj absoluto.
-        /// La caja alcanza el costado de S2 y queda próxima para el segundo empuje.
+        /// El primer contacto debe ser frontal: el roce con S2 aún al oeste expulsa la caja
+        /// al este y deja de ser una preparación reproducible sobre el suelo de N1.
         /// Si se llega tarde (caso cliente fix9e), esperar la siguiente vuelta completa.</summary>
         public static bool C3PreparationWindow(Vector3 sentinel, Vector3 velocity, Vector3 box, float lead)
         {
@@ -27,7 +28,7 @@ namespace Fracture.QA
                 || velocity.sqrMagnitude < .01f || lead < 0) return false;
             Vector3 offset = sentinel + velocity * lead - box; offset.y = 0;
             float along = Vector3.Dot(offset, velocity.normalized);
-            return along >= -1.7f && along <= -1.55f;
+            return along >= -1.15f && along <= -1f;
         }
 
         /// <summary>C3 prepara un vuelo de dos pulsos: el primero NO tiene que interceptar a S2.

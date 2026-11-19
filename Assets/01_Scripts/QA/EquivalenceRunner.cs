@@ -247,6 +247,7 @@ namespace Fracture.QA
         private void Emit(string name, string actor, string target, string value, Vector3 position, string detail)
         {
             if (_csv == null || _finished) return;
+            _world?.ContinuousAuthorityEvent(_source, name, actor, target, value, detail, _step);
             // El cliente recibe los mismos rechazos/derribos por el relé existente.
             // Fallar el guion, sin cerrar suscripciones dentro de un callback de juego.
             if (_source.Continuous && actor == "local")
