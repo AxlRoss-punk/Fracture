@@ -281,8 +281,8 @@ namespace Fracture.Tests.EditMode
             outcome.Observe(.2, false, false, box + Vector3.forward);
             Assert.That(outcome.Observe(.22, false, false, box + Vector3.forward * .8f), Is.Null);
             Assert.That(outcome.Observe(.32, false, false, box + Vector3.forward * .7f), Is.EqualTo("impacto_fallido:C2_impacto"));
-            outcome.Begin("C3", 0, box, feet);
-            Assert.That(outcome.Observe(1.5, false, false, box + Vector3.forward), Is.EqualTo("impacto_fallido:C3"));
+            outcome.Begin("C2_impacto", 0, box, feet);
+            Assert.That(outcome.Observe(1.5, false, false, box + Vector3.forward), Is.EqualTo("impacto_fallido:C2_impacto"));
         }
 
         [Test]
@@ -306,11 +306,12 @@ namespace Fracture.Tests.EditMode
         }
 
         [TestCase(true), TestCase(false)]
-        public void ClientOutcomeSurvivesFrozen4597AbortButRequiresRelayedImpact(bool relay)
+        public void ClientImpactMonitorRetainsFix9iGraceForS1UsingFrozenRebound(bool relay)
         {
             // fix9g-T1-cont-cli-r2/equiv_n1_Cliente.csv, SHA-256
             // 5CD23910379FA7BE2EDC3F7A77900CD43F90885607346B249B5210084E114538.
-            // Poses reales 4587..4596; aceptación/causa en el host: 4588/4593.
+            // Poses reales 4587..4596 de C3; reutilizadas SOLO como estímulo de rebote
+            // del monitor genérico de Impact, ahora aplicado a C2/S1. No es un replay de S1.
             const double dt = 1d / 64;
             var poses = new[] {
                 new Vector3(.23825575f, .78731573f, 45.89406967f),
@@ -326,8 +327,8 @@ namespace Fracture.Tests.EditMode
             var old = new EquivalenceContinuousOutcome();
             var current = new EquivalenceContinuousOutcome();
             var feet = new Vector3(0, .08f, 40.963867f);
-            old.Begin("C3", 4587 * dt, poses[0], feet);
-            current.Begin("C3", 4587 * dt, poses[0], feet, transportGrace: .25, submittedTick: 4587);
+            old.Begin("C2_impacto", 4587 * dt, poses[0], feet);
+            current.Begin("C2_impacto", 4587 * dt, poses[0], feet, transportGrace: .25, submittedTick: 4587);
             int oldAbort = -1;
             for (int tick = 4587; tick <= 4600; ++tick)
             {
@@ -335,67 +336,200 @@ namespace Fracture.Tests.EditMode
                 Vector3 box = poses[Math.Min(tick - 4587, poses.Length - 1)];
                 if (oldAbort < 0 && old.Observe(tick * dt, false, false, box) != null) oldAbort = tick;
                 if (tick == 4595) current.AcceptPush(4588, tick * dt, box); // Transporte observado: 7 ticks.
-                if (relay && tick == 4600) current.ConfirmImpact("S2", "Impact", "C3", 4593);
+                if (relay && tick == 4600) current.ConfirmImpact("S1", "Impact", "C2", 4593);
                 Assert.That(current.Observe(tick * dt, false, false, box), Is.Null);
             }
             Assert.That(oldAbort, Is.EqualTo(4597));
             Assert.That(current.Active, Is.EqualTo(!relay));
             if (!relay)
                 Assert.That(current.Observe(4600 * dt + 1.76, false, true, poses.Last()),
-                    Is.EqualTo("impacto_fallido:C3"), "Un snapshot sin causa relayada no acredita el impacto.");
+                    Is.EqualTo("impacto_fallido:C2_impacto"), "Un snapshot sin causa relayada no acredita el impacto.");
         }
 
         [Test]
-        public void ClientOutcomeIgnoresPreparationAndUnrelatedNeutralizations()
+        public void ClientOutcomeIgnoresOldAcceptanceAndUnrelatedNeutralizations()
         {
             var outcome = new EquivalenceContinuousOutcome();
             Vector3 box = new Vector3(0, .5f, 46);
-            outcome.Begin("C3", 10, box, Vector3.forward * 41, transportGrace: .25, submittedTick: 100);
-            outcome.AcceptPush(99, 10.1, box); // Preparación retrasada.
-            outcome.ConfirmImpact("S2", "Impact", "C3", 105);
+            outcome.Begin("C2_impacto", 10, box, Vector3.forward * 41, transportGrace: .25, submittedTick: 100);
+            outcome.AcceptPush(99, 10.1, box); // Resultado anterior al tiro actual.
+            outcome.ConfirmImpact("S1", "Impact", "C2", 105);
             Assert.That(outcome.Observe(10.2, false, true, box), Is.Null);
             Assert.That(outcome.Active, Is.True);
             outcome.AcceptPush(101, 10.2, box);
-            outcome.ConfirmImpact("S1", "Impact", "C3", 105);
-            outcome.ConfirmImpact("S2", "Fall", "C3", 105);
             outcome.ConfirmImpact("S2", "Impact", "C2", 105);
-            outcome.ConfirmImpact("S2", "Impact", "C3", 100);
+            outcome.ConfirmImpact("S1", "Fall", "C2", 105);
+            outcome.ConfirmImpact("S1", "Impact", "C3", 105);
+            outcome.ConfirmImpact("S1", "Impact", "C2", 100);
             Assert.That(outcome.Observe(10.3, false, true, box), Is.Null);
             Assert.That(outcome.Active, Is.True);
             // La aceptación duplicada tampoco puede extender indefinidamente la espera.
             outcome.AcceptPush(101, 10.7, box);
-            Assert.That(outcome.Observe(10.951, false, true, box), Is.EqualTo("impacto_fallido:C3"));
+            Assert.That(outcome.Observe(10.951, false, true, box), Is.EqualTo("impacto_fallido:C2_impacto"));
             Assert.That(outcome.Observe(10.4, true, false, box), Is.EqualTo("derribado_en_ruta"));
         }
 
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void C3SubmitsOnePushAndBHasTimeToHoldEWithoutWaitingTwentyOneSeconds(float dt)
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(22);
+            int shots = 0;
+            for (int tick = 0; tick * dt < 2; ++tick)
+                if (source.Sample(new SimulationStep((ulong)tick, dt, tick * (double)dt)).AbilityPressed) ++shots;
+            Assert.That(shots, Is.EqualTo(1));
+            Assert.That(source.Failure, Is.Null);
+            Assert.That(source.Legs.Single(l => l.Name == "C3").Pulses, Is.EqualTo(1));
+            Assert.That(source.Legs.Single(l => l.Name == "B").Seconds, Is.EqualTo(2));
+            Assert.That(EquivalenceSequence.Plan("T1").Single(l => l.Name == "B").Seconds, Is.EqualTo(21));
+            source.ResumeAt(25);
+            for (int tick = 0; tick * dt < 1.5; ++tick)
+                Assert.That(source.Sample(new SimulationStep((ulong)tick, dt, tick * (double)dt)).InteractHeld, Is.True);
+            Assert.That(source.Legs.All(l => l.Ability == AbilityKind.Push), Is.True);
+        }
+
         [TestCase(0d), TestCase(.25d)]
-        public void PreparationObservesOnlyItsAcceptedImpactAndAllowsRollingBeforeFinalPush(double transportGrace)
+        public void C3RequiresAcceptedPushAndObservedClearanceButNeverS2Impact(double grace)
         {
             var outcome = new EquivalenceContinuousOutcome();
-            Vector3 box = new Vector3(0, .5f, 44.5f), feet = Vector3.forward * 41;
-            outcome.Begin("C3", 0, box, feet, transportGrace: transportGrace, submittedTick: 100, preparation: true);
-            outcome.ConfirmImpact("S2", "Impact", "C3", 101); // Sin aceptación no acredita nada.
+            Vector3 box = new Vector3(0, .5f, 44.5f);
+            outcome.Begin("C3", 0, box, Vector3.forward * 41, transportGrace: grace, submittedTick: 100);
+            outcome.ConfirmImpact("S2", "Impact", "C3", 101);
+            outcome.Observe(.2, false, true, box, cleared: true);
+            Assert.That(outcome.Active, Is.True, "Ni Impact ni despeje sin aceptación acreditan el empuje.");
+            outcome.AcceptPush(99, .2, box);
+            outcome.Observe(.3, false, false, box, cleared: true);
+            Assert.That(outcome.Active, Is.True);
+            outcome.AcceptPush(101, .4, box);
+            outcome.Observe(.5, false, false, box + Vector3.forward, cleared: true);
+            Assert.That(outcome.Active, Is.False);
+            Assert.That(outcome.ClearanceConfirmed, Is.True);
             Assert.That(outcome.ImpactConfirmed, Is.False);
-            outcome.AcceptPush(100, 0, box);
-            outcome.ConfirmImpact("S2", "Fall", "C3", 101);
-            outcome.ConfirmImpact("S1", "Impact", "C3", 101);
-            outcome.ConfirmImpact("S2", "Impact", "C2", 101);
-            outcome.ConfirmImpact("S2", "Impact", "C3", 99);
-            Assert.That(outcome.Observe(.2, false, true, box + Vector3.forward), Is.Null);
-            Assert.That(outcome.Active, Is.True, "Neutralized sin causa correcta no resuelve la preparación.");
-            Assert.That(outcome.ImpactConfirmed, Is.False);
-            // El replay rueda/rebota y pierde avance antes de recargar; no es aún el vuelo final.
-            Assert.That(outcome.Observe(.6, false, false, box), Is.Null);
-            Assert.That(outcome.Observe(.7, false, false, box), Is.Null);
-            outcome.Begin("C3", .8, box, feet, transportGrace: transportGrace, submittedTick: 140);
-            outcome.ConfirmImpact("S2", "Impact", "C3", 139); // Causa anterior al tiro final.
-            Assert.That(outcome.ImpactConfirmed, Is.False);
-            outcome.AcceptPush(140, .8, box);
-            Assert.That(outcome.Observe(.9, false, true, box), Is.Null);
-            Assert.That(outcome.Active, Is.True, "También el tiro final de C3 exige causa Impact, en Offline y cliente.");
-            Assert.That(outcome.Observe(1.31 + transportGrace, false, false, box), Is.EqualTo("impacto_fallido:C3"),
-                "El tiro final conserva los guards de parada, rebote y plazo originales.");
-            Assert.That(outcome.Observe(1.32 + transportGrace, true, false, box), Is.EqualTo("derribado_en_ruta"));
+            Assert.That(outcome.Observe(1, true, false, box), Is.EqualTo("derribado_en_ruta"));
+            outcome.Begin("C3", 2, box, Vector3.forward * 41, transportGrace: grace, submittedTick: 200);
+            outcome.AcceptPush(201, 2.2, box);
+            outcome.AcceptPush(201, 3, box); // Duplicado no extiende el plazo.
+            Assert.That(outcome.Observe(3.69 + grace, false, true, box), Is.Null);
+            Assert.That(outcome.Observe(3.71 + grace, false, true, box), Is.EqualTo("despeje_fallido:C3"));
+        }
+
+        [TestCase(44.5f, false), TestCase(45.29f, false), TestCase(45.31f, true), TestCase(45.5f, true)]
+        public void C3ClearanceUsesWholeBoxOutsideDoorway(float z, bool cleared)
+            => Assert.That(EquivalenceContinuousRoute.C3Cleared(new Bounds(new Vector3(0, .5f, z), Vector3.one)), Is.EqualTo(cleared));
+
+        [TestCase(0f), TestCase(.103f)]
+        public void S2CrossingUsesObservedPoseAndMovingAwayRatherThanAbsolutePatrolTime(float age)
+        {
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(5.4f, .08f, 51.5f), Vector3.left * 2.5f,
+                SentinelState.Patrol, age), Is.True);
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(6, .08f, 47), Vector3.left * 2.5f,
+                SentinelState.Patrol, age), Is.False, "S2 cerca del carril: seguir esperando.");
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(-2, .08f, 47), Vector3.right * 2.5f,
+                SentinelState.Patrol, age), Is.False, "No cruzar delante de su regreso.");
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(-2, .08f, 47), Vector3.left * 2.5f,
+                SentinelState.Patrol, age), Is.False, "La distancia sola abre demasiado pronto en la fila sur.");
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(4, .08f, 51.5f), Vector3.left * 2.5f,
+                SentinelState.Patrol, age), Is.False, "Llegada tardía: esperar la vuelta siguiente.");
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(-2, .08f, 47), Vector3.zero,
+                SentinelState.Patrol, age), Is.False);
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(Vector3.zero, Vector3.zero,
+                SentinelState.Neutralized, age), Is.True, "Neutralizar es opcional, nunca requisito.");
+            Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(float.NaN, 0, 47), Vector3.left,
+                SentinelState.Patrol, age), Is.False);
+        }
+
+        [TestCase(.02f, 0f), TestCase(1f / 64, 0f), TestCase(1f / 64, .103f)]
+        public void S2ObservedNorthDepartureTraversesPatrolLineHoldsBAndLeavesBeforeDetection(float dt, float age)
+        {
+            // Oráculo cinemático independiente: patrulla serializada (-6,47)..(6,51.5),
+            // datos actuales 2,5 m/s + 1 s por esquina; operador 4,5 m/s y aceleración 30.
+            // No representa NavMesh ni visión ocluida. Solo comprueba el recorrido expuesto.
+            for (float releaseX = 5f; releaseX <= 5.5f; releaseX += .1f)
+            {
+                Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(releaseX, 0, 51.5f),
+                    Vector3.left * 2.5f, SentinelState.Patrol), Is.True);
+                double phase = 8.6 + (6 - releaseX) / 2.5 + age;
+                Vector3 feet = new Vector3(8.25f, 0, 43), velocity = Vector3.zero;
+                double time = age; // El host puede consumir la salida después de la muestra.
+                float exposure = 0;
+                void Observe()
+                {
+                    ObserveReferenceS2Patrol(phase + time, out var position, out var forward);
+                    Assert.That(EquivalenceContinuousRoute.Horizontal(position - feet), Is.GreaterThan(2.5f),
+                        "Proximidad: x=" + releaseX + ";t=" + time + ";feet=" + feet + ";S2=" + position);
+                    bool visible = feet.z >= 45.4f && !EquivalenceSequence.OutsideDetection(position, forward, feet, 12, 110, 2.5f);
+                    exposure = visible ? exposure + dt : 0;
+                    Assert.That(exposure, Is.LessThan(.3f),
+                        "Detección: x=" + releaseX + ";t=" + time + ";feet=" + feet + ";S2=" + position);
+                }
+                foreach (string stage in new[] { "B", "salida" })
+                {
+                    double started = time;
+                    var points = EquivalenceContinuousRoute.Waypoints(stage);
+                    for (int waypoint = 0; waypoint < points.Length; ++waypoint)
+                    {
+                        Vector3 end = points[waypoint];
+                        float tolerance = waypoint == points.Length - 1 ? .08f : .12f;
+                        while ((end - feet).magnitude > tolerance)
+                        {
+                            Vector3 target = (end - feet).normalized * (4.5f * EquivalenceContinuousRoute.Steering(feet, end).y);
+                            velocity = Vector3.MoveTowards(velocity, target, 30 * dt);
+                            feet += velocity * dt; time += dt; Observe();
+                            Assert.That(time - started, Is.LessThan(EquivalenceContinuousRoute.TravelLimit));
+                        }
+                    }
+                    // Asentamiento y E de B: no adelantar salida al cumplir solo 1 s de interacción.
+                    if (stage == "B")
+                        for (float held = 0; held < 2.25f; held += dt) { time += dt; Observe(); }
+                }
+            }
+        }
+
+        private static void ObserveReferenceS2Patrol(double time, out Vector3 position, out Vector3 forward)
+        {
+            var points = new[] { new Vector3(-6, 0, 47), new Vector3(6, 0, 47),
+                new Vector3(6, 0, 51.5f), new Vector3(-6, 0, 51.5f) };
+            time %= 17.2; // 33 m / 2,5 m/s + cuatro esperas de 1 s.
+            for (int i = 0; i < points.Length; ++i)
+            {
+                Vector3 delta = points[(i + 1) % points.Length] - points[i];
+                double travel = delta.magnitude / 2.5;
+                forward = delta.normalized;
+                if (time < travel) { position = points[i] + forward * (float)(time * 2.5); return; }
+                time -= travel;
+                if (time < 1) { position = points[(i + 1) % points.Length]; return; }
+                time -= 1;
+            }
+            throw new InvalidOperationException("Fase fuera de la patrulla de referencia");
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void S2CrossingWaitFreezesTravelClockAndDetectionOrDowningSuppressesCachedInput(float dt)
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true) { Move = Vector2.up };
+            source.ResumeAt(25);
+            Assert.That(source.ObserveDeparture(Step(0), false, 21), Is.EqualTo("waiting"));
+            Assert.That(source.Sample(Step(10)).Move, Is.EqualTo(Vector2.zero));
+            Assert.That(source.Time, Is.EqualTo(25));
+            Assert.That(source.ObserveDeparture(Step(10 + dt), true, 21), Is.EqualTo("ready"));
+            source.ObserveArrival(Step(10 + dt), false);
+            var step = Step(11);
+            Assert.That(source.Sample(step).Move, Is.EqualTo(Vector2.up));
+            foreach (var state in new[] { SentinelState.Chase, SentinelState.Search })
+            {
+                Assert.That(EquivalenceContinuousRoute.S2Detected(state), Is.True);
+                Assert.That(EquivalenceContinuousRoute.S2CrossingWindow(new Vector3(-6, 0, 47), Vector3.left, state, 0), Is.False);
+            }
+            source.Fail("detectado_en_ruta:S2:B");
+            var stopped = source.Sample(step);
+            Assert.That(stopped.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(stopped.InteractHeld || stopped.AbilityPressed || stopped.RetryHeld, Is.False);
+            source.Fail("derribado_en_ruta:B");
+            Assert.That(source.Failure, Is.EqualTo("detectado_en_ruta:S2:B"));
+            var timeout = new EquivalenceInputSequence("T1", continuous: true);
+            timeout.ResumeAt(25); timeout.ObserveDeparture(Step(0), false, 21);
+            Assert.That(timeout.ObserveDeparture(Step(21), true, 21), Is.EqualTo("timeout"));
+            Assert.That(timeout.Failure, Is.EqualTo("timeout_aproximacion:B"));
         }
 
         [Test]

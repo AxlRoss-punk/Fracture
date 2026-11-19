@@ -13,45 +13,33 @@ namespace Fracture.QA
         // Es una ventana del guion QA, no un cambio de fuerza, fricción ni umbral del Centinela.
         public const float ImpactFlightLimit = .25f;
         public const float ImpactContactMargin = .3f;
-        // C3 admite hasta dos empujes. Si el primero neutraliza por Impact real, termina;
-        // si no, renovar tras la recarga y un contacto viable, sin cambiar datos de juego.
-        public const int C3PushCount = 2;
+        /// <summary>La caja debe salir completamente del estrechamiento hacia el ensanche norte.
+        /// Medida del paso QA de N1; no es un umbral de habilidad ni de impacto.</summary>
+        public static bool C3Cleared(Bounds box)
+            => float.IsFinite(box.min.z + box.max.z + box.center.x + box.min.y)
+                && box.min.z > 44.8f && box.max.z < 48.75f
+                && Mathf.Abs(box.center.x) < 6 && box.min.y >= -.1f;
 
-        /// <summary>Preparar C3 antes del cruce, por fase observada, no por reloj absoluto.
-        /// El primer contacto debe ser frontal: el roce con S2 aún al oeste expulsa la caja
-        /// al este y deja de ser una preparación reproducible sobre el suelo de N1.
-        /// Si se llega tarde (caso cliente fix9e), esperar la siguiente vuelta completa.</summary>
-        public static bool C3PreparationWindow(Vector3 sentinel, Vector3 velocity, Vector3 box, float lead)
+        /// <summary>Esperar al sur del paso este antes de cruzar la línea z=47.
+        /// S2 debe estar en la fila norte y alejarse al oeste: la distancia sola también abre
+        /// en la fila sur y deja a S2 regresar mientras el operador rodea el pedestal.
+        /// observationAge permite comprobar snapshots retrasados; no es reloj de patrulla.
+        /// Es una autorización de salida, no inmunidad: Chase/Search y derribo son fallos reales.</summary>
+        public static bool S2CrossingWindow(Vector3 sentinel, Vector3 velocity, SentinelState state, float observationAge = 0)
         {
-            velocity.y = 0;
-            if (!float.IsFinite(velocity.sqrMagnitude + sentinel.x + sentinel.z + box.x + box.z + lead)
-                || velocity.sqrMagnitude < .01f || lead < 0) return false;
-            Vector3 offset = sentinel + velocity * lead - box; offset.y = 0;
-            float along = Vector3.Dot(offset, velocity.normalized);
-            return along >= -1.15f && along <= -1f;
+            if (!float.IsFinite(sentinel.x + sentinel.y + sentinel.z + velocity.x + velocity.y + velocity.z + observationAge)
+                || observationAge < 0) return false;
+            if (state == SentinelState.Neutralized) return true;
+            if (state != SentinelState.Patrol) return false;
+            sentinel.y = velocity.y = 0;
+            Vector3 observed = sentinel + velocity * observationAge;
+            return observed.z >= 51.2f && observed.z <= 51.8f
+                && observed.x >= 5f && observed.x <= 5.5f
+                && velocity.sqrMagnitude > .01f && velocity.normalized.x < -.9f;
         }
 
-        /// <summary>C3 prepara un vuelo de hasta dos pulsos: el primero NO tiene que interceptar a S2.
-        /// Conserva la fase de preparación y barre hasta el plano de cruce, incluyendo el segundo
-        /// impulso. CheckIntercept exige que un único impulso contacte a velocidad plena Y media;
-        /// intersectar ese filtro con esta fase dejaba solo unos 8 cm de ventana en la build Host.</summary>
-        public static ImpactCheck CheckC3Preparation(Vector3 sentinel, Vector3 velocity, Vector3 box, Vector3 feet, float lead)
-        {
-            float distance = Horizontal(sentinel - feet);
-            if (!float.IsFinite(sentinel.x + sentinel.y + sentinel.z + velocity.x + velocity.y + velocity.z
-                + box.x + box.y + box.z + feet.x + feet.y + feet.z + lead))
-                return new ImpactCheck("invalid_data", distance, box);
-            Vector3 ray = box - feet; ray.y = 0;
-            if (!float.IsFinite(ray.sqrMagnitude) || ray.sqrMagnitude < .001f || ray.magnitude > 8)
-                return new ImpactCheck("aim", distance, box);
-            if (distance < 3) return new ImpactCheck("distance", distance, box);
-            if (!C3PreparationWindow(sentinel, velocity, box, lead))
-                return new ImpactCheck("preparation_phase", distance, box);
-            ray.Normalize();
-            Vector3 crossing = sentinel + velocity * lead - box; crossing.y = 0;
-            return new ImpactCheck("ready", distance, box + ray * Mathf.Max(0, Vector3.Dot(crossing, ray)));
-        }
-        // Once llegadas, aproximación a S1 y tiro a S2. No es tiempo de balance.
+        public static bool S2Detected(SentinelState state) => state == SentinelState.Chase || state == SentinelState.Search;
+        // Once llegadas, aproximación a S1 y espera al cruce de S2. No es tiempo de balance.
         public const double ExtraBudget = 11 * TravelLimit + EquivalenceSequence.SentinelWaitLimit + 21;
         private int _stage = -1, _waypoint;
         private Vector3[] _route;
@@ -80,9 +68,12 @@ namespace Fracture.QA
                 // El volumen CP1 cubre el ancho del nivel. Se cruza por el portal central,
                 // sin intentar subir diagonalmente el bloque Refugio_CP1 de un metro.
                 case "CP1": return new[] { new Vector3(-7.5f, 0, 34), new Vector3(-7.5f, 0, 36.5f), new Vector3(0, 0, 36.5f), new Vector3(0, 0, 41) };
-                case "C3": case "rodeo_Z3": return new[] { new Vector3(0, 0, 41) };
-                // La caja de la puerta se dispara contra S2 antes de cruzar. Rodear el pedestal B.
-                case "B": return new[] { new Vector3(0, 0, 46), new Vector3(-2, 0, 46), new Vector3(-2, 0, 50.8f), new Vector3(0, 0, 50.8f) };
+                case "C3": return new[] { new Vector3(0, 0, 41) };
+                // C3 queda en el ensanche; no volver a empujar ni caminar contra la caja detenida.
+                // El rodeo este llega al sur de la patrulla; B espera aquí antes de cruzar z=47.
+                case "rodeo_Z3": return new[] { new Vector3(8.25f, 0, 41), new Vector3(8.25f, 0, 43) };
+                // Entrar a B por el norte sin atravesar su pedestal ni seguir la fila de S2.
+                case "B": return new[] { new Vector3(8.25f, 0, 52.8f), new Vector3(0, 0, 52.8f), new Vector3(0, 0, 50.8f) };
                 case "salida": return new[] { new Vector3(0, 0, 54.8f) };
                 default: throw new ArgumentException("Etapa fuera de T1 continuo", nameof(stage));
             }

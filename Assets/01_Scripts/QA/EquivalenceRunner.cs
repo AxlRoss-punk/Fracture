@@ -254,7 +254,8 @@ namespace Fracture.QA
             {
                 if (name == "downed_cause") _source.Fail("derribado_en_ruta:" + _source.Legs[_source.Index].Name);
                 if (name == "ability_result" && _source.Outcome.Active && value != ActionReason.Accepted.ToString())
-                    _source.Fail("impacto_fallido:" + _source.Outcome.Stage + ":" + value);
+                    _source.Fail((_source.Outcome.Stage == "C3" ? "despeje_fallido:" : "impacto_fallido:")
+                        + _source.Outcome.Stage + ":" + value);
             }
             string type = name.EndsWith("_pose", StringComparison.Ordinal) ? "pose" : "event";
             _csv.Row(_epoch, _source.ElapsedTime, _step.Tick, _step.DeltaTime, type, name, actor, target,

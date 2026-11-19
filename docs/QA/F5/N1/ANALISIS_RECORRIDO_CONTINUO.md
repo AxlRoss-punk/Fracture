@@ -1,3 +1,65 @@
+# F5-fix9k — C3 despejada y evasión observada de S2
+
+Base de código: `13414f8` (fix9j, commit por Claude). Rama: `codex/F5-fix9-continuo`.
+Base de integración indicada: `claude/F5-N1`, `3b339c7cb34fdfc06bccb41e364dca76d9fe0ebf`.
+La escena N1 y los datos de empuje, movimiento e IA del worktree coinciden con esa base.
+**En revisión — No verificado en Unity. Sin commit.** Los informes anteriores se conservan como histórico.
+
+## Causa y criterio corregido
+
+El arnés añadía a T1 una condición que el diseño no contiene: neutralizar S2 por `Impact` de C3. De ella dependían el segundo empuje, el monitor de impacto y los prerrequisitos de `rodeo_Z3`/B. El diseño aprobado dice **«C1/C3 despejadas, C2 neutraliza por Impact, cero usos de gravedad, victoria»**; O3 dice **«Empujar C3 al ensanche, acercarse a B y mantener E»**.
+
+Evidencia anterior, leída sin modificar: `QA_Salida/N1/fix9f-tp/T1/equiv_n1_Offline.csv`. Solo aparece `neutralized_cause/S1/Impact` en 1209, con `impactor_logical=C2`. C3 recibe Push aceptado en 1747; B se confirma en 2041; victoria en 3041. No hay causa de neutralización de S2. El diagnóstico PhysX de fix9j indicado en la delegación añade que el tiro norte pierde velocidad y se detiene alrededor de z=45,5, antes de la superficie de S2 (46,55); el segundo rayo puede quedar tapado por `Z3_Paso_B`. No se ha vuelto a ejecutar ese diagnóstico aquí.
+
+## Cambio limitado al arnés continuo
+
+- **Un Push de C3**, al centro y por el circuito normal de habilidades. Se retiran la fase de preparación, el segundo pulso y su predicción de contacto. C3 no espera una fase de tiro contra S2.
+- El resultado de C3 exige **aceptación autoritativa y despeje observado del volumen completo**: `box.min.z > 44,8`, extremo norte de los muros del paso. La caja debe quedar en el ensanche antes del pedestal B, dentro del nivel y sin caer bajo el suelo; una neutralización de S2 no acredita el despeje. Se registra `route_clearance/C3` con min/max de la caja. Sin despeje en 1,5 s más la gracia de transporte, falla `despeje_fallido:C3`.
+- Tras despejar, el operador camina por el **rodeo este**, evitando caminar contra la caja detenida en el ensanche. Desde `(0;0;41)` pasa por `(8,25;0;41)` y espera en `(8,25;0;43)`, al sur de la línea de patrulla z=47. No se recoloca ningún cuerpo.
+- **Espera antes de cruzar**, con `route_wait`, fase `cruce_S2`, pose/dirección/estado observados, tiempo y tick. Solo sale con S2 en Patrol, en la fila norte z=51,2..51,8, x=5..5,5 y avanzando al oeste. Si llega tarde espera la siguiente vuelta, con límite de 21 s. Estas coordenadas son una ventana del guion QA, no cambios de detección, captura o movimiento del juego. No se introduce un retardo de snapshot fijo en producción.
+- El cruce sube por x=8,25 hasta z=52,8, pasa a x=0 y se acerca a B por el norte, z=50,8. Evita el pedestal y las paredes del nicho de salida, que empiezan en z=53,5. B dura **2 s de E tras la llegada** solo en continuo; la espera de hasta 21 s se realiza antes de caminar, no inmóvil delante de B con S2 activo. Después camina a la salida habitual.
+- Si S2 entra en **Chase o Search**, falla `detectado_en_ruta:S2:<etapa>`. El derribo conserva `derribado_en_ruta:<etapa>`, también por el relé del cliente. Se conserva el primer fallo y se invalida entrada cacheada; no hay recuperación, neutralización ni victoria forzada.
+- Se conserva **fix9i**: gracia de transporte de **250 ms**, reinicio del reloj por la primera aceptación válida del último tiro y rechazo de aceptaciones antiguas/duplicadas. C2/S1 conserva su monitor de Impact con causa/caja correctas en el cliente. El botón mantenido 0,25 s sigue siendo un único flanco normal de Fusion.
+
+S1/C2, A y victoria siguen usando los sistemas existentes. El catálogo de planes de `-Teleport`, sus pulsos, duraciones y colocaciones no cambia. No se modifican reglas, umbrales del juego, escenas, prefabs, assets, metadatos, comparador, registros de avance ni builds.
+
+## Pruebas sustituidas y cobertura nueva
+
+Se **retiran** los replays C3 que exigían preparación, segundo empuje o Impact de S2, tanto puros como los dos métodos de escena `C3TwoNormalPushesReachImpactMomentumWithSerializedFloorAndMovingCapsule` y `C3CenteredPreparationReachesRealImpactInOfflineHostAndClient`. Su criterio desaparece por esta delegación; mantenerlos activos obligaría a resolver un encuentro que T1 no exige. Se conservan los replays congelados de C2/S1, el apuntado y las pruebas de entrada Fusion. El rebote congelado usado en la regresión de fix9i se conserva como estímulo del monitor de Impact C2/S1, expresamente identificado como tal: no se presenta como una captura de S1.
+
+Pruebas puras nuevas:
+
+- Un solo Push de C3 a 50/64 Hz, cero gravedad y B con E; el plan Teleport sigue con B de 21 s.
+- Despeje por AABB completo y aceptación válida, sin acreditar S2 Impact; aceptación vieja/duplicada, gracia del cliente, timeout y derribo incluso después del despeje.
+- Cruce por pose observada: esperar si S2 está cerca, parado, regresando o en la fila sur aunque esté lejos; rechazo de datos inválidos y Chase/Search; espera separada del reloj de llegada y aborto sin reactivar entrada.
+- Recorrido expuesto completo desde la espera hasta B, 2,25 s de asentamiento/E y salida, con patrulla rectangular de referencia independiente, velocidad/aceleración actuales del operador y percepción de referencia. Recorre la banda de salida x=5..5,5 en los tres casos **Offline 0,02**, **Host 1/64** y **Cliente 1/64 + 0,103 s de observación y consumo**. Comprueba proximidad y exposición acumulada. Es una comprobación cinemática de referencia: no simula NavMesh, oclusión ni paquetes reales.
+
+Prueba EditMode nueva **`C3OneNormalPushClearsSerializedDoorwayWithPhysX`**, tres casos: `(0,02;0)`, `(1/64;0)` y `(1/64;0,103)`. Carga la escena, deja C3 en su pose natural, usa `AbilityService`/raycast/Push de producción con suelo, fricción, masa y colliders serializados y simula PhysX. En cliente retrasa consumo, snapshots y aceptación; solo la autoridad aplica el impulso. Exige un único tiro, despeje de todo el volumen, persistencia al asentarse y barrido de las dos cápsulas por el rodeo/B, incluida la compuerta todavía cerrada. No exige contacto con S2 ni calcula un Impact sintético.
+
+## Evidencia ejecutada fuera del Editor
+
+- **121/121 casos gestionados correctos**: recorrido, secuencia, mensajes y replay de Impact; se excluye únicamente el caso de barrido que necesita `Bounds` nativo, igual que en el arnés anterior.
+- **2/2 replays de entrada Fusion correctos**: `NetworkButtons` y adaptador real, incluidos el hueco de entrada del cliente y la invalidación de caché.
+- **1.516 comprobaciones geométricas** del YAML para LOS, barridos y segmentos de ruta con radios conservadores 0,43/0,58 m: cero bloqueos. Incluye la compuerta cerrada durante B; solo se excluye al atravesar la salida tras activarla. Es análisis estático, no una corrida de juego.
+- `git diff --check`: sin errores.
+- Compilación externa Contracts/Fusion/QA y clases de pruebas con referencias existentes de Unity 6000.5.6f1: sin errores. No reemplaza importación, weaving ni compilación en Unity; aparecen advertencias externas de campos serializados de Fusion no asignados por C#.
+
+Arnés temporal y registros: `Temp/F5-fix9k-verify/` (ignorado). No se ha abierto Unity, ejecutado PhysX ni generado una build en esta tarea.
+
+## Pendiente para Claude/QA
+
+Ejecutar EditMode, en particular los tres casos PhysX anteriores; compilar y repetir T1 continuo Offline, Host operador y Cliente operador **sin `-Teleport`**, guardando CSV nuevos. Exigir Push aceptado C1/C2/C3, S1 por `Impact` con `impactor_logical=C2`, `route_clearance/C3`, espera/cruce observados, A+B, victoria y cero usos de gravedad. No exigir neutralización de S2. Cualquier detección de S2, derribo, rechazo o timeout es un fallo real y debe conservarse en el informe.
+
+La ventana comprobada matemáticamente no certifica la navegación real: curvas/aceleración de S2, oclusión, sincronización y frenado del motor deben verificarse con esas corridas. Si falla, conservar pose, estado, etapa y causa; no ampliar umbrales del juego ni ocultar el aborto. Ejecutar también la regresión anterior de Teleport para demostrar continuidad del modo existente.
+
+Archivos modificados: `Contracts/EquivalenceContinuousRoute.cs`, `Contracts/EquivalenceContinuousOutcome.cs`, `Contracts/EquivalenceSequence.cs`, `QA/EquivalenceWorld.cs`, `QA/EquivalenceRunner.cs` (bajo `Assets/01_Scripts/`); `EquivalenceContinuousRouteTests.cs`, `EquivalenceImpactReplayTests.cs`, `EquivalenceRouteSceneTests.cs` (bajo `Assets/Tests/EditMode/`); este análisis. **Sin scripts/componentes nuevos ni conexiones que realizar en el Editor.**
+
+Referencias API consultadas para las pruebas: [Physics.Simulate, Unity 6000.5](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/physics/simulate) y [Physics.CapsuleCastAll, Unity 6000.5](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/physics/capsulecastall). Guías leídas: `using-unity/SKILL.md` y `references/fix-3d-physics-collisions/fix-3d-physics-collisions.md`.
+
+---
+
+## Histórico anterior a fix9k
+
 # F5-fix9c — T1 continuo: cruce del carril observado
 
 Base: `89f214d151db028d453aee808cc969398e334797`, rama `codex/F5-fix9-continuo`. Fix9b probado por Claude en Unity (1287/1287 EditMode, build `Builds/F5-fix9b`, según delegación). **Este diff: En revisión — No verificado en Unity.** Sin commit.
@@ -190,7 +252,7 @@ Los arneses temporales de esas comprobaciones están en `Temp/F5-fix9-verify/`, 
 ./tools/Run-N1Qa.ps1 -Build <build-fix9.exe> -Scenario T1 -OutputDirectory <salida-teleport-T1> -Teleport
 ```
 
-Exigir A, `neutralized_cause/S1/Impact` con `impactor_logical=C2` (catálogo C3), los tres empujes aceptados, B y victoria; ninguna fila `qa_teleport`/`qa_body_place`, ningún timeout/abort, cero errores. El modo nuevo también espera impacto en S2 con la caja de Z3. Repetir T1 con Host y Cliente operadores y revisar poses finales sin modificar márgenes. Ejecutar además los otros nueve escenarios con `-Teleport` para demostrar que no se rompe su resultado previo. No hace falta conectar componentes nuevos en escenas o prefabs.
+Exigir A, `neutralized_cause/S1/Impact` con `impactor_logical=C2` (catálogo C3), los tres empujes aceptados, B y victoria; ninguna fila `qa_teleport`/`qa_body_place`, ningún timeout/abort, cero errores. Corrección F5-fix9k: T1 exige despejar C3; no exige impacto ni neutralización de S2. El continuo espera una ventana observada para cruzar su patrulla y aborta si detecta o derriba. Repetir T1 con Host y Cliente operadores y revisar poses finales sin modificar márgenes. Ejecutar además los otros nueve escenarios con `-Teleport` para demostrar que no se rompe su resultado previo. No hace falta conectar componentes nuevos en escenas o prefabs.
 
 ## Archivos entregados
 
