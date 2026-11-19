@@ -4,6 +4,9 @@ using System.Reflection;
 using System.Linq;
 using Fracture.Contracts;
 using Fracture.Gameplay;
+using Fracture.AI;
+using Fracture.Physics;
+using Fracture.QA;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -26,6 +29,116 @@ namespace Fracture.Tests.EditMode
             public int Calls;
             public PlayerInputFrame Frame;
             public PlayerInputFrame Sample(in SimulationStep step) { ++Calls; return Frame; }
+        }
+
+        private sealed class ClockSource : IScriptedPlayerInput, IScriptedInputClock
+        {
+            public bool UseInputTick { get; set; }
+            public readonly EquivalenceInputSequence Sequence = new EquivalenceInputSequence("T4");
+            public PlayerInputFrame Sample(in SimulationStep step) => Sequence.Sample(step);
+        }
+
+        private static Type Mapper => Type.GetType("Fracture.Networking.FusionAdapter.NetInputMapper, Fracture.Networking.Fusion", true);
+        private static SimulationStep PollStep(IScriptedPlayerInput source, ulong simulation, ulong input)
+            => (SimulationStep)Mapper.GetMethod("ScriptedStep").Invoke(null, new object[] { source, simulation, input, 1f / 64 });
+
+        // CSV congelados: fix9k-tp/T4 y fix9k-tp-rep/T4-0, T4-2. Fusion recoge el lote
+        // con Runner.Tick fijo antes de sus BeforeTick/FixedUpdateNetwork/AfterTick.
+        [TestCase(1699UL, 1737UL, 1701UL)]
+        [TestCase(1750UL, 1801UL, 1734UL)]
+        [TestCase(1745UL, 1798UL, 1759UL)]
+        public void TeleportHostPollBatchKeepsC3ShotAtPlannedTickBeforeRefuge(ulong frozen, ulong end, ulong placed)
+        {
+            var source = new ClockSource { UseInputTick = true };
+            var sequence = source.Sequence;
+            sequence.ResumeAt(16); // entrada de expulsar_seguro_C3
+            var ready = new SimulationStep(placed - 1, 1f / 64, (placed - 1) / 64d);
+            sequence.ObserveSentinelWindow(ready, false);
+            sequence.ObserveSentinelWindow(ready, true);
+            object mapper = Activator.CreateInstance(Mapper);
+            MethodInfo map = Mapper.GetMethod("MapScriptedHeld");
+            object previous = null;
+            int submitted = 0, consumed = 0;
+            ulong submittedTick = 0, consumedTick = 0;
+            var batch = new List<(SimulationStep Step, object Input)>();
+            ulong first = Math.Min(frozen, placed - 1);
+            for (ulong tick = first; tick <= end + 3; ++tick)
+            {
+                ulong state = tick > frozen && tick <= end ? frozen : tick - 1;
+                var step = PollStep(source, state, tick);
+                Assert.That(step.Tick, Is.EqualTo(tick), "cada input del lote tiene identidad propia");
+                var frame = source.Sample(step);
+                Assert.That(source.Sample(step), Is.EqualTo(frame), "un poll repetido conserva el flanco");
+                Assert.That(sequence.AbilityHeld, Is.False, "Teleport no usa el hold del continuo");
+                object input = map.Invoke(mapper, new object[] { frame, true, step.Tick, 1, false });
+                Assert.That(map.Invoke(mapper, new object[] { frame, true, step.Tick, 1, false }), Is.EqualTo(input));
+                if (frame.AbilityPressed) { ++submitted; submittedTick = tick; }
+                batch.Add((step, input));
+            }
+            // Ahora simular el consumo del lote: el flanco pasa por NetworkButtons.WasPressed normal.
+            foreach (var poll in batch)
+            {
+                sequence.Clock(poll.Step);
+                object buttons = poll.Input.GetType().GetField("Buttons").GetValue(poll.Input);
+                if (previous == null) previous = Activator.CreateInstance(buttons.GetType());
+                MethodInfo pressed = buttons.GetType().GetMethods().Single(m => m.Name == "WasPressed" && !m.IsGenericMethod);
+                if ((bool)pressed.Invoke(buttons, new object[] { previous, 2 }))
+                { ++consumed; consumedTick = poll.Step.Tick; }
+                previous = buttons;
+            }
+            Assert.That(submitted, Is.EqualTo(1)); Assert.That(consumed, Is.EqualTo(1));
+            Assert.That(submittedTick, Is.EqualTo(placed + 19));
+            Assert.That(consumedTick, Is.EqualTo(submittedTick));
+            Assert.That(consumedTick, Is.LessThan(placed + 38), "retirada existente a los 0,6 s");
+        }
+
+        [Test]
+        public void InputTickClockLeavesContinuousAndHardwareSamplingOnTheirExistingClock()
+        {
+            var continuous = new ClockSource();
+            Assert.That(PollStep(continuous, 3032, 3048).Tick, Is.EqualTo(3032));
+            Assert.That(PollStep(new Source(), 3032, 3048).Tick, Is.EqualTo(3032));
+            Assert.That(PollStep(null, 3032, 3048).Tick, Is.EqualTo(3032));
+        }
+
+        [Test]
+        public void TeleportPollBeforePlacementAimsAtThePlannedBankAndCrateWithoutMovingThem()
+        {
+            var box = new GameObject("C3 pendiente de colocar");
+            var sentinel = new GameObject("S1 observado");
+            sentinel.SetActive(false);
+            var pivot = new GameObject("Ojos");
+            try
+            {
+                _root.transform.position = new Vector3(-2, 0, 3);
+                pivot.transform.SetParent(_root.transform, false);
+                pivot.transform.localPosition = Vector3.up * 1.68f;
+                box.transform.position = new Vector3(0, .5f, 44.5f);
+                box.AddComponent<Rigidbody>().useGravity = false;
+                box.AddComponent<BoxCollider>(); box.AddComponent<ManipulableBody>();
+                sentinel.AddComponent<SentinelController>();
+                var events = new List<string>();
+                Type type = Type.GetType("Fracture.QA.EquivalenceWorld, Assembly-CSharp", true);
+                object world = Activator.CreateInstance(type, new object[] {
+                    (Action<string, string, string, string, Vector3, string>)((name, actor, target, value, p, detail) => events.Add(name)) });
+                type.GetField("Input").SetValue(world, _reader);
+                type.GetField("_pivot", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(world, pivot.transform);
+                var targets = (Dictionary<string, Transform>)type.GetField("_targets", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(world);
+                targets.Add("S1", sentinel.transform); targets.Add("C3", box.transform);
+                var sequence = new EquivalenceInputSequence("T4"); sequence.ResumeAt(16);
+                MethodInfo prepare = type.GetMethod("Prepare");
+                foreach (ulong tick in new[] { 0UL, 1UL, 21UL })
+                    prepare.Invoke(world, new object[] { sequence, new SimulationStep(tick, 1f / 64, tick / 64d), true, null, false });
+                Assert.That(sequence.Yaw, Is.EqualTo(-90).Within(.01));
+                Assert.That(sequence.Pitch, Is.GreaterThan(0));
+                Assert.That(sequence.Sample(new SimulationStep(21, 1f / 64, 21 / 64d)).AbilityPressed, Is.True);
+                Assert.That(_root.transform.position, Is.EqualTo(new Vector3(-2, 0, 3)));
+                Assert.That(box.transform.position, Is.EqualTo(new Vector3(0, .5f, 44.5f)));
+                Assert.That(events, Does.Not.Contain("stage"));
+                Assert.That(events, Does.Not.Contain("qa_clock"));
+                Assert.That(events, Does.Not.Contain("qa_body_place"));
+            }
+            finally { Object.DestroyImmediate(box); Object.DestroyImmediate(sentinel); Object.DestroyImmediate(pivot); }
         }
 
         [SetUp]

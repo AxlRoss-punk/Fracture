@@ -176,6 +176,10 @@ namespace Fracture.QA
         // Montaje lateral QA: C3 del catálogo cruza hacia el este, sin atraer a S1 hacia el operador.
         public static Vector3 ImpactBoxCenter => new Vector3(-1.8f, .5f, 26.75f);
 
+        public static Vector3 SafeExpulsionCenter(AbilityKind ability, float halfHeight)
+            => new Vector3(ability == AbilityKind.Gravity ? 11 : 9.7f,
+                halfHeight + .05f, ability == AbilityKind.Gravity ? 32 : 30);
+
         /// <summary>Geometría del montaje QA, sin raycasts ni dependencia de datos/IA de Unity.</summary>
         public static bool OutsideDetection(Vector3 sentinel, Vector3 forward, Vector3 feet,
             float range, float fieldOfView, float proximity)

@@ -6,6 +6,12 @@ namespace Fracture.Contracts
         PlayerInputFrame Sample(in SimulationStep step);
     }
 
+    /// <summary>El plan de teletransporte usa cada tick recogido, incluso en un lote de Fusion.</summary>
+    public interface IScriptedInputClock
+    {
+        bool UseInputTick { get; }
+    }
+
     /// <summary>Botón QA mantenido para transportar un único flanco entre polls de Fusion.</summary>
     public interface IScriptedAbilityHold
     {

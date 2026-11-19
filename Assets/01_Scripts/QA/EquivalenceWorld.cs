@@ -313,7 +313,8 @@ namespace Fracture.QA
                 || leg.Name.StartsWith("reaparicion", StringComparison.Ordinal) || leg.Name.StartsWith("esperar", StringComparison.Ordinal)
                 || leg.Name.StartsWith("soltar", StringComparison.Ordinal) || leg.Name.StartsWith("R_", StringComparison.Ordinal)
                 || leg.Name == "ventana_completa" || leg.Name == "acciones_tras_victoria";
-            if (changed)
+            // Los polls pueden anticipar varios ticks. Los hitos y las visitas pertenecen al paso simulado.
+            if (changed && (place || !teleport))
             {
                 _legs[actorKey] = source.Index;
                 _bVisits.Remove(actorKey);
@@ -413,8 +414,8 @@ namespace Fracture.QA
                         bool safeBank = safeExpulsion;
                         // Gravedad: ambos sobre la franja x=10..12, tiro al norte y 2 m de separación.
                         // Push: caja en el borde, tiro al oeste. Sin fuerza ni recuperación directa.
-                        body.position = safeBank ? new Vector3(leg.Ability == AbilityKind.Gravity ? 11f : 9.7f,
-                                box.GetComponentInChildren<Collider>().bounds.extents.y + .05f, leg.Ability == AbilityKind.Gravity ? 32 : 30)
+                        body.position = safeBank ? EquivalenceSequence.SafeExpulsionCenter(leg.Ability,
+                                box.GetComponentInChildren<Collider>().bounds.extents.y)
                             : new Vector3(5.1f, body.mass > 50 ? 1 : .7f, 29);
                         box.position = body.position; body.linearVelocity = body.angularVelocity = Vector3.zero;
                         UnityEngine.Physics.SyncTransforms();
@@ -474,11 +475,21 @@ namespace Fracture.QA
             // Apuntar desde la pose de tiro prevista mientras se espera en el refugio.
             // La autoridad la aplica al consumir el flanco, antes del motor y del raycast normales.
             if (impactHeld) eye += leg.Feet - feet;
+            bool pendingPlacement = teleport && !place && !source.StageBlocked
+                && (!_placements.TryGetValue(actorKey, out int currentPlacement) || currentPlacement != placement);
+            // En un lote el poll del disparo puede preceder incluso a la colocación del operador/caja.
+            // Proyectar solo el apuntado del montaje ya definido; las poses se escriben en BeforeStep.
+            if (pendingPlacement && safeExpulsion) eye += leg.Feet - feet;
             Vector3 direction = walking ? delta : player.forward;
             if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
             {
                 Collider collider = target.GetComponentInChildren<Collider>();
-                direction = (collider ? collider.bounds.center : target.position) - eye;
+                Vector3 aim = collider ? collider.bounds.center : target.position;
+                if (pendingPlacement && safeExpulsion)
+                    aim = EquivalenceSequence.SafeExpulsionCenter(leg.Ability, collider.bounds.extents.y);
+                else if (teleport && !place && leg.Name == "C2_impacto" && !_impactBoxes.Contains(actorKey))
+                { aim = EquivalenceSequence.ImpactBoxCenter; aim.y = collider.bounds.extents.y; }
+                direction = aim - eye;
             }
             if (direction.sqrMagnitude > .0001f)
             {

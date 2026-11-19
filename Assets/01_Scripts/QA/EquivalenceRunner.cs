@@ -13,10 +13,11 @@ using LogType = UnityEngine.LogType;
 namespace Fracture.QA
 {
     /// <summary>Solo nace por CLI explícita. Persiste a R Offline; nunca selecciona composición ni carga escenas.</summary>
-    public sealed class EquivalenceRunner : MonoBehaviour, ISimulationObserver, IScriptedPlayerInput, IScriptedAbilityHold
+    public sealed class EquivalenceRunner : MonoBehaviour, ISimulationObserver, IScriptedPlayerInput, IScriptedAbilityHold, IScriptedInputClock
     {
         private EquivalenceArguments _config;
         private EquivalenceInputSequence _source, _peer;
+        public bool UseInputTick => _config != null && _config.Teleport;
         public bool AbilityHeld => _ready && !_finished && _source.AbilityHeld;
         private EquivalenceWorld _world;
         private EquivalenceCsv _csv;
