@@ -128,13 +128,30 @@ namespace Fracture.Tests.EditMode
                 targets.Add("S1", sentinel.transform); targets.Add("C3", box.transform);
                 var sequence = new EquivalenceInputSequence("T4"); sequence.ResumeAt(16);
                 MethodInfo prepare = type.GetMethod("Prepare");
-                foreach (ulong tick in new[] { 0UL, 1UL, 21UL })
-                    prepare.Invoke(world, new object[] { sequence, new SimulationStep(tick, 1f / 64, tick / 64d), true, null, false });
+                var pending = new SimulationStep(0, 1f / 64, 0);
+                prepare.Invoke(world, new object[] { sequence, pending, true, null, false });
+                Assert.That(sequence.SampleProjected(pending).AbilityPressed, Is.False,
+                    "Un poll no abre una ventana de S1 todavía no observada.");
+                // El paso simulado ya observó la ventana; el lote llega antes de colocar el montaje.
+                // Abrirla por su puerto de observación, sin usar Prepare(place:true), que sí mueve cuerpos.
+                Assert.That(sequence.ObserveSentinelWindow(pending, true), Is.EqualTo("waiting"));
+                var ready = new SimulationStep(1, 1f / 64, 1 / 64d);
+                Assert.That(sequence.ObserveSentinelWindow(ready, true), Is.EqualTo("ready"));
+                int shots = 0;
+                foreach (ulong tick in new[] { 1UL, 2UL, 21UL })
+                {
+                    var step = new SimulationStep(tick, 1f / 64, tick / 64d);
+                    prepare.Invoke(world, new object[] { sequence, step, true, null, false });
+                    if (sequence.SampleProjected(step).AbilityPressed) ++shots;
+                    Assert.That(sequence.Time, Is.EqualTo(16), "El poll conserva el reloj observado.");
+                }
                 Assert.That(sequence.Yaw, Is.EqualTo(-90).Within(.01));
                 Assert.That(sequence.Pitch, Is.GreaterThan(0));
-                Assert.That(sequence.Sample(new SimulationStep(21, 1f / 64, 21 / 64d)).AbilityPressed, Is.True);
+                Assert.That(shots, Is.EqualTo(1));
+                Assert.That(sequence.SampleProjected(new SimulationStep(21, 1f / 64, 21 / 64d)).AbilityPressed, Is.True);
                 Assert.That(_root.transform.position, Is.EqualTo(new Vector3(-2, 0, 3)));
                 Assert.That(box.transform.position, Is.EqualTo(new Vector3(0, .5f, 44.5f)));
+                Assert.That(box.GetComponent<Rigidbody>().position, Is.EqualTo(new Vector3(0, .5f, 44.5f)));
                 Assert.That(events, Does.Not.Contain("stage"));
                 Assert.That(events, Does.Not.Contain("qa_clock"));
                 Assert.That(events, Does.Not.Contain("qa_body_place"));
@@ -158,8 +175,16 @@ namespace Fracture.Tests.EditMode
                 pivot.transform.SetParent(_root.transform, false); pivot.transform.localPosition = Vector3.up * 1.68f;
                 target.transform.position = new Vector3(0, 1, 49); target.AddComponent<BoxCollider>();
                 sentinel.AddComponent<SentinelController>();
-                sentinel.GetComponent<Rigidbody>().position = new Vector3(-6, .08333397f, 47);
-                sentinel.transform.position = sentinel.GetComponent<Rigidbody>().position;
+                // El GameObject debe estar activo para escribir una pose física real. Solo se desactiva
+                // la navegación: en este EditMode sin NavMesh la observación autoritativa usa Rigidbody.
+                sentinel.GetComponent<UnityEngine.AI.NavMeshAgent>().enabled = false;
+                sentinel.SetActive(true);
+                var sentinelBody = sentinel.GetComponent<Rigidbody>();
+                sentinelBody.useGravity = false;
+                Vector3 safeSentinel = new Vector3(-6, .08333397f, 47);
+                sentinelBody.position = safeSentinel;
+                sentinel.transform.position = safeSentinel;
+                Assert.That(sentinelBody.position, Is.EqualTo(safeSentinel), "S2 tiene la pose física segura del replay.");
                 var events = new List<string>();
                 Type worldType = Type.GetType("Fracture.QA.EquivalenceWorld, Assembly-CSharp", true);
                 object world = Activator.CreateInstance(worldType, new object[] {
@@ -200,11 +225,14 @@ namespace Fracture.Tests.EditMode
                 var input = (PlayerInputFrame)sample.Invoke(runner, new object[] { interactStep });
                 Assert.That(input.InteractHeld, Is.True);
                 prepare.Invoke(world, new object[] { source, interactStep, true, null, true });
-                Vector3 safeSentinel = sentinel.GetComponent<Rigidbody>().position;
-                sentinel.GetComponent<Rigidbody>().position = source.Legs[source.Index].Feet + Vector3.forward * 2;
+                Vector3 closeSentinel = source.Legs[source.Index].Feet + Vector3.forward * 2;
+                sentinelBody.position = closeSentinel;
+                Assert.That(sentinelBody.position, Is.EqualTo(closeSentinel), "La amenaza debe existir en PhysX antes del consumo.");
                 worldType.GetMethod("PrepareConsumedInput").Invoke(world, new object[] { input, 0UL, source, true });
                 Assert.That(events, Does.Not.Contain("qa_teleport:B_entrada_desde_refugio"), "Revalidar S2 al consumir un input retrasado.");
-                sentinel.GetComponent<Rigidbody>().position = safeSentinel;
+                Assert.That(_root.transform.position, Is.EqualTo(new Vector3(-10.5f, 1, 40.5f)));
+                sentinelBody.position = safeSentinel;
+                Assert.That(sentinelBody.position, Is.EqualTo(safeSentinel));
                 ++interactTick;
                 prepare.Invoke(world, new object[] { source, new SimulationStep(interactTick, dt, interactTick / 64d), true, null, true });
                 worldType.GetMethod("PrepareConsumedInput").Invoke(world, new object[] { input, 0UL, source, true });
