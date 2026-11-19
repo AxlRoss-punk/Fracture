@@ -48,7 +48,7 @@ namespace Fracture.Networking.FusionAdapter
                 _nextSample = Time.unscaledTime + 1f;
                 foreach (PlayerRef player in runner.ActivePlayers)
                 {
-                    if (player == runner.LocalPlayer && runner.IsServer) continue; // el host no tiene RTT hacia sí mismo
+                    if (runner.IsServer ? player == runner.LocalPlayer : player != runner.LocalPlayer) continue; // host: los demás; cliente: solo su enlace con el host
                     double ms = runner.GetPlayerRtt(player) * 1000.0;
                     if (double.IsNaN(ms) || ms < 0) continue;
                     if (!_samples.TryGetValue(player, out Sample sample)) _samples[player] = sample = new Sample();
@@ -64,7 +64,7 @@ namespace Fracture.Networking.FusionAdapter
                 Sample s = pair.Value;
                 string line = (runner.IsServer ? "host" : "cliente") + " jugador " + pair.Key.PlayerId + " RTT " + s.Last.ToString("F0")
                     + " ms (mín " + s.Min.ToString("F0") + " · medio " + s.Mean.ToString("F0") + " · máx " + s.Max.ToString("F0")
-                    + " · " + s.Count + " muestras) · conexión " + runner.GetPlayerConnectionType(pair.Key);
+                    + " · " + s.Count + " muestras) · conexión " + (runner.IsServer ? runner.GetPlayerConnectionType(pair.Key) : runner.CurrentConnectionType);
                 Debug.Log("[Latencia] " + line);
                 text.Append(line).Append('\n');
             }

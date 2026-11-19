@@ -1,4 +1,4 @@
-param([Parameter(Mandatory = $true)][string]$Exe, [ValidateSet('host', 'client')][string]$Measured = 'host',
+﻿param([Parameter(Mandatory = $true)][string]$Exe, [ValidateSet('host', 'client')][string]$Measured = 'host',
     [Parameter(Mandatory = $true)][string]$Label, [string[]]$Extra = @(), [Parameter(Mandatory = $true)][string]$Out,
     [int]$Warmup = 30, [int]$Window = 60)
 # Uso: ./tools/Measure-NetFps.ps1 -Exe <Fracture.exe> -Measured host|client -Label <etiqueta> [-Extra @('-fracture-autowalk')] -Out <carpeta>
@@ -54,3 +54,4 @@ foreach ($f in 'host.log', 'client.log') {
     (Select-String "$Out\$f" -Pattern 'RTT' | Select-Object -Last 1).Line
 }
 if (-not $ok) { throw 'La ventana no empezó con 2/2: repetir' }
+if ((Get-Content -LiteralPath $summary -Raw) -notmatch '\bvalida=si\b') { throw 'Ventana FPS no valida: repetir' }

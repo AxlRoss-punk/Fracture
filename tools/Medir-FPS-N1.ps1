@@ -27,6 +27,7 @@ try {
     Start-Sleep 2
 } finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } }
 Copy-Item $summary $root
+if ((Get-Content -LiteralPath $summary -Raw) -notmatch '\bvalida=si\b') { throw 'Individual: ventana FPS no valida' }
 "== Individual"; Get-Content $summary
 "errores: " + (Select-String "$root\individual.log" -Pattern 'Exception|\[Error' | Measure-Object).Count
 if ($SoloIndividual) { return }

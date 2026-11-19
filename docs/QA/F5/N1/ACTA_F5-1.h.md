@@ -40,15 +40,15 @@ Ventana de 60 s tras 30 s de calentamiento, 1280×720, sin vsync. Las tres corri
 | Cliente 2P N1 | **870,3** | 65,5 | 15,27 ms | 3,03 ms | 0 | 0 | 710,9 |
 
 - Latencia, medida en el host: RTT medio 7 ms (máx. 33) en la corrida del host y 24 ms (máx. 31) en la del cliente, conexión Direct.
-- El log del cliente imprime `RTT 0 · conexión None`: su contador local no mide. Es solo instrumentación, sin efecto en el juego; se anota para revisarlo.
-- El tirón de ~0,5 s/s que se veía con el Editor abierto **no aparece** con el Editor cerrado (0 frames > 20 ms). Esto valida T12 de F5-1.g.
+- El log del cliente imprime `RTT 0 · conexión None`. Corrección tras la revisión de Codex (19-nov): el cliente **sí** mide su RTT, pero también añade una fila espuria para el jugador del host, y `GetPlayerConnectionType` solo es válido en el servidor. Es solo instrumentación, sin efecto en el juego (se corrige en `NetLatencyReport`).
+- El tirón de ~0,5 s/s que se veía con el Editor abierto **no aparece** con el Editor cerrado (0 frames > 20 ms). **Medición en reposo**: no activa la carga sintética T12b/T12c, así que no acredita T12 (revisión de Codex, 19-nov). F5-1.g vuelve a En pruebas hasta medir b/c bajo carga con el Editor cerrado.
 
 ## Conclusión
 - N1 se entiende sin guía y se completa en 1P y en 2P, sin bloqueos ni diferencias visibles entre laptops.
 - Los Centinelas se neutralizaron con el entorno, tanto por impacto de caja como con gravedad y caída al foso, como pide el diseño.
-- La reentrada de B queda cubierta por la prueba manual: es T8/T9 en N1, que hasta ahora figuraba SIN EVIDENCIA automática.
+- La reentrada de B con el estado actual queda cubierta por la prueba manual (U9). Es una **cobertura parcial** de T7/T8: faltan la salida del host, los estados concretos y el rechazo durante la victoria o el reinicio. T9 es el empuje simultáneo y no está cubierto (revisión de Codex, 19-nov). F5-1.f vuelve a En pruebas.
 - Observación: la duración en 1P (≈2,3 min) es corta. Se registra como dato para el balance de la campaña, no como defecto.
 - El banco del magnetismo pasa con teclado real (U11–U15).
-- FPS válidos en los 3 roles, por encima de las cifras del MVP.
+- FPS válidos en reposo en los 3 roles, por encima de las cifras del MVP (b/c bajo carga, pendientes).
 - No se reportaron defectos.
-- **Veredicto: F5-1.h APROBADA.** Queda abierta, sin bloquear, la FALLA de equivalencia Offline↔red de T1, que el usuario clasificó el 2026-11-19.
+- **Veredicto: F5-1.h APROBADA** (prueba manual del usuario; las pruebas automáticas pendientes de F5-1.f/g no la invalidan). Queda abierta, sin bloquear, la FALLA de equivalencia Offline↔red de T1, que el usuario clasificó el 2026-11-19.
