@@ -120,7 +120,7 @@ namespace Fracture.Tests.EditMode
                 var statics = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)
                     .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
                 Assert.That(statics.Any(c => c.name == "Muro_Cobertura"), Is.True);
-                Assert.That(box.center, Is.EqualTo(new Vector3(-1, .5f, 24)), "Usar la caja serializada, sin recolocarla.");
+                Assert.That(box.center, Is.EqualTo(new Vector3(-.25f, .5f, 24)), "Usar la caja serializada, sin recolocarla.");
                 var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
                 Assert.That(push && push.IsValid, Is.True);
                 float speed = Mathf.Min(push.Impulse / rb.mass, push.MaxSpeed);
@@ -132,7 +132,9 @@ namespace Fracture.Tests.EditMode
                 var obstacle = EquivalenceShotGeometry.ObservedBounds(s1.GetComponentInChildren<Collider>());
                 float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);
                 Assert.That(corridor, Is.EqualTo(.95f).Within(.001f));
-                Vector3 position = new Vector3(0, .083f, 26.7f);
+                // Primera muestra de liberación esperada (~27,03..27,09), no esperar
+                // artificialmente hasta que S1 ya esté al lado de la caja.
+                Vector3 position = new Vector3(0, .083f, 27.05f);
                 Vector3 velocity = Vector3.back * s1.Data.ChaseSpeed;
                 Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
                     box.center, feet, speed, corridor, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out var end, aim,
@@ -155,9 +157,8 @@ namespace Fracture.Tests.EditMode
                     Assert.That(aim, Is.EqualTo(box.center), "Puntería normal al centro, sin desplazar el punto de impacto.");
                     Vector3 launch = PushRules.ImpulseDirection(aim - eye);
                     Assert.That(launch.y, Is.Zero);
-                    Assert.That(launch.x, Is.GreaterThan(0));
-                    float crossing = -box.center.x / launch.x;
-                    Assert.That((box.center + launch * crossing).z, Is.InRange(25f, 27f));
+                    Assert.That(launch, Is.EqualTo(Vector3.forward), "El empuje normal debe seguir el carril al norte.");
+                    Assert.That(corridor - Mathf.Abs(box.center.x - position.x), Is.EqualTo(.70f).Within(.001f));
                     // Oráculo independiente: velocidades inicial/intermedias/mitad y retardo
                     // cuantizado. La separación queda 0,30 m dentro del radio 0,95, sin paredes.
                     foreach (float fraction in new[] { .5f, .625f, .75f, .875f, 1f })
@@ -217,6 +218,7 @@ namespace Fracture.Tests.EditMode
                 var rb = body.GetComponent<Rigidbody>();
                 var collider = body.GetComponentInChildren<BoxCollider>();
                 var box = EquivalenceShotGeometry.BoxBounds(collider);
+                Assert.That(box.center, Is.EqualTo(new Vector3(-.25f, .5f, 24)), "No recolocar la caja natural.");
                 var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
                 var data = AssetDatabase.LoadAssetAtPath<SentinelData>("Assets/_SO/AI/SentinelData_Default.asset");
                 Vector3 feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
@@ -234,9 +236,11 @@ namespace Fracture.Tests.EditMode
                 Assert.That(service.Simulate(request, eye, aim.normalized, new SimulationStep(1, dt, 0)).Accepted, Is.True);
                 Assert.That(rb.linearVelocity.magnitude, Is.EqualTo(Mathf.Min(push.Impulse / rb.mass, push.MaxSpeed)).Within(.001f));
                 Assert.That(Vector3.Distance(rb.linearVelocity.normalized, PushRules.ImpulseDirection(aim)), Is.LessThan(.001f));
+                Assert.That(rb.linearVelocity.normalized, Is.EqualTo(Vector3.forward));
                 // S1 observado en x=0; solo se calcula su posición, no se modifica su IA/collider.
                 // La caja sí conserva suelo, fricción, masa y colliders serializados en PhysX.
-                Vector3 sentinel = new Vector3(0, .083f, 26.7f) + Vector3.back * (data.ChaseSpeed * .3f);
+                float shotDelay = (float)(System.Math.Ceiling((.3 - 1e-7) / dt) * dt);
+                Vector3 sentinel = new Vector3(0, .083f, 27.05f) + Vector3.back * (data.ChaseSpeed * shotDelay);
                 bool contact = false;
                 for (float time = dt; time <= EquivalenceContinuousRoute.ImpactFlightLimit; time += dt)
                 {

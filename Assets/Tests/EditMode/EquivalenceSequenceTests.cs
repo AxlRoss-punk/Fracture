@@ -256,8 +256,8 @@ namespace Fracture.Tests.EditMode
         {
             var position = new Vector3(0, .08f, 28.12f);
             Assert.That(Impact(position, Vector3.back, box: new Vector3(2, .5f, 24)), Is.False);
-            Assert.That(Impact(position, Vector3.back, box: new Vector3(-1, .5f, 24), feet: new Vector3(-1.5f, 0, 23)), Is.False,
-                "El montaje de fix6 no garantiza intercepción ni una pose fuera del cono.");
+            Assert.That(Impact(position, Vector3.back, box: new Vector3(-.25f, .5f, 24), feet: new Vector3(-1.5f, 0, 23)), Is.False,
+                "La pose natural nueva tampoco sustituye el montaje lateral de -Teleport.");
             Assert.That(Impact(position, Vector3.back, feet: new Vector3(-1.5f, 0, 23)), Is.False);
             Assert.That(Impact(position, Vector3.back, refuge: new Vector3(-1.5f, 0, 23)), Is.False);
             Assert.That(Impact(position, Vector3.forward), Is.False);
