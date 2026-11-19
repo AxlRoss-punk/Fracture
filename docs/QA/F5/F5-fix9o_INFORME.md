@@ -145,3 +145,5 @@ SHA-256 de `tools/EquivCsv.cs` intacto:
 
 No hay conexiones nuevas que realizar en escenas/prefabs. El probe sigue naciendo únicamente
 con argumentos QA. Cierre causal de las pausas y aceptación del juego pendientes de Claude/QA.
+
+> Nota de revisión (Codex, 2026-11-19): los stamps de Mono restan un origen propio de cada proceso; calibrarlos antes de restar tiempos entre procesos.
