@@ -11,6 +11,7 @@ namespace Fracture.Tests.EditMode
         [TestCase("downed_cause"), TestCase("recovered"), TestCase("objective_confirmed"), TestCase("victory_confirmed")]
         [TestCase("stage_wait"), TestCase("checkpoint"), TestCase("respawn_checkpoint")]
         [TestCase("stage"), TestCase("qa_clock"), TestCase("gravity_confirmed"), TestCase("downed_confirmed"), TestCase("restart_confirmed")]
+        [TestCase("route_wait"), TestCase("route_window"), TestCase("route_departure")]
         public void AuthorityEventsRoundTripWithTheirOriginalSourceTick(string name)
         {
             Assert.That(QaObservationMessage.IsAuthorityEvent(name), Is.True);

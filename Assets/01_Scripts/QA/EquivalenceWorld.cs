@@ -26,6 +26,7 @@ namespace Fracture.QA
         public NetworkRunner Runner => Avatar ? Avatar.Runner : null;
         public string Role => !Avatar ? "Offline" : Runner.IsServer ? "Host" : "Cliente";
         public bool Authority => !Avatar || Runner.IsServer;
+        public bool Completed => Avatar ? (bool)NetMissionState.Current.Completed : Director.Snapshot.IsCompleted;
         public Transform Player => Avatar ? Avatar.transform : Input.transform;
         public ulong LocalId => Avatar ? (ulong)Avatar.Object.InputAuthority.PlayerId : Offline.Life.Snapshot.Player.Value;
         public MissionDirector Director;
@@ -36,6 +37,7 @@ namespace Fracture.QA
         private readonly Dictionary<ulong, PlayerLife> _lives = new Dictionary<ulong, PlayerLife>();
         private readonly Dictionary<ulong, AbilityKind> _kinds = new Dictionary<ulong, AbilityKind>();
         private readonly Dictionary<int, int> _legs = new Dictionary<int, int>();
+        private readonly Dictionary<int, EquivalenceContinuousRoute> _routes = new Dictionary<int, EquivalenceContinuousRoute>();
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
         private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
         private readonly HashSet<int> _impactShots = new HashSet<int>();
@@ -320,6 +322,11 @@ namespace Fracture.QA
                         "logical_t=" + EquivalenceCsv.N(source.Time) + ";elapsed_s=" + EquivalenceCsv.N(source.ElapsedTime)
                         + ";source_dt=" + EquivalenceCsv.N(step.DeltaTime) + ";source_tick=" + step.Tick);
             }
+            if (!teleport && source.Continuous)
+            {
+                PrepareContinuous(source, step, leg, player, actorKey, remote ? "peer" : "local");
+                return;
+            }
             if (place && teleport && Authority && leg.Name == "C2_impacto" && leg.Fire && _impactBoxes.Add(actorKey))
             {
                 var box = _targets[leg.Target];
@@ -471,6 +478,104 @@ namespace Fracture.QA
                 source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
                 source.Pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
             }
+        }
+
+        private void PrepareContinuous(EquivalenceInputSequence source, in SimulationStep step,
+            EquivalenceSequence.Leg leg, Transform player, int actorKey, string actor)
+        {
+            if (source.Failure != null) { source.Move = Vector2.zero; return; }
+            if (!_routes.TryGetValue(actorKey, out var route))
+                _routes[actorKey] = route = new EquivalenceContinuousRoute();
+            Vector3 feet = Feet(player);
+            if (leg.Name == "C2_impacto" && !source.Departed)
+            {
+                ObserveSentinel(_targets["S1"], out var position, out var forward);
+                string departure = source.ObserveDeparture(step,
+                    EquivalenceContinuousRoute.DepartureWindow(position, forward, ContinuousState("S1")));
+                if (departure != null)
+                    _emit("route_departure", actor, leg.Name, departure, position,
+                        "wait_s=" + EquivalenceCsv.N(source.WaitElapsed) + ";logical_t=" + EquivalenceCsv.N(source.Time)
+                        + ";source_tick=" + step.Tick);
+                if (!source.Departed) { source.Move = Vector2.zero; return; }
+            }
+            bool arrived = route.Observe(source.Index, leg.Name, feet, step);
+            bool prerequisite = leg.Name != "rodeo_Z2" || ContinuousState("S1") == SentinelState.Neutralized;
+            prerequisite &= (leg.Name != "rodeo_Z3" && leg.Name != "B") || ContinuousState("S2") == SentinelState.Neutralized;
+            prerequisite &= leg.Name != "CP1" || (Avatar ? (bool)NetMissionState.Current.FirstActivated : Director.Snapshot.First.IsActivated);
+            prerequisite &= leg.Name != "salida" || (Avatar ? (bool)NetMissionState.Current.SecondActivated : Director.Snapshot.Second.IsActivated);
+            bool completed = Completed;
+            string transition = source.ObserveArrival(step, completed || (arrived && prerequisite));
+            if (transition != null)
+                _emit("route_wait", actor, leg.Name, transition, feet,
+                    "waypoint=" + route.Waypoint + ";destination=" + Vector(route.Destination)
+                    + ";prerequisite=" + (prerequisite ? "1" : "0") + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
+                    + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
+            if (source.Failure != null) return;
+            if (!source.Navigating && (leg.Name == "C2_impacto" || leg.Name == "C3" || leg.Target == "B"))
+            {
+                bool ready = leg.Target == "B" ? ContinuousState("S2") == SentinelState.Neutralized
+                    : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay);
+                transition = leg.Name == "C3" ? source.ObserveRouteWindow(step, ready, 21)
+                    : source.ObserveSentinelWindow(step, ready, leg.Target == "B" ? 21 : EquivalenceSequence.SentinelWaitLimit);
+                if (transition != null)
+                {
+                    _emit(leg.Name == "C3" ? "route_window" : Authority ? "stage_wait" : "stage_wait_snapshot",
+                        actor, leg.Name, transition, feet, "wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
+                    if (transition == "timeout") source.Fail("timeout_tiro_continuo:" + leg.Name);
+                }
+            }
+            // Durante la llegada se permite caminar, pero Sample suprime acciones. Tras llegar,
+            // el movimiento local se expresa respecto a la orientación de apuntado, sin dejar deriva.
+            Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            Vector3 direction = route.Destination - feet; direction.y = 0;
+            bool walking = source.Navigating && prerequisite && !completed;
+            if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
+                direction = target.GetComponentInChildren<Collider>().bounds.center - eye;
+            if (direction.sqrMagnitude > .0001f)
+            {
+                source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+                source.Pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
+            }
+            source.Move = walking ? EquivalenceContinuousRoute.Steering(feet, route.Destination) : Vector2.zero;
+        }
+
+        private SentinelState ContinuousState(string id)
+        {
+            var target = _targets[id];
+            var net = target.GetComponent<NetSentinel>();
+            return Authority || !net ? target.GetComponent<SentinelController>().State : (SentinelState)net.State;
+        }
+
+        private bool ContinuousImpactReady(EquivalenceSequence.Leg leg, Vector3 feet, Transform player, float lead)
+        {
+            Transform threat = _targets[leg.Name == "C3" ? "S2" : "S1"];
+            var sentinel = threat.GetComponent<SentinelController>();
+            ObserveSentinel(threat, out var position, out var forward);
+            SentinelState state = ContinuousState(leg.Name == "C3" ? "S2" : "S1");
+            // La aproximación se hace con S1 alejándose; el disparo espera su persecución
+            // hacia la caja. No predecir una curva de patrulla como si fuera una recta.
+            if (leg.Name == "C2_impacto" && state != SentinelState.Chase) return false;
+            // S2 se cruza al sur de su circuito; el jugador espera detrás de la pared/puerta.
+            if (leg.Name == "C3" && (state != SentinelState.Patrol || position.z < 46.7f || position.z > 47.3f
+                || Math.Abs(forward.x) < .9f)) return false;
+            var target = _targets[leg.Target];
+            var box = target.GetComponentInChildren<Collider>().bounds;
+            var body = target.GetComponent<Rigidbody>();
+            var obstacle = threat.GetComponentInChildren<Collider>().bounds;
+            if (!_push || !_push.IsValid || body.linearVelocity.sqrMagnitude > .01f
+                || box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) return false;
+            var agent = threat.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            Vector3 velocity = Authority && agent && agent.isActiveAndEnabled && agent.isOnNavMesh
+                ? agent.velocity : forward * (state == SentinelState.Chase ? sentinel.Data.ChaseSpeed : sentinel.Data.PatrolSpeed);
+            float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);
+            Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            Vector3 direction = box.center - eye;
+            // El raycast normal debe encontrar la caja primero: no ignorar muros para liberar el tiro.
+            if (!UnityEngine.Physics.Raycast(eye, direction.normalized, out var hit, _push.Range, ~0, QueryTriggerInteraction.Ignore)
+                || hit.collider.GetComponentInParent<ManipulableBody>() != target.GetComponent<ManipulableBody>()) return false;
+            return EquivalenceContinuousRoute.Intercepts(position, velocity, state, box.center, feet,
+                Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed), corridor, lead);
         }
 
         private void PlacePlayer(NetPlayer remote, Vector3 feet, string stage)

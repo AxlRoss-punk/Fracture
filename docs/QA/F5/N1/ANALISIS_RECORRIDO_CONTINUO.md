@@ -1,0 +1,99 @@
+# F5-fix9: T1 continuo de N1
+
+Estado: **En revisión — No verificado en Unity**. Base: `22e9129c0af9c1f10559efc0fc172e4e7e9ccb45`, rama `codex/F5-fix9-continuo`. No se ejecutó el Editor, una build ni una partida nueva. No hay commit.
+
+## Evidencia leída
+
+`D:/RV/Fracture/QA_Salida/N1/fix7-T1-cont-r1/`: CSV de Offline, Host y Cliente, `comparacion.csv`, `errores.csv`, logs; resumen hermano `fix7-T1-cont-r1.txt`. Es evidencia de **fix7**, anterior a fix8 y a este cambio. Sus tres logs registran cero errores/abortos; el comparador registra 41 PASA, 15 FALLA, 4 CONOCIDA y 36 SIN EVIDENCIA.
+
+Se filtraron eventos sin `input_*`, `qa_clock` ni `frame`; para pies se leyó el CSV en streaming con `tools/EquivCsv.cs`. No se modificó esa evidencia. En esta corrida el Host opera T1 y el Cliente observa: todavía no prueba al Cliente como operador.
+
+## Causas
+
+1. **El impacto usaba una condición imposible sin preparación.** `C2_impacto` exigía `ImpactGeometry`: caja en `(-1,8; 0,5; 26,75)`, operador en `(-6; 0; 26,75)`, tiro lateral y S1 de regreso por x=0. Solo la rama `teleport` coloca la caja allí. En el continuo la caja sigue en `(-1; 0,5; 24)` y `geometry_ready=0` durante los 16 s. Al bloquear la etapa también se suprimía el movimiento, antes de alcanzar el punto de tiro. Al agotar la ventana se seguía con la siguiente etapa.
+2. **Los destinos eran poses de microcaso, no una ruta por puertas.** El avance recto hacia B atraviesa paredes; de A a CP1 se intenta subir diagonalmente un bloque de 1 m. No se resolvían ni llegada ni esquinas. La etapa termina por reloj aunque el operador siga lejos. El salto de CP1 ocurre a los 0,4 s, todavía lejos del frente del bloque, y no garantiza llegar a su altura al cruzarlo.
+3. **El paso Z1→Z2 se buscaba en su borde.** `Z1Z2_A` termina en x=-11 y `Z1Z2_B` empieza en x=-8,5; el hueco tiene 2,5 m. El destino antiguo x=-8,5 coincide con la pared. La mayor cápsula de red agrava ese recorrido marginal: al comenzar el impacto, Host está en z=17,120 frente a Offline z=22,072. Esto no demuestra por sí solo un hueco impasable para red.
+4. **C3 se dispara antes de llegar a la pose que despeja el muro.** El tiro produce `Blocked / entity:0`. El operador sigue al sur de `Refugio_CP1`, cerca de z=38,4–38,6, en lugar de sobre el bloque a y=1. La caja lógica C3 está en `(0; 0,5; 44,5)`.
+
+Identidades: el guion llama **C2** a `Caja_03`, **catálogo C3**, la caja destinada a golpear S1. La caja lógica **C3** es `Caja_01`, **catálogo C1**, situada en la puerta de Z3. Los eventos conservan catálogo y `logical_target`/`impactor_logical`; no se renombra la escena.
+
+## Guion continuo nuevo
+
+Solo se selecciona para **T1 sin `-Teleport`**. Los diez planes anteriores y sus duraciones nominales siguen disponibles para `-Teleport`; T1 conserva 51 s nominales. Los demás guiones continuos quedan fuera de este arreglo.
+
+| Tramo | Ruta o acción |
+|---|---|
+| C1 | Caminar a `(0;0;9)` y empujar normalmente. |
+| Rodeo Z1 | `(-8,25;0;9)` → `(-8,25;0;15)` → `(-9,75;0;16)`: centrar ambas puertas. |
+| Z2 | `(-9,75;0;19)`, detrás de Pantalla_Z2. Sus cuatro segundos nominales se pasan aquí, protegido. |
+| Aproximación al impacto | Esperar hasta que S1 patrulle hacia el norte por x≈4, z=28..29. Rodear el extremo sur de la pantalla por `(-1,5;0;19)` → `(-1,5;0;20)`. |
+| Impacto de Caja_03 en S1 | Apuntar a la caja real `(-1;0,5;24)`. Esperar una intercepción durante la persecución normal de S1; empujar la caja, nunca aplicar la habilidad directamente al Centinela. La línea de lanzamiento pasa al oeste de Muro_Cobertura. |
+| Rodeo Z2 y A | Tras observar S1 neutralizado: volver por z=19 hacia x=-9,75, subir hasta z=34 y aproximarse a A desde `(-6;0;34)`. |
+| CP1 | Rodear el pedestal de A por `(-7,5;0;34)` → `(-7,5;0;36,5)` → `(0;0;36,5)` → `(0;0;41)`. El volumen de checkpoint cruza el nivel; no hace falta subir al refugio. No se emite el salto antiguo. |
+| C3 y S2 | Desde `(0;0;41)`, esperar el cruce de S2 por el sur, z≈47. Empujar la caja de la puerta hacia él y observar su neutralización antes de cruzar. Se usa una acción ambiental normal adicional para que la aproximación larga a B no dependa de una visita instantánea desde CP1. |
+| B | `(0;0;46)` → `(-2;0;46)` → `(-2;0;50,8)` → `(0;0;50,8)`. Rodear pedestal y caja desplazada; apuntar a B y mantener E. |
+| Salida | Exigir B activado y caminar hacia `(0;0;54,8)`. Si el trigger confirma victoria antes del destino exacto, aceptar esa llegada: el juego ya bloquea la entrada. |
+
+Cada llegada exige todos sus waypoints, distancia horizontal ≤0,08 m, diferencia de altura ≤0,18 m y 0,25 s dentro de ese margen. La entrada reduce su magnitud al acercarse. Estos son umbrales de **conducción del guion**, no tolerancias del comparador.
+
+Se pausa únicamente el reloj nominal del guion mientras se navega o espera, manteniendo el tiempo transcurrido y la simulación. Durante la navegación solo se permite movimiento; el apuntado al objetivo y los flancos de acción empiezan después de llegar. Cada etapa tiene un máximo de 12 s de navegación; la salida del refugio y el tiro de S1 conservan límites separados de 16 s; S2 tiene 21 s. Un timeout aborta con motivo concreto. No se continúan acciones después de fallar una llegada.
+
+La intercepción usa pose, velocidad observada, tamaño y masa reales; comprueba dos velocidades de cruce y un raycast que debe encontrar primero la caja dentro del alcance normal. La aproximación espera que S1 se aleje; el tiro posterior admite su persecución natural y evita extrapolar un giro de patrulla. Esto es una guarda del guion, **no una garantía de PhysX**: fricción, NavMesh, detección, colisión y causa deben observarse en build.
+
+El cliente operador calcula su propia entrada con sus snapshots. El Host consume esa entrada y registra sus resultados autoritativos; no ejecuta un segundo reloj de navegación del cliente. Los observadores reciben `route_wait`, `route_departure` y `route_window` del Host cuando este opera. El observador Quieto dispone del presupuesto máximo y puede cerrar ocho segundos después de observar victoria, conservando al menos la duración nominal declarada.
+
+No se escriben poses, velocidades ni fuerzas en esta rama; no se recolocan cajas, no se alteran cápsulas, IA, cooldowns ni gravedad. Los impulsos pasan por la entrada y los servicios de juego existentes. `PrepareConsumedShot` mantiene su guarda `teleport`; el código de colocación anterior queda tras la bifurcación continua.
+
+## `pose_pies`: no atribuir el fallo completo a D-041.5
+
+Últimas poses reales del operador en la evidencia fix7:
+
+| Observación | X | Y de pies | Z |
+|---|---:|---:|---:|
+| Offline local | -8,647983 | 0,050000 | 38,636002 |
+| Host local | -9,060401 | 0,080000 | 38,438614 |
+| Cliente, réplica del Host | -9,060547 | 0,080078 | 38,438477 |
+
+Offline→Host difiere ≈0,4124 m en X y ≈0,1974 m en Z. Ambos superan 0,1 m. La diferencia de Y ≈0,03 m sí cabe en los 0,05 m ordinarios. Host→Cliente coincide dentro de los márgenes, como informa el comparador.
+
+La diferencia heredada de cápsulas (Offline 1,8/0,35 frente a red 2/0,5) está reconocida por D-041.5 y afecta contactos, pero **no justifica clasificar este `pose_pies` como CONOCIDA**. El comparador limita la excepción conocida a Y; X/Z siguen fallando correctamente. Tampoco equivale altura del centro de avatar a altura real de pies: `Feet` calcula el extremo inferior del CharacterController. Se conserva fix8 y no se amplían tolerancias ni se cambia `tools/EquivCsv.cs` o `tools/Compare-Equiv.ps1`.
+
+El comparador temporal existente normaliza las esperas antiguas `stage_wait`, no las nuevas llegadas ni la aproximación. Los tiempos reales de un recorrido que espera a la IA pueden seguir dando FALLA entre Offline y red. Este arreglo no declara equivalencia temporal ni cambia esa clasificación para ocultarla: hay que conservar y revisar los CSV de la nueva build junto con hitos, poses y causas.
+
+## Geometría del nivel y propuesta para Claude
+
+Lectura del YAML actual: `Pantalla_Z2` ocupa x=-7,3..-6,7 y z=20,5..33; `Muro_Cobertura`, x=-1..5 y z=21,7..22,3; `Refugio_CP1`, x=-12..-7, z=39..42, techo y=1. La pared de transición en z=38 ofrece el portal central x=-2..2; la puerta central de Z3 en z=44,5 mide 1,6 m entre x=-0,8 y 0,8. La nueva ruta usa pasos de 2,5 m, 4 m y 1,6 m para una cápsula de diámetro 1 m.
+
+**No se ha confirmado un defecto de escena que impida completar N1 con la cápsula de red.** El barrido geométrico conservador del YAML no encuentra paredes en la ruta propuesta, pero no sustituye al controlador real. La plataforma CP1 es un obstáculo para la aproximación antigua, no un escalón de acceso obligatorio al checkpoint.
+
+Propuesta, sin aplicar cambios: Claude debe ejecutar los barridos EditMode y el recorrido en ambos tamaños. Si se desea exigir acceso a la parte superior de `Refugio_CP1`, probar por separado un salto iniciado a distancia apropiada del borde; si ese acceso no es viable con ambas cápsulas y debe ser obligatorio, proponer escalones/rampa en escena. Si algún portal falla en la prueba real, registrar collider, punto de contacto y tamaño antes de proponer su ampliación. No unificar cápsulas ni parámetros de juego sin la decisión propia que exige D-041.5.
+
+Referencia consultada: [Character Controller, Unity 6000.5](https://docs.unity.com/en-us/engine/6000.5/manual/physics-section/physics-overview/character-control-section/class-character-controller). Se leyeron `using-unity/SKILL.md` y `references/fix-3d-physics-collisions/fix-3d-physics-collisions.md`; se respeta la prohibición del proyecto de abrir/operar el Editor.
+
+## Validación realizada y pendiente
+
+- **83/83 casos NUnit ejecutados fuera del Editor**, con .NET 10 y `UnityEngine.CoreModule.dll`/NUnit reales de Unity 6000.5.6f1. Incluye los casos existentes de secuencia y mensajes, 12 casos de lógica continua y los tres nuevos casos del relé. Prueba pausas encadenadas, timeout, llegada por altura/distancia, estabilidad, flanco único, presupuesto de navegación y barrido matemático de la caja antes de captura a 50 y 64 Hz. No se ejecutan MonoBehaviours, NavMesh ni PhysX.
+- **1.144 comprobaciones de segmentos contra AABB del YAML: 0 bloqueos**, con radio conservador 0,43/0,58 m. Incluye transformaciones de padres; excluye cajas dinámicas y compuerta prevista abierta tras A+B. Es análisis estático, no evidencia de juego.
+- **176/176 comprobaciones sintéticas** de `tools/Test-Compare-Equiv.ps1`; comparador sin modificaciones.
+- Compilación C# externa de todos los contratos, arnés y pruebas de secuencia/recorrido: **0 errores** con referencias reales de Unity/Fusion y assemblies del proyecto. Hay avisos de APIs de búsqueda obsoletas ya usadas por el arnés. No es compilación del Editor, weaving ni build.
+- `git diff --check` sin errores.
+
+Los arneses temporales de esas comprobaciones están en `Temp/F5-fix9-verify/`, ignorado por Git; los tests entregables están en `Assets/Tests/EditMode/`.
+
+**Pendiente de Claude/QA:** importar los dos `.cs` nuevos y versionar sus `.meta`; ejecutar EditMode (incluidos los cuatro nuevos casos de escena: dos barridos de cápsula y dos rayos a cajas sin recolocarlas), compilar y correr:
+
+```powershell
+# Nueva carpeta por corrida; usar una build que incluya fix9. Comandos no ejecutados aquí.
+./tools/Run-N1Qa.ps1 -Build <build-fix9.exe> -Scenario T1 -OutputDirectory <salida-cont-host> -TimeoutSeconds 360
+./tools/Run-N1Qa.ps1 -Build <build-fix9.exe> -Scenario T1 -HostScenario Quieto -ClientScenario T1 -OutputDirectory <salida-cont-cliente> -TimeoutSeconds 360
+# Regresión de los diez guiones, cada uno con carpeta nueva:
+./tools/Run-N1Qa.ps1 -Build <build-fix9.exe> -Scenario T1 -OutputDirectory <salida-teleport-T1> -Teleport
+```
+
+Exigir A, `neutralized_cause/S1/Impact` con `impactor_logical=C2` (catálogo C3), los tres empujes aceptados, B y victoria; ninguna fila `qa_teleport`/`qa_body_place`, ningún timeout/abort, cero errores. El modo nuevo también espera impacto en S2 con la caja de Z3. Repetir T1 con Host y Cliente operadores y revisar poses finales sin modificar márgenes. Ejecutar además los otros nueve escenarios con `-Teleport` para demostrar que no se rompe su resultado previo. No hace falta conectar componentes nuevos en escenas o prefabs.
+
+## Archivos entregados
+
+- Nuevos: `Assets/01_Scripts/Contracts/EquivalenceContinuousRoute.cs`, `Assets/Tests/EditMode/EquivalenceContinuousRouteTests.cs` y este análisis.
+- Modificados: `Assets/01_Scripts/Contracts/EquivalenceSequence.cs`, `Assets/01_Scripts/Contracts/QaObservationMessage.cs`, `Assets/01_Scripts/QA/EquivalenceRunner.cs`, `Assets/01_Scripts/QA/EquivalenceWorld.cs`, `Assets/Tests/EditMode/EquivalenceRouteSceneTests.cs`, `Assets/Tests/EditMode/QaObservationMessageTests.cs`.
+- Sin editar: escena, assets, prefabs, metadatos, configuración, comparador, registros de avance y `Builds/`.

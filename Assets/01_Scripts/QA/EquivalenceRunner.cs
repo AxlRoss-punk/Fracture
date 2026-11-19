@@ -30,6 +30,7 @@ namespace Fracture.QA
             = new SortedDictionary<int, (QaObservationMessage, ulong)>();
         private int _nextAuthoritySequence = 1;
         private float _nextBind, _lastFlush, _started, _bindStarted;
+        private double _victoryObservedAt = double.NaN;
         private readonly Dictionary<ulong, bool> _retry = new Dictionary<ulong, bool>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -45,7 +46,8 @@ namespace Fracture.QA
         private void Initialize(EquivalenceArguments config)
         {
             _config = config; _source = new EquivalenceInputSequence(config.Scenario,
-                EquivalenceSequence.Duration(config.PeerScenario) + EquivalenceSequence.WaitBudget(config.PeerScenario) + 1);
+                EquivalenceSequence.Duration(config.PeerScenario) + EquivalenceSequence.WaitBudget(config.PeerScenario) + 1
+                + ContinuousBudget(config.PeerScenario), continuous: !config.Teleport);
             _step = new SimulationStep(0, Time.fixedDeltaTime, 0);
             _started = Time.realtimeSinceStartup;
             _bindStarted = _started;
@@ -53,6 +55,9 @@ namespace Fracture.QA
             SceneManager.sceneLoaded += SceneLoaded;
             Application.logMessageReceived += Log;
         }
+
+        private double ContinuousBudget(string scenario) => !_config.Teleport && scenario == "T1"
+            ? EquivalenceContinuousRoute.ExtraBudget : 0;
 
         private void SceneLoaded(Scene scene, LoadSceneMode mode)
         {
@@ -80,7 +85,8 @@ namespace Fracture.QA
             if (Time.unscaledTime - _lastFlush >= 1) { _csv.Flush(); _lastFlush = Time.unscaledTime; }
             // Watchdog de pared separado del reloj de simulación: un runner sin ticks no bloquea el proceso QA.
             if (Time.realtimeSinceStartup - _started > EquivalenceSequence.Duration(_config.Scenario)
-                + EquivalenceSequence.WaitBudget(_config.Scenario == "Quieto" ? _config.PeerScenario : _config.Scenario) + 180)
+                + EquivalenceSequence.WaitBudget(_config.Scenario == "Quieto" ? _config.PeerScenario : _config.Scenario)
+                + ContinuousBudget(_config.Scenario == "Quieto" ? _config.PeerScenario : _config.Scenario) + 180)
                 Stop(false, "timeout_simulacion");
         }
 
@@ -146,7 +152,9 @@ namespace Fracture.QA
             _step = step;
             _world.RefreshServices();
             _world.Prepare(_source, step, _config.Teleport);
-            if (_world.Runner && _world.Runner.IsServer && _peer != null)
+            // En continuo el cliente navega con su propia entrada y sus snapshots. El host observa
+            // la entrada consumida y sus resultados; no inventa otro reloj de navegación para él.
+            if (_world.Runner && _world.Runner.IsServer && _peer != null && !_peer.Continuous)
                 foreach (var player in NetPlayer.All)
                     if (player && player.Object && player.Object.IsValid && player.Runner == _world.Runner && !player.HasInputAuthority)
                         _world.Prepare(_peer, step, _config.Teleport, player);
@@ -161,7 +169,7 @@ namespace Fracture.QA
             // El reloj remoto empieza al recibir su primera entrada, no al cargar el host.
             if (actor == "peer" && _peer == null)
             {
-                _peer = new EquivalenceInputSequence(_config.PeerScenario);
+                _peer = new EquivalenceInputSequence(_config.PeerScenario, continuous: !_config.Teleport);
                 _peer.Clock(step);
                 Emit("peer_epoch", "peer", "", "1", Vector3.zero, _config.PeerScenario);
             }
@@ -182,6 +190,7 @@ namespace Fracture.QA
             try
             {
                 _source.Clock(step);
+                if (_source.Failure != null) { Stop(false, _source.Failure); return; }
                 // R retira los NetworkObjects antes de este callback. Cambiar de época antes
                 // de capturar evita leer propiedades tejidas de Centinelas ya despawned.
                 if (_world.Avatar && NetMissionState.Current
@@ -199,6 +208,15 @@ namespace Fracture.QA
                 _world.FinishConsumedShots();
                 // El mundo antiguo puede desaparecer en este paso al procesar R Offline.
                 if (_world.Player && (_world.Avatar || _world.Director)) _world.Capture();
+                // El observador cubre el peor presupuesto, pero cierra tras la victoria real
+                // y el margen de relé; no obliga al lanzador a esperar todos los timeouts posibles.
+                if (!_config.Teleport && _config.Scenario == "Quieto" && _config.PeerScenario == "T1" && _world.Completed)
+                {
+                    if (double.IsNaN(_victoryObservedAt)) _victoryObservedAt = step.Time;
+                    if (step.Time - _victoryObservedAt >= 8
+                        && _source.ElapsedTime >= EquivalenceSequence.Duration(_config.PeerScenario) + 1)
+                    { Stop(true, "observador_tras_victoria_confirmada"); return; }
+                }
                 if (_source.Finished) Stop(true, "fin_guion;los_hitos_se_validan_en_comparador");
             }
             catch (Exception error) { Stop(false, "capture: " + error.GetType().Name + ": " + error.Message); }
