@@ -125,7 +125,7 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void NaturalCrateInterceptAcceptsChaseButRejectsMissWrongDirectionAndInvalidData()
         {
-            var box = new Vector3(-1, .5f, 24);
+            var box = new Vector3(-.25f, .5f, 24);
             var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
             var sentinel = new Vector3(0, .08f, 27.5f);
             var velocity = new Vector3(-.5f, 0, -3.75f);
@@ -144,13 +144,13 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void S1RejectsEarlyFix9ShotAndWaitsForShortFlightBeforeCrateLosesMomentum()
         {
-            var box = new Vector3(-1, .5f, 24);
+            var box = new Vector3(-.25f, .5f, 24);
             var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
             var velocity = new Vector3(-.5f, 0, -3.75f);
             var early = new Vector3(0, .083f, 31.06f);
             Assert.That(EquivalenceContinuousRoute.Intercepts(early, velocity, SentinelState.Chase,
-                box, new Vector3(-1.05f, 0, 22.9f), 8, .95f, .3f), Is.True,
-                "El predicado y pose de fix9 aceptaban este tiro demasiado largo.");
+                box, feet, 8, .95f, .3f), Is.True,
+                "Sin límite de vuelo aún se aceptaría un tiro demasiado largo.");
             Assert.That(EquivalenceContinuousRoute.Intercepts(early, velocity, SentinelState.Chase,
                 box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit), Is.False);
             Assert.That(EquivalenceContinuousRoute.Intercepts(new Vector3(0, .083f, 26.7f), velocity,
@@ -162,7 +162,7 @@ namespace Fracture.Tests.EditMode
         public void ShortFlightWindowUsesObservedLaneOrChaseTowardOperatorAndFiresBeforeCapture(float dt, bool diagonal)
         {
             Vector3 feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
-            Vector3 box = new Vector3(-1, .5f, 24);
+            Vector3 box = new Vector3(-.25f, .5f, 24);
             Vector3 position = new Vector3(0, 0, 31.01f);
             Vector3 velocity = diagonal ? (feet - position).normalized * 3.8f : Vector3.back * 3.8f;
             double waited = 0;
@@ -201,19 +201,19 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
-        public void Fix9bStraightLaunchMissesObservedLaneAndSouthwestLaunchCrossesItWithMargin()
+        public void MovedCrateStraightLaunchOverlapsObservedLaneAndOldSouthwestPoseIsOblique()
         {
-            Vector3 box = new Vector3(-1, .5f, 24);
+            Vector3 box = new Vector3(-.25f, .5f, 24);
             var feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
             Vector3 position = new Vector3(0, .083f, 26.7f), velocity = Vector3.back * 3.8f;
-            Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
-                box, new Vector3(-1.088f, 0, 22.897f), 8, .95f, .3f, .25f, out _,
-                box + Vector3.left * .4f, .3f), Is.False);
+            Vector3 oldDirection = box - new Vector3(-1.7f, 0, 22.7f); oldDirection.y = 0;
+            Assert.That(oldDirection.normalized.x, Is.GreaterThan(.7f),
+                "La pose de fix9c produce un empuje muy oblicuo; intercepción ideal no prueba momento en PhysX.");
             Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
                 box, feet, 8, .95f, .3f, .25f, out _, contactMargin: .3f), Is.True);
-            Vector3 direction = box - feet;
-            float crossingZ = box.z - box.x * direction.z / direction.x;
-            Assert.That(crossingZ, Is.InRange(25f, 27f));
+            Vector3 direction = box - feet; direction.y = 0;
+            Assert.That(direction.normalized, Is.EqualTo(Vector3.forward));
+            Assert.That(.95f - Mathf.Abs(box.x - position.x), Is.EqualTo(.70f).Within(.001f));
             Assert.That(EquivalenceContinuousRoute.TryIntercept(position, velocity, SentinelState.Chase,
                 box, feet, 8, .95f, .3f, EquivalenceContinuousRoute.ImpactFlightLimit, out _,
                 Vector3.one * float.NaN), Is.False);
@@ -223,25 +223,26 @@ namespace Fracture.Tests.EditMode
         public void ObservedLaneStillHasWindowAcrossExistingArrivalError(float dt)
         {
             Vector3 target = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
-            Vector3 box = new Vector3(-1, .5f, 24), velocity = Vector3.back * 3.8f;
+            Vector3 box = new Vector3(-.25f, .5f, 24), velocity = Vector3.back * 3.8f;
             foreach (float x in new[] { -.079f, 0, .079f })
             foreach (float z in new[] { -.079f, 0, .079f })
             {
                 // El disco de llegada sigue siendo el original de 8 cm.
                 if (x * x + z * z > .08f * .08f) continue;
                 Vector3 feet = target + new Vector3(x, 0, z);
-                bool found = false;
+                int readyTicks = 0;
                 for (float time = 0; time < 2; time += dt)
                 {
                     var sentinel = new Vector3(0, 0, 31.01f) + velocity * time;
                     if (!EquivalenceContinuousRoute.TryIntercept(sentinel, velocity, SentinelState.Chase,
                         box, feet, 8, .95f, .3f, .25f, out _, contactMargin: .3f)) continue;
-                    found = true;
+                    ++readyTicks;
                     Assert.That(EquivalenceContinuousRoute.ImpactUnavailable(sentinel, velocity, SentinelState.Chase,
                         feet, 1.2f, .3f, dt), Is.False);
-                    break;
                 }
-                Assert.That(found, Is.True, "Pose alcanzada: " + feet.x + ";" + feet.z);
+                // Nominal: z=27,09..25,890 a 3,8 m/s => 0,316 s (16/20 ticks).
+                // Con el disco de llegada original aún deben quedar al menos 0,26 s.
+                Assert.That(readyTicks * dt, Is.InRange(.26f, .36f), "Pose alcanzada: " + feet.x + ";" + feet.z);
             }
         }
 
@@ -270,7 +271,7 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void OutcomeRejectsDowningStoppedShotReboundAndUnconfirmedHitWithoutTravelTimeout()
         {
-            Vector3 box = new Vector3(-1, .5f, 24), feet = new Vector3(-1, 0, 20);
+            Vector3 box = new Vector3(-.25f, .5f, 24), feet = new Vector3(-1, 0, 20);
             var outcome = new EquivalenceContinuousOutcome();
             Assert.That(outcome.Observe(0, true, false, box), Is.EqualTo("derribado_en_ruta"));
             outcome.Begin("C2_impacto", 0, box, feet);
@@ -321,7 +322,7 @@ namespace Fracture.Tests.EditMode
         public void NaturalLureWindowAllowsCrateToHitBeforeSentinelCanCatchOperator(float dt)
         {
             Vector3 feet = EquivalenceContinuousRoute.Waypoints("C2_impacto").Last();
-            Vector3 box = new Vector3(-1, .5f, 24);
+            Vector3 box = new Vector3(-.25f, .5f, 24);
             Vector3 sentinel = new Vector3(0, 0, 31.5f);
             Vector3 velocity = (feet - sentinel).normalized * 3.8f;
             double waited = 0;

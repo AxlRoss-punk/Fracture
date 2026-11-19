@@ -31,10 +31,13 @@ namespace Fracture.QA
                 // Pasar al sur de Pantalla_Z2 (empieza en z=20.5).
                 case "Z2": return new[] { new Vector3(-9.75f, 0, 19) };
                 // La aproximación expuesta pertenece al tiro, no a los cuatro segundos de Z2.
-                // Rodear el extremo oeste del muro. Mirar al centro de C3 desde el suroeste
-                // lanza al noreste: cruza x=0 en z=25,86, en vez de dejar la caja en x≈-1.
-                case "C2_impacto": return new[] { new Vector3(-1.7f, 0, 19), new Vector3(-1.7f, 0, 22.7f) };
-                case "rodeo_Z2": return new[] { new Vector3(-1.7f, 0, 19), new Vector3(-9.75f, 0, 19), new Vector3(-9.75f, 0, 34) };
+                // Rodear el extremo oeste y pasar al carril al NORTE del muro (z máximo 22,3).
+                // Entre muro y caja (z mínimo 23,5), z=22,9 deja 0,60 m a cada sólido:
+                // caben ambas cápsulas con el margen existente. C3 ahora está en x=-0,25;
+                // mirar a su centro empuja al norte, con solape nominal 0,95-0,25=0,70 m.
+                case "C2_impacto": return new[] { new Vector3(-1.7f, 0, 19), new Vector3(-1.7f, 0, 22.9f), new Vector3(-.25f, 0, 22.9f) };
+                // Deshacer el acceso antes de volver al sur: la diagonal directa corta el muro.
+                case "rodeo_Z2": return new[] { new Vector3(-1.7f, 0, 22.9f), new Vector3(-1.7f, 0, 19), new Vector3(-9.75f, 0, 19), new Vector3(-9.75f, 0, 34) };
                 case "A": return new[] { new Vector3(-6, 0, 34) };
                 // El volumen CP1 cubre el ancho del nivel. Se cruza por el portal central,
                 // sin intentar subir diagonalmente el bloque Refugio_CP1 de un metro.
