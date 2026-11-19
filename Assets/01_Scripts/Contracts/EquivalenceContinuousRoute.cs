@@ -33,8 +33,8 @@ namespace Fracture.QA
                 // La aproximación expuesta pertenece al tiro, no a los cuatro segundos de Z2.
                 // Rodear el extremo oeste y pasar al carril al NORTE del muro (z máximo 22,3).
                 // Entre muro y caja (z mínimo 23,5), z=22,9 deja 0,60 m a cada sólido:
-                // caben ambas cápsulas con el margen existente. C3 ahora está en x=-0,25;
-                // mirar a su centro empuja al norte, con solape nominal 0,95-0,25=0,70 m.
+                // caben ambas cápsulas con el margen existente. C3 está en x=-0,25;
+                // AimPoint dirige el tiro hacia la desviación oeste observada de S1.
                 case "C2_impacto": return new[] { new Vector3(-1.7f, 0, 19), new Vector3(-1.7f, 0, 22.9f), new Vector3(-.25f, 0, 22.9f) };
                 // Deshacer el acceso antes de volver al sur: la diagonal directa corta el muro.
                 case "rodeo_Z2": return new[] { new Vector3(-1.7f, 0, 22.9f), new Vector3(-1.7f, 0, 19), new Vector3(-9.75f, 0, 19), new Vector3(-9.75f, 0, 34) };
@@ -68,7 +68,13 @@ namespace Fracture.QA
 
         public static float Horizontal(Vector3 delta) => new Vector2(delta.x, delta.z).magnitude;
         // El empuje sigue la mirada (D-023 aplana solo la componente descendente).
-        public static Vector3 AimPoint(string stage, Bounds box) => box.center;
+        public static Vector3 AimPoint(string stage, Bounds box)
+            // fix9d: S1 evita la caja hacia el oeste (vx≈-0,8), no sigue x=0.
+            // Apuntar dentro de la cara sur, hacia su extremo oeste, dirige el impulso
+            // al cruce real. Se conservan vuelo, margen y pose de llegada del guion.
+            => stage == "C2_impacto"
+                ? box.center + new Vector3(-box.extents.x * .875f, 0, -box.extents.z)
+                : box.center;
 
         /// <summary>Abortar antes de entrar en alcance, incluyendo el tiempo pendiente de tiro
         /// y un paso de consumo. No altera el alcance ni la velocidad de la IA.</summary>
@@ -104,27 +110,54 @@ namespace Fracture.QA
             Vector3 box, Vector3 feet, float speed, float corridor, float lead, float maxFlight, out Vector3 end,
             Vector3? aimPoint = null, float contactMargin = 0)
         {
-            end = box;
+            var check = CheckIntercept(sentinel, velocity, state, box, feet, speed, corridor, lead, maxFlight, aimPoint, contactMargin);
+            end = check.End;
+            return check.Reason == "ready";
+        }
+
+        /// <summary>Primer filtro y valores del mismo cálculo usado por TryIntercept; sin física ni logs.</summary>
+        public readonly struct ImpactCheck
+        {
+            public readonly string Reason;
+            public readonly float Distance, Lateral, Flight, Fraction, Allowed;
+            public readonly Vector3 End;
+            public ImpactCheck(string reason, float distance, Vector3 end, float lateral = 0,
+                float flight = 0, float fraction = 0, float allowed = 0)
+            { Reason = reason; Distance = distance; End = end; Lateral = lateral; Flight = flight; Fraction = fraction; Allowed = allowed; }
+        }
+
+        public static ImpactCheck CheckIntercept(Vector3 sentinel, Vector3 velocity, SentinelState state,
+            Vector3 box, Vector3 feet, float speed, float corridor, float lead, float maxFlight,
+            Vector3? aimPoint = null, float contactMargin = 0)
+        {
+            float distance = Horizontal(sentinel - feet);
             if (!float.IsFinite(sentinel.x + sentinel.y + sentinel.z + velocity.x + velocity.y + velocity.z
                 + box.x + box.y + box.z + feet.x + feet.y + feet.z + speed + corridor + lead + maxFlight + contactMargin)
                 || speed <= 0 || corridor <= 0 || lead < 0 || maxFlight <= 0 || contactMargin < 0 || contactMargin >= corridor
-                || (state != SentinelState.Patrol && state != SentinelState.Chase && state != SentinelState.Search)) return false;
+                || (state != SentinelState.Patrol && state != SentinelState.Chase && state != SentinelState.Search))
+                return new ImpactCheck("invalid_data", distance, box);
             Vector3 ray = (aimPoint ?? box) - feet; ray.y = 0;
-            if (!float.IsFinite(ray.x + ray.z) || ray.sqrMagnitude < .001f || ray.magnitude > 8
-                || Horizontal(sentinel - feet) < 3) return false;
+            if (!float.IsFinite(ray.x + ray.z) || ray.sqrMagnitude < .001f || ray.magnitude > 8)
+                return new ImpactCheck("aim", distance, box);
+            if (distance < 3) return new ImpactCheck("distance", distance, box);
             ray.Normalize(); velocity.y = 0;
             Vector3 offset = sentinel + velocity * lead - box; offset.y = 0;
-            foreach (float fraction in new[] { 1f, .5f })
+            Vector3 end = box;
+            ImpactCheck result = default;
+            for (float fraction = 1; fraction >= .5f; fraction -= .5f)
             {
                 Vector3 relative = velocity - ray * (speed * fraction);
-                if (relative.sqrMagnitude < .001f) return false;
+                if (relative.sqrMagnitude < .001f) return new ImpactCheck("relative_speed", distance, end);
                 float time = -Vector3.Dot(offset, relative) / relative.sqrMagnitude;
                 float allowed = contactMargin > 0 ? corridor - contactMargin : corridor * .85f;
-                if (time < 0 || time > maxFlight || (offset + relative * time).magnitude > allowed) return false;
+                float lateral = (offset + relative * time).magnitude;
                 Vector3 candidate = box + ray * (speed * fraction * time);
+                string reason = time < 0 ? "past" : time > maxFlight ? "flight" : lateral > allowed ? "lateral" : "ready";
+                result = new ImpactCheck(reason, distance, candidate, lateral, time, fraction, allowed);
+                if (reason != "ready") return result;
                 if ((candidate - box).sqrMagnitude > (end - box).sqrMagnitude) end = candidate;
             }
-            return true;
+            return new ImpactCheck("ready", distance, end, result.Lateral, result.Flight, result.Fraction, result.Allowed);
         }
     }
 }

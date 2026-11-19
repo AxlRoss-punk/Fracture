@@ -38,6 +38,7 @@ namespace Fracture.QA
         private readonly Dictionary<ulong, AbilityKind> _kinds = new Dictionary<ulong, AbilityKind>();
         private readonly Dictionary<int, int> _legs = new Dictionary<int, int>();
         private readonly Dictionary<int, EquivalenceContinuousRoute> _routes = new Dictionary<int, EquivalenceContinuousRoute>();
+        private readonly Dictionary<int, string> _impactCheckReasons = new Dictionary<int, string>();
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
         private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
         private readonly HashSet<int> _impactShots = new HashSet<int>();
@@ -500,6 +501,7 @@ namespace Fracture.QA
                 if (EquivalenceContinuousRoute.ImpactUnavailable(position, ContinuousVelocity(threat, forward, state), state,
                     feet, threat.GetComponent<SentinelController>().Data.CatchDistance, (float)source.ShotDelay, step.DeltaTime))
                 {
+                    ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay, actorKey, actor, step, "unavailable");
                     source.Fail("impacto_no_disponible:" + leg.Name);
                     return;
                 }
@@ -531,7 +533,7 @@ namespace Fracture.QA
             if (!source.Navigating && (leg.Name == "C2_impacto" || leg.Name == "C3" || leg.Target == "B"))
             {
                 bool ready = leg.Target == "B" ? ContinuousState("S2") == SentinelState.Neutralized
-                    : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay);
+                    : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay, actorKey, actor, step);
                 transition = leg.Name == "C3" ? source.ObserveRouteWindow(step, ready, 21)
                     : source.ObserveSentinelWindow(step, ready, leg.Target == "B" ? 21 : EquivalenceSequence.SentinelWaitLimit);
                 if (transition != null)
@@ -573,37 +575,62 @@ namespace Fracture.QA
                 ? agent.velocity : forward * (state == SentinelState.Chase ? data.ChaseSpeed : data.PatrolSpeed);
         }
 
-        private bool ContinuousImpactReady(EquivalenceSequence.Leg leg, Vector3 feet, Transform player, float lead)
+        private bool ContinuousImpactReady(EquivalenceSequence.Leg leg, Vector3 feet, Transform player, float lead,
+            int actorKey, string actor, in SimulationStep step, string failure = null)
         {
             Transform threat = _targets[leg.Name == "C3" ? "S2" : "S1"];
             ObserveSentinel(threat, out var position, out var forward);
             SentinelState state = ContinuousState(leg.Name == "C3" ? "S2" : "S1");
-            // La aproximación se hace con S1 alejándose; el disparo espera su persecución
-            // hacia la caja. No predecir una curva de patrulla como si fuera una recta.
-            if (leg.Name == "C2_impacto" && state != SentinelState.Chase) return false;
-            // S2 se cruza al sur de su circuito; el jugador espera detrás de la pared/puerta.
-            if (leg.Name == "C3" && (state != SentinelState.Patrol || position.z < 46.7f || position.z > 47.3f
-                || Math.Abs(forward.x) < .9f)) return false;
             var target = _targets[leg.Target];
             var boxCollider = target.GetComponentInChildren<BoxCollider>();
             var box = EquivalenceShotGeometry.BoxBounds(boxCollider);
             var body = target.GetComponent<Rigidbody>();
             var obstacle = EquivalenceShotGeometry.ObservedBounds(threat.GetComponentInChildren<Collider>());
-            if (!_push || !_push.IsValid || body.linearVelocity.sqrMagnitude > .01f
-                || box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) return false;
             Vector3 velocity = ContinuousVelocity(threat, forward, state);
             float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            bool pushValid = _push && _push.IsValid;
+            float speed = pushValid ? Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed) : 0;
             // Las cajas proxy tienen detectCollisions=false: observar su OBB sin activarlas.
             // Muros y otras cajas siguen ocluyendo; la habilidad real se valida siempre en el host.
             Vector3 aim = EquivalenceContinuousRoute.AimPoint(leg.Name, box);
-            if (!EquivalenceShotGeometry.Visible(eye, _push.Range, boxCollider, _bodyBoxes, aim)) return false;
-            if (!EquivalenceContinuousRoute.TryIntercept(position, velocity, state, box.center, feet,
-                Mathf.Min(_push.Impulse / body.mass, _push.MaxSpeed), corridor, lead,
-                leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f, out var end, aim,
-                leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactContactMargin : 0)) return false;
-            return EquivalenceShotGeometry.ClearSweep(box, end,
-                _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds));
+            var check = EquivalenceContinuousRoute.CheckIntercept(position, velocity, state, box.center, feet,
+                speed, corridor, lead, leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactFlightLimit : 1.25f,
+                aim, leg.Name == "C2_impacto" ? EquivalenceContinuousRoute.ImpactContactMargin : 0);
+            string reason = "ready", blocker = "";
+            // Conservar el orden de los filtros; el cálculo puro anterior solo aporta números al diagnóstico.
+            if (leg.Name == "C2_impacto" && state != SentinelState.Chase) reason = "state";
+            else if (leg.Name == "C3" && (state != SentinelState.Patrol || position.z < 46.7f || position.z > 47.3f
+                || Math.Abs(forward.x) < .9f)) reason = "state";
+            else if (!pushValid) reason = "push_data";
+            else if (body.linearVelocity.sqrMagnitude > .01f) reason = "box_moving";
+            else if (box.max.y < obstacle.min.y || box.min.y > obstacle.max.y) reason = "height";
+            else if (!EquivalenceShotGeometry.Visible(eye, _push.Range, boxCollider, _bodyBoxes, out var hiddenBy, aim))
+            { reason = "visible"; blocker = hiddenBy ? hiddenBy.name : "range_or_ray"; }
+            else if (check.Reason != "ready") reason = check.Reason;
+            else
+            {
+                var colliders = _staticColliders.Where(c => c && c.enabled && c.gameObject.activeInHierarchy).ToArray();
+                if (!EquivalenceShotGeometry.ClearSweep(box, check.End, colliders.Select(c => c.bounds), out int blocked))
+                { reason = "sweep"; blocker = colliders[blocked].name; }
+            }
+            if (failure != null) reason = failure;
+            if (leg.Name == "C2_impacto" && (!_impactCheckReasons.TryGetValue(actorKey, out string previous) || previous != reason))
+            {
+                _impactCheckReasons[actorKey] = reason;
+                _emit("impact_check", actor, leg.Name, reason, position,
+                    "distance=" + EquivalenceCsv.N(check.Distance) + ";lateral=" + EquivalenceCsv.N(check.Lateral)
+                    + ";allowed=" + EquivalenceCsv.N(check.Allowed) + ";flight=" + EquivalenceCsv.N(check.Flight)
+                    + ";fraction=" + EquivalenceCsv.N(check.Fraction) + ";end=" + Vector(check.End)
+                    + ";velocity=" + Vector(velocity) + ";speed=" + EquivalenceCsv.N(speed) + ";lead=" + EquivalenceCsv.N(lead)
+                    + ";corridor=" + EquivalenceCsv.N(corridor) + ";max_flight=" + EquivalenceCsv.N(EquivalenceContinuousRoute.ImpactFlightLimit)
+                    + ";contact_margin=" + EquivalenceCsv.N(EquivalenceContinuousRoute.ImpactContactMargin)
+                    + ";feet=" + Vector(feet) + ";eye=" + Vector(eye) + ";box=" + Vector(box.center) + ";aim=" + Vector(aim)
+                    + ";body_velocity=" + Vector(body.linearVelocity) + ";state=" + state + ";blocker=" + blocker
+                    + ";intercept_reason=" + check.Reason
+                    + ";source_tick=" + step.Tick);
+            }
+            return reason == "ready";
         }
 
         public void ContinuousShotSubmitted(EquivalenceInputSequence source, in SimulationStep step)
