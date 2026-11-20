@@ -3,6 +3,36 @@ using System.Globalization;
 
 namespace Fracture.Contracts
 {
+    /// <summary>Plan de botón QA por tick. El tick de umbral es una previsión, nunca una petición.</summary>
+    public sealed class CampaignQaTickPlan
+    {
+        public long Deadline { get; private set; }
+        public long FirstHeld { get; private set; }
+        public long Threshold { get; private set; }
+        public long Release { get; private set; }
+        public int HoldTicks { get; private set; }
+        public CampaignQaTickPlan(long deadline, double restartHold, double delta, int offset, bool shortPulse = false)
+            : this(deadline, DurationTicks(restartHold, delta), offset, shortPulse) { }
+        public CampaignQaTickPlan(long deadline, int holdTicks, int offset, bool shortPulse)
+        {
+            if (holdTicks < 1) throw new ArgumentOutOfRangeException("holdTicks");
+            HoldTicks = holdTicks;
+            Deadline = deadline;
+            Threshold = checked(deadline + offset);
+            FirstHeld = checked(Threshold - HoldTicks + 1);
+            Release = shortPulse ? checked(FirstHeld + Math.Max(1, HoldTicks / 2)) : long.MaxValue;
+            if (FirstHeld < 1 || (shortPulse && HoldTicks < 2)) throw new ArgumentOutOfRangeException("deadline");
+        }
+        public bool Held(long tick) { return tick >= FirstHeld && tick < Release; }
+        public static int DurationTicks(double duration, double delta)
+        {
+            if (double.IsNaN(duration) || double.IsInfinity(duration) || duration <= 0
+                || double.IsNaN(delta) || double.IsInfinity(delta) || delta <= 0)
+                throw new ArgumentOutOfRangeException("duration");
+            return checked((int)Math.Ceiling(duration / delta));
+        }
+    }
+
     /// <summary>Buzón QA secuenciado. Archivo completo «id comando»; nunca ejecuta dos veces un id.</summary>
     public sealed class CampaignQaControl
     {

@@ -15,6 +15,7 @@ namespace Fracture.Contracts
         public const string SoloFlag = "-fracture-qa-solo";
         public const string WindowFlag = "-fracture-qa-window-ms";
         public const string WindowAtFlag = "-fracture-qa-window-at";
+        public const string Q3Flag = "-fracture-qa-q3";
         public const string KeyPrefix = "fracture.qa.campaign.";
         public static CampaignQaCommandLine Current { get; } = new CampaignQaCommandLine(Environment.GetCommandLineArgs());
         public bool Requested { get; }
@@ -28,6 +29,9 @@ namespace Fracture.Contracts
         public bool Solo { get; private set; }
         public int WindowMilliseconds { get; private set; }
         public string WindowAt { get; private set; } = "Loading";
+        public string Q3Role { get; private set; }
+        public string Q3Trial { get; private set; }
+        public int Q3Margin { get; private set; }
         private bool _taken;
         private bool _deferred;
 
@@ -35,7 +39,7 @@ namespace Fracture.Contracts
         {
             if (args == null) return;
             Requested = Array.Exists(args, a => a == CampaignFlag || a == ProgressFlag || a == ControlFlag || a == QuitAtFlag
-                || a == DeferFlag || a == SoloFlag || a == WindowFlag || a == WindowAtFlag);
+                || a == DeferFlag || a == SoloFlag || a == WindowFlag || a == WindowAtFlag || a == Q3Flag);
             if (!Requested) return;
             bool campaign = false, progress = false, control = false, quit = false, window = false, windowAt = false;
             for (int i = 0; i < args.Length; ++i)
@@ -51,7 +55,18 @@ namespace Fracture.Contracts
                     continue;
                 }
                 if (flag != CampaignFlag && flag != ProgressFlag && flag != ControlFlag && flag != QuitAtFlag
-                    && flag != WindowFlag && flag != WindowAtFlag) continue;
+                    && flag != WindowFlag && flag != WindowAtFlag && flag != Q3Flag) continue;
+                if (flag == Q3Flag)
+                {
+                    if (Q3Role != null || ++i >= args.Length) { Error = "Q3 duplicado o sin valor."; return; }
+                    var fields = args[i].Split(':');
+                    if (fields.Length != 3 || (fields[0] != "Host" && fields[0] != "Client")
+                        || (fields[1] != "short" && fields[1] != "early" && fields[1] != "edge" && fields[1] != "late")
+                        || !int.TryParse(fields[2], out int margin) || margin < 2 || margin > 24)
+                    { Error = "Q3 requiere Host|Client:short|early|edge|late:2..24."; return; }
+                    Q3Role = fields[0]; Q3Trial = fields[1]; Q3Margin = margin;
+                    continue;
+                }
                 if ((flag == CampaignFlag && campaign) || (flag == ProgressFlag && progress)
                     || (flag == ControlFlag && control) || (flag == QuitAtFlag && quit) || (flag == WindowFlag && window)
                     || (flag == WindowAtFlag && windowAt))
@@ -95,6 +110,8 @@ namespace Fracture.Contracts
                 Room = room;
             }
             if (!campaign || !progress) { Error = "Campaña QA requiere modo, sala y -fracture-qa-progress-key."; return; }
+            if (Q3Role != null && (!control || Solo || window || windowAt || quit))
+            { Error = "Q3 requiere control y no admite solo/window/quit-at."; return; }
             if ((_deferred || Solo || window || windowAt) && !control) { Error = "QA defer/solo/window requiere control explícito."; return; }
             if (windowAt && !window) { Error = "QA window-at requiere window-ms explícito."; return; }
             if (!ProgressKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || ProgressKey.Length <= KeyPrefix.Length
