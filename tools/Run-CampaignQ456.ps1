@@ -90,7 +90,10 @@ function Stop-Owned {
 function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[switch]$Defer,[switch]$Solo,[string]$QuitAt) {
     $log=Join-Path $script:dir ($Stage + '-' + $Role.ToLowerInvariant() + '.log')
     $key=if ($Role -eq 'Host') { $script:pass.hostKey } else { $script:pass.clientKey }
-    $arguments=@('-fracture-qa-campaign',$Action,$script:pass.room,'-fracture-qa-progress-key',$key,
+    # Q6a reanuda en otra sala: Photon conserva unos segundos la sala de los procesos cerrados (32766).
+    # El progreso depende de la clave QA, no de la sala.
+    $room=if ($Stage -eq 'resume') { $script:pass.room + '-r' } else { $script:pass.room }
+    $arguments=@('-fracture-qa-campaign',$Action,$room,'-fracture-qa-progress-key',$key,
         '-fracture-qa-control',(Join-Path $script:dir ($Role.ToLowerInvariant() + '.control')),'-logFile',$log)
     if ($Defer) { $arguments+='-fracture-qa-defer' }
     if ($Solo) { $arguments+='-fracture-qa-solo' }
@@ -233,7 +236,8 @@ function Load-Evidence($Pass,[string]$Stage,[string]$Role) {
     Require ($campaign.Count -eq [regex]::Matches($log,'(?m)^\[QA-Campaign\] ').Count) "$Stage/$Role trazas de campaña inválidas"
     Require (@($qa | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v1' }).Count -eq 1) "$Stage/$Role build sin ganchos Q456 únicos"
     $key=if ($Role -eq 'Host') { $Pass.hostKey } else { $Pass.clientKey }
-    Require (@($campaign | Where-Object { $_.key -cne $key -or $_.role -cne $Role -or $_.room -cne $Pass.room }).Count -eq 0) "$Stage/$Role perdió clave/rol/sala"
+    $room=if ($Stage -eq 'resume') { $Pass.room + '-r' } else { $Pass.room }
+    Require (@($campaign | Where-Object { $_.key -cne $key -or $_.role -cne $Role -or $_.room -cne $room }).Count -eq 0) "$Stage/$Role perdió clave/rol/sala"
     Require (@($qa | Where-Object { $_.offline -ne 0 -or $_.runners -gt 1 -or $_.gateways -gt 1 -or $_.worlds -gt 1 -or $_.missions -gt 1 }).Count -eq 0) "$Stage/$Role Offline o composiciones duplicadas"
     return [pscustomobject]@{ qa=$qa; campaign=$campaign; final=@($qa | Where-Object eventName -eq 'sample')[-1]; log=$log }
 }

@@ -128,8 +128,12 @@ namespace Fracture.QA
                         if (advanced && _mutationBody)
                         {
                             var rb = _mutationBody.GetComponent<Rigidbody>();
-                            rb.position = _mutationBody.transform.position + Vector3.up * 4;
+                            // rb.position no actualiza transform hasta el paso de física: se mueven ambos
+                            // para que el censo y la réplica observen la caja desplazada antes de cerrar.
+                            var moved = _mutationBody.transform.position + Vector3.up * 4;
                             rb.linearVelocity = rb.angularVelocity = Vector3.zero;
+                            _mutationBody.transform.position = moved;
+                            rb.position = moved;
                             UnityEngine.Physics.SyncTransforms();
                         }
                         Emit("mutation_done", advanced ? "preparacion_artificial;checkpoint_observado;caja_desplazada"
