@@ -9,6 +9,11 @@ namespace Fracture.Contracts
     {
         public const string CampaignFlag = "-fracture-qa-campaign";
         public const string ProgressFlag = "-fracture-qa-progress-key";
+        public const string ControlFlag = "-fracture-qa-control";
+        public const string QuitAtFlag = "-fracture-qa-quit-at";
+        public const string DeferFlag = "-fracture-qa-defer";
+        public const string SoloFlag = "-fracture-qa-solo";
+        public const string WindowFlag = "-fracture-qa-window-ms";
         public const string KeyPrefix = "fracture.qa.campaign.";
         public static CampaignQaCommandLine Current { get; } = new CampaignQaCommandLine(Environment.GetCommandLineArgs());
         public bool Requested { get; }
@@ -17,23 +22,54 @@ namespace Fracture.Contracts
         public CampaignQaAction Action { get; private set; }
         public string Room { get; private set; }
         public string ProgressKey { get; private set; }
+        public string ControlPath { get; private set; }
+        public string QuitAt { get; private set; }
+        public bool Solo { get; private set; }
+        public int WindowMilliseconds { get; private set; }
         private bool _taken;
+        private bool _deferred;
 
         public CampaignQaCommandLine(string[] args)
         {
             if (args == null) return;
-            Requested = Array.IndexOf(args, CampaignFlag) >= 0 || Array.IndexOf(args, ProgressFlag) >= 0;
+            Requested = Array.Exists(args, a => a == CampaignFlag || a == ProgressFlag || a == ControlFlag || a == QuitAtFlag
+                || a == DeferFlag || a == SoloFlag || a == WindowFlag);
             if (!Requested) return;
-            bool campaign = false, progress = false;
+            bool campaign = false, progress = false, control = false, quit = false, window = false;
             for (int i = 0; i < args.Length; ++i)
             {
                 string flag = args[i];
                 if (flag == "-fracture-host" || flag == "-fracture-join" || flag == "-fracture-individual" || flag == "-fracture-scene")
                 { Error = "Campaña QA no admite rutas de arranque anteriores."; return; }
-                if (flag != CampaignFlag && flag != ProgressFlag) continue;
-                if ((flag == CampaignFlag && campaign) || (flag == ProgressFlag && progress))
+                if (flag == DeferFlag || flag == SoloFlag)
+                {
+                    if ((flag == DeferFlag && _deferred) || (flag == SoloFlag && Solo))
+                    { Error = "Argumento QA duplicado: " + flag; return; }
+                    if (flag == DeferFlag) _deferred = true; else Solo = true;
+                    continue;
+                }
+                if (flag != CampaignFlag && flag != ProgressFlag && flag != ControlFlag && flag != QuitAtFlag && flag != WindowFlag) continue;
+                if ((flag == CampaignFlag && campaign) || (flag == ProgressFlag && progress)
+                    || (flag == ControlFlag && control) || (flag == QuitAtFlag && quit) || (flag == WindowFlag && window))
                 { Error = "Argumento QA duplicado: " + flag; return; }
                 if (++i >= args.Length || Missing(args[i])) { Error = "Falta valor: " + flag; return; }
+                if (flag == ControlFlag) { control = true; ControlPath = args[i]; continue; }
+                if (flag == WindowFlag)
+                {
+                    window = true;
+                    if (!int.TryParse(args[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                        out int milliseconds) || milliseconds < 0 || milliseconds > 5000)
+                    { Error = "QA window-ms requiere 0..5000."; return; }
+                    WindowMilliseconds = milliseconds;
+                    continue;
+                }
+                if (flag == QuitAtFlag)
+                {
+                    quit = true; QuitAt = args[i];
+                    if (QuitAt != "VictoryCountdown" && QuitAt != "Loading")
+                    { Error = "QA quit-at requiere VictoryCountdown o Loading."; return; }
+                    continue;
+                }
                 if (flag == ProgressFlag) { progress = true; ProgressKey = args[i]; continue; }
                 campaign = true;
                 switch (args[i])
@@ -48,6 +84,7 @@ namespace Fracture.Contracts
                 Room = room;
             }
             if (!campaign || !progress) { Error = "Campaña QA requiere modo, sala y -fracture-qa-progress-key."; return; }
+            if ((_deferred || Solo || window) && !control) { Error = "QA defer/solo/window requiere control explícito."; return; }
             if (!ProgressKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || ProgressKey.Length <= KeyPrefix.Length
                 || ProgressKey.Length > 160 || Array.Exists(ProgressKey.ToCharArray(), c =>
                     !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '.' && c != '_' && c != '-'))
@@ -60,7 +97,7 @@ namespace Fracture.Contracts
         public bool TryTake(out CampaignQaAction action, out string room)
         {
             action = Action; room = Room;
-            if (_taken) return false;
+            if (_taken || _deferred) return false;
             _taken = true;
             return IsValid;
         }
@@ -69,6 +106,16 @@ namespace Fracture.Contracts
         {
             if (Requested && !IsValid) throw new InvalidOperationException(Error);
             return IsValid ? ProgressKey : configuredKey;
+        }
+
+        /// <summary>Solo el controlador QA explícito puede rearmar el siguiente arranque del menú.</summary>
+        public bool RearmForQa(CampaignQaAction action)
+        {
+            if (!IsValid || string.IsNullOrWhiteSpace(ControlPath)) return false;
+            Action = action;
+            _taken = false;
+            _deferred = false;
+            return true;
         }
     }
 }

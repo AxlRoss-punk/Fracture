@@ -1,0 +1,316 @@
+using System;
+using System.IO;
+using System.Linq;
+using Fracture.Contracts;
+using Fracture.Networking.FusionAdapter;
+using Fracture.Offline;
+using Fracture.UI;
+using Fusion;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Fracture.QA
+{
+    /// <summary>
+    /// Control de dos Players por archivos, solo con CLI QA válida. No acepta conexiones,
+    /// modifica reglas ni carga destinos de campaña: el menú y gateway conservan esos caminos.
+    /// </summary>
+    public sealed class CampaignQaRuntime : MonoBehaviour
+    {
+        [Serializable] private sealed class Trace
+        {
+            public string eventName = "", phase = "", level = "";
+            public bool ready = false;
+        }
+        [Serializable] private sealed class BodyPose
+        {
+            public int catalog;
+            public Vector3 position;
+        }
+        [Serializable] private sealed class Checkpoint
+        {
+            public int player, checkpoint;
+        }
+        [Serializable] private sealed class Evidence
+        {
+            public string eventName, detail, phase, level, scene, command, runner;
+            public long utcTicks;
+            public int id, tick, runners, gateways, avatars, avatarObjects, missions, worlds, offline, closing, inactive;
+            public bool menu, notice, ready, first, second, completed, loadingActive;
+            public BodyPose[] bodies;
+            public Checkpoint[] checkpoints;
+        }
+
+        private static CampaignQaRuntime _instance;
+        public static bool ExpectedQuit { get; private set; }
+        private readonly CampaignQaControl _control = new CampaignQaControl();
+        private FusionSessionGateway _gateway;
+        private NetworkRunner _runner;
+        private N1bNetworkCallbacks _callbacks;
+        private Trace _trace = new Trace();
+        private string _lastCensus, _command;
+        private bool _busy, _sawCountdown, _mutating;
+        private bool _windowTaken;
+        private double _nextPoll, _mutationAt;
+        private int _closing, _inactive;
+        private Checkpoint[] _mutationCheckpoints;
+        private NetManipulableBody _mutationBody;
+
+        internal static void Boot()
+        {
+            _instance = null;
+            ExpectedQuit = false;
+            var qa = CampaignQaCommandLine.Current;
+            if (!qa.IsValid || (qa.ControlPath == null && qa.QuitAt == null)) return;
+            if (qa.ControlPath != null && !SafeControlPath(qa.ControlPath))
+            { Debug.LogError("[QA-Campaign-Control] control fuera de QA_Salida o en un enlace"); return; }
+            var go = new GameObject("QA-Campaign-Control");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<CampaignQaRuntime>();
+            _instance.Emit("capabilities", "q456-v1");
+        }
+
+        private static bool SafeControlPath(string path)
+        {
+            if (!Path.IsPathRooted(path)) return false;
+            var parent = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(path)));
+            bool qa = false;
+            while (parent != null)
+            {
+                if (parent.Name == "QA_Salida") qa = true;
+                if (parent.Exists && (parent.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                parent = parent.Parent;
+            }
+            return qa && (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0);
+        }
+
+        internal static void ObserveTrace(string message)
+        {
+            const string prefix = "[QA-Campaign] ";
+            if (!_instance || !message.StartsWith(prefix, StringComparison.Ordinal)) return;
+            try
+            {
+                var trace = JsonUtility.FromJson<Trace>(message.Substring(prefix.Length));
+                if (trace == null || string.IsNullOrEmpty(trace.eventName)) return;
+                _instance._trace = trace;
+                if (trace.phase == "VictoryCountdown") _instance._sawCountdown = true;
+                if (ExpectedQuit && (trace.eventName == "scene_done" || (trace.phase == "Playing" && trace.level == "N2")))
+                    _instance.Emit("after_quit_trace", trace.eventName);
+                _instance.MaybeQuit(trace.eventName);
+            }
+            catch (ArgumentException) { /* El validador externo rechaza trazas incompletas. */ }
+        }
+
+        private string Phase => _gateway && _gateway.Campaign != null && _gateway.Campaign.IsActive
+            ? _gateway.Campaign.Snapshot.State.ToString() : _trace.phase;
+
+        private void Update()
+        {
+            if (Time.realtimeSinceStartupAsDouble < _nextPoll) return;
+            _nextPoll = Time.realtimeSinceStartupAsDouble + .1;
+            try
+            {
+                Attach();
+                string path = CampaignQaCommandLine.Current.ControlPath;
+                if (!_busy && path != null && SafeControlPath(path) && File.Exists(path)
+                    && _control.TryTake(File.ReadAllText(path), out string command)) Execute(command);
+                if (_mutating && Time.realtimeSinceStartupAsDouble - _mutationAt > .2)
+                {
+                    var changed = Capture("mutation_done", "");
+                    bool advanced = changed.checkpoints.Length == _mutationCheckpoints.Length
+                        && changed.checkpoints.All(cp => _mutationCheckpoints.Any(old => old.player == cp.player && old.checkpoint != cp.checkpoint));
+                    if (advanced || Time.realtimeSinceStartupAsDouble - _mutationAt > 5)
+                    {
+                        _mutating = false;
+                        if (advanced && _mutationBody)
+                        {
+                            var rb = _mutationBody.GetComponent<Rigidbody>();
+                            rb.position = _mutationBody.transform.position + Vector3.up * 4;
+                            rb.linearVelocity = rb.angularVelocity = Vector3.zero;
+                            UnityEngine.Physics.SyncTransforms();
+                        }
+                        Emit("mutation_done", advanced ? "preparacion_artificial;checkpoint_observado;caja_desplazada"
+                            : "preparacion_artificial;checkpoint_no_avanzado");
+                    }
+                }
+                var census = Capture("census", "");
+                string signature = JsonUtility.ToJson(census);
+                // El reloj/tick no generan otra línea; sí todos los cambios de composición/estado.
+                census.utcTicks = DateTime.UtcNow.Ticks;
+                census.tick = _runner && _runner.IsRunning ? _runner.Tick.Raw : 0;
+                if (signature != _lastCensus) { _lastCensus = signature; Write(census); }
+            }
+            catch (IOException) { /* El archivo puede estar siendo sustituido: reintentar. */ }
+            catch (Exception e) { Debug.LogError("[QA-Campaign-Control] " + e); enabled = false; }
+        }
+
+        private void Attach()
+        {
+            var gateway = FindAnyObjectByType<FusionSessionGateway>();
+            if (_gateway != gateway)
+            {
+                if (_gateway) _gateway.SessionStateChanged -= SessionChanged;
+                _gateway = gateway;
+                if (_gateway) _gateway.SessionStateChanged += SessionChanged;
+            }
+            var runner = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include)
+                .FirstOrDefault(r => r.IsRunning);
+            if (_runner == runner) return;
+            if (_runner && _callbacks != null) _runner.RemoveCallbacks(_callbacks);
+            _runner = runner;
+            _callbacks = null;
+            if (!_runner) return;
+            _callbacks = new N1bNetworkCallbacks(Callback, observeScenes: true);
+            _runner.AddCallbacks(_callbacks);
+            Emit("callback_bound", "un_observador_por_runner");
+        }
+
+        private void Callback(string name, string detail)
+        {
+            if (name == "scene_start") _control.SceneStarted();
+            if (name == "scene_done") _control.SceneDone();
+            Emit(name, detail);
+            MaybeQuit(name);
+            var qa = CampaignQaCommandLine.Current;
+            if (!_windowTaken && qa.Solo && qa.WindowMilliseconds > 0 && _sawCountdown
+                && name == "scene_start" && Phase == "Loading")
+            {
+                _windowTaken = true;
+                Emit("window_begin", "artificial_main_thread_stall_ms=" + qa.WindowMilliseconds);
+                // Solo QA: permite observar el rechazo en Photon durante una carga local muy breve.
+                // No extiende ticks/reglas ni abre admisión. No representa latencia de dos equipos.
+                System.Threading.Thread.Sleep(qa.WindowMilliseconds);
+                Emit("window_end", "artificial_main_thread_stall_ms=" + qa.WindowMilliseconds);
+            }
+        }
+        private void SessionChanged(SessionSnapshot snapshot)
+        {
+            if (snapshot.State == SessionState.Closing) ++_closing;
+            if (snapshot.State == SessionState.Inactive) ++_inactive;
+            Emit("session", snapshot.State + ";reason=" + snapshot.LastReason);
+        }
+        private void MaybeQuit(string eventName)
+        {
+            string phase = Phase;
+            // El orden de callbacks de Fusion puede publicar el snapshot después de nuestro
+            // OnSceneLoadStart. Admitir ambos órdenes, siempre antes de OnSceneLoadDone.
+            if (_control.TakeQuitAt(CampaignQaCommandLine.Current.QuitAt, phase, _sawCountdown)) Quit();
+        }
+        private void Quit()
+        {
+            ExpectedQuit = true;
+            Emit("quit_requested", "cierre_programado_en_fase_observada");
+            Application.Quit(0);
+        }
+
+        private async void Execute(string command)
+        {
+            _command = command;
+            Emit("command", command);
+            try
+            {
+                if (command == "sample") { Emit("sample", ""); return; }
+                if (command == "quit") { Quit(); return; }
+                if (command == "mutate") { Mutate(); return; }
+                _busy = true;
+                if (command == "menu")
+                {
+                    if (!_gateway) throw new InvalidOperationException("menu sin gateway");
+                    await _gateway.RequestLeaveAsync();
+                    await Awaitable.NextFrameAsync();
+                    SceneManager.LoadScene("Menu_Principal");
+                }
+                else
+                {
+                    if (!FindAnyObjectByType<MainMenuController>() || FindObjectsByType<NetworkRunner>(
+                        FindObjectsInactive.Include).Length != 0)
+                        throw new InvalidOperationException("arranque fuera de menu limpio");
+                    var action = command == "join" ? CampaignQaAction.Join
+                        : command == "continue" ? CampaignQaAction.Continue : CampaignQaAction.New;
+                    if (!CampaignQaCommandLine.Current.RearmForQa(action)) throw new InvalidOperationException("rearme QA rechazado");
+                    _trace = new Trace(); _sawCountdown = false;
+                    SceneManager.LoadScene("Menu_Principal");
+                }
+                Emit("command_done", command);
+            }
+            catch (Exception e) { Debug.LogError("[QA-Campaign-Control] orden " + command + ": " + e); }
+            finally { _busy = false; }
+        }
+
+        private Evidence Capture(string name, string detail)
+        {
+            var mission = NetMissionState.Current;
+            var world = NetMissionWorld.Instance;
+            var players = NetPlayer.All.Where(p => p && p.Object && p.Object.IsValid).ToArray();
+            var evidence = new Evidence {
+                eventName = name, detail = detail, command = _command, id = _control.LastId,
+                phase = Phase, level = _trace.level, ready = _trace.ready, scene = SceneManager.GetActiveScene().name,
+                runner = _runner ? _runner.GetEntityId().ToString() : null,
+                runners = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include).Length,
+                gateways = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include).Length,
+                avatars = players.Length,
+                avatarObjects = FindObjectsByType<NetPlayer>(FindObjectsInactive.Include).Length,
+                missions = FindObjectsByType<NetMissionState>(FindObjectsInactive.Include).Length,
+                worlds = FindObjectsByType<NetMissionWorld>(FindObjectsInactive.Include).Length,
+                offline = FindObjectsByType<OfflineSimulationDriver>(FindObjectsInactive.Include).Length,
+                menu = FindAnyObjectByType<MainMenuController>() != null,
+                notice = FindObjectsByType<TMP_Text>().Any(t => t.isActiveAndEnabled
+                    && (t.text.Contains("host salió") || t.text.Contains("conexión"))),
+                closing = _closing, inactive = _inactive,
+                loadingActive = _control.LoadingActive,
+                first = mission && mission.Object && mission.Object.IsValid && mission.FirstActivated,
+                second = mission && mission.Object && mission.Object.IsValid && mission.SecondActivated,
+                completed = mission && mission.Object && mission.Object.IsValid && mission.Completed,
+                bodies = FindObjectsByType<NetManipulableBody>()
+                    .Where(b => b.Object && b.Object.IsValid).OrderBy(b => b.CatalogId)
+                    .Select(b => new BodyPose { catalog = b.CatalogId, position = b.transform.position }).ToArray(),
+                checkpoints = world && world.IsHostReady && _runner && _runner.IsServer
+                    ? players.OrderBy(p => p.Object.InputAuthority.PlayerId).Select(p => new Checkpoint {
+                        player = p.Object.InputAuthority.PlayerId,
+                        checkpoint = (int)world.Director.GetCheckpoint(new PlayerId((ulong)p.Object.InputAuthority.PlayerId)).Value }).ToArray()
+                    : Array.Empty<Checkpoint>()
+            };
+            return evidence;
+        }
+        private void Emit(string name, string detail)
+        {
+            var evidence = Capture(name, detail);
+            evidence.utcTicks = DateTime.UtcNow.Ticks;
+            evidence.tick = _runner && _runner.IsRunning ? _runner.Tick.Raw : 0;
+            Write(evidence);
+        }
+        private static void Write(Evidence evidence) => Debug.Log("[QA-Campaign-Control] " + JsonUtility.ToJson(evidence));
+
+        private void Mutate()
+        {
+            if (!_runner || !_runner.IsServer || Phase != "Playing" || _trace.level != "N2")
+                throw new InvalidOperationException("mutate requiere host N2 Playing");
+            var checkpoint = FindObjectsByType<MonoBehaviour>()
+                .Where(c => c.GetType().Name.IndexOf("Checkpoint", StringComparison.OrdinalIgnoreCase) >= 0)
+                .Select(c => c.GetComponent<Collider>()).Where(c => c && c.isTrigger)
+                .OrderByDescending(c => c.bounds.center.z).FirstOrDefault();
+            var body = FindObjectsByType<NetManipulableBody>()
+                .Where(b => b.Object && b.Object.IsValid).OrderBy(b => b.CatalogId).FirstOrDefault();
+            if (!checkpoint || !body) throw new InvalidOperationException("sin trigger de checkpoint o caja N2");
+            _mutationCheckpoints = Capture("", "").checkpoints;
+            _mutationBody = body;
+            Emit("mutation_before", "preparacion_artificial;trigger=" + checkpoint.name);
+            foreach (var player in NetPlayer.All.Where(p => p && p.Object && p.Object.IsValid && p.Runner == _runner))
+            {
+                var pose = new Pose(checkpoint.bounds.center, Quaternion.identity);
+                player.GetComponent<NetworkCharacterController>().Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
+            }
+            UnityEngine.Physics.SyncTransforms();
+            _mutating = true; _mutationAt = Time.realtimeSinceStartupAsDouble;
+        }
+
+        private void OnApplicationQuit() { if (ExpectedQuit) Emit("quit_actual", ""); }
+        private void OnDestroy()
+        {
+            if (_gateway) _gateway.SessionStateChanged -= SessionChanged;
+            if (_runner && _callbacks != null) _runner.RemoveCallbacks(_callbacks);
+            if (_instance == this) _instance = null;
+        }
+    }
+}

@@ -111,7 +111,7 @@ namespace Fracture.QA
             try
             {
                 if (!world.Bind()) { world.Dispose(); return; }
-                if (world.Runner && NetPlayer.All.Count < 2) { world.Dispose(); return; }
+                if (world.Runner && NetPlayer.All.Count < 2 && !CampaignQaCommandLine.Current.Solo) { world.Dispose(); return; }
                 _world = world;
                 if (_csv == null)
                 {
@@ -420,6 +420,10 @@ namespace Fracture.QA
             Application.logMessageReceived -= Log;
             if (ReferenceEquals(SimulationInstrumentation.BootInput, this)) SimulationInstrumentation.BootInput = null;
         }
-        private void OnApplicationQuit() { if (_config != null) Stop(false, "salida_antes_de_fin"); }
+        private void OnApplicationQuit()
+        {
+            if (_config != null) Stop(CampaignQaRuntime.ExpectedQuit, CampaignQaRuntime.ExpectedQuit
+                ? "salida_programada_QA" : "salida_antes_de_fin");
+        }
     }
 }
