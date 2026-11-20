@@ -34,3 +34,5 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | W Q1 destino ausente (parcial; «Lee SOLO» demasiado estrecho) | código QA | después | high | 78 279 | Se detuvo por faltar archivos de producción en el encargo: hay que nombrar también los de solo lectura |
 | X Q1 completo con archivos de producción nombrados | código QA | después | high | 160 881 | Q1 implementado; R por entrada scripted |
 | Y ajuste del validador Q1 (encargo nuevo, logs reales nombrados) | código QA | después | high | 80 785 | Dos causas exactas (solapamiento de carga y GUID con y sin guiones) |
+| Z revisión de 0687899 (SafeDeltaTime) | revisión pequeña | después | medium | 26 923 | Sin hallazgos bloqueantes |
+| AA Q3 arnés por ticks (primer encargo) | código QA | después | high | 160 384 | Detectó que el criterio del guion contradecía D-028 (pulsar R tras victoria) |
