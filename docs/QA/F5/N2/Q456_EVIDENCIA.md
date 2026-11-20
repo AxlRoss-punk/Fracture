@@ -53,3 +53,5 @@ Regresión Q2 con la build s (08:37, `QA_Salida/CampaignQ2/s_regresion`): PASA e
 - EditMode 1719/1719; sintéticas 159.
 - Con esto, Q1–Q6 de F5-08.a bloque 2 están automatizados y pasan en un PC. Falta la prueba en dos laptops (usuario).
 - Revisión de Codex de `4d4a748` y `a1d768f` (medium, 19 871 tokens): sin hallazgos.
+
+**Regresión 15:59 (build `F5-lote2127y`, con N2-R1 `62b840b` y viento en Fusion `f60fdac`, que cambian NetAbilities/NetInputMapper):** Q3-Host PASA, Q3-Client PASA, Q456 PASA 8/8 con 10 ciclos (`y_Q3-Host`, `y_Q3-Client`, `y_all`) y Q2 PASA HostExit/ClientExit, 0 errores (`QA_Salida/CampaignQ2/y_regresion`). EditMode 1798/1798.
