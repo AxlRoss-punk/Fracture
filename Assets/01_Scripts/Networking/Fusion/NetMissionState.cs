@@ -13,6 +13,7 @@ namespace Fracture.Networking.FusionAdapter
         /// <summary>Estado listo para consumidores locales; nunca leer propiedades antes de Spawned.</summary>
         public static NetMissionState Current { get; private set; }
         [Networked] public uint Revision { get; set; }
+        [Networked] public ulong CampaignEpoch { get; set; }
         [Networked] public NetworkBool FirstActivated { get; set; }
         [Networked] public NetworkBool SecondActivated { get; set; }
         [Networked] public float FirstProgress { get; set; }
@@ -74,7 +75,7 @@ namespace Fracture.Networking.FusionAdapter
             world.EndStepOnce(step);
             foreach (NetPlayer player in NetPlayer.All)
             {
-                if (player == null) continue;
+                if (player == null || !player.CampaignReady) continue;
                 NetLife life = player.GetComponent<NetLife>();
                 if (life == null) continue;
                 world.EvaluatePlayer(new PlayerId(checked((ulong)player.Object.InputAuthority.PlayerId)),
@@ -82,9 +83,12 @@ namespace Fracture.Networking.FusionAdapter
             }
             Publish(world);
             RestartCount = world.RestartCount;
+            var campaign = FusionCampaignAdapter.ForRunner(Runner);
+            if (!Runner.IsResimulation) campaign?.EndMissionTick(step, Completed);
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
-            if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != world.CanAcceptPlayers)
-                Runner.SessionInfo.IsOpen = world.CanAcceptPlayers;
+            bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
+            if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != open)
+                Runner.SessionInfo.IsOpen = open;
             if (world.IsRestarting) Runner.GetComponent<NetWorldReport>()?.Capture("reinicio");
             if (!Runner.IsResimulation) SimulationInstrumentation.Observer?.AfterStep(step);
         }

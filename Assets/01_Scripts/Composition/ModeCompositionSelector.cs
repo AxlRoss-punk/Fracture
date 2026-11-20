@@ -27,7 +27,8 @@ namespace Fracture.Offline
             // Individual sigue siendo Offline aunque el proceso arrancara con -fracture-host/-join.
             string[] args = SessionLaunch.TakeCommandLineOnce();
             SessionLaunch.QueueCommandLine(args);
-            Apply(CompositionModeResolver.Resolve(SessionLaunch.PendingRole, null));
+            Apply(NetworkSessionContext.IsActive ? CompositionMode.Network
+                : CompositionModeResolver.Resolve(SessionLaunch.PendingRole, null));
         }
 
         public void Apply(CompositionMode mode)

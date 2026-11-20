@@ -44,6 +44,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public byte MagneticResultReason { get; set; }
         [Networked] public uint MagneticResultVersion { get; set; }
         private uint _shownMagneticResult;
+        internal bool IsHostInitialized => _service != null && _interaction != null;
         public event System.Action<MagneticReason> MagnetismResolved;
         internal bool CanUseMagnetism => _service != null && _service.IsActive
             && (NetMissionState.Current == null || !NetMissionState.Current.Completed);
@@ -186,7 +187,8 @@ namespace Fracture.Networking.FusionAdapter
             }
             if (!GetInput(out NetPlayerInput input)) return;
             NetLife life = GetComponent<NetLife>();
-            if (!input.MatchesLife(life != null ? life.LifeGeneration : 0)) { ClearPresentation(); return; }
+            if (!_player.CampaignReady || !input.MatchesContext(life != null ? life.LifeGeneration : 0, _player.CampaignEpoch))
+            { ClearPresentation(); return; }
             SimulateMission(input);
             UpdateTarget(input);
             bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);

@@ -52,6 +52,53 @@ namespace Fracture.Networking.FusionAdapter
         private readonly MagnetismQaOptions _autoMagOptions;
         private readonly List<GameObject> _autoMagBlockers = new List<GameObject>();
         private int _autoMagPlayers = -1;
+        private NetworkObject _missionObject;
+        private ulong _campaignEpoch;
+        private readonly HashSet<PlayerRef> _existingMembers = new HashSet<PlayerRef>();
+        public FusionCampaignAdapter Campaign { get; set; }
+        public NetPlayer LocalAvatar => _local;
+        public bool WorldReady => _boxesSpawned && NetMissionState.Current != null
+            && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
+            && (Campaign == null || !Campaign.IsActive || Campaign.SceneMechanicsReady);
+
+        /// <summary>Los miembros conectados se recrean sin otro OnPlayerJoined y sin tratarlos como admisiones.</summary>
+        public void BeginScene(NetworkRunner runner, ulong epoch, IEnumerable<PlayerRef> admittedMembers)
+        {
+            _campaignEpoch = epoch;
+            if (!runner.IsServer) return;
+            foreach (PlayerRef member in admittedMembers) _existingMembers.Add(member);
+            CreateWorld(runner);
+            foreach (PlayerRef member in _existingMembers) _pendingPlayers.Add(member);
+            TrySpawnPending(runner);
+        }
+        private void CreateWorld(NetworkRunner runner)
+        {
+            if (_boxesSpawned) return;
+            _boxesSpawned = true;
+            NetPhysicsWorld.Instance?.RestartForNewSession();
+            _hostRunner = runner;
+            NetMissionWorld.WorldRestartRequested += RestartWorld;
+            SpawnWorld(runner);
+            if (_missionStatePrefab != null)
+                _missionObject = runner.Spawn(_missionStatePrefab, Vector3.zero, Quaternion.identity,
+                    onBeforeSpawned: (r, obj) => obj.GetComponent<NetMissionState>().CampaignEpoch = _campaignEpoch);
+        }
+        public void RetireWorld(NetworkRunner runner)
+        {
+            if (!runner.IsServer) return;
+            foreach (var avatar in _avatars.Values) Retire(avatar, runner);
+            foreach (var body in _worldObjects) Retire(body, runner);
+            Retire(_missionObject, runner);
+            _avatars.Clear(); _worldObjects.Clear(); _missionObject = null;
+            _pendingPlayers.Clear(); _existingMembers.Clear(); _boxesSpawned = false;
+        }
+        private static void Retire(NetworkObject obj, NetworkRunner runner)
+        {
+            if (obj == null || !obj.IsValid) return;
+            obj.GetComponent<Fracture.Physics.ManipulableBody>()?.RestoreGravity();
+            foreach (var collider in obj.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            runner.Despawn(obj);
+        }
 
         // Firma anterior a F5-MAG-tardia: la usan pruebas por reflexión (Activator no aplica opcionales).
         public PlayerSyncCallbacks(NetworkObject prefab, Vector3 spawnOrigin, NetworkObject boxPrefab, Vector3[] boxPositions,
@@ -116,11 +163,15 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_disposed) return;
             FlushQaObservations();
+            if (_local != null && Campaign != null && Campaign.IsActive && _local.CampaignEpoch != Campaign.SpawnEpoch)
+                _local = null;
             if (_local == null || _local.Object == null || !_local.Object.IsValid)
             {
                 _local = null;
                 foreach (NetPlayer player in NetPlayer.All)
-                    if (player != null && player.Object != null && player.Object.IsValid && player.HasInputAuthority)
+                    if (player != null && player.Object != null && player.Object.IsValid && player.HasInputAuthority
+                        && (Campaign == null || !Campaign.IsActive || (player.Runner == FusionSessionGateway.Active.Runner
+                            && player.CampaignEpoch == Campaign.SpawnEpoch)))
                     {
                         _local = player;
                         _input?.ResetOrientation(player.transform.eulerAngles.y, player.Pitch);
@@ -135,7 +186,8 @@ namespace Fracture.Networking.FusionAdapter
                 _lifeGeneration = life.LifeGeneration;
                 _input.ResetOrientation(_local.Yaw, _local.Pitch);
             }
-            bool allowed = _local != null && (life == null || !life.IsDowned) && !completed;
+            bool ready = Campaign == null || !Campaign.IsActive || (_local != null && _local.CampaignReady);
+            bool allowed = _local != null && ready && (life == null || !life.IsDowned) && !completed;
             if (_completed && !completed) _captureOnResume = true;
             bool capture = allowed && _captureOnResume;
             if (allowed != _inputAllowed || completed != _completed || capture)
@@ -162,6 +214,8 @@ namespace Fracture.Networking.FusionAdapter
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             if (_disposed || !runner.IsServer || _prefab == null) return;
+            if (Campaign != null && Campaign.IsActive && !Campaign.CanAcceptPlayers && player != runner.LocalPlayer)
+            { runner.Disconnect(player); return; }
             // Relevo A4 (D-029): IsOpen no cancela conexiones ya en vuelo; no crearles un avatar al ganar/reiniciar.
             NetMissionWorld mission = NetMissionWorld.Instance;
             if (_boxesSpawned && player != runner.LocalPlayer && mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)
@@ -169,15 +223,7 @@ namespace Fracture.Networking.FusionAdapter
                 runner.Disconnect(player);
                 return;
             }
-            if (!_boxesSpawned)
-            {
-                _boxesSpawned = true;
-                NetPhysicsWorld.Instance?.RestartForNewSession(); // relojes y registro nuevos antes de crear las cajas
-                _hostRunner = runner;
-                NetMissionWorld.WorldRestartRequested += RestartWorld;
-                SpawnWorld(runner);
-                if (_missionStatePrefab != null) runner.Spawn(_missionStatePrefab, Vector3.zero, Quaternion.identity);
-            }
+            CreateWorld(runner);
             if (!_avatars.ContainsKey(player) && !_pendingPlayers.Contains(player)) _pendingPlayers.Add(player);
             TrySpawnPending(runner);
         }
@@ -190,9 +236,11 @@ namespace Fracture.Networking.FusionAdapter
             {
                 PlayerRef player = _pendingPlayers[i];
                 NetMissionWorld mission = NetMissionWorld.Instance;
-                if (mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)
+                bool open = (Campaign == null || Campaign.CanAcceptPlayers)
+                    && (mission == null || !mission.IsHostReady || mission.CanAcceptPlayers);
+                if (!CampaignReadiness.CanSpawnMember(player == runner.LocalPlayer, _existingMembers.Contains(player), open))
                 {
-                    if (!mission.IsRestarting)
+                    if (mission == null || !mission.IsRestarting)
                     {
                         _pendingPlayers.RemoveAt(i);
                         if (player != runner.LocalPlayer) runner.Disconnect(player);
@@ -200,8 +248,14 @@ namespace Fracture.Networking.FusionAdapter
                     continue;
                 }
                 if (!FreeSpawn(player.PlayerId, out Pose pose)) continue;
-                _avatars[player] = runner.Spawn(_prefab, NetSpawnSelection.AvatarPosition(pose), pose.rotation, player);
+                _avatars[player] = runner.Spawn(_prefab, NetSpawnSelection.AvatarPosition(pose), pose.rotation, player,
+                    onBeforeSpawned: (r, obj) =>
+                    {
+                        var avatar = obj.GetComponent<NetPlayer>();
+                        avatar.CampaignEpoch = _campaignEpoch; avatar.CampaignReady = _campaignEpoch == 0;
+                    });
                 _pendingPlayers.RemoveAt(i);
+                _existingMembers.Remove(player);
             }
         }
 
@@ -269,6 +323,7 @@ namespace Fracture.Networking.FusionAdapter
             if (_autoMag != null && runner.IsServer)
                 NetMagnetismWorld.ForRunner(runner)?.ReportQaSnapshot("salida_jugador=" + player);
             _pendingPlayers.Remove(player);
+            _existingMembers.Remove(player);
             if (runner.IsServer && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady)
                 NetMissionWorld.Instance.Director.UnregisterPlayer(new PlayerId(checked((ulong)player.PlayerId)));
             if (!runner.IsServer || !_avatars.TryGetValue(player, out NetworkObject avatar)) return;
@@ -291,6 +346,7 @@ namespace Fracture.Networking.FusionAdapter
                     _input.ScriptedInput is IScriptedAbilityHold hold && hold.AbilityHeld)
                 : _inputMapper.Map(frame, _input != null && _input.IsCapturing);
             data.LifeGeneration = life != null ? life.LifeGeneration : 0;
+            Campaign?.StampInput(ref data, _local);
             _gravitySelected = frame.SelectedAbility == AbilityKind.Gravity;
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
             if (_autoFire)
@@ -399,6 +455,7 @@ namespace Fracture.Networking.FusionAdapter
                     NetMissionWorld.Instance.Director.UnregisterPlayer(new PlayerId(checked((ulong)player.PlayerId)));
             _avatars.Clear();
             _pendingPlayers.Clear();
+            _existingMembers.Clear();
             _worldObjects.Clear();
             _qaMessages?.Clear();
             NetMissionWorld.WorldRestartRequested -= RestartWorld;

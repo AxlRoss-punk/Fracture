@@ -40,6 +40,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public float RetryHeldSeconds { get; set; }
         public bool IsDowned => Downed;
         public PlayerLifeState State => Downed ? PlayerLifeState.Downed : PlayerLifeState.Active;
+        internal bool IsHostInitialized => _life != null && _retry != null;
 
         private sealed class PoseWorld : IPlayerPoseWorld
         {
@@ -53,6 +54,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             All.Add(this);
             _player = GetComponent<NetPlayer>();
+            _retryLocked = _player.CampaignEpoch > 0;
             _abilities = GetComponent<NetAbilities>();
             _poseWorld.Player = transform;
             _report = Application.isEditor;
@@ -80,7 +82,8 @@ namespace Fracture.Networking.FusionAdapter
             if (mission == null || !mission.IsHostReady) return;
             if (mission.IsRestarting) return; // F3-08d: el otro avatar no procesa R ni derribos en el tick restaurado.
             bool completed = mission.Director.Snapshot.IsCompleted;
-            bool currentInput = GetInput(out NetPlayerInput input) && input.MatchesLife(LifeGeneration);
+            if (!_player.CampaignReady) return;
+            bool currentInput = GetInput(out NetPlayerInput input) && input.MatchesContext(LifeGeneration, _player.CampaignEpoch);
             bool retryHeld = currentInput && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
             if (_retryLocked)
             {
@@ -103,7 +106,8 @@ namespace Fracture.Networking.FusionAdapter
             else if (action == RetryAction.RestartMission)
             {
                 if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " reinicia la misión (D-028)");
-                mission.RestartMission(step);
+                var campaign = FusionCampaignAdapter.ForRunner(Runner);
+                if (campaign == null || !campaign.RequestRestart(step)) mission.RestartMission(step);
             }
         }
 
@@ -165,7 +169,8 @@ namespace Fracture.Networking.FusionAdapter
 
         // Relevo A3 (D-026): se consulta para cada Centinela, también si acaba de recrearse en un reinicio.
         internal bool IsTargetAvailable(double now, bool completed)
-            => _life != null && _life.State == PlayerLifeState.Active && !_life.HasGrace(now) && !completed;
+            => _player != null && _player.CampaignReady && _life != null && _life.State == PlayerLifeState.Active
+                && !_life.HasGrace(now) && !completed;
 
         private bool _lastDowned;
         private bool _lastDownedKnown;

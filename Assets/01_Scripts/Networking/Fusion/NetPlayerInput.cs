@@ -1,4 +1,5 @@
 using Fusion;
+using Fracture.Contracts;
 using UnityEngine;
 
 namespace Fracture.Networking.FusionAdapter
@@ -26,6 +27,11 @@ namespace Fracture.Networking.FusionAdapter
         public NetworkButtons Buttons;
         // F3-08d: eco de la vida observada; una muestra en vuelo no actúa después de una recolocación.
         public int LifeGeneration;
+        public ulong CampaignEpoch;
+        public ulong CampaignOperation;
+        public LevelId CampaignLevel;
+        public NetworkBool CampaignReady;
         public bool MatchesLife(int generation) => LifeGeneration == generation;
+        public bool MatchesContext(int generation, ulong epoch) => MatchesLife(generation) && CampaignEpoch == epoch;
     }
 }

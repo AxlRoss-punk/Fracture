@@ -30,6 +30,8 @@ namespace Fracture.Networking.FusionAdapter
 
         [Networked] public float Yaw { get; set; }
         [Networked] public float Pitch { get; set; }
+        [Networked] public ulong CampaignEpoch { get; set; }
+        [Networked] public NetworkBool CampaignReady { get; set; }
         [Networked] private NetworkButtons PreviousButtons { get; set; }
 
         public override void Spawned()
@@ -67,6 +69,9 @@ namespace Fracture.Networking.FusionAdapter
             bool completed = NetMissionState.Current != null && NetMissionState.Current.Completed;
             if (GetInput(out NetPlayerInput input))
             {
+                var campaign = FusionCampaignAdapter.ForRunner(Runner);
+                if (HasStateAuthority && !CampaignReady && campaign != null && campaign.MatchesReady(this, input))
+                    CampaignReady = true;
                 // QA registra la entrada que recibió el host, antes del bloqueo de vida/victoria.
                 if (HasStateAuthority && !Runner.IsResimulation && SimulationInstrumentation.Observer != null)
                     SimulationInstrumentation.Observer.InputConsumed(new PlayerInputFrame(input.Move, input.Yaw,
@@ -77,7 +82,7 @@ namespace Fracture.Networking.FusionAdapter
                         input.Buttons.IsSet(NetPlayerInput.ButtonInteract), input.Buttons.IsSet(NetPlayerInput.ButtonRetry)),
                         new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime),
                         (ulong)Object.InputAuthority.PlayerId);
-                bool valid = input.MatchesLife(life != null ? life.LifeGeneration : 0)
+                bool valid = CampaignReady && input.MatchesContext(life != null ? life.LifeGeneration : 0, CampaignEpoch)
                     && float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
                 if (valid && !downed && !completed)
                 {
@@ -87,9 +92,10 @@ namespace Fracture.Networking.FusionAdapter
                     sprint = input.Buttons.IsSet(NetPlayerInput.ButtonSprint);
                     jumpPressed = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonJump);
                 }
-                PreviousButtons = input.Buttons;
+                if (valid) PreviousButtons = input.Buttons;
             }
 
+            if (!CampaignReady) return;
             // F3-08c: no usar Move/Jump del ejemplo de Fusion (otra aceleración e integración).
             // El estado mutable sigue siendo el del NCC, que Fusion restaura antes de resimular.
             Vector3 velocity = _controller.Velocity;

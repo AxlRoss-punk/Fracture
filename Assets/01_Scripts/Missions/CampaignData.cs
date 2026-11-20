@@ -13,12 +13,18 @@ namespace Fracture.Missions
         [SerializeField, Min(0f)] private float _victoryCountdownSeconds = 5f;
         [Tooltip("Postura configurable de P-023/A2, pendiente de aprobación.")]
         [SerializeField] private RestartDuringCountdown _restartDuringCountdown = RestartDuringCountdown.RestartsLevel;
+        [Tooltip("Plazo local de preparación P-023/A6, provisional y pendiente de aprobación.")]
+        [SerializeField, Min(1f)] private float _networkPreparationSeconds = 30f;
+        [Tooltip("Incrementar si cambia contenido de red compatible (prefabs, layout o protocolo de juego).")]
+        [SerializeField] private string _networkContentVersion = "F5-08a.2";
         [SerializeField] private List<CampaignLevelConfig> _levels = new List<CampaignLevelConfig>();
 
         public string CampaignId => _campaignId;
         public int Count => _levels?.Count ?? 0;
         public float VictoryCountdownSeconds => _victoryCountdownSeconds;
         public RestartDuringCountdown RestartDuringCountdown => _restartDuringCountdown;
+        public float NetworkPreparationSeconds => _networkPreparationSeconds;
+        public string NetworkContentVersion => _networkContentVersion;
         public CampaignLevel GetLevel(int index) => _levels[index].Value;
         public int IndexOf(LevelId level)
         {
