@@ -38,6 +38,8 @@ namespace Fracture.QA
             public long utcTicks;
             public int id, tick, runners, gateways, rawGateways, avatars, avatarObjects, missions, worlds, offline, closing, inactive;
             public bool menu, notice, ready, first, second, completed, loadingActive, transitioning;
+            public bool n2Available;
+            public string progress;
             public BodyPose[] bodies;
             public Checkpoint[] checkpoints;
         }
@@ -70,6 +72,8 @@ namespace Fracture.QA
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<CampaignQaRuntime>();
             _instance.Emit("capabilities", "q456-v2");
+            _instance.Emit("q1_capabilities", "q1-v1;scenes=" + string.Join(",", Enumerable.Range(0,
+                SceneManager.sceneCountInBuildSettings).Select(SceneUtility.GetScenePathByBuildIndex)));
         }
 
         private static bool SafeControlPath(string path)
@@ -313,6 +317,10 @@ namespace Fracture.QA
                     && (t.text.Contains("host salió") || t.text.Contains("conexión"))),
                 closing = _closing, inactive = _inactive,
                 loadingActive = _control.LoadingActive,
+                // Observación de la tabla real del Player, sin consultar EditorBuildSettings ni intentar cargar N2.
+                n2Available = Enumerable.Range(0, SceneManager.sceneCountInBuildSettings).Any(i =>
+                    Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(i)) == "N2_CampoMagnetico"),
+                progress = PlayerPrefs.GetString(CampaignQaCommandLine.Current.ProgressKey, ""),
                 transitioning = _sawCountdown,
                 first = mission && mission.Object && mission.Object.IsValid && mission.FirstActivated,
                 second = mission && mission.Object && mission.Object.IsValid && mission.SecondActivated,

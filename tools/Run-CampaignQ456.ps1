@@ -1,17 +1,20 @@
 ﻿<#
 .SYNOPSIS
-Casos esenciales Q4/Q5/Q6 con un máximo de dos Players simultáneos. Nunca abre Unity.
+Casos Q1/Q4/Q5/Q6 con un máximo de dos Players simultáneos. Nunca abre Unity.
 .EXAMPLE
 ./tools/Run-CampaignQ456.ps1 -Build ./Builds/Fracture.exe -Case Q5a-Countdown
 .EXAMPLE
 ./tools/Run-CampaignQ456.ps1 -Build ./Builds/Fracture.exe -Case All -Cycles 10
+.EXAMPLE
+./tools/Run-CampaignQ456.ps1 -NoN2Build ./Builds/SinN2/Fracture.exe -Case Q1
 .EXAMPLE
 ./tools/Run-CampaignQ456.ps1 -ValidateOnly -OutputDirectory ./QA_Salida/CampaignQ456/corrida
 #>
 [CmdletBinding()]
 param(
     [string]$Build,
-    [ValidateSet('All','Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b')]
+    [string]$NoN2Build,
+    [ValidateSet('All','Q1','Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b')]
     [string]$Case='All',
     [ValidateRange(1,100)][int]$Cycles=10,
     [ValidateRange(60,900)][int]$TimeoutSeconds=300,
@@ -31,6 +34,7 @@ if (!$OutputDirectory) {
 $out=Resolve-QaOutput $repo $OutputDirectory
 $manifestPath=Join-Path $out 'q456-run.json'
 $allCases=@('Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b')
+$knownCases=@('Q1')+$allCases
 
 function Control-Events([string]$Path) {
     $log=Read-Log $Path
@@ -113,6 +117,10 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     $script:pass.launches+=,[pscustomobject]@{ role=$Role; stage=$Stage; pid=$process.Id; arguments=$arguments }
     # Fallar pronto con una build vieja; nunca interpretar ausencia de ganchos como PASA.
     Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v2' }).Count -eq 1 } "capabilities $Role (requiere build con ganchos Q456 v2)" -Seconds 30
+    if ($script:pass.name -eq 'Q1') {
+        Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'q1_capabilities' -and
+            $_.detail -clike 'q1-v1;scenes=*' -and $_.n2Available -ceq $false }).Count -eq 1 } "Q1 $Role requiere ganchos nuevos y N2 ausente en SceneUtility" -Seconds 30
+    }
     return $process
 }
 function Observe-Stable([scriptblock]$Condition,[int]$Seconds=3) {
@@ -126,6 +134,8 @@ function Observe-Stable([scriptblock]$Condition,[int]$Seconds=3) {
 
 function Run-Case($Pass) {
     $script:pass=$Pass; $script:dir=Join-Path $out $Pass.name
+    # Launch resuelve buildPath en este ámbito: ambos peers del caso usan el mismo ejecutable.
+    $buildPath=if ($Pass.name -eq 'Q1') { $noN2Path } else { $normalBuildPath }
     $null=New-Item -ItemType Directory -Path $script:dir
     $script:ids=@{ Host=0; Client=0 }; $script:processes=@()
     $h=Join-Path $script:dir 'seed-host.log'; $c=Join-Path $script:dir 'seed-client.log'
@@ -312,14 +322,16 @@ function Compare-Poses($Initial,$Restored,[double]$Tolerance=.25) {
     }
 }
 function Validate-Case($Pass) {
-    Require ($Pass.name -cin $allCases -and $Pass.cycles -ge 1 -and $Pass.cycles -le 100) 'Caso/ciclos inválidos en manifiesto'
+    Require ($Pass.name -cin $knownCases -and $Pass.cycles -ge 1 -and $Pass.cycles -le 100) 'Caso/ciclos inválidos en manifiesto'
     Require (!$Pass.failure) "Lanzamiento: $($Pass.failure)"
+    # Q1 no puede aprobarse por omisión mientras se define su evidencia específica.
+    Require ($Pass.name -ne 'Q1') 'Q1 pendiente: confirmar publicación de destino ausente y ruta pública R'
     Require ($Pass.hostKey -cne $Pass.clientKey) 'Claves QA compartidas'
     foreach ($key in @($Pass.hostKey,$Pass.clientKey)) {
         Require ($key.Length -le 160 -and $key -cmatch '^fracture\.qa\.campaign\.[A-Za-z0-9._-]+$') 'Clave fuera del espacio QA'
     }
     $h=Load-Evidence $Pass 'seed' 'Host'; $c=Load-Evidence $Pass 'seed' 'Client'
-    if ($Pass.name -ne 'Q6b') {
+    if ($Pass.name -notin @('Q1','Q6b')) {
         Saved-N2 $h
         $n1=Ready-State $h 'N1' $(if ($Pass.name -like 'Q4*') { 1 } else { 2 })
         $n2=Ready-State $h 'N2' $(if ($Pass.name -like 'Q5a*' -or $Pass.name -like 'Q4a*') { 1 } else { 2 })
@@ -455,20 +467,29 @@ function Validate-Case($Pass) {
 if ($ValidateOnly) {
     $manifest=Get-Content -LiteralPath $manifestPath -Encoding UTF8 -Raw | ConvertFrom-Json
 } else {
-    Require (![string]::IsNullOrWhiteSpace($Build)) 'Build es obligatorio'
+    Require ($Case -ne 'Q1' -or ![string]::IsNullOrWhiteSpace($NoN2Build)) 'Q1 requiere NoN2Build (variante sin N2 para ambos peers)'
+    Require ($Case -eq 'Q1' -or ![string]::IsNullOrWhiteSpace($Build)) 'Build es obligatorio para Q4/Q5/Q6'
     Require (!(Test-Path -LiteralPath $out)) 'Usa una carpeta nueva para conservar evidencia'
-    $buildPath=(Resolve-Path -LiteralPath $Build).Path
-    Require ([IO.Path]::GetExtension($buildPath) -eq '.exe') 'Build debe ser ejecutable Windows'
+    $normalBuildPath=$null; $noN2Path=$null
+    if ($Build) {
+        $normalBuildPath=(Resolve-Path -LiteralPath $Build).Path
+        Require ([IO.Path]::GetExtension($normalBuildPath) -eq '.exe') 'Build debe ser ejecutable Windows'
+    }
+    if ($NoN2Build) {
+        $noN2Path=(Resolve-Path -LiteralPath $NoN2Build).Path
+        Require ([IO.Path]::GetExtension($noN2Path) -eq '.exe') 'NoN2Build debe ser ejecutable Windows'
+    }
     $runId=[guid]::NewGuid().ToString('N')
-    $selected=if ($Case -eq 'All') { $allCases } else { @($allCases | Where-Object { $_ -eq $Case }) }
+    $selected=@(Select-Q456Cases $Case (![string]::IsNullOrWhiteSpace($NoN2Build)))
     $passes=@(foreach ($name in $selected) {
         [pscustomobject]@{ name=$name; room="q456-$($runId.Substring(0,12))-$name";
             hostKey="fracture.qa.campaign.q456.$runId.$name.Host";
             clientKey="fracture.qa.campaign.q456.$runId.$name.Client"; cycles=$Cycles; launches=@(); failure=$null }
     })
     $null=New-Item -ItemType Directory -Path $out
-    $manifest=[ordered]@{ utc=[DateTime]::UtcNow.ToString('o'); build=$buildPath;
-        sha256=(Get-FileHash -LiteralPath $buildPath -Algorithm SHA256).Hash; passes=$passes }
+    $manifest=[ordered]@{ utc=[DateTime]::UtcNow.ToString('o'); build=$normalBuildPath;
+        sha256=$(if ($normalBuildPath) { (Get-FileHash -LiteralPath $normalBuildPath -Algorithm SHA256).Hash });
+        noN2Build=$noN2Path; noN2Sha256=$(if ($noN2Path) { (Get-FileHash -LiteralPath $noN2Path -Algorithm SHA256).Hash }); passes=$passes }
     foreach ($pass in $passes) {
         try { Run-Case $pass } catch { $pass.failure=$_.Exception.Message }
         finally { $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath -Encoding UTF8 }

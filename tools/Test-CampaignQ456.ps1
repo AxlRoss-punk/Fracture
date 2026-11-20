@@ -12,6 +12,15 @@ $null=New-Item -ItemType Directory -Path $root
 # ScriptBlock permite ejecutar en equipos con políticas de scripts restringidas sin cambiarlas.
 $source=[IO.File]::ReadAllText((Join-Path $toolsDir 'Run-CampaignQ456.ps1'))
 $runner=[scriptblock]::Create($source)
+# Selección pura: All conserva los ocho casos históricos hasta recibir una variante explícita.
+Require (@(Select-Q456Cases 'All' $false).Count -eq 8 -and
+    'Q1' -cnotin @(Select-Q456Cases 'All' $false)) 'All incluyó Q1 sin variante'
+Require (@(Select-Q456Cases 'All' $true).Count -eq 9 -and
+    'Q1' -cin @(Select-Q456Cases 'All' $true)) 'All omitió Q1 con variante'
+Require ((@(Select-Q456Cases 'Q1' $true) -join ',') -ceq 'Q1') 'Selección Q1 incorrecta'
+$rejected=$false
+try { $null=Select-Q456Cases 'Q1' $false } catch { $rejected=$true }
+Require $rejected 'Q1 aceptó ausencia de variante'
 function Campaign($Role,$Event,$Level,$Phase,$Count) {
     [pscustomobject]@{ eventName=$Event; role=$Role; room='q456-synthetic'; runner="runner-$Role";
         player=$(if ($Role -eq 'Host') { 1 } else { 2 }); players=$(if ($Count -eq 2) { '1,2' } else { '1' });
