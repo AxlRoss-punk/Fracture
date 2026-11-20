@@ -36,3 +36,5 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | Y ajuste del validador Q1 (encargo nuevo, logs reales nombrados) | código QA | después | high | 80 785 | Dos causas exactas (solapamiento de carga y GUID con y sin guiones) |
 | Z revisión de 0687899 (SafeDeltaTime) | revisión pequeña | después | medium | 26 923 | Sin hallazgos bloqueantes |
 | AA Q3 arnés por ticks (primer encargo) | código QA | después | high | 160 384 | Detectó que el criterio del guion contradecía D-028 (pulsar R tras victoria) |
+| AB Q3 alineado con D-028 (encargo nuevo) | código QA | después | high | 118 744 | Política detectada, primera pulsación por ticks |
+| AC Q3 late/cliente según evidencia real | código QA | después | high | 78 399 | Corrección dirigida con logs reales nombrados |
