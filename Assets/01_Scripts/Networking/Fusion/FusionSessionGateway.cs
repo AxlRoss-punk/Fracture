@@ -58,6 +58,10 @@ namespace Fracture.Networking.FusionAdapter
         [Tooltip("Diseño compartido del laboratorio. Vacío conserva el banco Sala_Prueba_Red.")]
         [SerializeField] private NetWorldLayout _layout;
         [SerializeField] private PlayerInputReader _input;
+        [Tooltip("Mundo de viento opcional; un único NetworkObject con NetWindWorld, solo lo crea el host.")]
+        [SerializeField] private NetworkObject _windWorldPrefab;
+        private NetworkObject _windWorldObject;
+        private bool _windSpawnFailed;
 
         private GameObject _runnerObject;
         private NetworkRunner _runner;
@@ -197,10 +201,25 @@ namespace Fracture.Networking.FusionAdapter
                 Campaign.Pump();
                 if (_runner != null && _runner.IsServer) RefreshAdmission();
             }
+            EnsureWindWorld();
             _players?.RefreshLocalInput();
             if (_runner != null && _runner.IsRunning && _runner.IsServer) _players?.TrySpawnPending(_runner);
             if (_current.State == SessionState.Playing && _players != null && _players.TakeAutoMagSessionAction(out bool newSession))
                 RunAutoMagSessionAction(newSession);
+        }
+
+        private void EnsureWindWorld()
+        {
+            if (_runner == null || !_runner.IsRunning || !_runner.IsServer || _sceneRetired || _windSpawnFailed
+                || (_windWorldObject && _windWorldObject.IsValid) || NetWindWorld.ExistsForRunner(_runner)) return;
+            if (Campaign != null && Campaign.IsActive && _players == null) return;
+            var physics = NetPhysicsWorld.Instance;
+            if (!physics || !Fracture.Physics.WindSceneConfig.FindFor(physics.gameObject.scene)) return;
+            if (!_windWorldPrefab || !_windWorldPrefab.GetComponent<NetWindWorld>())
+            { _windSpawnFailed = true; Debug.LogError("[Viento] Falta el prefab NetWindWorld en el gateway.", this); return; }
+            try { _windWorldObject = _runner.Spawn(_windWorldPrefab, Vector3.zero, Quaternion.identity); }
+            catch (Exception exception)
+            { _windSpawnFailed = true; Debug.LogError("[Viento] No se pudo crear el mundo: " + exception.Message, this); }
         }
 
         private async void RunAutoMagSessionAction(bool newSession)
@@ -250,6 +269,8 @@ namespace Fracture.Networking.FusionAdapter
             NetworkRunner runner = _runner;
             GameObject runnerObject = _runnerObject;
             PlayerSyncCallbacks players = _players;
+            NetWindWorld.CloseForRunner(runner);
+            _windWorldObject = null; _windSpawnFailed = false;
             Campaign?.End();
             _runner = null;
             _runnerObject = null;
@@ -325,6 +346,10 @@ namespace Fracture.Networking.FusionAdapter
             _sceneRetired = true; _sceneReady = false;
             _retiredScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             Campaign?.SceneLoadStarted();
+            NetWindWorld.CloseForRunner(_runner);
+            if (_runner != null && _runner.IsServer && _windWorldObject && _windWorldObject.IsValid)
+                _runner.Despawn(_windWorldObject);
+            _windWorldObject = null; _windSpawnFailed = false;
             if (_players != null)
             {
                 _runner.RemoveCallbacks(_players);
@@ -370,6 +395,7 @@ namespace Fracture.Networking.FusionAdapter
                 _sentinelPrefab = binding._sentinelPrefab; _sentinelPosition = binding._sentinelPosition;
                 _missionStatePrefab = binding._missionStatePrefab; _spawnOrigin = binding._spawnOrigin;
                 _layout = binding._layout; _input = binding._input; _sceneBinding = this;
+                _windWorldPrefab = binding._windWorldPrefab;
                 // La raíz de sesión del destino solo contiene servicios de sesión (adaptador, menú,
                 // diagnósticos y gateway): se retira entera. Destruir componente a componente choca
                 // con los RequireComponent (adaptador → menú → gateway) y deja errores en el log.

@@ -12,6 +12,7 @@ namespace Fracture.Networking.FusionAdapter
         private bool _scriptedCached, _scriptedCapturing;
         private ulong _scriptedTick;
         private NetPlayerInput _scriptedLast;
+        private AbilityKind _selection;
 
         public static SimulationStep ScriptedStep(IScriptedPlayerInput source, ulong simulationTick,
             ulong inputTick, float deltaTime)
@@ -28,8 +29,10 @@ namespace Fracture.Networking.FusionAdapter
             int lifeGeneration, bool abilityHeld)
         {
             var input = MapScripted(frame, capturing, tick, lifeGeneration);
+            bool known = frame.SelectedAbility == AbilityKind.Push || frame.SelectedAbility == AbilityKind.Gravity
+                || frame.SelectedAbility == AbilityKind.Magnetism || frame.SelectedAbility == AbilityKind.Wind;
             input.Buttons.Set(NetPlayerInput.ButtonFire,
-                input.Buttons.IsSet(NetPlayerInput.ButtonFire) || (capturing && abilityHeld));
+                input.Buttons.IsSet(NetPlayerInput.ButtonFire) || (capturing && known && abilityHeld));
             return input;
         }
 
@@ -38,6 +41,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_scriptedCached && _scriptedTick == tick && _scriptedCapturing == capturing
                 && _scriptedLast.LifeGeneration == lifeGeneration) return _scriptedLast;
+            if (_scriptedCached && _scriptedLast.LifeGeneration != lifeGeneration) ClearEdges();
             _scriptedLast = Map(frame, capturing);
             _scriptedLast.LifeGeneration = lifeGeneration;
             _scriptedCached = true; _scriptedTick = tick; _scriptedCapturing = capturing;
@@ -47,21 +51,31 @@ namespace Fracture.Networking.FusionAdapter
         public NetPlayerInput Map(PlayerInputFrame frame, bool capturing)
         {
             bool magnetic = frame.SelectedAbility == AbilityKind.Magnetism;
-            if (!capturing) { _jumps = _shots = 0; _jump = _shot = false; }
+            bool known = frame.SelectedAbility == AbilityKind.Push || frame.SelectedAbility == AbilityKind.Gravity
+                || magnetic || frame.SelectedAbility == AbilityKind.Wind;
+            if (!capturing) ClearEdges();
+            if (_selection != frame.SelectedAbility) { _shots = 0; _shot = false; }
+            _selection = frame.SelectedAbility;
             if (!capturing || !magnetic) { _removals = _resets = 0; _removal = _reset = false; }
-            var input = new NetPlayerInput { Move = capturing ? frame.Move : default, Yaw = frame.Yaw, Pitch = frame.Pitch };
+            var input = new NetPlayerInput { Move = capturing ? frame.Move : default, Yaw = frame.Yaw, Pitch = frame.Pitch,
+                Capturing = capturing };
             input.Buttons.Set(NetPlayerInput.ButtonJump, Pulse(capturing && frame.JumpPressed, ref _jumps, ref _jump));
-            input.Buttons.Set(NetPlayerInput.ButtonFire, Pulse(capturing && frame.AbilityPressed, ref _shots, ref _shot));
+            if (!known) { _shots = 0; _shot = false; }
+            input.Buttons.Set(NetPlayerInput.ButtonFire, Pulse(capturing && known && frame.AbilityPressed, ref _shots, ref _shot));
             input.Buttons.Set(NetPlayerInput.ButtonSprint, capturing && frame.SprintHeld);
             input.Buttons.Set(NetPlayerInput.ButtonInteract, capturing && frame.InteractHeld);
             input.Buttons.Set(NetPlayerInput.ButtonRetry, frame.RetryHeld);
             input.Buttons.Set(NetPlayerInput.ButtonGravity, frame.SelectedAbility == AbilityKind.Gravity);
             input.Buttons.Set(NetPlayerInput.ButtonMagnetism, magnetic);
+            input.Buttons.Set(NetPlayerInput.ButtonWind, frame.SelectedAbility == AbilityKind.Wind);
             input.Buttons.Set(NetPlayerInput.ButtonMagneticNegative, magnetic && frame.MagneticPolarity == MagneticPolarity.Negative);
             input.Buttons.Set(NetPlayerInput.ButtonMagneticRemove, Pulse(capturing && magnetic && frame.MagnetismRemovePressed, ref _removals, ref _removal));
             input.Buttons.Set(NetPlayerInput.ButtonMagneticReset, Pulse(capturing && magnetic && frame.MagnetismResetPressed, ref _resets, ref _reset));
             return input;
         }
+
+        private void ClearEdges()
+        { _jumps = _shots = _removals = _resets = 0; _jump = _shot = _removal = _reset = false; }
 
         private static bool Pulse(bool requested, ref int pending, ref bool previous)
         {

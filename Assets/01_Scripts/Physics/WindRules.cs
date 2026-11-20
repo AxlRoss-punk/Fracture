@@ -25,9 +25,9 @@ namespace Fracture.Physics
     {
         public readonly int Id;
         public readonly ulong TargetEpoch;
-        public readonly Vector3 Force, Velocity;
-        public WindMotion(int id, ulong targetEpoch, Vector3 force, Vector3 velocity)
-        { Id = id; TargetEpoch = targetEpoch; Force = force; Velocity = velocity; }
+        public readonly Vector3 Acceleration, Velocity;
+        public WindMotion(int id, ulong targetEpoch, Vector3 acceleration, Vector3 velocity)
+        { Id = id; TargetEpoch = targetEpoch; Acceleration = acceleration; Velocity = velocity; }
     }
 
     /// <summary>Un lote cerrado y una integración por paso. Sin PhysX, objetos Unity ni reloj de pared.</summary>
@@ -45,8 +45,8 @@ namespace Fracture.Physics
         public WindCurrentSnapshot[] Currents => _currents.ToArray();
         public WindRules(WindSettings settings, ulong epoch = 1)
         {
-            _settings = new WindSettings(settings.Range, settings.MaxMass, settings.Force, settings.Duration,
-                settings.Cooldown, settings.MaxForce, settings.MaxHorizontalSpeed,
+            _settings = new WindSettings(settings.Range, settings.MaxMass, settings.Acceleration, settings.Duration,
+                settings.Cooldown, settings.MaxAcceleration, settings.MaxHorizontalSpeed,
                 settings.CurrentsPerPlayer, settings.TeamCapacity, settings.SelectionBinding);
             if (epoch == 0) throw new ArgumentException("Época inválida.");
             Epoch = epoch;
@@ -101,19 +101,19 @@ namespace Fracture.Physics
             foreach (var pair in samples)
             {
                 var b = pair.Value;
-                double forceX = 0, forceZ = 0;
+                double accelerationX = 0, accelerationZ = 0;
                 bool active = false;
                 foreach (var c in _currents)
                     if (c.Target == b.Id && c.TargetEpoch == b.Epoch && tick >= c.StartTick && tick < c.EndTick)
-                    { forceX += c.Direction.x * (double)_settings.Force; forceZ += c.Direction.z * (double)_settings.Force; active = true; }
+                    { accelerationX += c.Direction.x * (double)_settings.Acceleration; accelerationZ += c.Direction.z * (double)_settings.Acceleration; active = true; }
                 if (!active) continue;
-                ClampHorizontal(ref forceX, ref forceZ, _settings.MaxForce);
-                var force = new Vector3((float)forceX, 0, (float)forceZ);
-                // Solo limita XZ; jamás restaura velocidades anteriores ni altera el ascenso/caída.
-                double velocityX = b.Velocity.x + forceX / b.Mass * delta;
-                double velocityZ = b.Velocity.z + forceZ / b.Mass * delta;
+                ClampHorizontal(ref accelerationX, ref accelerationZ, _settings.MaxAcceleration);
+                var acceleration = new Vector3((float)accelerationX, 0, (float)accelerationZ);
+                // Δv = a·Δt; la masa solo decide elegibilidad. Conservar ascenso/caída y velocidad al vencer.
+                double velocityX = b.Velocity.x + accelerationX * delta;
+                double velocityZ = b.Velocity.z + accelerationZ * delta;
                 ClampHorizontal(ref velocityX, ref velocityZ, _settings.MaxHorizontalSpeed);
-                motions.Add(new WindMotion(b.Id, b.Epoch, force, new Vector3((float)velocityX, b.Velocity.y, (float)velocityZ)));
+                motions.Add(new WindMotion(b.Id, b.Epoch, acceleration, new Vector3((float)velocityX, b.Velocity.y, (float)velocityZ)));
             }
             return true;
         }

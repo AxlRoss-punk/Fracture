@@ -20,11 +20,13 @@ namespace Fracture.Networking.FusionAdapter
         public const int ButtonMagneticNegative = 7;
         public const int ButtonMagneticRemove = 8;
         public const int ButtonMagneticReset = 9;
+        public const int ButtonWind = 10;
 
         public Vector2 Move;      // x derecha, y adelante; magnitud <= 1
         public float Yaw;         // grados, absoluto
         public float Pitch;       // grados; el host lo acota
         public NetworkButtons Buttons;
+        public NetworkBool Capturing;
         // F3-08d: eco de la vida observada; una muestra en vuelo no actúa después de una recolocación.
         public int LifeGeneration;
         public ulong CampaignEpoch;
@@ -33,5 +35,17 @@ namespace Fracture.Networking.FusionAdapter
         public NetworkBool CampaignReady;
         public bool MatchesLife(int generation) => LifeGeneration == generation;
         public bool MatchesContext(int generation, ulong epoch) => MatchesLife(generation) && CampaignEpoch == epoch;
+
+        /// <summary>Selección exclusiva. Los botones secundarios magnéticos requieren magnetismo.</summary>
+        public bool TrySelection(out AbilityKind kind)
+        {
+            bool gravity = Buttons.IsSet(ButtonGravity), magnetic = Buttons.IsSet(ButtonMagnetism), wind = Buttons.IsSet(ButtonWind);
+            kind = AbilityKind.None;
+            if ((gravity ? 1 : 0) + (magnetic ? 1 : 0) + (wind ? 1 : 0) > 1) return false;
+            if (!magnetic && (Buttons.IsSet(ButtonMagneticNegative) || Buttons.IsSet(ButtonMagneticRemove)
+                || Buttons.IsSet(ButtonMagneticReset))) return false;
+            kind = wind ? AbilityKind.Wind : magnetic ? AbilityKind.Magnetism : gravity ? AbilityKind.Gravity : AbilityKind.Push;
+            return true;
+        }
     }
 }

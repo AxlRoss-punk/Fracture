@@ -98,7 +98,7 @@ namespace Fracture.Tests.EditMode
             Abilities.AbilityResolved += _ => ++mvpResults;
             Private(_driver, "FixedUpdate");
             Assert.That(mvpResults, Is.Zero); Assert.That(Simulation.Rules.Currents.Length, Is.EqualTo(1));
-            Assert.That(_body.Body.linearVelocity.z, Is.EqualTo(120 * Time.fixedDeltaTime / 25).Within(.00001));
+            Assert.That(_body.Body.linearVelocity.z, Is.EqualTo(8 * Time.fixedDeltaTime).Within(.00001));
             Assert.That(_label.text, Does.Contain("VIENTO").And.Contain("Recarga").And.Contain("iniciada"));
             Private(_driver, "FixedUpdate"); Assert.That(Simulation.Rules.Currents.Length, Is.EqualTo(1));
         }

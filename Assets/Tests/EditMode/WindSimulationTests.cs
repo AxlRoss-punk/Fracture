@@ -74,15 +74,33 @@ namespace Fracture.Tests.EditMode
             if (_magneticData) Object.DestroyImmediate(_magneticData);
         }
         [Test]
-        public void DataContainsAllProvisionalBalanceAndBindingAndInvalidValuesFailClosed()
+        public void DataContainsApprovedAccelerationBalanceAndBindingAndInvalidValuesFailClosed()
         {
             var s = _data.Settings;
-            Assert.That(s.Range, Is.EqualTo(10)); Assert.That(s.MaxMass, Is.EqualTo(80)); Assert.That(s.Force, Is.EqualTo(120));
-            Assert.That(s.Duration, Is.EqualTo(3)); Assert.That(s.Cooldown, Is.EqualTo(4)); Assert.That(s.MaxForce, Is.EqualTo(240));
+            Assert.That(s.Range, Is.EqualTo(10)); Assert.That(s.MaxMass, Is.EqualTo(80)); Assert.That(s.Acceleration, Is.EqualTo(8));
+            Assert.That(s.Duration, Is.EqualTo(3)); Assert.That(s.Cooldown, Is.EqualTo(4)); Assert.That(s.MaxAcceleration, Is.EqualTo(16));
             Assert.That(s.MaxHorizontalSpeed, Is.EqualTo(6)); Assert.That(s.CurrentsPerPlayer, Is.EqualTo(1));
             Assert.That(s.TeamCapacity, Is.EqualTo(2)); Assert.That(s.SelectionBinding, Is.EqualTo("<Keyboard>/5"));
-            Field(_data, "_force", float.NaN); Assert.That(_data.IsValid, Is.False);
+            Field(_data, "_acceleration", float.NaN); Assert.That(_data.IsValid, Is.False);
             Assert.That(WindSceneConfig.FindFor(_scene), Is.Null);
+        }
+        [Test]
+        public void LegacyForceFieldsCannotBeReinterpretedAsAcceleration()
+        {
+            JsonUtility.FromJsonOverwrite("{\"_force\":120,\"_maxForce\":240}", _data);
+            Assert.That(_data.Settings.Acceleration, Is.EqualTo(8));
+            Assert.That(_data.Settings.MaxAcceleration, Is.EqualTo(16));
+        }
+        [Test]
+        public void SandboxAssetExplicitlyStoresTheRevisedAccelerationBalance()
+        {
+            var data = UnityEditor.AssetDatabase.LoadAssetAtPath<WindData>("Assets/_SO/Physics/Wind_Sandbox.asset");
+            Assert.That(data, Is.Not.Null);
+            var serialized = new UnityEditor.SerializedObject(data);
+            Assert.That(serialized.FindProperty("_acceleration").floatValue, Is.EqualTo(8));
+            Assert.That(serialized.FindProperty("_maxAcceleration").floatValue, Is.EqualTo(16));
+            Assert.That(serialized.FindProperty("_force"), Is.Null);
+            Assert.That(serialized.FindProperty("_maxForce"), Is.Null);
         }
         [Test]
         public void ConfigurationIsRequiredUniqueAndRejectsInvalidOrDuplicatedCatalogs()
@@ -134,19 +152,19 @@ namespace Fracture.Tests.EditMode
             Assert.That(body.Body.isKinematic, Is.True); Assert.That(_simulation.Rules.Currents, Is.Empty);
             Assert.That(_simulation.Rules.PlayerState(1).ReadyTick, Is.Zero);
         }
-        [Test]
-        public void MultipleCollidersStillIntegrateOneDeltaPerBodyAndTick()
+        [TestCase(10f)] [TestCase(25f)] [TestCase(60f)] [TestCase(80f)]
+        public void MultipleCollidersStillIntegrateOneAccelerationDeltaForEveryAllowedMass(float mass)
         {
             var body = Box(new Vector3(0, 1, 4));
             Child("Collider hijo", Vector3.zero).transform.SetParent(body.transform, false);
             body.transform.GetChild(0).gameObject.AddComponent<SphereCollider>();
-            Create(body); body.Body.linearVelocity = new Vector3(0, -7, 0);
+            Create(body); body.Body.mass = mass; body.Body.linearVelocity = new Vector3(0, -7, 0);
             Enqueue(); Assert.That(_simulation.Step(0, .02f), Is.True);
-            Assert.That(body.Body.linearVelocity.z, Is.EqualTo(.096f).Within(.00001));
+            Assert.That(body.Body.linearVelocity.z, Is.EqualTo(.16f).Within(.00001));
             Assert.That(body.Body.linearVelocity.y, Is.EqualTo(-7));
             Vector3 velocity = body.Body.linearVelocity;
             Assert.That(_simulation.Step(0, .02f), Is.False); Assert.That(body.Body.linearVelocity, Is.EqualTo(velocity));
-            _simulation.Step(1, .02f); Assert.That(body.Body.linearVelocity.z, Is.EqualTo(.192f).Within(.00001));
+            _simulation.Step(1, .02f); Assert.That(body.Body.linearVelocity.z, Is.EqualTo(.32f).Within(.00001));
         }
         [Test]
         public void QueryIsRevalidatedAtStepAndRejectedCommandCannotLaterBecomeAccepted()
@@ -249,7 +267,7 @@ namespace Fracture.Tests.EditMode
             _simulation.Register(1, body);
             Assert.Throws<ArgumentException>(() => _simulation.Register(2, body));
             Assert.Throws<ArgumentException>(() => _simulation.Register(1, Box(new Vector3(4, 1, 4))));
-            Enqueue(); _simulation.Step(0, .02f); Field(_data, "_force", 121f);
+            Enqueue(); _simulation.Step(0, .02f); Field(_data, "_acceleration", 9f);
             Assert.That(_simulation.IsAvailable, Is.False); Assert.That(_simulation.Step(1, .02f), Is.False);
             Assert.That(_simulation.Rules.Currents, Is.Empty);
         }

@@ -13,8 +13,8 @@ namespace Fracture.Tests.EditMode
         private WindRules _rules;
         private readonly List<WindResolution> _results = new List<WindResolution>();
         private readonly List<WindMotion> _motions = new List<WindMotion>();
-        private static WindSettings Settings(float duration = 3, float cooldown = 4, float maxForce = 240,
-            float maxSpeed = 100) => new WindSettings(10, 80, 120, duration, cooldown, maxForce, maxSpeed, 1, 2, "<Keyboard>/5");
+        private static WindSettings Settings(float duration = 3, float cooldown = 4, float maxAcceleration = 16,
+            float maxSpeed = 100) => new WindSettings(10, 80, 8, duration, cooldown, maxAcceleration, maxSpeed, 1, 2, "<Keyboard>/5");
         private static WindCommand Command(int player = 1, ulong sequence = 1, int target = 1,
             Vector3? direction = null, ulong epoch = 1, ulong generation = 1, ulong targetEpoch = 1)
             => new WindCommand(player, sequence, epoch, generation, target, targetEpoch, direction ?? Vector3.right);
@@ -35,7 +35,7 @@ namespace Fracture.Tests.EditMode
         {
             for (int index = 0; index < 7; ++index)
             {
-                float[] fields = { 10, 80, 120, 3, 4, 240, 6 }; fields[index] = value;
+                float[] fields = { 10, 80, 8, 3, 4, 16, 6 }; fields[index] = value;
                 Assert.Throws<ArgumentException>(() => new WindSettings(fields[0], fields[1], fields[2], fields[3],
                     fields[4], fields[5], fields[6], 1, 2, "<Keyboard>/5"));
             }
@@ -44,16 +44,17 @@ namespace Fracture.Tests.EditMode
         public void DefaultSettingsInvalidLimitsAndMissingBindingFailClosed()
         {
             Assert.Throws<ArgumentException>(() => new WindRules(default));
-            Assert.Throws<ArgumentException>(() => new WindSettings(10, 80, 120, 3, 4, 240, 6, 0, 2, "key"));
-            Assert.Throws<ArgumentException>(() => new WindSettings(10, 80, 120, 3, 4, 240, 6, 2, 1, "key"));
-            Assert.Throws<ArgumentException>(() => new WindSettings(10, 80, 120, 3, 4, 240, 6, 1, 2, " "));
+            Assert.Throws<ArgumentException>(() => new WindSettings(10, 80, 8, 3, 4, 16, 6, 0, 2, "key"));
+            Assert.Throws<ArgumentException>(() => new WindSettings(10, 80, 8, 3, 4, 16, 6, 2, 1, "key"));
+            Assert.Throws<ArgumentException>(() => new WindSettings(10, 80, 8, 3, 4, 16, 6, 1, 2, " "));
         }
-        [TestCase(10f, .24f)] [TestCase(25f, .096f)] [TestCase(60f, .04f)]
-        public void IntegratesForceTimesDeltaOverMassOnce(float mass, float expected)
+        [TestCase(10f)] [TestCase(25f)] [TestCase(60f)] [TestCase(80f)]
+        public void IntegratesAccelerationTimesDeltaOnceForEveryAllowedMass(float mass)
         {
             Assert.That(Step(0, new[] { Command() }, new[] { Body(mass: mass) }), Is.True);
             Assert.That(_results[0].Reason, Is.EqualTo(WindReason.Accepted));
-            Assert.That(_motions.Single().Velocity.x, Is.EqualTo(expected).Within(.00001));
+            Assert.That(_motions.Single().Acceleration.x, Is.EqualTo(8));
+            Assert.That(_motions.Single().Velocity.x, Is.EqualTo(.16f).Within(.00001));
             Assert.That(Step(0, new[] { Command() }), Is.False);
             Assert.That(_motions, Is.Empty);
             Step(1, new[] { Command() });
@@ -115,34 +116,36 @@ namespace Fracture.Tests.EditMode
                 }
                 velocities[index++] = velocity.x;
             }
-            Assert.That(velocities[0], Is.EqualTo(2.4f).Within(.0001));
+            Assert.That(velocities[0], Is.EqualTo(4f).Within(.0001));
             Assert.That(velocities[1], Is.EqualTo(velocities[0]).Within(.0001));
         }
         [Test]
         public void TwoPlayersSumAndOppositeCurrentsCancelIndependentOfInputOrder()
         {
             Step(0, new[] { Command(2), Command() });
-            Assert.That(_motions.Single().Force, Is.EqualTo(Vector3.right * 240));
+            Assert.That(_motions.Single().Acceleration, Is.EqualTo(Vector3.right * 16));
+            Assert.That(_motions.Single().Velocity.x, Is.EqualTo(.32f).Within(.00001));
             Assert.That(_rules.Currents.Select(c => c.Player), Is.EqualTo(new[] { 1, 2 }));
             SetUp();
             Step(0, new[] { Command(2, direction: Vector3.left), Command() });
-            Assert.That(_motions.Single().Force, Is.EqualTo(Vector3.zero));
+            Assert.That(_motions.Single().Acceleration, Is.EqualTo(Vector3.zero));
+            Assert.That(_motions.Single().Velocity, Is.EqualTo(Vector3.zero));
             Assert.That(_rules.Currents.Length, Is.EqualTo(2));
         }
         [Test]
         public void CapsVectorSumAndHorizontalSpeedWhilePreservingVerticalVelocity()
         {
-            _rules = new WindRules(Settings(maxForce: 150, maxSpeed: 6));
+            _rules = new WindRules(Settings(maxAcceleration: 10, maxSpeed: 6));
             _rules.SetPlayerGeneration(1, 1); _rules.SetPlayerGeneration(2, 1);
             Step(0, new[] { Command(), Command(2, direction: Vector3.forward) },
                 new[] { Body(velocity: new Vector3(6, -9, 6)) });
-            Assert.That(_motions.Single().Force.magnitude, Is.EqualTo(150).Within(.0001));
+            Assert.That(_motions.Single().Acceleration.magnitude, Is.EqualTo(10).Within(.0001));
             var v = _motions.Single().Velocity;
             Assert.That(new Vector3(v.x, 0, v.z).magnitude, Is.EqualTo(6).Within(.0001));
             Assert.That(v.y, Is.EqualTo(-9));
         }
         [Test]
-        public void SmallMassAndLargeFiniteForceStillProduceFiniteCappedMotion()
+        public void SmallMassAndLargeFiniteAccelerationStillProduceFiniteCappedMotion()
         {
             _rules = new WindRules(new WindSettings(10, 80, float.MaxValue, 3, 4, float.MaxValue, 6, 1, 2, "key"));
             _rules.SetPlayerGeneration(1, 1); _rules.SetPlayerGeneration(2, 1);
