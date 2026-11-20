@@ -14,6 +14,7 @@ namespace Fracture.QA
             {
                 Application.logMessageReceived += OnLog;
                 Debug.Log("[QA-Campaign-Monitor] active");
+                CampaignQaRuntime.Boot();
             }
         }
 
@@ -21,6 +22,7 @@ namespace Fracture.QA
         {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
                 Debug.Log("[QA-Campaign-Error] " + type + ": " + message);
+            else CampaignQaRuntime.ObserveTrace(message);
         }
     }
 }

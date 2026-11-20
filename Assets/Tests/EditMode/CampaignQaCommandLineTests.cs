@@ -105,6 +105,80 @@ namespace Fracture.Tests.EditMode
             Assert.That(new CampaignQaCommandLine(args).IsValid, Is.True);
         }
 
+        [TestCase("VictoryCountdown"), TestCase("Loading")]
+        public void ExplicitControlAndQuitAtCanCoexist(string phase)
+        {
+            var qa = new CampaignQaCommandLine(Join(Args(), new[] {
+                CampaignQaCommandLine.ControlFlag, "QA_Salida/control.txt", CampaignQaCommandLine.QuitAtFlag, phase }));
+            Assert.That(qa.IsValid, Is.True, qa.Error);
+            Assert.That(qa.QuitAt, Is.EqualTo(phase));
+            Assert.That(qa.TryTake(out _, out _), Is.True);
+            Assert.That(qa.RearmForQa(CampaignQaAction.Continue), Is.True);
+            Assert.That(qa.TryTake(out var action, out _), Is.True);
+            Assert.That(action, Is.EqualTo(CampaignQaAction.Continue));
+            Assert.That(qa.TryTake(out _, out _), Is.False);
+            Assert.That(qa.ProgressKey, Is.EqualTo(Key));
+        }
+
+        [Test]
+        public void OrdinaryCampaignCannotRearm()
+        {
+            var qa = new CampaignQaCommandLine(Args());
+            Assert.That(qa.TryTake(out _, out _), Is.True);
+            Assert.That(qa.RearmForQa(CampaignQaAction.New), Is.False);
+            Assert.That(qa.TryTake(out _, out _), Is.False);
+        }
+
+        [TestCase("Playing"), TestCase("loading"), TestCase("")]
+        public void UnsupportedQuitPhaseFailsClosed(string phase) =>
+            Invalid(Join(Args(), new[] { CampaignQaCommandLine.QuitAtFlag, phase }));
+
+        [TestCase(CampaignQaCommandLine.ControlFlag), TestCase(CampaignQaCommandLine.QuitAtFlag)]
+        public void ControlOptionsCannotEnablePartialOrDuplicatedLaunch(string flag)
+        {
+            Invalid(new[] { flag });
+            Invalid(new[] { flag, "Loading" });
+            var extra = new[] { flag, flag == CampaignQaCommandLine.QuitAtFlag ? "Loading" : "QA_Salida/c.txt" };
+            Invalid(Join(Join(Args(), extra), extra));
+        }
+
+        [Test]
+        public void DeferredJoinWaitsForExplicitCommandAndSoloDoesNotEnableAPlan()
+        {
+            var args = Join(Args("join"), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt",
+                CampaignQaCommandLine.DeferFlag, CampaignQaCommandLine.SoloFlag, CampaignQaCommandLine.WindowFlag, "3000" });
+            var qa = new CampaignQaCommandLine(args);
+            Assert.That(qa.IsValid, Is.True, qa.Error);
+            Assert.That(qa.Solo, Is.True);
+            Assert.That(qa.WindowMilliseconds, Is.EqualTo(3000));
+            Assert.That(qa.TryTake(out _, out _), Is.False);
+            Assert.That(qa.RearmForQa(CampaignQaAction.Join), Is.True);
+            Assert.That(qa.TryTake(out var action, out _), Is.True);
+            Assert.That(action, Is.EqualTo(CampaignQaAction.Join));
+            Assert.That(EquivalenceArguments.TryParse(args, out _, out _), Is.False);
+        }
+
+        [TestCase(CampaignQaCommandLine.DeferFlag), TestCase(CampaignQaCommandLine.SoloFlag)]
+        public void SwitchesRequireExplicitControlAndCannotBeRepeated(string flag)
+        {
+            Invalid(new[] { flag });
+            Invalid(Join(Args(), new[] { flag }));
+            Invalid(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt", flag, flag }));
+        }
+
+        [TestCase("-1"), TestCase("5001"), TestCase("1.5"), TestCase("+1"), TestCase(""), TestCase("abc")]
+        public void ArtificialWindowIsBoundedAndRequiresControl(string value) =>
+            Invalid(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt", CampaignQaCommandLine.WindowFlag, value }));
+
+        [TestCase("0", 0), TestCase("5000", 5000)]
+        public void ArtificialWindowAcceptsBounds(string value, int expected)
+        {
+            var qa = new CampaignQaCommandLine(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag,
+                "QA_Salida/c.txt", CampaignQaCommandLine.WindowFlag, value }));
+            Assert.That(qa.IsValid, Is.True, qa.Error);
+            Assert.That(qa.WindowMilliseconds, Is.EqualTo(expected));
+        }
+
         private static void Invalid(string[] args)
         {
             var qa = new CampaignQaCommandLine(args);

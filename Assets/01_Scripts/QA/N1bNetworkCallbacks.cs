@@ -11,7 +11,9 @@ namespace Fracture.QA
     internal sealed class N1bNetworkCallbacks : INetworkRunnerCallbacks
     {
         private readonly Action<string, string> _record;
-        public N1bNetworkCallbacks(Action<string, string> record) { _record = record; }
+        private readonly bool _observeScenes;
+        public N1bNetworkCallbacks(Action<string, string> record, bool observeScenes = false)
+        { _record = record; _observeScenes = observeScenes; }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)
         {
             var world = NetMissionWorld.Instance;
@@ -36,8 +38,8 @@ namespace Fracture.QA
         public void OnSessionListUpdated(NetworkRunner r, List<SessionInfo> s) { }
         public void OnCustomAuthenticationResponse(NetworkRunner r, Dictionary<string, object> d) { }
         public void OnHostMigration(NetworkRunner r, HostMigrationToken t) { }
-        public void OnSceneLoadDone(NetworkRunner r) { }
-        public void OnSceneLoadStart(NetworkRunner r) { }
+        public void OnSceneLoadDone(NetworkRunner r) { if (_observeScenes) _record("scene_done", r.Tick.Raw.ToString()); }
+        public void OnSceneLoadStart(NetworkRunner r) { if (_observeScenes) _record("scene_start", r.Tick.Raw.ToString()); }
         public void OnObjectEnterAOI(NetworkRunner r, NetworkObject o, PlayerRef p) { }
         public void OnObjectExitAOI(NetworkRunner r, NetworkObject o, PlayerRef p) { }
     }
