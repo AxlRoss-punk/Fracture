@@ -2154,7 +2154,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.FusionCampaignAdapter
   _campaignData: {fileID: 11400000, guid: 36ba5e21194cbd64ca5bc332740c6c63, type: 2}
   _levelId: 1
-  _statePrefab: {fileID: 0}
+  _statePrefab: {fileID: 7774020133698414384, guid: 8408d6d15d1b05e4494cb9f8c8289179, type: 3}
   _qaProgressKey: 
 --- !u!1 &349324602
 GameObject:
