@@ -2,7 +2,13 @@
 
 Este proyecto se desarrolla con **dos agentes de IA en colaboración**: Claude Code (coordinador) y Codex (programador y revisor). Este archivo es para Codex; Claude sigue `CLAUDE.md`. Ambos comparten las mismas fuentes de verdad y el mismo registro de avance.
 
-## Fuente de verdad (leer antes de cada tarea)
+## Fuente de verdad
+**Qué leer según la tarea (D-043, experimento de economía de tokens; reversible):**
+- **Siempre:** este archivo (resume alcance, roles y reglas).
+- **Propuestas de diseño, decisiones de alcance o reglas, y revisiones de cierre de fase:** además, las cinco fuentes completas de abajo.
+- **Código de un ID asignado y revisiones de commits o posturas acotadas:** solo lo que el encargo de Claude nombre (informes, archivos, decisiones citadas) y los archivos que toques. Consulta el GDD, `DECISIONES` o el checklist solo si dudas del alcance o de una regla; de `PROGRESO` basta el encabezado. La calidad no baja: se mantienen la compilación, las pruebas y la revisión completa del diff.
+- **Continuaciones** (`CODEX_RESUME`): la sesión ya tiene el contexto; no releas.
+
 1. `docs/FRACTURE_Reality_Warfare_GDD_v1.0.docx` — visión y compromiso de campaña (no editar).
 2. `docs/MVP.md` — alcance del prototipo.
 3. `docs/CHECKLIST_MVP.md` — tareas verificables con ID, dependencias y estado.

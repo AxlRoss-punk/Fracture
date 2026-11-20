@@ -6,6 +6,12 @@
 #   tools/codex.sh write  "<instrucción>" [archivo_salida]
 #       Escritura SOLO dentro del worktree de Codex (.worktrees/codex) y en una rama codex/<ID>-...
 #       Nunca escribe en la carpeta principal donde trabaja Claude (D-015).
+# Variables opcionales (D-043, experimento de economía de tokens):
+#   CODEX_RESUME=<session id>  retoma esa sesión de Codex (continuaciones tras corte o ajustes
+#       sobre el mismo encargo) en vez de empezar de cero; el id sale en la línea
+#       «session id:» del registro anterior. Mismo modo y worktree que la sesión original.
+#   CODEX_EFFORT=low|medium|high|xhigh  esfuerzo de razonamiento (medium para posturas y
+#       revisiones pequeñas; el valor por defecto de Codex para código y revisiones grandes).
 set -euo pipefail
 
 modo="${1:?modo requerido: review | write}"
@@ -85,6 +91,31 @@ if [[ -n "${CODEX_EFFORT:-}" ]]; then
     low|medium|high|xhigh) args+=(-c "model_reasoning_effort=\"$CODEX_EFFORT\"") ;;
     *) echo "CODEX_EFFORT inválido: $CODEX_EFFORT (low | medium | high | xhigh)" >&2; exit 1 ;;
   esac
+fi
+
+if [[ -n "${CODEX_RESUME:-}" ]]; then
+  if [[ ! "$CODEX_RESUME" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+    echo "CODEX_RESUME inválido: $CODEX_RESUME (UUID de la línea «session id:»)" >&2; exit 1
+  fi
+  # La sesión debe haberse abierto en el mismo destino (modo/worktree): evita retomar contexto ajeno.
+  sesion="$(find "$HOME/.codex/sessions" -name "*$CODEX_RESUME*.jsonl" 2>/dev/null | head -1)"
+  cwd_sesion="$(head -c 4000 "${sesion:-/dev/null}" | grep -o '"cwd":"[^"]*"' | head -1 | sed 's/"cwd":"//; s/"$//; s/\\\\/\//g')"
+  cwd_dest="$(cd "$destino" && pwd -W 2>/dev/null || pwd)"
+  if [[ -z "$sesion" || "${cwd_sesion,,}" != "${cwd_dest,,}" ]]; then
+    echo "CODEX_RESUME: la sesión no existe o no se abrió en $cwd_dest (era '${cwd_sesion:-?}'); usa el mismo modo y worktree." >&2; exit 1
+  fi
+  # `exec resume` no acepta -s/-C/-o: sandbox por configuración, cwd del destino y
+  # mensaje final (stdout) al archivo de salida. El contexto de AGENTS.md ya está en la sesión.
+  rargs=(exec resume -c "sandbox_mode=\"$sandbox\"" -c "mcp_servers.unityMCP.enabled=false")
+  [[ -n "${CODEX_EFFORT:-}" ]] && rargs+=(-c "model_reasoning_effort=\"$CODEX_EFFORT\"")
+  [[ -n "$salida" ]] && salida="$(cd "$(dirname "$salida")" && pwd)/$(basename "$salida")"
+  cd "$destino"
+  if [[ -n "$salida" ]]; then
+    "$codex_bin" "${rargs[@]}" "$CODEX_RESUME" "$prompt" | tee "$salida"
+  else
+    "$codex_bin" "${rargs[@]}" "$CODEX_RESUME" "$prompt"
+  fi
+  exit "${PIPESTATUS[0]}"
 fi
 
 "$codex_bin" "${args[@]}" "Lee AGENTS.md antes de responder. $prompt"
