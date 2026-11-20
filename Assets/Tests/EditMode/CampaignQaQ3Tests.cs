@@ -1,5 +1,6 @@
 using System;
 using Fracture.Contracts;
+using Fracture.Gameplay;
 using Fracture.Missions;
 using NUnit.Framework;
 
@@ -29,17 +30,22 @@ namespace Fracture.Tests.EditMode
             return flow;
         }
 
-        [TestCase(RestartDuringCountdown.RestartsLevel, 599, LevelId.N1)]
+        [TestCase(RestartDuringCountdown.RestartsLevel, 592, LevelId.N1)]
         [TestCase(RestartDuringCountdown.RestartsLevel, 600, LevelId.N1)]
-        [TestCase(RestartDuringCountdown.Ignored, 599, LevelId.N2)]
+        [TestCase(RestartDuringCountdown.Ignored, 592, LevelId.N2)]
         [TestCase(RestartDuringCountdown.Ignored, 600, LevelId.N2)]
-        public void ValidRequestUsesPolicyBeforeExpiry(RestartDuringCountdown policy, int receivedTick, LevelId target)
+        public void FirstPressAfterVictoryUsesPolicyAtBoundary(RestartDuringCountdown policy, int receivedTick, LevelId target)
         {
             var flow = Countdown(policy);
+            var retry = new RetryHold(1.5f, 4f);
+            Assert.That(retry.Advance(false, Step(receivedTick - 1), true), Is.EqualTo(RetryAction.None));
+            var request = retry.Advance(true, Step(receivedTick), true);
+            Assert.That(request, Is.EqualTo(RetryAction.RestartMission));
+            Assert.That(retry.Snapshot.HeldSeconds, Is.Zero);
             int decision = 0;
             int executingTick = receivedTick;
             flow.SnapshotChanged += snapshot => { if (snapshot.State == CampaignState.Loading) decision = executingTick; };
-            flow.Step(Step(receivedTick), true, true, _ => true);
+            flow.Step(Step(receivedTick), true, request == RetryAction.RestartMission, _ => true);
             if (flow.Snapshot.State != CampaignState.Loading)
             {
                 executingTick = 600;
@@ -58,7 +64,11 @@ namespace Fracture.Tests.EditMode
         {
             var flow = Countdown(policy);
             flow.Step(Step(600), true, false, _ => true);
-            flow.Step(Step(601), true, true, _ => true);
+            var retry = new RetryHold(1.5f, 4f);
+            retry.Advance(false, Step(607), true);
+            var request = retry.Advance(true, Step(608), true);
+            Assert.That(request, Is.EqualTo(RetryAction.RestartMission));
+            flow.Step(Step(608), true, request == RetryAction.RestartMission, _ => true);
             Assert.That(flow.Snapshot.CanRestart, Is.False);
             Assert.That(flow.TryTakeLoadRequest(_ => true, out var load), Is.True);
             Assert.That(load.Target.Id, Is.EqualTo(LevelId.N2));
@@ -66,10 +76,14 @@ namespace Fracture.Tests.EditMode
 
         [TestCase(RestartDuringCountdown.RestartsLevel)]
         [TestCase(RestartDuringCountdown.Ignored)]
-        public void IncompleteHoldIsNotARequest(RestartDuringCountdown policy)
+        public void HeldButtonDoesNotGenerateAnotherRequestAfterVictory(RestartDuringCountdown policy)
         {
             var flow = Countdown(policy);
-            flow.Step(Step(599), true, false, _ => true);
+            var retry = new RetryHold(1.5f, 4f);
+            retry.Advance(true, Step(591), false);
+            var request = retry.Advance(true, Step(592), true);
+            Assert.That(request, Is.EqualTo(RetryAction.None));
+            flow.Step(Step(592), true, request == RetryAction.RestartMission, _ => true);
             Assert.That(flow.Snapshot.State, Is.EqualTo(CampaignState.VictoryCountdown));
             flow.Step(Step(600), true, false, _ => true);
             Assert.That(flow.TryTakeLoadRequest(_ => true, out var load), Is.True);

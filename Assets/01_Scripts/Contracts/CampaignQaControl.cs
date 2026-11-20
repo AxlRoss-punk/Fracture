@@ -3,27 +3,23 @@ using System.Globalization;
 
 namespace Fracture.Contracts
 {
-    /// <summary>Plan de botón QA por tick. El tick de umbral es una previsión, nunca una petición.</summary>
+    /// <summary>Plan QA: primera pulsación tras victoria (D-028); HoldTicks solo mide la observación en destino.</summary>
     public sealed class CampaignQaTickPlan
     {
         public long Deadline { get; private set; }
-        public long FirstHeld { get; private set; }
-        public long Threshold { get; private set; }
-        public long Release { get; private set; }
+        public long PressTick { get; private set; }
         public int HoldTicks { get; private set; }
-        public CampaignQaTickPlan(long deadline, double restartHold, double delta, int offset, bool shortPulse = false)
-            : this(deadline, DurationTicks(restartHold, delta), offset, shortPulse) { }
-        public CampaignQaTickPlan(long deadline, int holdTicks, int offset, bool shortPulse)
+        public CampaignQaTickPlan(long deadline, double restartHold, double delta, int offset)
+            : this(deadline, DurationTicks(restartHold, delta), offset) { }
+        public CampaignQaTickPlan(long deadline, int holdTicks, int offset)
         {
             if (holdTicks < 1) throw new ArgumentOutOfRangeException("holdTicks");
             HoldTicks = holdTicks;
             Deadline = deadline;
-            Threshold = checked(deadline + offset);
-            FirstHeld = checked(Threshold - HoldTicks + 1);
-            Release = shortPulse ? checked(FirstHeld + Math.Max(1, HoldTicks / 2)) : long.MaxValue;
-            if (FirstHeld < 1 || (shortPulse && HoldTicks < 2)) throw new ArgumentOutOfRangeException("deadline");
+            PressTick = checked(deadline + offset);
+            if (PressTick < 1) throw new ArgumentOutOfRangeException("deadline");
         }
-        public bool Held(long tick) { return tick >= FirstHeld && tick < Release; }
+        public bool Held(long tick) { return tick >= PressTick; }
         public static int DurationTicks(double duration, double delta)
         {
             if (double.IsNaN(duration) || double.IsInfinity(duration) || duration <= 0

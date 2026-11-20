@@ -48,7 +48,7 @@ namespace Fracture.QA
             public bool canRestart;
             public double countdownSeconds, deltaTime;
             public string q3Role, q3Trial, restartPolicy;
-            public long inputTick, firstHeldTick, thresholdTick, deadlineTick, requestTick = -1, decisionTick = -1;
+            public long inputTick, pressTick, deadlineTick, requestTick = -1, decisionTick = -1;
             public int requester, marginTicks, holdTicks;
             public float restartHold;
             public BodyPose[] bodies;
@@ -104,7 +104,7 @@ namespace Fracture.QA
             {
                 Application.logMessageReceived += _instance.ObserveLifeRequest;
                 SceneManager.sceneLoaded += _instance.Q3SceneLoaded;
-                _instance.Emit("q3_capabilities", "q3-v1;tick-input;NetLife-log;CampaignFlow-event;no-rule-override");
+                _instance.Emit("q3_capabilities", "q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override");
             }
             _instance.Emit("capabilities", "q456-v2");
             _instance.Emit("q1_capabilities", "q1-v2;snapshot-event;retry-scripted-input;scenes=" + string.Join(",", Enumerable.Range(0,
@@ -384,8 +384,8 @@ namespace Fracture.QA
                 q3Role = CampaignQaCommandLine.Current.Q3Role, q3Trial = CampaignQaCommandLine.Current.Q3Trial,
                 marginTicks = CampaignQaCommandLine.Current.Q3Margin,
                 restartPolicy = _campaign && _campaign.Data ? _campaign.Data.RestartDuringCountdown.ToString() : "",
-                deadlineTick = _q3Deadline, firstHeldTick = _q3Plan?.FirstHeld ?? 0,
-                thresholdTick = _q3Plan?.Threshold ?? 0, holdTicks = _q3Plan?.HoldTicks ?? 0,
+                deadlineTick = _q3Deadline, pressTick = _q3Plan?.PressTick ?? 0,
+                holdTicks = _q3Plan?.HoldTicks ?? 0,
                 inputTick = _q3InputTick, requestTick = _q3Request, decisionTick = _q3Decision,
                 requester = _q3Requester, restartHold = _q3RestartHold,
                 room = _runner && _runner.IsRunning ? _runner.SessionInfo.Name : "",
@@ -498,8 +498,8 @@ namespace Fracture.QA
                 throw new InvalidOperationException("Q3 sin avatar listo/delta");
             _q3RestartHold = life.RestartHold;
             int offset = qa.Q3Trial == "early" ? -qa.Q3Margin : qa.Q3Trial == "late" ? qa.Q3Margin : 0;
-            // Medir el contador puro real en juego evita copiar su tolerancia/aritmética de float.
-            // La conducta con misión completada se observa después, sin sustituirla por esta previsión.
+            // El umbral en juego solo dimensiona la observación y la pulsación nueva en destino.
+            // Durante el aviso D-028 pide reinicio en el primer flanco, sin esperar este umbral.
             var probe = new RetryHold(life.CheckpointHold, life.RestartHold);
             int holdTicks = 0;
             for (int i = 1; i <= CampaignQaTickPlan.DurationTicks(life.RestartHold, SafeDeltaTime()) + 2; ++i)
@@ -508,12 +508,12 @@ namespace Fracture.QA
                 if (probe.Advance(true, step, false) == RetryAction.RestartMission) { holdTicks = i; break; }
             }
             if (holdTicks == 0) throw new InvalidOperationException("Q3 no pudo medir RetryHold puro");
-            _q3Plan = new CampaignQaTickPlan(_q3Deadline, holdTicks, offset, qa.Q3Trial == "short");
+            _q3Plan = new CampaignQaTickPlan(_q3Deadline, holdTicks, offset);
             _q3Epoch = snapshot.Epoch;
-            if (_q3Plan.FirstHeld <= _runner.Tick.Raw + 1)
+            if (_q3Plan.PressTick <= _runner.Tick.Raw + 1)
                 throw new InvalidOperationException("SIN EVIDENCIA: Q3 no alcanzó a armar liberación antes del primer tick held");
             BindQ3Input();
-            Emit("q3_armed", "PlayerInputReader.ScriptedInput;threshold-is-projection-not-request");
+            Emit("q3_armed", "PlayerInputReader.ScriptedInput;D028-first-press;scheduled-not-received");
         }
         private void Q3SceneLoaded(Scene scene, LoadSceneMode mode) => BindQ3Input();
         private void BindQ3Input()
@@ -544,16 +544,13 @@ namespace Fracture.QA
             if (_published.Epoch == _q3Epoch + 1)
             {
                 if (_q3ArrivalTick == 0) { _q3ArrivalTick = tick; Emit("q3_arrival", "first-arrival"); }
-                if (!_q3Checked && tick - _q3ArrivalTick > _q3Plan.HoldTicks + CampaignQaCommandLine.Current.Q3Margin)
+                if (!_q3Checked && tick - Math.Max(_q3ArrivalTick, _q3Plan.PressTick)
+                    > _q3Plan.HoldTicks + CampaignQaCommandLine.Current.Q3Margin)
                 {
                     _q3Checked = true;
-                    Emit("q3_held_checked", CampaignQaCommandLine.Current.Q3Trial == "short" ? "short-pulse-no-request" : "held-through-load-no-second-restart");
-                    if (CampaignQaCommandLine.Current.Q3Trial == "short") { _q3Done = true; Emit("q3_done", "short"); }
-                    else
-                    {
-                        _q3FreshTick = tick + CampaignQaTickPlan.DurationTicks(.5, SafeDeltaTime());
-                        Emit("q3_fresh_armed", "release-then-press");
-                    }
+                    Emit("q3_held_checked", "held-through-load-no-second-restart");
+                    _q3FreshTick = tick + CampaignQaTickPlan.DurationTicks(.5, SafeDeltaTime());
+                    Emit("q3_fresh_armed", "release-then-press");
                 }
             }
             else if (_q3Checked && _published.Epoch == _q3Epoch + 2)

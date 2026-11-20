@@ -61,9 +61,9 @@ namespace Fracture.Contracts
                     if (Q3Role != null || ++i >= args.Length) { Error = "Q3 duplicado o sin valor."; return; }
                     var fields = args[i].Split(':');
                     if (fields.Length != 3 || (fields[0] != "Host" && fields[0] != "Client")
-                        || (fields[1] != "short" && fields[1] != "early" && fields[1] != "edge" && fields[1] != "late")
+                        || (fields[1] != "early" && fields[1] != "edge" && fields[1] != "late")
                         || !int.TryParse(fields[2], out int margin) || margin < 2 || margin > 24)
-                    { Error = "Q3 requiere Host|Client:short|early|edge|late:2..24."; return; }
+                    { Error = "Q3 requiere Host|Client:early|edge|late:2..24."; return; }
                     Q3Role = fields[0]; Q3Trial = fields[1]; Q3Margin = margin;
                     continue;
                 }

@@ -137,7 +137,7 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     }
     if ($script:pass.name -like 'Q3-*') {
         Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -ceq 'q3_capabilities' -and
-            $_.detail -ceq 'q3-v1;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' }).Count -eq 1 } "Q3 $Role requiere ganchos por tick" -Seconds 30
+            $_.detail -ceq 'q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' }).Count -eq 1 } "Q3 $Role requiere ganchos D-028 por tick" -Seconds 30
     }
     return $process
 }
@@ -157,7 +157,7 @@ function Run-Case($Pass) {
     $null=New-Item -ItemType Directory -Path $script:dir
     $script:ids=@{ Host=0; Client=0 }; $script:processes=@()
     if ($Pass.name -like 'Q3-*') {
-        foreach ($trial in @('short','early','edge','late')) {
+        foreach ($trial in @('early','edge','late')) {
             try {
                 $script:ids=@{ Host=0; Client=0 }
                 foreach ($role in @('host','client')) {
@@ -504,12 +504,12 @@ function Validate-Q3($Pass) {
     $actorRole=$Pass.name.Substring(3)
     $observed=@()
     $policy=$null
-    foreach ($trial in @('short','early','edge','late')) {
+    foreach ($trial in @('early','edge','late')) {
         $h=Load-Evidence $Pass $trial 'Host'; $c=Load-Evidence $Pass $trial 'Client'
         $actor=if ($actorRole -ceq 'Host') { $h } else { $c }
         foreach ($peer in @($h,$c)) {
             $cap=@($peer.qa | Where-Object { $_.eventName -ceq 'q3_capabilities' -and
-                $_.detail -ceq 'q3-v1;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' })
+                $_.detail -ceq 'q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' })
             Require ($cap.Count -eq 1) 'Q3 sin capacidades por tick únicas'
             Require (@($peer.qa | Where-Object { $_.q3Role -cne $actorRole -or $_.q3Trial -cne $trial -or
                 $_.marginTicks -ne $Pass.marginTicks }).Count -eq 0) 'Q3 rol/pasada/margen distinto del manifiesto'
@@ -528,30 +528,35 @@ function Validate-Q3($Pass) {
         Require ($arms.Count -eq 1) 'Q3 plan por ticks ausente/duplicado'
         $arm=$arms[0]
         Check-Identity $arm $actor.final
-        Require ($arm.detail -ceq 'PlayerInputReader.ScriptedInput;threshold-is-projection-not-request' -and
+        Require ($arm.detail -ceq 'PlayerInputReader.ScriptedInput;D028-first-press;scheduled-not-received' -and
             $arm.phase -ceq 'VictoryCountdown' -and $arm.level -ceq 'N1' -and $arm.ready -and
             $arm.restartPolicy -cin @('RestartsLevel','Ignored') -and $arm.restartHold -gt 0 -and $arm.deltaTime -gt 0 -and
             $arm.holdTicks -gt 1 -and $arm.holdTicks -le [Math]::Ceiling($arm.restartHold/$arm.deltaTime)+1 -and
             $arm.holdTicks -ge [Math]::Ceiling($arm.restartHold/$arm.deltaTime)-1 -and
-            $arm.firstHeldTick -eq $arm.thresholdTick-$arm.holdTicks+1 -and $arm.firstHeldTick -gt $arm.tick+1) 'Q3 plan inválido o armado tarde'
+            $arm.pressTick -gt $arm.tick+1) 'Q3 plan inválido o armado tarde'
         if ($null -eq $policy) { $policy=$arm.restartPolicy }
         Require ($policy -ceq $arm.restartPolicy) 'Q3 cambió la política entre pasadas'
         $offset=if ($trial -eq 'early') { -$Pass.marginTicks } elseif ($trial -eq 'late') { $Pass.marginTicks } else { 0 }
-        Require ($arm.thresholdTick -eq $arm.deadlineTick+$offset) 'Q3 tick previsto no corresponde al lado de frontera'
-        $countdown=@($h.qa | Where-Object { $_.eventName -ceq 'campaign_snapshot' -and $_.phase -ceq 'VictoryCountdown' })
-        Require ($countdown.Count -eq 1 -and $countdown[0].deadlineTick -eq $arm.deadlineTick -and
-            $countdown[0].restartPolicy -ceq $policy) 'Q3 vencimiento/política host no coincide'
+        Require ($arm.pressTick -eq $arm.deadlineTick+$offset) 'Q3 primera pulsación no corresponde al lado de frontera'
+        foreach ($peer in @($h,$c)) {
+            $countdown=@($peer.qa | Where-Object { $_.eventName -ceq 'campaign_snapshot' -and $_.phase -ceq 'VictoryCountdown' })
+            Require ($countdown.Count -eq 1 -and $countdown[0].deadlineTick -eq $arm.deadlineTick -and
+                $countdown[0].restartPolicy -ceq $policy -and
+                $countdown[0].canRestart -eq ($policy -ceq 'RestartsLevel')) 'Q3 vencimiento/política de los peers no coincide'
+        }
         $inputs=@($actor.qa | Where-Object eventName -ceq 'q3_input')
         Require ($inputs.Count -ge 2 -and $inputs[0].detail -ceq 'released' -and $inputs[1].detail -ceq 'held' -and
             $inputs[0].qaIndex -gt $arm.qaIndex -and $inputs[1].qaIndex -gt $inputs[0].qaIndex -and
-            $inputs[1].inputTick -eq $arm.firstHeldTick -and $inputs[1].phase -ceq 'VictoryCountdown') 'Q3 input no empezó en tick programado'
+            $inputs[0].inputTick -lt $arm.pressTick -and $inputs[1].inputTick -eq $arm.pressTick -and
+            (($trial -ne 'late' -and $inputs[1].phase -ceq 'VictoryCountdown') -or
+                ($trial -eq 'late' -and $inputs[1].phase -cin @('VictoryCountdown','Loading','Playing')))) 'Q3 input no empezó en tick programado'
         $decisions=@($h.qa | Where-Object eventName -ceq 'q3_decision')
         $requests=@($h.qa | Where-Object eventName -ceq 'q3_request')
         $loads=@($h.campaign | Where-Object eventName -ceq 'load')
         $arrivals=@($actor.qa | Where-Object eventName -ceq 'q3_arrival')
         $checks=@($actor.qa | Where-Object eventName -ceq 'q3_held_checked')
         $done=@($actor.qa | Where-Object eventName -ceq 'q3_done')
-        $expectedLoads=if ($trial -eq 'short') {1} else {2}
+        $expectedLoads=2
         Require ($decisions.Count -eq $expectedLoads -and $loads.Count -eq $expectedLoads -and
             @($c.campaign | Where-Object eventName -ceq 'load').Count -eq 0 -and
             @($c.qa | Where-Object { $_.eventName -cin @('q3_request','q3_decision') }).Count -eq 0) 'Q3 decisiones/cargas ausentes, duplicadas o de cliente'
@@ -562,11 +567,14 @@ function Validate-Q3($Pass) {
         $r=if ($initialRequests.Count) { $initialRequests[0] } else { $null }
         $before=$null -ne $r -and $r.phase -ceq 'VictoryCountdown' -and $r.requestTick -le $arm.deadlineTick
         if ($null -ne $r) {
-            Require ($r.requestTick -ge $arm.firstHeldTick+$arm.holdTicks-1) "Q3 petición antes de completar umbral: recibida=$($r.requestTick), primer-held=$($arm.firstHeldTick), muestras necesarias=$($arm.holdTicks). Revisar RetryHold con missionCompleted=true"
+            Require ($r.requestTick -ge $arm.pressTick) 'Q3 petición anterior a la primera pulsación programada'
+            if ($actorRole -ceq 'Host' -and $trial -ne 'late') {
+                Require ($r.requestTick -eq $arm.pressTick) 'Q3 host no pidió reinicio en el primer flanco (D-028)'
+            }
             Require ($r.detail -ceq 'NetLife.RestartMission;before-RequestRestart' -and
                 $r.requestTick -eq $r.tick -and $r.requester -eq $arm.player -and
                 (($before -and $r.qaIndex -lt $d.qaIndex) -or
-                    ($r.phase -ceq 'Loading' -and $r.requestTick -gt $arm.deadlineTick -and $r.qaIndex -gt $d.qaIndex))) 'Q3 no acredita umbral/petición del rol y su orden respecto a decisión'
+                    ($r.phase -ceq 'Loading' -and $r.requestTick -ge $arm.deadlineTick -and $r.qaIndex -gt $d.qaIndex))) 'Q3 no acredita primera pulsación/petición del rol y su orden respecto a decisión'
         }
         $target=if ($before -and $policy -ceq 'RestartsLevel') { 'N1' } else { 'N2' }
         Require ($d.detail -ceq 'CampaignFlow.SnapshotChanged;inside-Step' -and $d.phase -ceq 'Loading' -and
@@ -580,16 +588,13 @@ function Validate-Q3($Pass) {
             Require ($d.decisionTick -eq $arm.deadlineTick -and
                 $d.requestTick -eq $(if ($before) {$r.requestTick} else {-1})) 'Q3 avance fuera del tick de vencimiento/petición registrada'
         }
-        if ($trial -eq 'short') {
-            Require ($requests.Count -eq 0 -and $inputs.Count -eq 3 -and $inputs[2].detail -ceq 'released' -and
-                $inputs[2].inputTick-$inputs[1].inputTick -lt $arm.holdTicks -and $inputs[2].inputTick -lt $arm.deadlineTick) 'Q3 pulsación corta tratada como petición válida'
-        } elseif ($trial -eq 'early') {
+        if ($trial -eq 'early') {
             Require ($before -and $r.requestTick -lt $arm.deadlineTick -and
                 $arm.deadlineTick-$r.requestTick -le $Pass.marginTicks+1) 'SIN EVIDENCIA: Q3 lado anterior no alcanzado cerca del vencimiento; ajustar margen'
         } elseif ($trial -eq 'late') {
             Require (!$before -and $target -ceq 'N2') 'SIN EVIDENCIA: Q3 lado posterior no alcanzado'
         }
-        Require ($check.tick-$arrival.tick -gt $arm.holdTicks+$Pass.marginTicks -and
+        Require ($check.tick-[Math]::Max($arrival.tick,$arm.pressTick) -gt $arm.holdTicks+$Pass.marginTicks -and
             $check.epoch -eq $arrival.epoch -and $check.operation -eq $arrival.operation -and
             $check.level -ceq $arrival.level -and $check.ready) 'Q3 no observó R más de un umbral en destino'
         foreach ($peer in @($h,$c)) {
@@ -618,22 +623,21 @@ function Validate-Q3($Pass) {
             }
         }
         Match-Peers $h.final $c.final
-        if ($trial -ne 'short') {
-            $fresh=@($actor.qa | Where-Object eventName -ceq 'q3_fresh_armed')
-            Require ($fresh.Count -eq 1 -and $fresh[0].qaIndex -ge $check.qaIndex -and $inputs.Count -ge 4 -and
-                $inputs[2].detail -ceq 'released' -and $inputs[2].inputTick -ge $check.tick -and
-                $inputs[3].detail -ceq 'held' -and $inputs[3].inputTick-$inputs[2].inputTick -ge 2) 'Q3 no soltó/pulsó después de mantener R'
-            $freshRequests=@($requests | Where-Object epoch -eq $arrival.epoch)
-            Require ($freshRequests.Count -eq 1 -and $requests.Count -eq $initialRequests.Count+1 -and
-                $freshRequests[0].requester -eq $arm.player -and $freshRequests[0].phase -ceq 'Playing' -and
-                $freshRequests[0].requestTick -ge $inputs[3].inputTick+$arm.holdTicks-1 -and
-                $decisions[1].decisionTick -eq $freshRequests[0].requestTick -and
-                $decisions[1].target -ceq $target -and $loads[1].target -ceq $target) 'Q3 R arrastrada reinició o nueva pulsación no reinició'
-            # Ninguna liberación entre la pulsación N1 y la comprobación en el destino.
-            Require (@($inputs | Where-Object { $_.detail -ceq 'released' -and
-                $_.qaIndex -gt $inputs[1].qaIndex -and $_.qaIndex -lt $check.qaIndex }).Count -eq 0) 'Q3 soltó R durante carga/destino'
-        }
-        $observed+=,[pscustomobject]@{ trial=$trial; deadline=$arm.deadlineTick; projected=$arm.thresholdTick;
+        $fresh=@($actor.qa | Where-Object eventName -ceq 'q3_fresh_armed')
+        Require ($fresh.Count -eq 1 -and $fresh[0].qaIndex -ge $check.qaIndex -and $inputs.Count -ge 4 -and
+            $inputs[2].detail -ceq 'released' -and $inputs[2].inputTick -ge $check.tick -and
+            $inputs[3].detail -ceq 'held' -and $inputs[3].inputTick-$inputs[2].inputTick -ge 2) 'Q3 no soltó/pulsó después de mantener R'
+        $freshRequests=@($requests | Where-Object epoch -eq $arrival.epoch)
+        Require ($freshRequests.Count -eq 1 -and $requests.Count -eq $initialRequests.Count+1 -and
+            $freshRequests[0].requester -eq $arm.player -and $freshRequests[0].phase -ceq 'Playing' -and
+            $freshRequests[0].requestTick -ge $inputs[3].inputTick+$arm.holdTicks-1 -and
+            $decisions[1].decisionTick -eq $freshRequests[0].requestTick -and
+            $decisions[1].target -ceq $target -and $loads[1].target -ceq $target) 'Q3 R arrastrada reinició o nueva pulsación no reinició'
+        # Ninguna liberación entre la primera pulsación y la comprobación en el destino.
+        Require (@($inputs | Where-Object { $_.detail -ceq 'released' -and
+            $_.qaIndex -gt $inputs[1].qaIndex -and $_.qaIndex -lt $check.qaIndex }).Count -eq 0) 'Q3 soltó R durante carga/destino'
+        $observed+=,[pscustomobject]@{ trial=$trial; deadline=$arm.deadlineTick; scheduledPress=$arm.pressTick;
+            sampledPress=$inputs[1].inputTick;
             received=$(if ($null -ne $r) {$r.requestTick} else {$null}); decision=$d.decisionTick; target=$target;
             receivedOffset=$(if ($null -ne $r) {$r.requestTick-$arm.deadlineTick} else {$null}) }
     }
@@ -642,8 +646,8 @@ function Validate-Q3($Pass) {
     [pscustomobject]@{ case=$Pass.name; result='PASA'; policy=$policy; trials=$observed;
         frontier=$(if ($null -ne $edge.received -and $edge.received -eq $edge.deadline) {'Exacta: petición válida en vencimiento'}
             elseif ($null -ne $late.received) {'Acotada: peticiones válidas antes y después; Loading conserva N2'}
-            else {'Acotada: petición válida antes y umbral previsto después; retirada/bloqueo de época impide completarlo en N1'});
-        scope='Dos procesos; no acredita checkpoint individual ni R común antes de victoria; pendiente Unity/dos equipos' }
+            else {'Acotada: petición válida antes y pulsación muestreada después; retirada/bloqueo de época impide petición N1'});
+        scope='D-028 tras victoria; dos procesos; pulso corto en juego fuera del arnés Q3; pendiente Unity/dos equipos' }
 }
 
 function Validate-Case($Pass) {

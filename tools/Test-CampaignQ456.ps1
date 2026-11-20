@@ -22,13 +22,12 @@ if (!('Fracture.Contracts.CampaignQaTickPlan' -as [type])) {
 $pureChecks=0
 foreach ($delta in @(.01,(1.0/60),(1.0/30))) {
     foreach ($offset in @(-8,0,8)) {
-        $plan=New-Object Fracture.Contracts.CampaignQaTickPlan -ArgumentList 1000,4.0,$delta,$offset,$false
-        Require ($plan.Threshold -eq 1000+$offset -and $plan.FirstHeld+$plan.HoldTicks-1 -eq $plan.Threshold -and
-            !$plan.Held($plan.FirstHeld-1) -and $plan.Held($plan.FirstHeld) -and $plan.Held(2000)) 'Plan Q3 no conserva ticks/hold al cambiar de escena'
+        $plan=New-Object Fracture.Contracts.CampaignQaTickPlan -ArgumentList 1000,4.0,$delta,$offset
+        Require ($plan.PressTick -eq 1000+$offset -and $plan.HoldTicks -eq [Math]::Ceiling(4.0/$delta) -and
+            !$plan.Held($plan.PressTick-1) -and $plan.Held($plan.PressTick) -and $plan.Held(2000)) 'Plan Q3 no conserva primera pulsación/ticks al cambiar de escena'
         ++$pureChecks
-        $short=New-Object Fracture.Contracts.CampaignQaTickPlan -ArgumentList 1000,4.0,$delta,$offset,$true
-        Require ($short.Held($short.FirstHeld) -and !$short.Held($short.Release) -and
-            $short.Release-$short.FirstHeld -lt $short.HoldTicks) 'Plan Q3 corto completó el umbral'
+        $otherHold=New-Object Fracture.Contracts.CampaignQaTickPlan -ArgumentList 1000,2.0,$delta,$offset
+        Require ($otherHold.PressTick -eq $plan.PressTick) 'D-028 primera pulsación depende del umbral de juego'
         ++$pureChecks
     }
 }
@@ -93,7 +92,7 @@ function Q3-Fixture($Name,[string]$Policy='RestartsLevel',[int]$EdgeOffset=0) {
         hostKey='fracture.qa.campaign.synthetic.Host';clientKey='fracture.qa.campaign.synthetic.Client'};
         peers=@{};extra=@{Host='';Client=''} }
     $actor=$Name.Substring(3)
-    foreach ($trial in @('short','early','edge','late')) {
+    foreach ($trial in @('early','edge','late')) {
         $offset=if ($trial -eq 'early') {-8} elseif ($trial -eq 'late') {8} else {0}
         $request=if ($trial -eq 'early') {992} elseif ($trial -eq 'edge') {1000+$EdgeOffset} else {-1}
         $valid=$request -ge 0 -and $request -le 1000
@@ -103,39 +102,35 @@ function Q3-Fixture($Name,[string]$Policy='RestartsLevel',[int]$EdgeOffset=0) {
         foreach ($role in @('Host','Client')) {
             $q=@()
             $events=@(@('capabilities',1,'Playing','N1',2,1,'q456-v2'),
-                @('q3_capabilities',2,'Playing','N1',2,1,'q3-v1;tick-input;NetLife-log;CampaignFlow-event;no-rule-override'),
+                @('q3_capabilities',2,'Playing','N1',2,1,'q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override'),
                 @('campaign_snapshot',500,'VictoryCountdown','N1',2,1,'SnapshotChanged'))
             if ($role -eq $actor) {
-                $events+=,@('q3_armed',501,'VictoryCountdown','N1',2,1,'PlayerInputReader.ScriptedInput;threshold-is-projection-not-request')
-                $events+=,@('q3_input',(581+$offset),'VictoryCountdown','N1',2,1,'released')
-                $events+=,@('q3_input',(601+$offset),'VictoryCountdown','N1',2,1,'held')
-                if ($trial -eq 'short') { $events+=,@('q3_input',800,'VictoryCountdown','N1',2,1,'released') }
+                $events+=,@('q3_armed',501,'VictoryCountdown','N1',2,1,'PlayerInputReader.ScriptedInput;D028-first-press;scheduled-not-received')
+                $events+=,@('q3_input',502,'VictoryCountdown','N1',2,1,'released')
+                if ($trial -ne 'late') { $events+=,@('q3_input',(1000+$offset),'VictoryCountdown','N1',2,1,'held') }
             }
             if ($role -eq 'Host') {
                 if ($valid) { $events+=,@('q3_request',$request,'VictoryCountdown','N1',2,1,'NetLife.RestartMission;before-RequestRestart') }
                 $events+=,@('q3_decision',$decision,'Loading','N1',2,2,'CampaignFlow.SnapshotChanged;inside-Step')
             }
             $events+=,@('scene_start',($decision+1),'Loading','N1',2,2,'')
+            if ($role -eq $actor -and $trial -eq 'late') { $events+=,@('q3_input',1008,'Loading','N1',2,2,'held') }
             $events+=,@('scene_done',($decision+10),'Loading','N1',2,2,'')
             if ($role -eq $actor) {
                 $events+=,@('q3_arrival',$arrival,'Playing',$target,3,2,'first-arrival')
                 $events+=,@('q3_held_checked',$check,'Playing',$target,3,2,'held-through-load-no-second-restart')
-                if ($trial -ne 'short') {
-                    $events+=,@('q3_fresh_armed',$check,'Playing',$target,3,2,'release-then-press')
-                    $events+=,@('q3_input',($check+1),'Playing',$target,3,2,'released')
-                    $events+=,@('q3_input',$fresh,'Playing',$target,3,2,'held')
-                }
+                $events+=,@('q3_fresh_armed',$check,'Playing',$target,3,2,'release-then-press')
+                $events+=,@('q3_input',($check+1),'Playing',$target,3,2,'released')
+                $events+=,@('q3_input',$fresh,'Playing',$target,3,2,'held')
             }
             $finalEpoch=3; $finalOp=2; $finalTick=$check+1
-            if ($trial -ne 'short') {
-                if ($role -eq 'Host') {
-                    $events+=,@('q3_request',$secondRequest,'Playing',$target,3,2,'NetLife.RestartMission;before-RequestRestart')
-                    $events+=,@('q3_decision',$secondRequest,'Loading',$target,3,3,'CampaignFlow.SnapshotChanged;inside-Step')
-                }
-                $events+=,@('scene_start',($secondRequest+1),'Loading',$target,3,3,'')
-                $events+=,@('scene_done',($secondRequest+10),'Loading',$target,3,3,'')
-                $finalEpoch=4; $finalOp=3; $finalTick=$secondRequest+20
+            if ($role -eq 'Host') {
+                $events+=,@('q3_request',$secondRequest,'Playing',$target,3,2,'NetLife.RestartMission;before-RequestRestart')
+                $events+=,@('q3_decision',$secondRequest,'Loading',$target,3,3,'CampaignFlow.SnapshotChanged;inside-Step')
             }
+            $events+=,@('scene_start',($secondRequest+1),'Loading',$target,3,3,'')
+            $events+=,@('scene_done',($secondRequest+10),'Loading',$target,3,3,'')
+            $finalEpoch=4; $finalOp=3; $finalTick=$secondRequest+20
             if ($role -eq $actor) { $events+=,@('q3_done',$finalTick,'Playing',$target,$finalEpoch,$finalOp,'complete') }
             $events+=,@('sample',($finalTick+1),'Playing',$target,$finalEpoch,$finalOp,'')
             foreach ($item in $events) {
@@ -149,7 +144,7 @@ function Q3-Fixture($Name,[string]$Policy='RestartsLevel',[int]$EdgeOffset=0) {
                 $e.completed=$e.phase -eq 'VictoryCountdown'; $e.first=$e.completed; $e.second=$e.completed
                 $e.progress=if ($e.level -eq 'N2') {'1|fracture|N2'} else {'1|fracture|N1'}
                 $p=@{q3Role=$actor;q3Trial=$trial;marginTicks=8;restartPolicy=$Policy;restartHold=4.0;
-                    holdTicks=400;deadlineTick=1000;firstHeldTick=(601+$offset);thresholdTick=(1000+$offset);
+                    holdTicks=400;deadlineTick=1000;pressTick=(1000+$offset);
                     inputTick=$e.tick;requestTick=-1;decisionTick=-1;requester=$(if ($actor -eq 'Host') {1} else {2})}
                 if ($e.eventName -eq 'q3_request') { $p.requestTick=$e.tick }
                 if ($e.eventName -eq 'q3_decision') {
@@ -162,7 +157,7 @@ function Q3-Fixture($Name,[string]$Policy='RestartsLevel',[int]$EdgeOffset=0) {
             $initial=Campaign $role 'state' 'N1' 'Playing' 2
             $initial.scene='N1_Experimento'
             $entries=@($initial)
-            for ($i=0; $i -lt $(if ($trial -eq 'short') {1} else {2}); ++$i) {
+            for ($i=0; $i -lt 2; ++$i) {
                 if ($role -eq 'Host') { $load=Campaign $role 'load' $(if ($i -eq 0) {'N1'} else {$target}) 'Loading' 2
                     $load.target=$target; $load.epoch=2+$i; $load.operation=2+$i; $entries+=,$load }
                 if ($target -eq 'N2') { $save=Campaign $role 'save' 'N2' 'Playing' 2
@@ -316,22 +311,31 @@ $tests=@(
         $e=$q[$index-1].PSObject.Copy(); $e.eventName='q3_request'; $e.detail='NetLife.RestartMission;before-RequestRestart'
         $e.tick=1008; $e.requestTick=1008; $q[$index].tick=1009
         $f.peers['late-Host'].qa=@($q[0..($index-1)])+@($e)+@($q[$index..($q.Count-1)]) }},
-    @{name='q3-current-completed-first-tick-request';case='Q3-Client';ok=$false;change={param($f)
+    @{name='q3-current-completed-first-tick-request';case='Q3-Client';ok=$true;change={param($f)
         $arm=$f.peers['early-Client'].qa | Where-Object eventName -eq 'q3_armed'
         $request=@($f.peers['early-Host'].qa | Where-Object eventName -eq 'q3_request')[0]
-        $request.tick=$arm.firstHeldTick; $request.requestTick=$arm.firstHeldTick }},
-    @{name='q3-short-request';case='Q3-Host';ok=$false;change={param($f) $f.peers['short-Host'].qa[2].eventName='q3_request'}},
+        $request.tick=$arm.pressTick; $request.requestTick=$arm.pressTick }},
+    @{name='q3-request-before-press';case='Q3-Host';ok=$false;change={param($f)
+        $request=@($f.peers['early-Host'].qa | Where-Object eventName -eq 'q3_request')[0]
+        $request.tick=991; $request.requestTick=991 }},
+    @{name='q3-obsolete-hold-threshold';case='Q3-Client';ok=$false;change={param($f)
+        $request=@($f.peers['early-Host'].qa | Where-Object eventName -eq 'q3_request')[0]
+        $request.tick+=399; $request.requestTick+=399 }},
+    @{name='q3-old-hooks-rejected';case='Q3-Host';ok=$false;change={param($f)
+        ($f.peers['early-Host'].qa | Where-Object eventName -eq 'q3_capabilities').detail='q3-v1;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' }},
+    @{name='q3-peer-policy-mismatch';case='Q3-Host';ok=$false;change={param($f)
+        ($f.peers['early-Client'].qa | Where-Object eventName -eq 'campaign_snapshot').restartPolicy='Ignored' }},
     @{name='q3-missing-decision';case='Q3-Client';ok=$false;change={param($f) $f.peers['edge-Host'].qa=@($f.peers['edge-Host'].qa | Where-Object eventName -ne 'q3_decision')}},
     @{name='q3-missing-request';case='Q3-Client';ok=$false;change={param($f) $f.peers['early-Host'].qa=@($f.peers['early-Host'].qa | Where-Object eventName -ne 'q3_request')}},
     @{name='q3-request-wrong-player';case='Q3-Client';ok=$false;change={param($f) foreach ($e in $f.peers['early-Host'].qa | Where-Object eventName -eq 'q3_request') {$e.requester=1}}},
     @{name='q3-wrong-policy-target';case='Q3-Host';ok=$false;change={param($f) foreach ($e in $f.peers['early-Host'].qa | Where-Object eventName -eq 'q3_decision') {$e.target='N2'}}},
     @{name='q3-expiry-wrong-tick';case='Q3-Host';ok=$false;change={param($f) foreach ($e in $f.peers['late-Host'].qa | Where-Object eventName -eq 'q3_decision') {$e.decisionTick++}}},
     @{name='q3-input-late';case='Q3-Client';ok=$false;change={param($f) @($f.peers['edge-Client'].qa | Where-Object eventName -eq 'q3_input')[1].inputTick++}},
-    @{name='q3-arm-late';case='Q3-Host';ok=$false;change={param($f) ($f.peers['edge-Host'].qa | Where-Object eventName -eq 'q3_armed').tick=600}},
-    @{name='q3-no-right-side';case='Q3-Host';ok=$false;change={param($f) ($f.peers['late-Host'].qa | Where-Object eventName -eq 'q3_armed').thresholdTick=1000}},
+    @{name='q3-arm-late';case='Q3-Host';ok=$false;change={param($f) ($f.peers['edge-Host'].qa | Where-Object eventName -eq 'q3_armed').tick=999}},
+    @{name='q3-no-right-side';case='Q3-Host';ok=$false;change={param($f) ($f.peers['late-Host'].qa | Where-Object eventName -eq 'q3_armed').pressTick=1000}},
     @{name='q3-no-held-observation';case='Q3-Client';ok=$false;change={param($f) ($f.peers['late-Client'].qa | Where-Object eventName -eq 'q3_held_checked').tick=1040}},
     @{name='q3-release-in-loading';case='Q3-Client';ok=$false;change={param($f)
-        $q=$f.peers['late-Client'].qa; $e=$q[5].PSObject.Copy(); $e.detail='released'; $e.inputTick=1002
+        $q=$f.peers['late-Client'].qa; $e=$q[6].PSObject.Copy(); $e.detail='released'; $e.tick=1009; $e.inputTick=1009
         $f.peers['late-Client'].qa=@($q[0..6])+@($e)+@($q[7..($q.Count-1)])}},
     @{name='q3-extra-load';case='Q3-Host';ok=$false;change={param($f) $f.peers['late-Host'].campaign+=,$f.peers['late-Host'].campaign[1]}},
     @{name='q3-dirty-arrival';case='Q3-Client';ok=$false;change={param($f) $f.peers['late-Client'].qa[-1].first=$true}},
