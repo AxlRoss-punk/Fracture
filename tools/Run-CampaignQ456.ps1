@@ -124,7 +124,9 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     if ($Plan) {
         $peerPlan=if ($Plan -eq 'T1') { 'Quieto' } else { 'T1' }
         $arguments+=@('-fracture-qa-run',$Plan,'-fracture-qa-peer-run',$peerPlan,
-            '-fracture-qa-out',$script:dir,'-fracture-qa-id','q456')
+            # Q3 ejecuta varias pasadas T1 en la misma carpeta: un id por etapa evita que T1 rechace
+            # el CSV de la pasada anterior («File already exists»).
+            '-fracture-qa-out',$script:dir,'-fracture-qa-id',$(if ($Stage -eq 'seed') { 'q456' } else { 'q456-' + $Stage }))
     }
     $process=Launch $arguments
     $script:processes+=,$process
