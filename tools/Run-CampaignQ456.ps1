@@ -301,7 +301,10 @@ function Load-Evidence($Pass,[string]$Stage,[string]$Role) {
     $key=if ($Role -eq 'Host') { $Pass.hostKey } else { $Pass.clientKey }
     $room=if ($Stage -eq 'resume') { $Pass.room + '-r' } else { $Pass.room }
     Require (@($campaign | Where-Object { $_.key -cne $key -or $_.role -cne $Role -or $_.room -cne $room }).Count -eq 0) "$Stage/$Role perdió clave/rol/sala"
-    Require (@($qa | Where-Object { $_.offline -ne 0 -or $_.runners -gt 1 -or $_.gateways -gt 1 -or $_.worlds -gt 1 -or $_.missions -gt 1 }).Count -eq 0) "$Stage/$Role Offline o composiciones duplicadas"
+    # Solo Q1/Client difiere el censo de misiones: Validate-Q1 exige callbacks de la recarga R,
+    # límites de solapamiento y convergencia. Offline/runner/gateway/world siguen siendo estrictos.
+    Require (@($qa | Where-Object { $_.offline -ne 0 -or $_.runners -gt 1 -or $_.gateways -gt 1 -or $_.worlds -gt 1 -or
+        ($_.missions -gt 1 -and !($Pass.name -ceq 'Q1' -and $Role -ceq 'Client')) }).Count -eq 0) "$Stage/$Role Offline o composiciones duplicadas"
     return [pscustomobject]@{ qa=$qa; campaign=$campaign; final=@($qa | Where-Object eventName -eq 'sample')[-1]; log=$log }
 }
 function Ready-State($Evidence,[string]$Level,[int]$Players) {
@@ -323,10 +326,13 @@ function Require-Playing($Evidence,[int]$Players) {
         $e.missions -eq 1 -and $e.worlds -eq 1) 'Sin composición final N2 Playing estable'
 }
 function Check-Identity($Before,$After) {
-    $runGuid=[guid]::Empty
+    $runGuid=[guid]::Empty; $afterGuid=[guid]::Empty
+    # Control publica Guid.ToString() (D); las trazas de campaña usan N. Comparar el valor,
+    # también al contrastar la llegada con state y el estado previo con load.
     Require ($null -ne $Before -and $null -ne $After -and ![string]::IsNullOrWhiteSpace($Before.runner) -and
         $Before.runner -ne 0 -and [guid]::TryParse([string]$Before.run,[ref]$runGuid) -and $runGuid -ne [guid]::Empty -and $Before.player -ge 0 -and
-        $Before.runner -eq $After.runner -and $Before.player -eq $After.player -and $Before.run -ceq $After.run -and
+        [guid]::TryParse([string]$After.run,[ref]$afterGuid) -and $runGuid -eq $afterGuid -and
+        $Before.runner -eq $After.runner -and $Before.player -eq $After.player -and
         $Before.room -ceq $After.room -and @($Before.players -split ',') -contains [string]$Before.player -and
         @($After.players -split ',') -contains [string]$After.player) 'Identidad de partida/runner/PlayerRef inválida o cambiada'
 }
@@ -408,6 +414,20 @@ function Validate-Q1($HostEvidence,$ClientEvidence) {
             $arrival.avatars -eq 2 -and $arrival.avatarObjects -eq 2 -and $arrival.runners -eq 1 -and $arrival.gateways -eq 1 -and
             $arrival.worlds -eq 1 -and $arrival.missions -eq 1 -and $arrival.campaigns -eq 1 -and $arrival.scene -ceq 'N1_Experimento' -and
             !$arrival.first -and !$arrival.second -and !$arrival.completed -and $arrival.progress -ceq $end.progress) 'Q1 R sin época/operación nueva, misión limpia o pareja'
+        $reload=@($qa | Where-Object { $_.qaIndex -gt $end.qaIndex -and $_.qaIndex -lt $arrival.qaIndex -and
+            $_.eventName -cin @('scene_start','scene_done') })
+        Require ($reload.Count -eq 2 -and $reload[0].eventName -ceq 'scene_start' -and $reload[0].loadingActive -and
+            $reload[1].eventName -ceq 'scene_done' -and !$reload[1].loadingActive -and !$arrival.loadingActive) 'SIN EVIDENCIA: Q1 recarga R sin ventana scene_start/scene_done cerrada'
+        foreach ($entry in $qa) {
+            if ($entry.missions -le 1 -and $entry.avatarObjects -le 2 -and $entry.avatars -le 2) { continue }
+            # FindObjectsByType incluye objetos viejos pendientes de retirar. Solo el cliente,
+            # desde scene_start (inclusive) hasta scene_done (exclusive), puede ver dos generaciones.
+            # La llegada anterior ya exige identidad conservada, época nueva y misión/pareja 1/2.
+            Require ([object]::ReferenceEquals($peer,$ClientEvidence) -and
+                $entry.qaIndex -ge $reload[0].qaIndex -and $entry.qaIndex -lt $reload[1].qaIndex -and
+                $entry.loadingActive -and !$entry.ready -and $entry.missions -le 2 -and
+                $entry.avatarObjects -le 4 -and $entry.avatars -le 2) 'SIN EVIDENCIA: Q1 composiciones duplicadas fuera del solapamiento acotado de carga del cliente'
+        }
         $done=@($qa | Where-Object { $_.eventName -ceq 'command_done' -and $_.command -ceq 'menu' -and
             $_.id -eq $menu[0].id -and $_.qaIndex -gt $menu[0].qaIndex -and $_.campaigns -eq 0 -and (Clean-Menu $_) })
         Require ($done.Count -eq 1 -and (Clean-Menu $peer.final) -and $peer.final.qaIndex -gt $done[0].qaIndex -and

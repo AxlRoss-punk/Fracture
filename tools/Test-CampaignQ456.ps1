@@ -102,6 +102,7 @@ function Fixture($Name) {
             }
             $start=Q1-Control $role 'scene_start' 'Loading' 14 1400
             $done=Q1-Control $role 'scene_done' 'Loading' 14.5 1450
+            $done.loadingActive=$false
             $after=Q1-Control $role 'sample' 'Playing' 15 1500; $after.epoch=3; $after.operation=2
             $after.id=$(if ($role -eq 'Host') {3} else {4})
             $cmd=Q1-Control $role 'command' 'Playing' 16 1600; $cmd.command='menu'; $cmd.id=$after.id+1
@@ -182,6 +183,61 @@ function Fixture($Name) {
 }
 $tests=@(
     @{name='q1-missing-n2';case='Q1';ok=$true},
+    @{name='q1-guid-d-control-n-campaign';case='Q1';ok=$true;change={param($f)
+        foreach ($role in @('Host','Client')) {
+            foreach ($e in $f.peers["seed-$role"].qa) { $e.run=([guid]$e.run).ToString('D') }
+        } }},
+    @{name='q1-stale-menu-snapshots-without-runner';case='Q1';ok=$true;change={param($f)
+        foreach ($role in @('Host','Client')) {
+            foreach ($e in $f.peers["seed-$role"].qa | Where-Object menu) {
+                $e.phase='Playing'; $e.level='N1'; $e.runner=''; $e.player=-1; $e.players=''; $e.room=''
+            }
+        } }},
+    @{name='q1-client-reload-overlap-converges';case='Q1';ok=$true;change={param($f)
+        $q=$f.peers['seed-Client'].qa
+        $q[9].phase='Playing'; $q[9].epoch=3; $q[9].operation=2
+        $q[9].ready=$false; $q[9].missions=2; $q[9].avatarObjects=4
+        $q[10].missions=0; $q[10].avatarObjects=0; $q[10].avatars=0; $q[10].ready=$false
+        $e=Q1-Control 'Client' 'census' 'Playing' 14.2 1420
+        $e.loadingActive=$true; $e.ready=$false; $e.missions=2; $e.avatarObjects=4
+        $e.epoch=3; $e.operation=2
+        $f.peers['seed-Client'].qa=@($q[0..9]) + @($e) + @($q[10..($q.Count-1)]) }},
+    @{name='q1-overlap-before-scene-start';case='Q1';ok=$false;change={param($f)
+        $q=$f.peers['seed-Client'].qa
+        $e=Q1-Control 'Client' 'census' 'Loading' 13 1300
+        $e.ready=$false; $e.missions=2; $e.avatarObjects=4
+        $f.peers['seed-Client'].qa=@($q[0..8]) + @($e) + @($q[9..($q.Count-1)]) }},
+    @{name='q1-overlap-at-scene-done';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Client'].qa[10]; $e.ready=$false; $e.missions=2; $e.avatarObjects=4 }},
+    @{name='q1-overlap-after-scene-done';case='Q1';ok=$false;change={param($f)
+        $q=$f.peers['seed-Client'].qa
+        $e=Q1-Control 'Client' 'census' 'Loading' 14.7 1470
+        $e.ready=$false; $e.missions=2; $e.avatarObjects=4
+        $f.peers['seed-Client'].qa=@($q[0..10]) + @($e) + @($q[11..($q.Count-1)]) }},
+    @{name='q1-overlap-does-not-converge';case='Q1';ok=$false;change={param($f)
+        $q=$f.peers['seed-Client'].qa
+        foreach ($e in @($q[9],$q[11])) { $e.missions=2; $e.avatarObjects=4; $e.ready=$false } }},
+    @{name='q1-overlap-missing-scene-done';case='Q1';ok=$false;change={param($f)
+        $q=$f.peers['seed-Client'].qa; $q[9].ready=$false; $q[9].missions=2; $q[9].avatarObjects=4
+        $q[10].eventName='census'; $q[10].loadingActive=$true }},
+    @{name='q1-overlap-missing-loading-signal';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Client'].qa[9]; $e.ready=$false; $e.missions=2; $e.avatarObjects=4; $e.loadingActive=$false }},
+    @{name='q1-overlap-exceeds-two-generations';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Client'].qa[9]; $e.ready=$false; $e.missions=3; $e.avatarObjects=6 }},
+    @{name='q1-overlap-ready-avatars';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Client'].qa[9]; $e.missions=2; $e.avatarObjects=4 }},
+    @{name='q1-overlap-extra-valid-avatars';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Client'].qa[9]; $e.ready=$false; $e.avatars=4; $e.missions=2; $e.avatarObjects=4 }},
+    @{name='q1-overlap-host-duplicates';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Host'].qa[5]; $e.ready=$false; $e.missions=2; $e.avatarObjects=4 }},
+    @{name='q1-overlap-offline-remains-invalid';case='Q1';ok=$false;change={param($f)
+        $e=$f.peers['seed-Client'].qa[9]; $e.ready=$false; $e.missions=2; $e.avatarObjects=4; $e.offline=1 }},
+    @{name='q1-confirmation-other-run';case='Q1';ok=$false;change={param($f)
+        $f.peers['seed-Host'].campaign[-1].run=[guid]::NewGuid().ToString('N') }},
+    @{name='q1-confirmation-malformed-guid';case='Q1';ok=$false;change={param($f)
+        $f.peers['seed-Host'].campaign[-1].run='invalid-guid' }},
+    @{name='q1-load-other-run';case='Q1';ok=$false;change={param($f)
+        $f.peers['seed-Host'].campaign[3].run=[guid]::NewGuid().ToString('N') }},
     @{name='q1-no-snapshot-publication';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[2].eventName='census'}},
     @{name='q1-missing-client-publication';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[2].eventName='census'}},
     @{name='q1-wrong-target';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[2].target='N3'}},
