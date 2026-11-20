@@ -15,7 +15,8 @@ param(
     [string]$Case='All',
     [ValidateRange(1,100)][int]$Cycles=10,
     [ValidateRange(60,900)][int]$TimeoutSeconds=300,
-    [ValidateRange(0,5000)][int]$AdmissionWindowMilliseconds=3000,
+    # Photon tarda ~5,4 s desde Join; 12 s cubre conexión y sondeo sin cambiar ticks de campaña.
+    [ValidateRange(6000,30000)][int]$AdmissionWindowMilliseconds=12000,
     [string]$OutputDirectory,
     [switch]$ValidateOnly,
     [switch]$Visible
@@ -97,7 +98,10 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
         '-fracture-qa-control',(Join-Path $script:dir ($Role.ToLowerInvariant() + '.control')),'-logFile',$log)
     if ($Defer) { $arguments+='-fracture-qa-defer' }
     if ($Solo) { $arguments+='-fracture-qa-solo' }
-    if ($Solo -and $script:pass.name -eq 'Q4a-Loading') { $arguments+=@('-fracture-qa-window-ms',[string]$AdmissionWindowMilliseconds) }
+    if ($Solo -and $script:pass.name -like 'Q4a-*') {
+        $windowAt=if ($script:pass.name -eq 'Q4a-Loading') { 'Loading' } else { 'VictoryCountdown' }
+        $arguments+=@('-fracture-qa-window-ms',[string]$AdmissionWindowMilliseconds,'-fracture-qa-window-at',$windowAt)
+    }
     if ($QuitAt) { $arguments+=@('-fracture-qa-quit-at',$QuitAt) }
     if ($Plan) {
         $peerPlan=if ($Plan -eq 'T1') { 'Quieto' } else { 'T1' }
@@ -108,7 +112,7 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     $script:processes+=,$process
     $script:pass.launches+=,[pscustomobject]@{ role=$Role; stage=$Stage; pid=$process.Id; arguments=$arguments }
     # Fallar pronto con una build vieja; nunca interpretar ausencia de ganchos como PASA.
-    Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v1' }).Count -eq 1 } "capabilities $Role (requiere build con ganchos Q456)" -Seconds 30
+    Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v2' }).Count -eq 1 } "capabilities $Role (requiere build con ganchos Q456 v2)" -Seconds 30
     return $process
 }
 function Observe-Stable([scriptblock]$Condition,[int]$Seconds=3) {
@@ -145,14 +149,18 @@ function Run-Case($Pass) {
                 Wait-Step { Paired-Ready $h $c 'N2' } 'late join N2 con pareja'
             } else {
                 $phase=if ($Pass.name -eq 'Q4a-Loading') { 'Loading' } else { 'VictoryCountdown' }
-                Wait-Step { Has-Phase $h $phase } "ventana $phase"
+                # La ventana ya está abierta cuando se libera Join. No dependemos de que el snapshot
+                # Loading salga antes de scene_start, ni de conectar dentro de un aviso de 5 s.
+                Wait-Step { @(Control-Events $h | Where-Object { $_.eventName -eq 'window_begin' -and
+                    $_.detail -like "target=$phase;*" }).Count -eq 1 } "ventana QA $phase"
                 Send-Control 'Client' 'join'
-                Wait-Step { Clean-Menu (Latest $c) } 'cliente rechazado en menú limpio'
+                Wait-Step { $e=Latest $c; $null -ne $e -and $e.id -eq $script:ids.Client -and (Clean-Menu $e) } 'cliente rechazado en menú limpio'
                 Wait-Step { Has-Ready $h 'N2' $true } 'host sigue solo en N2'
             }
         } elseif ($quitAt) {
             Wait-Step { $clientProcess.HasExited } "cliente sale en $quitAt" -Watching @($script:processes[0])
             $null=$clientProcess.WaitForExit(10000)
+            Require ($clientProcess.ExitCode -eq 0) 'El cliente no terminó con la salida QA esperada'
             $script:processes=@($script:processes[0])
             Wait-Step { $e=Latest $h; (Has-Ready $h 'N2' $true) -and $e.avatars -eq 1 -and $e.phase -eq 'Playing' } 'host termina solo en N2'
         } elseif ($Pass.name -eq 'Q5b') {
@@ -215,9 +223,25 @@ function Run-Case($Pass) {
 function Test-Q456ExpectedRejection([string]$Line) {
     # Solo las líneas completas del rechazo de sala cerrada (mismo criterio que Test-N1bExpectedRejection).
     $p='^(?:\[QA-Campaign-Error\] Error: )?(?:<color=#[0-9a-fA-F]{6}>\[Fusion\]</color> )?'
-    $Line -cmatch ($p+'OnJoinRoomFailed\(32764, "Game closed"\)\r?$') -or
-        $Line -cmatch ($p+'Photon\.Realtime\.OperationException: Game closed \(ErrorCode: 32764\)\r?$') -or
-        $Line -cmatch ($p+'\[Client\] \[StartGame\] StartGame Failed: \[StartGameResult: Ok:False, ShutdownReason: GameClosed, ErrorMessage=Game closed \(ErrorCode: 32764\), StackTrace=')
+    if ($Line -cmatch ($p+'OnJoinRoomFailed\(32764, "Game closed"\)\r?$') -or
+        $Line -cmatch ($p+'Photon\.Realtime\.OperationException: Game closed \(ErrorCode: 32764\)\r?$')) { return $true }
+    # StartGameResult puede traer frames, pero nunca descarta otro diagnóstico en la misma línea.
+    if ($Line -cmatch ($p+'\[Client\] \[StartGame\] StartGame Failed: \[StartGameResult: Ok:False, ShutdownReason: GameClosed, ErrorMessage=Game closed \(ErrorCode: 32764\), StackTrace=(?<stack>[^\r\n]*)\]\r?$')) {
+        return $Matches.stack -notmatch 'Exception|Error:|Assertion failed|error CS\d+|\[QA-Campaign-Error\]'
+    }
+    return $false
+}
+
+function In-TargetWindow($Entries,$Entry,[string]$Target) {
+    if ($null -eq $Entry -or !$Entry.transitioning) { return $false }
+    # La fase publicada puede seguir en VictoryCountdown. Exigir el callback de este proceso
+    # y que todavía no haya un scene_done evita aceptar un snapshot Loading tardío o sintético.
+    $scene=@($Entries | Where-Object { $_.qaIndex -le $Entry.qaIndex -and
+        $_.eventName -in @('scene_start','scene_done') }) | Select-Object -Last 1
+    if ($Target -eq 'VictoryCountdown') {
+        return $Entry.phase -ceq $Target -and !$Entry.loadingActive -and ($null -eq $scene -or !$scene.transitioning)
+    }
+    return $Entry.loadingActive -and $null -ne $scene -and $scene.transitioning -and $scene.eventName -ceq 'scene_start'
 }
 
 function Load-Evidence($Pass,[string]$Stage,[string]$Role) {
@@ -234,7 +258,7 @@ function Load-Evidence($Pass,[string]$Stage,[string]$Role) {
     $qa=@(Control-Events $path); $campaign=@(Events $log)
     Require ($qa.Count -eq [regex]::Matches($log,'(?m)^\[QA-Campaign-Control\] ').Count) "$Stage/$Role trazas de control inválidas"
     Require ($campaign.Count -eq [regex]::Matches($log,'(?m)^\[QA-Campaign\] ').Count) "$Stage/$Role trazas de campaña inválidas"
-    Require (@($qa | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v1' }).Count -eq 1) "$Stage/$Role build sin ganchos Q456 únicos"
+    Require (@($qa | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v2' }).Count -eq 1) "$Stage/$Role build sin ganchos Q456 v2 únicos"
     $key=if ($Role -eq 'Host') { $Pass.hostKey } else { $Pass.clientKey }
     $room=if ($Stage -eq 'resume') { $Pass.room + '-r' } else { $Pass.room }
     Require (@($campaign | Where-Object { $_.key -cne $key -or $_.role -cne $Role -or $_.room -cne $room }).Count -eq 0) "$Stage/$Role perdió clave/rol/sala"
@@ -303,14 +327,15 @@ function Validate-Case($Pass) {
         'Q5a-*' {
             $phase=if ($Pass.name -eq 'Q5a-Loading') { 'Loading' } else { 'VictoryCountdown' }
             $requested=@($c.qa | Where-Object eventName -eq 'quit_requested'); $actual=@($c.qa | Where-Object eventName -eq 'quit_actual')
-            Require ($requested.Count -eq 1 -and $actual.Count -eq 1 -and $requested[0].phase -ceq $phase -and
+            Require ($requested.Count -eq 1 -and $actual.Count -eq 1 -and (In-TargetWindow $c.qa $requested[0] $phase) -and
+                (In-TargetWindow $c.qa $actual[0] $phase) -and
                 $actual[0].qaIndex -gt $requested[0].qaIndex) 'SIN EVIDENCIA: el cierre no ocurrió en la fase exigida'
             Require (@($c.qa | Where-Object { $_.qaIndex -gt $requested[0].qaIndex -and $_.qaIndex -lt $actual[0].qaIndex -and
                 ($_.eventName -eq 'scene_done' -or $_.eventName -eq 'after_quit_trace' -or ($_.phase -eq 'Playing' -and $_.level -eq 'N2') -or
-                    ($phase -eq 'VictoryCountdown' -and $_.phase -eq 'Loading')) }).Count -eq 0) 'SIN EVIDENCIA: la fase terminó antes del cierre'
+                    ($phase -eq 'VictoryCountdown' -and ($_.phase -eq 'Loading' -or $_.eventName -eq 'scene_start' -or $_.loadingActive))) }).Count -eq 0) 'SIN EVIDENCIA: la fase terminó antes del cierre'
             if ($phase -eq 'Loading') {
-                Require ($requested[0].loadingActive -and @($c.qa | Where-Object { $_.eventName -eq 'scene_start' -and
-                    $_.qaIndex -lt $requested[0].qaIndex }).Count -gt 0) 'El cierre precedió al inicio real de carga'
+                Require ($requested[0].detail -ceq 'scene_start' -and $actual[0].detail -ceq 'qa_process_exit_on_scene_start' -and
+                    $c.qa[$requested[0].qaIndex-1].eventName -ceq 'scene_start') 'El cierre no se disparó en el callback real del cliente'
             }
             Require (@($c.campaign | Where-Object { $_.eventName -eq 'save' -and $_.level -eq 'N2' }).Count -eq 0) 'El cliente que salió durante transición obtuvo progreso de N2'
             Require-Playing $h 1
@@ -328,21 +353,24 @@ function Validate-Case($Pass) {
             $phase=if ($Pass.name -eq 'Q4a-Loading') { 'Loading' } else { 'VictoryCountdown' }
             $attempt=@($c.qa | Where-Object { $_.eventName -eq 'command' -and $_.command -eq 'join' })
             Require ($attempt.Count -eq 1) 'Sin intento único de unión prearmado'
-            $requests=@($h.qa | Where-Object eventName -eq 'connect_request')
+            $requests=@($h.qa | Where-Object { $_.eventName -eq 'connect_request' -and
+                [long]$_.utcTicks -ge [long]$attempt[0].utcTicks })
             $refused=@($c.qa | Where-Object { ($_.eventName -eq 'connect_failed' -or $_.eventName -eq 'session') -and
                 $_.detail -match 'GameClosed|GameIsFull|ServerRefused|ConnectionRefused' })
             # El gateway publica el rechazo de sala cerrada como Closing;reason=ConnectionLost. Solo cuenta
             # como rechazo si el log del cliente contiene la línea completa OnJoinRoomFailed(32764).
-            if ($refused.Count -eq 0 -and @(($c.log -split '\r?\n') | Where-Object { $_ -cmatch 'OnJoinRoomFailed\(32764, "Game closed"\)' }).Count -gt 0) {
+            if ($refused.Count -eq 0 -and @(($c.log -split '\r?\n') | Where-Object {
+                (Test-Q456ExpectedRejection $_) -and $_ -cmatch 'OnJoinRoomFailed\(32764, "Game closed"\)' }).Count -gt 0) {
                 $refused=@($c.qa | Where-Object { $_.eventName -eq 'session' -and $_.detail -ceq 'Closing;reason=ConnectionLost' } | Select-Object -First 1)
             }
-            $inWindow=@($requests | Where-Object phase -ceq $phase).Count -gt 0
+            $refused=@($refused | Where-Object { [long]$_.utcTicks -ge [long]$attempt[0].utcTicks })
+            $inWindow=@($requests | Where-Object { In-TargetWindow $h.qa $_ $phase }).Count -gt 0
             # Fusion/Photon puede rechazar una sala cerrada antes del callback de conexión del host.
             if (!$inWindow -and $refused.Count -gt 0) {
                 $t=[long]$refused[0].utcTicks
                 $before=@($h.qa | Where-Object { [long]$_.utcTicks -le $t }) | Select-Object -Last 1
                 $after=@($h.qa | Where-Object { [long]$_.utcTicks -ge $t }) | Select-Object -First 1
-                $inWindow=$null -ne $before -and $null -ne $after -and $before.phase -ceq $phase -and $after.phase -ceq $phase
+                $inWindow=(In-TargetWindow $h.qa $before $phase) -and (In-TargetWindow $h.qa $after $phase)
             }
             Require ($inWindow) 'SIN EVIDENCIA: la conexión no alcanzó la ventana exigida; repetir, no equivale a rechazo durante la fase'
             Require ($refused.Count -gt 0 -and (Clean-Menu $c.final)) 'Rechazo sin razón verificable o sin menú limpio'

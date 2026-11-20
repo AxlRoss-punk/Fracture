@@ -9,9 +9,32 @@ namespace Fracture.Contracts
         public int LastId { get; private set; }
         public bool LoadingActive { get; private set; }
         private bool _quitTaken;
+        private bool _windowTaken;
+        private bool _transitionStarted;
 
-        public void SceneStarted() => LoadingActive = true;
+        public void SceneStarted(bool transitioning = true)
+        {
+            LoadingActive = true;
+            _transitionStarted |= transitioning;
+        }
         public void SceneDone() => LoadingActive = false;
+
+        // El callback real prevalece sobre el snapshot, que Fusion puede publicar después.
+        private bool IsAt(string target, string phase, bool transitioning) => transitioning
+            && (target == "Loading" ? LoadingActive
+                : target == "VictoryCountdown" && !LoadingActive && !_transitionStarted && phase == "VictoryCountdown");
+
+        public bool TakeWindowAt(string target, string phase, bool transitioning, bool solo, int milliseconds)
+        {
+            if (_windowTaken || !solo || milliseconds <= 0 || !IsAt(target, phase, transitioning)) return false;
+            _windowTaken = true;
+            return true;
+        }
+
+        public void ResetTransition()
+        {
+            LoadingActive = _quitTaken = _windowTaken = _transitionStarted = false;
+        }
 
         public bool TryTake(string text, out string command)
         {
@@ -28,10 +51,7 @@ namespace Fracture.Contracts
 
         public bool TakeQuitAt(string configuredPhase, string phase, bool transitioning)
         {
-            if (_quitTaken || string.IsNullOrEmpty(configuredPhase) || !transitioning
-                || (configuredPhase == "Loading" && !LoadingActive)
-                || (configuredPhase == "VictoryCountdown" && LoadingActive)
-                || !string.Equals(configuredPhase, phase, StringComparison.Ordinal)) return false;
+            if (_quitTaken || !IsAt(configuredPhase, phase, transitioning)) return false;
             _quitTaken = true;
             return true;
         }

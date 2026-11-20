@@ -37,7 +37,7 @@ namespace Fracture.QA
             public string eventName, detail, phase, level, scene, command, runner;
             public long utcTicks;
             public int id, tick, runners, gateways, rawGateways, avatars, avatarObjects, missions, worlds, offline, closing, inactive;
-            public bool menu, notice, ready, first, second, completed, loadingActive;
+            public bool menu, notice, ready, first, second, completed, loadingActive, transitioning;
             public BodyPose[] bodies;
             public Checkpoint[] checkpoints;
         }
@@ -51,7 +51,6 @@ namespace Fracture.QA
         private Trace _trace = new Trace();
         private string _lastCensus, _command;
         private bool _busy, _sawCountdown, _mutating;
-        private bool _windowTaken;
         private int _sceneDoneFrame = -10;
         private bool _sceneLoading;
         private double _nextPoll, _mutationAt;
@@ -70,7 +69,7 @@ namespace Fracture.QA
             var go = new GameObject("QA-Campaign-Control");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<CampaignQaRuntime>();
-            _instance.Emit("capabilities", "q456-v1");
+            _instance.Emit("capabilities", "q456-v2");
         }
 
         private static bool SafeControlPath(string path)
@@ -114,6 +113,9 @@ namespace Fracture.QA
             try
             {
                 Attach();
+                // Fuera del publicador del snapshot: le permite terminar el cierre de admisión.
+                // Solo el host sin pareja puede detener aquí el hilo durante el aviso QA.
+                if (!_control.LoadingActive) MaybeWindow();
                 string path = CampaignQaCommandLine.Current.ControlPath;
                 if (!_busy && path != null && SafeControlPath(path) && File.Exists(path)
                     && _control.TryTake(File.ReadAllText(path), out string command)) Execute(command);
@@ -153,7 +155,8 @@ namespace Fracture.QA
 
         private void Attach()
         {
-            var gateway = FindAnyObjectByType<FusionSessionGateway>();
+            var gateway = FusionSessionGateway.Active;
+            if (!gateway) gateway = FindAnyObjectByType<FusionSessionGateway>();
             if (_gateway != gateway)
             {
                 if (_gateway) _gateway.SessionStateChanged -= SessionChanged;
@@ -167,6 +170,7 @@ namespace Fracture.QA
             _runner = runner;
             _callbacks = null;
             _sceneLoading = false;
+            _control.SceneDone();
             if (!_runner) return;
             _callbacks = new N1bNetworkCallbacks(Callback, observeScenes: true);
             _runner.AddCallbacks(_callbacks);
@@ -175,21 +179,25 @@ namespace Fracture.QA
 
         private void Callback(string name, string detail)
         {
-            if (name == "scene_start") _control.SceneStarted();
+            if (name == "scene_start") _control.SceneStarted(_sawCountdown);
             if (name == "scene_start") _sceneLoading = true;
             if (name == "scene_done") { _control.SceneDone(); _sceneDoneFrame = Time.frameCount; _sceneLoading = false; }
             Emit(name, detail);
             MaybeQuit(name);
+            if (name == "scene_start") MaybeWindow();
+        }
+        private void MaybeWindow()
+        {
             var qa = CampaignQaCommandLine.Current;
-            if (!_windowTaken && qa.Solo && qa.WindowMilliseconds > 0 && _sawCountdown
-                && name == "scene_start" && Phase == "Loading")
+            if (_runner && _runner.IsServer && _control.TakeWindowAt(qa.WindowAt, Phase, _sawCountdown,
+                qa.Solo, qa.WindowMilliseconds))
             {
-                _windowTaken = true;
-                Emit("window_begin", "artificial_main_thread_stall_ms=" + qa.WindowMilliseconds);
+                string detail = "target=" + qa.WindowAt + ";artificial_main_thread_stall_ms=" + qa.WindowMilliseconds;
+                Emit("window_begin", detail);
                 // Solo QA: permite observar el rechazo en Photon durante una carga local muy breve.
                 // No extiende ticks/reglas ni abre admisión. No representa latencia de dos equipos.
                 System.Threading.Thread.Sleep(qa.WindowMilliseconds);
-                Emit("window_end", "artificial_main_thread_stall_ms=" + qa.WindowMilliseconds);
+                Emit("window_end", detail);
             }
         }
         private void SessionChanged(SessionSnapshot snapshot)
@@ -201,14 +209,25 @@ namespace Fracture.QA
         private void MaybeQuit(string eventName)
         {
             string phase = Phase;
-            // El orden de callbacks de Fusion puede publicar el snapshot después de nuestro
-            // OnSceneLoadStart. Admitir ambos órdenes, siempre antes de OnSceneLoadDone.
-            if (_control.TakeQuitAt(CampaignQaCommandLine.Current.QuitAt, phase, _sawCountdown)) Quit();
+            var target = CampaignQaCommandLine.Current.QuitAt;
+            // Loading se dispara en el propio callback del cliente, sin esperar otro snapshot/frame.
+            if (target == "Loading" && eventName != "scene_start") return;
+            if (_control.TakeQuitAt(target, phase, _sawCountdown)) Quit(target == "Loading");
         }
-        private void Quit()
+        private void Quit(bool immediate = false)
         {
+            if (immediate && Application.isEditor)
+                throw new InvalidOperationException("cierre QA síncrono requiere Player independiente");
             ExpectedQuit = true;
-            Emit("quit_requested", "cierre_programado_en_fase_observada");
+            Emit("quit_requested", immediate ? "scene_start" : "cierre_programado_en_fase_observada");
+            if (immediate)
+            {
+                // Application.Quit se difiere al final del frame: una carga de 14 ms puede acabar
+                // antes. Solo QA en PC: salida síncrona abrupta para probar pérdida del peer en carga.
+                Emit("quit_actual", "qa_process_exit_on_scene_start");
+                Environment.Exit(0);
+                return;
+            }
             Application.Quit(0);
         }
 
@@ -246,7 +265,7 @@ namespace Fracture.QA
                     var action = command == "join" ? CampaignQaAction.Join
                         : command == "continue" ? CampaignQaAction.Continue : CampaignQaAction.New;
                     if (!CampaignQaCommandLine.Current.RearmForQa(action)) throw new InvalidOperationException("rearme QA rechazado");
-                    _trace = new Trace(); _sawCountdown = false;
+                    _trace = new Trace(); _sawCountdown = false; _control.ResetTransition();
                     SceneManager.LoadScene("Menu_Principal");
                 }
                 Emit("command_done", command);
@@ -293,6 +312,7 @@ namespace Fracture.QA
                     && (t.text.Contains("host salió") || t.text.Contains("conexión"))),
                 closing = _closing, inactive = _inactive,
                 loadingActive = _control.LoadingActive,
+                transitioning = _sawCountdown,
                 first = mission && mission.Object && mission.Object.IsValid && mission.FirstActivated,
                 second = mission && mission.Object && mission.Object.IsValid && mission.SecondActivated,
                 completed = mission && mission.Object && mission.Object.IsValid && mission.Completed,
