@@ -37,3 +37,16 @@ Diseño de Codex: [F5-N2_DISENO.md](F5-N2_DISENO.md) y [F5-02_VIENTO_PROPUESTA.m
 | V-R5 Fin y ciclo | Se reinicia con R; la entrada tardía ve las corrientes | Captura y retorno cancelan; derribo y R corto no; si un jugador se desconecta, sus corrientes siguen hasta vencer (y ocupan plaza); R completo limpia **corrientes y recargas** | **Coinciden** |
 
 Mientras el usuario decide, el bloque 1 del viento (reglas puras, datos, adaptador Offline y EditMode) avanza en `codex/F5-02-viento-1`, con los valores en datos. Nada entra en `main` sin aprobación.
+
+## V-R4 revisada tras la prueba en Play (2026-11-19, 21:00)
+Evidencia (banco `Sandbox_Viento`, `b719cb2`): con 120 N la caja de 10 kg recorre ~15 m en 3 s, y las de 25 y 60 kg no se mueven (rozamiento 0,6 ≈ 147 N).
+
+| Punto | Claude | Codex (`QA_Salida/Codex/lote2127/outL2.txt`) |
+|---|---|---|
+| Modelo | Aceleración constante en datos (~8 m/s², mayor que 0,6 g ≈ 5,9 m/s²); se mantienen 6 m/s y la suma por pieza | **Coinciden**: 8 m/s² por corriente, 3 s, recarga 4 s, ≤ 6 m/s, 1 por jugador y 2 por equipo, suma limitada a 16 m/s², ≤ 80 kg |
+| Alternativa | 300 N fijos (mueve 25 kg, no 60 kg) | La descarta: 60 kg sigue inmóvil |
+| Contrato | Cambia `WindRules`: `Force/MaxForce` → `Acceleration/MaxAcceleration` | Igual; migrar datos de forma explícita (no reinterpretar 120/240) y actualizar pruebas |
+| Riesgos | — | Desaparece la diferencia de aceleración según la masa; las piezas pesadas impactan más; con menos gravedad el recorrido aumenta |
+| Validación | W3 en Play | W3 actualizado (10/25/60 kg comparables) ×3 en Offline, Host y Cliente; además W6, W4 y W5 |
+
+Pendiente de aprobación del usuario. Después: Codex migra `WindRules`/`WindData`/pruebas y Claude migra `Wind_Sandbox.asset` y vuelve a medir.
