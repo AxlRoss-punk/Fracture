@@ -22,3 +22,7 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 
 | N automatización Q2 | código QA | antes (AGENTS anterior) | xhigh | 162 341 | Compila; EditMode 1588/1588 en Unity |
 | P revisión de correcciones Q2 (red, 25 líneas) | revisión pequeña de riesgo | después | high | 54 238 | APROBADO, sin hallazgos bloqueantes; riesgo residual anotado |
+| Q T1/C3 + filtro QA-N1b | código QA | después | high | 143 352 | Corrigió el diagnóstico de Claude (C1 = catálogo); filtro correcto; C3 sigue sin resolverse |
+| Q2 continuación T1/C3 con `CODEX_RESUME` | código QA | después | high | 166 353 | Corrección correcta; **retomar costó más que el encargo original (143 352)** |
+
+**Hallazgo (2026-11-20 04:15):** `exec resume` reenvía todo el historial de la sesión anterior. En sesiones grandes (más de unos 50k tokens) cuesta lo anterior más lo nuevo, más que un encargo fresco bien acotado. Regla: retomar solo sesiones cortas; para el resto, un encargo nuevo con los archivos nombrados y un resumen del estado.
