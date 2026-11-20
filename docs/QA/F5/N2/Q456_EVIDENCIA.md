@@ -21,7 +21,7 @@ Corridas con dos procesos en un PC; salidas en `QA_Salida/CampaignQ456/`. El val
 | Q6a | PASA | Checkpoint avanzado y caja movida antes de cerrar; Continuar en una sala nueva da un N2 limpio en ambos |
 | Q6b | PASA, 10 ciclos | Ruta F10 (`DestroySessionRoot`) sin gateways, runners ni callbacks duplicados |
 | Q1 | PASA 3/3 (build `u-sinN2`: `u_Q1_1..3`) | Victoria estable con «N2 aun no disponible en esta version»; esperar más del aviso no carga ni guarda N2; R por entrada QA scripted repite N1 (época 1→2, misma partida/runner/PlayerRef/sala); el menú cierra el runner |
-| Q3 | No automatizado | Umbral de R por tick: necesita coordinación con Fusion (Codex, xhigh) |
+| Q3 | En curso (Codex F5-08a-Q3) | Alineado con D-028: tras la victoria basta pulsar R. Política configurada: RestartsLevel. Con la build w, Q3-Host pasa early y edge; late falla porque el arnés mantiene una pulsación nueva en N2 hasta los 4 s, que por la regla MVP reinicia, así que no es defecto de producto. Q3-Client: la medición del tick de entrada está en ajuste |
 
 Historial: con las builds j–q hubo fallos, todos en los ganchos o el validador QA, ninguno de producto.
 - Claude: argumentos T1; censo de Offline y del descriptor pasivo; orden `menu` sin `DestroySessionRoot`; volumen del checkpoint; `File.Replace`; sala de Q6a.
