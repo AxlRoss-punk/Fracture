@@ -320,6 +320,17 @@ namespace Fracture.QA
             return passive ? raw - 1 : raw;
         }
 
+        /// <summary>
+        /// En el cliente, DeltaTime lee RuntimeConfig y lanza hasta el primer estado del servidor;
+        /// sin esta guarda, el catch de Update desactivaba el controlador y no había más censos.
+        /// </summary>
+        private float SafeDeltaTime()
+        {
+            if (!_runner || !_runner.IsRunning) return 0;
+            try { return _runner.DeltaTime; }
+            catch (InvalidOperationException) { return 0; }
+        }
+
         private Evidence Capture(string name, string detail)
         {
             var mission = NetMissionState.Current;
@@ -337,9 +348,9 @@ namespace Fracture.QA
                 target = _published.IsValid ? _published.Target.Id.ToString() : "",
                 message = _published.Message ?? "", canRestart = _published.CanRestart,
                 presentation = CampaignPresentation.Format(_published, _runner && _runner.IsRunning
-                    ? _runner.Tick.Raw * (double)_runner.DeltaTime : 0),
+                    ? _runner.Tick.Raw * (double)SafeDeltaTime() : 0),
                 countdownSeconds = _campaign && _campaign.Data ? _campaign.Data.VictoryCountdownSeconds : 0,
-                deltaTime = _runner && _runner.IsRunning ? _runner.DeltaTime : 0,
+                deltaTime = SafeDeltaTime(),
                 room = _runner && _runner.IsRunning ? _runner.SessionInfo.Name : "",
                 player = _runner && _runner.IsRunning ? _runner.LocalPlayer.PlayerId : -1,
                 players = _runner && _runner.IsRunning ? string.Join(",", _runner.ActivePlayers
