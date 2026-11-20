@@ -38,3 +38,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AA Q3 arnés por ticks (primer encargo) | código QA | después | high | 160 384 | Detectó que el criterio del guion contradecía D-028 (pulsar R tras victoria) |
 | AB Q3 alineado con D-028 (encargo nuevo) | código QA | después | high | 118 744 | Política detectada, primera pulsación por ticks |
 | AC Q3 late/cliente según evidencia real | código QA | después | high | 78 399 | Corrección dirigida con logs reales nombrados |
+| AD revisión de 4d4a748 + a1d768f (EquivalenceArguments Q3, id T1 por etapa) | revisión pequeña | después | medium | 19 871 | Sin hallazgos; encargo con diffs y archivos nombrados, el más barato hasta ahora |
