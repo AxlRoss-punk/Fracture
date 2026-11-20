@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.WindData
   _range: 10
   _maxMass: 80
-  _force: 120
+  _acceleration: 8
   _duration: 3
   _cooldown: 4
-  _maxForce: 240
+  _maxAcceleration: 16
   _maxHorizontalSpeed: 6
   _currentsPerPlayer: 1
   _teamCapacity: 2

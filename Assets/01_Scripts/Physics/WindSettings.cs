@@ -6,18 +6,18 @@ namespace Fracture.Physics
     /// <summary>Copia inmutable de datos. No conserva objetos Unity ni consulta un reloj global.</summary>
     public readonly struct WindSettings
     {
-        public readonly float Range, MaxMass, Force, Duration, Cooldown, MaxForce, MaxHorizontalSpeed;
+        public readonly float Range, MaxMass, Acceleration, Duration, Cooldown, MaxAcceleration, MaxHorizontalSpeed;
         public readonly int CurrentsPerPlayer, TeamCapacity;
         public readonly string SelectionBinding;
-        public WindSettings(float range, float maxMass, float force, float duration, float cooldown,
-            float maxForce, float maxHorizontalSpeed, int currentsPerPlayer, int teamCapacity, string selectionBinding)
+        public WindSettings(float range, float maxMass, float acceleration, float duration, float cooldown,
+            float maxAcceleration, float maxHorizontalSpeed, int currentsPerPlayer, int teamCapacity, string selectionBinding)
         {
-            if (!Positive(range) || !Positive(maxMass) || !Positive(force) || !Positive(duration)
-                || !Positive(cooldown) || !Positive(maxForce) || !Positive(maxHorizontalSpeed)
+            if (!Positive(range) || !Positive(maxMass) || !Positive(acceleration) || !Positive(duration)
+                || !Positive(cooldown) || !Positive(maxAcceleration) || !Positive(maxHorizontalSpeed)
                 || currentsPerPlayer < 1 || teamCapacity < currentsPerPlayer || string.IsNullOrWhiteSpace(selectionBinding))
                 throw new ArgumentException("Datos de viento inválidos.");
-            Range = range; MaxMass = maxMass; Force = force; Duration = duration; Cooldown = cooldown;
-            MaxForce = maxForce; MaxHorizontalSpeed = maxHorizontalSpeed;
+            Range = range; MaxMass = maxMass; Acceleration = acceleration; Duration = duration; Cooldown = cooldown;
+            MaxAcceleration = maxAcceleration; MaxHorizontalSpeed = maxHorizontalSpeed;
             CurrentsPerPlayer = currentsPerPlayer; TeamCapacity = teamCapacity; SelectionBinding = selectionBinding;
         }
         public static bool Positive(float value) => value > 0f && !float.IsInfinity(value);
