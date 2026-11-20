@@ -9,6 +9,12 @@ namespace Fracture.UI
     {
         public const string DefaultKey = "fracture.campaign.progress.v1";
         public string Key { get; }
+        /// <summary>La opción CLI prevalece sobre el inspector, también al volver al menú o cambiar de escena.</summary>
+        public static CampaignProgressStore ForCampaign(string configuredQaKey)
+        {
+            string key = CampaignQaCommandLine.Current.ResolveProgressKey(configuredQaKey);
+            return new CampaignProgressStore(string.IsNullOrWhiteSpace(key) ? DefaultKey : key);
+        }
         public CampaignProgressStore(string key = DefaultKey)
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Clave de progreso vacía.", nameof(key));

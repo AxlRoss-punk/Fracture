@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Fracture.Contracts;
 
 namespace Fracture.QA
 {
@@ -17,7 +18,8 @@ namespace Fracture.QA
             config = null; error = null;
             if (args == null || Array.IndexOf(args, "-fracture-qa-run") < 0)
             {
-                if (args != null && Array.Exists(args, a => a != null && a.StartsWith("-fracture-qa-", StringComparison.Ordinal)))
+                if (args != null && Array.Exists(args, a => a != null && a.StartsWith("-fracture-qa-", StringComparison.Ordinal)
+                    && a != CampaignQaCommandLine.CampaignFlag && a != CampaignQaCommandLine.ProgressFlag))
                     error = "QA requiere -fracture-qa-run y -fracture-qa-out.";
                 return false;
             }
@@ -26,6 +28,9 @@ namespace Fracture.QA
             for (int i = 0; i < args.Length; ++i)
             {
                 string key = args[i];
+                // El menú consume estas opciones; no pertenecen al plan de entrada N1.
+                if (key == CampaignQaCommandLine.CampaignFlag) { i += 2; continue; }
+                if (key == CampaignQaCommandLine.ProgressFlag) { ++i; continue; }
                 if (key == null || !key.StartsWith("-fracture-qa-", StringComparison.Ordinal)) continue;
                 if (!seen.Add(key)) { error = "Argumento QA duplicado: " + key; return false; }
                 if (key == "-fracture-qa-teleport") { result.Teleport = true; continue; }

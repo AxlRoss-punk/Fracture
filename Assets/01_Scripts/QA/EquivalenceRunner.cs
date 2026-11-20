@@ -23,9 +23,11 @@ namespace Fracture.QA
         private EquivalenceCsv _csv;
         private EquivalenceFusionProbe _probe;
         private NetworkRunner _probeRunner;
+        private FusionCampaignAdapter _campaign;
         private SimulationStep _step;
         private readonly EquivalenceObservationClock _observationClock = new EquivalenceObservationClock();
         private bool _ready, _finished, _submitted;
+        private bool _campaignExitLogged;
         private ulong _submittedTick;
         private readonly Dictionary<ulong, PlayerInputFrame> _submittedInputs = new Dictionary<ulong, PlayerInputFrame>();
         private int _epoch;
@@ -42,6 +44,7 @@ namespace Fracture.QA
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()
         {
+            if (CampaignQaCommandLine.Current.Error != null) return;
             if (!EquivalenceArguments.TryParse(Environment.GetCommandLineArgs(), out var config, out string error))
             { if (error != null) Debug.LogError("[QA-N1] " + error); return; }
             var go = new GameObject("QA-ARN-Campana");
@@ -68,6 +71,8 @@ namespace Fracture.QA
         private void SceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (_finished || _world == null) return;
+            if (CampaignQaCommandLine.Current.IsValid && scene.name != "N1_Experimento")
+            { Stop(true, "transicion_campana;N2_se_valida_en_logs"); return; }
             Emit("epoch_end", "", "", "", Vector3.zero, "recarga_escena");
             Emit("restart", "", "", (_epoch + 1).ToString(), Vector3.zero, "Offline");
             _source.ResumeAfterRestart();
@@ -77,6 +82,10 @@ namespace Fracture.QA
         private void Update()
         {
             if (_config == null || _finished) return;
+            var campaign = FusionSessionGateway.Active?.Campaign;
+            if (CampaignQaCommandLine.Current.IsValid && campaign != null && campaign.IsActive
+                && campaign.Snapshot.State == CampaignState.Loading)
+            { Stop(true, "transicion_campana;N2_se_valida_en_logs"); return; }
             if (!_ready)
             {
                 if (Time.realtimeSinceStartup - _bindStarted > 120) { Stop(false, "timeout_arranque_o_recarga"); return; }
@@ -115,6 +124,11 @@ namespace Fracture.QA
                         + ";unity=" + Application.unityVersion + ";platform=" + Application.platform);
                 }
                 _ready = true;
+                if (CampaignQaCommandLine.Current.IsValid)
+                {
+                    _campaign = FusionSessionGateway.Active?.Campaign;
+                    if (_campaign != null) _campaign.SnapshotChanged += CampaignChanged;
+                }
                 world.Input.ScriptedInput = this;
                 SimulationInstrumentation.Observer = this;
                 SimulationInstrumentation.BootInput = this;
@@ -228,6 +242,12 @@ namespace Fracture.QA
                 _world.FinishConsumedShots();
                 // El mundo antiguo puede desaparecer en este paso al procesar R Offline.
                 if (_world.Player && (_world.Avatar || _world.Director)) _world.Capture();
+                if (!_campaignExitLogged && CampaignQaCommandLine.Current.IsValid && _config.Scenario == "T1"
+                    && _world.Completed && _source.Index < _source.Legs.Length && _source.Legs[_source.Index].Name == "salida")
+                {
+                    _campaignExitLogged = true;
+                    Debug.Log("[QA-Campaign-Input] exit role=" + _world.Role + " stage=salida");
+                }
                 // El observador cubre el peor presupuesto, pero cierra tras la victoria real
                 // y el margen de relé; no obliga al lanzador a esperar todos los timeouts posibles.
                 if (!_config.Teleport && _config.Scenario == "Quieto" && _config.PeerScenario == "T1" && _world.Completed)
@@ -361,9 +381,18 @@ namespace Fracture.QA
             SimulationInstrumentation.BootInput = null;
             Debug.Log("[QA-N1] " + (complete ? "fin" : "SIN EVIDENCIA") + " " + reason);
         }
+        private void CampaignChanged(CampaignSnapshot snapshot)
+        {
+            // Pump publica tras retirar el mundo, antes del siguiente lote de simulación.
+            // Desconectar el observador aquí evita capturar NetworkObjects ya retirados.
+            if (snapshot.State == CampaignState.Loading)
+                Stop(true, "transicion_campana;N2_se_valida_en_logs");
+        }
         private void Detach()
         {
             _ready = false;
+            if (_campaign != null) _campaign.SnapshotChanged -= CampaignChanged;
+            _campaign = null;
             _submittedInputs.Clear();
             _bindStarted = Time.realtimeSinceStartup;
             if (ReferenceEquals(SimulationInstrumentation.Observer, this)) SimulationInstrumentation.Observer = null;

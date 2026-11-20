@@ -23,6 +23,8 @@ namespace Fracture.Networking.FusionAdapter
         private CampaignFlow _flow;
         private CampaignLoadCycle _cycle;
         private CampaignProgress _progress;
+        private CampaignProgressStore _progressStore;
+        private string _qaFingerprint;
         private CampaignLaunchContext _initial, _savedArrival;
         private bool _requested, _sceneBound, _hostArrivalPending, _restart, _failed;
         private ulong _restartTick;
@@ -61,8 +63,8 @@ namespace Fracture.Networking.FusionAdapter
                 || string.IsNullOrWhiteSpace(_campaignData.NetworkContentVersion)
                 || !float.IsFinite(_campaignData.NetworkPreparationSeconds) || _campaignData.NetworkPreparationSeconds <= 0)
                 return false;
-            _progress = new CampaignProgress(_campaignData, string.IsNullOrWhiteSpace(_qaProgressKey)
-                ? new CampaignProgressStore() : new CampaignProgressStore(_qaProgressKey));
+            _progressStore = CampaignProgressStore.ForCampaign(_qaProgressKey);
+            _progress = new CampaignProgress(_campaignData, _progressStore);
             if (role == SessionRole.Host)
             {
                 if (_initial.Level != _levelId || SceneIndex(Level(_levelId)) < 0) return false;
@@ -210,8 +212,16 @@ namespace Fracture.Networking.FusionAdapter
                     {
                         _savedArrival = arrival;
                         _progress.RecordArrival(arrival, true);
-                        _progress.Flush();
+                        bool saved = _progress.Flush();
+                        TraceQa("save", saved: saved);
                     }
+                }
+                if (CampaignQaCommandLine.Current.IsValid)
+                {
+                    string fingerprint = Snapshot.RunId + ":" + Snapshot.Current.Id + ":" + Snapshot.State
+                        + ":" + Snapshot.Epoch + ":" + Snapshot.OperationId + ":" + QaPlayers()
+                        + ":" + (CanConfirmLocal(local) && local.CampaignReady);
+                    if (_qaFingerprint != fingerprint) { _qaFingerprint = fingerprint; TraceQa("state"); }
                 }
                 SnapshotChanged?.Invoke(Snapshot);
             }
@@ -232,6 +242,7 @@ namespace Fracture.Networking.FusionAdapter
         private async void DispatchLoad(int index, CampaignLaunchContext arrival)
         {
             NetworkRunner runner = _runner;
+            TraceQa("load", target: arrival.Level.ToString());
             try { await runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single); }
             catch (Exception)
             {
@@ -243,6 +254,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_failed) return;
             _failed = true;
+            TraceQa("failure");
             SessionLaunch.SetNotice(message);
             _gateway.GetComponent<SessionDebugMenu>()?.ReturnToMenu();
         }
@@ -252,8 +264,51 @@ namespace Fracture.Networking.FusionAdapter
             _requested = false; _runner = null; _state = null; _flow = null; _cycle = null;
             _sceneBound = _hostArrivalPending = _restart = _failed = false;
             _savedArrival = default; Snapshot = default;
+            _qaFingerprint = null;
             if (_loading != null) Destroy(_loading.transform.parent.gameObject);
             _loading = null;
+        }
+
+        // Solo con CLI de campaña QA. Identidades locales se comparan antes/después, nunca entre procesos.
+        [Serializable]
+        private sealed class QaEntry
+        {
+            public string eventName, role, room, players, run, level, phase, key, highest, readback, scene, target, runner;
+            public int player, deadlineTick, tick;
+            public ulong epoch, operation;
+            public bool ready, saved;
+        }
+        private string QaPlayers()
+        {
+            var ids = new System.Collections.Generic.List<int>();
+            foreach (PlayerRef player in _runner.ActivePlayers) ids.Add(player.PlayerId);
+            ids.Sort();
+            return string.Join(",", ids);
+        }
+        internal void TraceQa(string eventName, bool saved = false, string target = "")
+        {
+            if (!CampaignQaCommandLine.Current.IsValid || _runner == null || !_runner.IsRunning) return;
+            bool state = _state != null && _state.Object != null && _state.Object.IsValid;
+            NetPlayer local = _gateway.LocalAvatar;
+            string raw = string.Empty;
+            if (eventName == "save")
+            {
+                try { raw = _progressStore.Read(); }
+                catch (Exception) { saved = false; }
+            }
+            Debug.Log("[QA-Campaign] " + JsonUtility.ToJson(new QaEntry
+            {
+                eventName = eventName, role = _runner.IsServer ? "Host" : "Client",
+                runner = _runner.GetEntityId().ToString(), player = _runner.LocalPlayer.PlayerId, room = _runner.SessionInfo.Name,
+                tick = _runner.Tick.Raw,
+                players = QaPlayers(), run = state ? _state.RunId.ToString() : string.Empty,
+                level = state ? _state.CurrentLevel.ToString() : string.Empty, phase = state ? _state.Phase.ToString() : string.Empty,
+                epoch = state ? _state.Epoch : 0, operation = state ? _state.TransitionId : 0,
+                deadlineTick = state ? _state.DeadlineTick : 0, key = _progressStore?.Key,
+                highest = _progress?.HighestReached.ToString(), readback = raw, saved = saved,
+                ready = CanConfirmLocal(local) && local.CampaignReady,
+                scene = SceneManager.GetActiveScene().path, target = target
+            }));
         }
         private void BuildLoadingNotice()
         {
