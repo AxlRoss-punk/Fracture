@@ -77,6 +77,66 @@ namespace Fracture.Tests.EditMode
             => Assert.That(EquivalenceContinuousRoute.C3NeedsApproach(new EntityId(expected), new EntityId(hit), visible),
                 Is.EqualTo(approach));
 
+        [TestCase(0ul, 0ul, true, true)] // Reproduce ClientExit con identidad proxy inválida y visible=1/settled=1.
+        [TestCase(1ul, 5ul, true, true)] // Una etiqueta proxy distinta tampoco decide la identidad autoritativa.
+        [TestCase(1ul, 0ul, false, false)]
+        public void C3ClientProxyCannotBlockOrStartApproachByIdentityVisibilityOrRest(ulong expected, ulong hit,
+            bool visible, bool settled)
+        {
+            Assert.That(EquivalenceContinuousRoute.C3AimReady(new EntityId(expected), new EntityId(hit),
+                visible, settled, authority: false), Is.True);
+            Assert.That(EquivalenceContinuousRoute.C3NeedsApproach(new EntityId(expected), new EntityId(hit),
+                visible, authority: false), Is.False);
+            Assert.That(EquivalenceContinuousRoute.C3AimReady(new EntityId(expected), new EntityId(hit),
+                visible, settled, authority: true), Is.False, "Host/Offline conservan la revalidación.");
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void C3ClientWithInvalidProxyIdentityWaitsForS2ThenSubmitsOnePush(float dt)
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(source.Legs.TakeWhile(l => l.Name != "C3").Sum(l => l.Seconds));
+            double logicalStart = source.Clock(Step(0));
+            source.ObserveArrival(Step(0), true); source.ObserveArrival(Step(.02), true);
+            // El CSV tiene visible=1/settled=1 y el mismo ojo/rayo que el host. El cliente
+            // asignaba hit=expected; reproducir un expected inválido que cerraba la ventana 21 s.
+            bool aimReady = EquivalenceContinuousRoute.C3AimReady(default, default, true, true, authority: false);
+            source.ObserveC3Aim(Step(.02), false);
+            int shots = 0;
+            for (int tick = 2; tick * dt < 4; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                // Pose ocupada de h2; después la pose libre inicial de ClientExit.
+                Vector3 s2 = step.Time < 2 ? new Vector3(-1.222063f, .083334f, 47)
+                    : new Vector3(-2.0783653f, .083334f, 47);
+                source.ObserveC3Aim(step, aimReady && EquivalenceContinuousRoute.S2OutsideC3Corridor(s2));
+                var input = source.Sample(step);
+                if (step.Time < 2)
+                {
+                    Assert.That(source.Time, Is.EqualTo(logicalStart).Within(1e-6));
+                    Assert.That(input.AbilityPressed, Is.False);
+                }
+                Assert.That(input.Move, Is.EqualTo(Vector2.zero), "El proxy no activa aproximación.");
+                if (input.AbilityPressed) ++shots;
+            }
+            Assert.That(shots, Is.EqualTo(1));
+            Assert.That(source.Failure, Is.Null);
+        }
+
+        [Test]
+        public void C3ClientStillTimesOutAfter21SecondsIfS2NeverLeavesCorridor()
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(source.Legs.TakeWhile(l => l.Name != "C3").Sum(l => l.Seconds));
+            source.ObserveArrival(Step(0), true); source.ObserveArrival(Step(.02), true);
+            bool ready = EquivalenceContinuousRoute.C3AimReady(default, default, true, true, authority: false)
+                && EquivalenceContinuousRoute.S2OutsideC3Corridor(new Vector3(0, .083334f, 47));
+            Assert.That(source.ObserveC3Aim(Step(.02), ready), Is.EqualTo("waiting"));
+            Assert.That(source.ObserveC3Aim(Step(21.02), ready), Is.EqualTo("timeout"));
+            Assert.That(source.Failure, Is.EqualTo("timeout_tiro_continuo:C3"));
+            Assert.That(source.Sample(Step(21.02)).AbilityPressed, Is.False);
+        }
+
         private static EquivalenceInputSequence C3AtOpenWindow()
         {
             var source = new EquivalenceInputSequence("T1", continuous: true);

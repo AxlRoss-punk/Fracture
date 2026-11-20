@@ -25,3 +25,8 @@ Verificación externa: 11 assemblies compilados sin errores; 134 casos puros cor
 `git diff --check` correcto; advertencias externas de APIs obsoletas existentes. Evidencia: `Temp/F5-QA-T1fix/`.
 QA-N1b permanece como en `04efde4`: filtro exacto T7-victoria/Cliente; en la verificación anterior, 44 PowerShell y 16 NUnit correctas y logs-sin-errores PASA.
 Claude/QA: ejecutar EditMode y repetir Q2 Host/Cliente y T1 Offline con build nueva; comprobar espera, un Push y despeje persistente. Sin conexiones ni metadatos nuevos.
+Corrección cliente sobre `28c548c`, rama `codex/F5-QA-T1fix`, sin commit: leído `QA_Salida/CampaignQ2/s2wait_full/ClientExit/equiv_q2_Cliente.csv` de `Builds/F5-lote2127h`.
+ClientExit espera de t=59,921875 a 80,921875 con visible=1/settled=1/S2 libre; como el proxy asigna hit=expected, el bloqueo apunta a expected.IsValid y la etiqueta C5 no demuestra una selección geométrica distinta.
+Cliente: identidad/visibilidad/reposo proxy no cierran la ventana ni activan aproximación; se conserva la espera observada de S2 y se registra `aim_observation=proxy_s2_only`. Host/Offline mantienen la revalidación; física y criterios intactos.
+Verificación externa: 11 assemblies, 0 errores; 140 casos puros correctos (6 nuevos de cliente), 1 barrido nativo reservado para Unity; `git diff --check` correcto. Evidencia: `Temp/F5-QA-T1fix/client-compile/` y `client-pure/`.
+En revisión — No verificado en Unity: Claude/QA debe ejecutar EditMode y repetir Q2 Host/Cliente y T1 Offline con build nueva; sin conexiones nuevas en Editor ni cambios de metadatos.

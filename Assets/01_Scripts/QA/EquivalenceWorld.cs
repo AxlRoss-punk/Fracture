@@ -683,12 +683,12 @@ namespace Fracture.QA
             }
             bool settled = collider.attachedRigidbody.linearVelocity.sqrMagnitude <= .01f
                 && collider.attachedRigidbody.angularVelocity.sqrMagnitude <= .01f;
-            blocked = EquivalenceContinuousRoute.C3NeedsApproach(expected, hit, visible);
+            blocked = EquivalenceContinuousRoute.C3NeedsApproach(expected, hit, visible, Authority);
             detail = ";aim_target=" + Id(hit) + ";aim_logical=" + LogicalId(hit)
-                + ";aim_observation=" + (Authority ? "raycast" : "proxy_geometry")
+                + ";aim_observation=" + (Authority ? "raycast" : "proxy_s2_only")
                 + ";visible=" + (visible ? "1" : "0") + ";settled=" + (settled ? "1" : "0")
                 + ";eye=" + Vector(eye) + ";ray=" + Vector(realAim - eye);
-            return EquivalenceContinuousRoute.C3AimReady(expected, hit, visible, settled);
+            return EquivalenceContinuousRoute.C3AimReady(expected, hit, visible, settled, Authority);
         }
 
         private bool ContinuousRayReaches(BoxCollider collider, Vector3 eye, Vector3 aim)
