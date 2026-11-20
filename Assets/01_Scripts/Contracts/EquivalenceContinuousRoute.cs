@@ -106,6 +106,13 @@ namespace Fracture.QA
         public static bool C3NeedsApproach(EntityId expected, EntityId hit, bool visible)
             => expected.IsValid && (!visible || hit != expected);
 
+        /// <summary>Ventana QA del empuje de C3: S2 fuera del corredor de la caja y del
+        /// ensanche inmediato. Solo pose observada; no presupone una fase por el reloj.
+        /// Los bordes pertenecen al corredor para no autorizar un contacto tangente.</summary>
+        public static bool S2OutsideC3Corridor(Vector3 position)
+            => float.IsFinite(position.x) && float.IsFinite(position.y) && float.IsFinite(position.z)
+                && (Mathf.Abs(position.x) > 2 || position.z < 44 || position.z > 49);
+
         // Paso de aproximación del guion si la línea desde z=41 está tapada. Sigue al sur
         // de la caja natural (borde z=44); no altera ningún cuerpo ni el plan Teleport.
         public static Vector3 C3Approach => new Vector3(0, 0, 42.5f);
