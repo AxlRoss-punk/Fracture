@@ -89,9 +89,11 @@ namespace Fracture.Networking.FusionAdapter
                 var layout = NetPhysicsWorld.Instance != null ? NetPhysicsWorld.Instance.Layout : null;
                 if (!_sceneBound || layout == null || layout.gameObject.scene.path != _boundPath) return false;
                 var config = Fracture.Physics.MagnetismSceneConfig.FindFor(layout.gameObject.scene);
-                if (config == null) return true;
                 var magnetism = NetMagnetismWorld.ForRunner(_runner);
-                return config.IsConfigured && magnetism != null && magnetism.ConfigScene == layout.gameObject.scene;
+                if (config != null && (!config.IsConfigured || magnetism == null || magnetism.ConfigScene != layout.gameObject.scene)) return false;
+                var windConfig = Fracture.Physics.WindSceneConfig.FindFor(layout.gameObject.scene);
+                var wind = NetWindWorld.ForRunner(_runner);
+                return windConfig == null || (wind != null && wind.ConfigScene == layout.gameObject.scene);
             }
         }
         internal bool CanAcceptPlayers => !IsActive || (_state != null && !_failed && CampaignReadiness.CanAccept(
@@ -157,6 +159,7 @@ namespace Fracture.Networking.FusionAdapter
             _flow.Step(step, completed, _restart && _restartTick == step.Tick, level => SceneIndex(level) >= 0);
             _restart = false;
             _state.Publish(_flow.Snapshot, _initial.WritesProgress);
+            if (_flow.Snapshot.State == CampaignState.Loading) NetWindWorld.CloseForRunner(_runner);
         }
         internal bool MatchesReady(NetPlayer player, in NetPlayerInput input)
         {

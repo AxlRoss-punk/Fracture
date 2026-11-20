@@ -26,6 +26,7 @@ namespace Fracture.Networking.FusionAdapter
         private static bool _reportChecked, _report;
 
         [Networked] private NetworkButtons PreviousButtons { get; set; }
+        [Networked] private NetworkBool AwaitingActionRelease { get; set; }
         /// <summary>Tick en que vuelve a estar lista cada habilidad (el HUD del jugador local calcula la recarga).</summary>
         [Networked] public int PushReadyTick { get; set; }
         /// <summary>R-04: validez del objetivo apuntado con la habilidad elegida (TargetQueryReason).</summary>
@@ -46,6 +47,29 @@ namespace Fracture.Networking.FusionAdapter
         private uint _shownMagneticResult;
         internal bool IsHostInitialized => _service != null && _interaction != null;
         public event System.Action<MagneticReason> MagnetismResolved;
+        [Networked] public byte WindResultReason { get; set; }
+        [Networked] public uint WindResultVersion { get; set; }
+        [Networked] public ulong WindResultEpoch { get; set; }
+        private readonly NetWindResultCursor _windResults = new NetWindResultCursor();
+        public event System.Action<WindReason> WindResolved;
+        internal bool CanResolveInput(in NetPlayerInput input)
+        {
+            var life = GetComponent<NetLife>();
+            return HasStateAuthority && Runner.IsForward && _player && InputCanAct(input, life);
+        }
+        internal bool CanResolveWind(in NetPlayerInput input) => CanResolveInput(input)
+            && input.TrySelection(out var kind) && kind == AbilityKind.Wind;
+        private bool InputCanAct(in NetPlayerInput input, NetLife life)
+            => NetWindInputPolicy.CanAct(input, _service != null && _service.IsActive && (life == null || !life.IsDowned),
+                _player.CampaignReady,
+                (NetMissionState.Current != null && NetMissionState.Current.Completed)
+                    || (NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
+                        && NetMissionWorld.Instance.Director.Snapshot.IsCompleted),
+                NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsRestarting,
+                life ? life.LifeGeneration : 0, _player.CampaignEpoch);
+        internal void GetWindAim(out Vector3 origin, out Vector3 forward) => GetMagnetismAim(out origin, out forward);
+        internal void CompleteWind(WindReason reason, ulong epoch)
+        { WindResultReason = (byte)reason; WindResultEpoch = epoch; ++WindResultVersion; }
         internal bool CanUseMagnetism => _service != null && _service.IsActive
             && (NetMissionState.Current == null || !NetMissionState.Current.Completed);
         internal void GetMagnetismAim(out Vector3 origin, out Vector3 forward)
@@ -61,6 +85,10 @@ namespace Fracture.Networking.FusionAdapter
         }
         public override void Render()
         {
+            // El primer snapshot (incluida una entrada tardía) establece base, nunca reproduce un inicio.
+            ulong windEpoch = NetWindWorld.ForRunner(Runner)?.Epoch ?? WindResultEpoch;
+            if (_windResults.Observe(windEpoch, WindResultEpoch, WindResultVersion) && HasInputAuthority)
+                WindResolved?.Invoke((WindReason)WindResultReason);
             if ((!HasInputAuthority && !_report) || _shownMagneticResult == MagneticResultVersion) return;
             _shownMagneticResult = MagneticResultVersion;
             if (_report && !HasStateAuthority) Debug.Log("[Magnetismo] cliente resultado jugador=" + Object.InputAuthority
@@ -74,7 +102,7 @@ namespace Fracture.Networking.FusionAdapter
             _service?.SetActive(active);
             _interaction?.SetActive(active);
             // Relevo 2 R2-04: el dominio ya borró el foco; publicar el bloqueo incluso sin otro input.
-            if (!active) ClearPresentation();
+            if (!active) { AwaitingActionRelease = true; ClearPresentation(); }
         }
 
         private void ClearPresentation()
@@ -96,6 +124,7 @@ namespace Fracture.Networking.FusionAdapter
                     if (argument == "-fracture-report") _report = true;
             }
             if (!HasStateAuthority) return;
+            AwaitingActionRelease = true; // aparición/reentrada: no aceptar un botón mantenido desde la vida anterior
             NetPhysicsWorld world = NetPhysicsWorld.Instance;
             if (world == null || _push == null || _gravity == null)
             {
@@ -158,7 +187,7 @@ namespace Fracture.Networking.FusionAdapter
             // Relevo 2 R2-04: un jugador inactivo no puede volver a publicar una retícula válida.
             if (!_service.IsActive || world == null || !world.IsReady)
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
-            if (input.Buttons.IsSet(NetPlayerInput.ButtonMagnetism))
+            if (!input.TrySelection(out var selection) || selection == AbilityKind.Magnetism || selection == AbilityKind.Wind)
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
             AbilityData data = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? _gravity : _push;
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
@@ -175,38 +204,59 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void FixedUpdateNetwork()
         {
-            if (!HasStateAuthority || _service == null) return;
+            if (!HasStateAuthority || _service == null || !Runner.IsForward) return;
             NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
+            bool hasInput = GetInput(out NetPlayerInput input);
+            // Consumir también entradas bloqueadas: ningún botón en vuelo reaparece al volver a jugar.
+            var previous = PreviousButtons;
+            if (hasInput) PreviousButtons = input.Buttons;
             // Tras la victoria se bloquean habilidades e interacción; el mundo sigue simulándose (F3-02).
             if (NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
                 && NetMissionWorld.Instance.Director.Snapshot.IsCompleted)
             {
                 // Relevo 2 R2-04: no conservar la invitación de E ni el objetivo de la misión terminada.
                 ClearPresentation();
+                AwaitingActionRelease = true;
                 return;
             }
-            if (!GetInput(out NetPlayerInput input)) return;
+            if (!hasInput) { AwaitingActionRelease = true; return; }
             NetLife life = GetComponent<NetLife>();
-            if (!_player.CampaignReady || !input.MatchesContext(life != null ? life.LifeGeneration : 0, _player.CampaignEpoch))
-            { ClearPresentation(); return; }
+            if (!InputCanAct(input, life))
+            { AwaitingActionRelease = true; ClearPresentation(); return; }
             SimulateMission(input);
             UpdateTarget(input);
-            bool fire = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonFire);
-            bool remove = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonMagneticRemove);
-            bool reset = input.Buttons.WasPressed(PreviousButtons, NetPlayerInput.ButtonMagneticReset);
-            PreviousButtons = input.Buttons;
-            if (input.Buttons.IsSet(NetPlayerInput.ButtonMagnetism))
+            bool skip = NetWindInputPolicy.SkipActions(input, AwaitingActionRelease, out bool waiting);
+            AwaitingActionRelease = waiting;
+            if (skip) return;
+            bool fire = input.Buttons.WasPressed(previous, NetPlayerInput.ButtonFire);
+            bool remove = input.Buttons.WasPressed(previous, NetPlayerInput.ButtonMagneticRemove);
+            bool reset = input.Buttons.WasPressed(previous, NetPlayerInput.ButtonMagneticReset);
+            if (!input.TrySelection(out var selection))
+            {
+                if (fire || remove || reset) CompleteWind(WindReason.Invalid, NetWindWorld.ForRunner(Runner)?.Epoch ?? 0);
+                return;
+            }
+            if (selection == AbilityKind.Wind)
+            {
+                if (!fire) return;
+                var wind = NetWindWorld.ForRunner(Runner);
+                if (wind == null || !CanResolveWind(input)) { CompleteWind(WindReason.Unavailable, wind ? wind.Epoch : 0); return; }
+                wind.Queue(this, input);
+                return;
+            }
+            if (selection == AbilityKind.Magnetism)
             {
                 if (!(fire || remove || reset)) return;
                 var magnetism = NetMagnetismWorld.ForRunner(Runner);
                 if (!CanUseMagnetism || magnetism == null) { CompleteMagnetism(MagneticReason.Unavailable); return; }
                 magnetism.Queue(this, ++_magneticSequence, reset ? MagneticAction.Reset : remove ? MagneticAction.Remove : MagneticAction.Charge,
                     input.Buttons.IsSet(NetPlayerInput.ButtonMagneticNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive);
+                if (reset) NetWindWorld.ForRunner(Runner)?.PrepareMagneticReset(this, input);
                 return;
             }
             if (!fire) return;
 
-            AbilityKind kind = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? AbilityKind.Gravity : AbilityKind.Push;
+            AbilityKind kind = selection;
             // El host fija origen y dirección con su pose replicada; el cliente no aporta posición.
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
