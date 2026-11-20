@@ -27,3 +27,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 
 **Hallazgo (2026-11-20 04:15):** `exec resume` reenvía todo el historial de la sesión anterior. En sesiones grandes (más de unos 50k tokens) cuesta lo anterior más lo nuevo, más que un encargo fresco bien acotado. Regla: retomar solo sesiones cortas; para el resto, un encargo nuevo con los archivos nombrados y un resumen del estado.
 | R regresión del cliente T1/C3 (encargo nuevo y acotado) | código QA | después | high | 69 812 | Corrección dirigida; frente a 166k al retomar |
+| S postura temática visual por nivel | postura de diseño | después | medium | 29 034 | Postura crítica útil (acento ≠ señal de habilidad, decoración sin reglas falsas); barata |
