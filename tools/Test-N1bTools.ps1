@@ -48,6 +48,44 @@ $rows | Export-Csv -LiteralPath (Join-Path $d 'Cliente.csv') -NoTypeInformation
 Check (!(Compare-N1bPose $d)) 'rechaza divergencia de rotacion'
 $rows | Select-Object -First 4 | Export-Csv -LiteralPath (Join-Path $d 'Cliente.csv') -NoTypeInformation
 Check (!(Compare-N1bPose $d)) 'rechaza catalogo incompleto'
+# Rechazo esperado: solo T7-victoria/Cliente, mensajes completos en log Y CSV.
+$rejections=@(
+    '<color=#144078>[Fusion]</color> Photon.Realtime.OperationException: Game closed (ErrorCode: 32764)',
+    'OnJoinRoomFailed(32764, "Game closed")',
+    '<color=#144078>[Fusion]</color> [Client] [StartGame] StartGame Failed: [StartGameResult: Ok:False, ShutdownReason: GameClosed, ErrorMessage=Game closed (ErrorCode: 32764), StackTrace=  at Fusion.NetworkRunner.StartGameModeCloud (Fusion.StartGameArgs args) [0x005e3] in <24c122b7699c4bd5813127e9ca9f1d0b>:0 ]'
+)
+$unexpected=@(
+    'NullReferenceException: Game closed (ErrorCode: 32764)',
+    ($rejections[0] -replace '32764','32765'),
+    ($rejections[2] -replace 'ShutdownReason: GameClosed','ShutdownReason: Error'),
+    ($rejections[0]+' NullReferenceException'),
+    ($rejections[2]+' [Error] otro fallo'),
+    '[Error] Game closed (ErrorCode: 32764)'
+)
+foreach($message in $rejections) { Check (Test-N1bExpectedRejection $message) 'reconoce rechazo exacto' }
+foreach($message in $unexpected) { Check (!(Test-N1bExpectedRejection $message)) 'conserva otros errores' }
+$logRoot=Join-Path $out 'filtro logs'
+foreach($scenario in 'T7-victoria','T7-reinicio-0','T8-victoria') {
+    $folder=Join-Path $logRoot $scenario
+    $null=New-Item -ItemType Directory -Force -Path $folder
+    foreach($role in 'Cliente','Host','Offline') {
+        $rejections+$unexpected | Set-Content -LiteralPath (Join-Path $folder "$role.log") -Encoding UTF8
+        @($rejections+$unexpected | ForEach-Object {[pscustomobject]@{event='error';role=$role;value=$_}}) |
+            Export-Csv -LiteralPath (Join-Path $folder "$role.csv") -NoTypeInformation -Encoding UTF8
+    }
+}
+foreach($result in Get-N1bErrors $logRoot) {
+    $expected=$result.archivo -match '[\\/]T7-victoria[\\/]Cliente\.'
+    $isCsv=[IO.Path]::GetExtension($result.archivo) -eq '.csv'
+    $count=if($isCsv){$unexpected.Count}else{@($unexpected | Where-Object {$_ -match 'Exception|\[Error'}).Count}
+    if(!$expected) {$count+=if($isCsv){$rejections.Count}else{1}}
+    Check ($result.errores -eq $count) "filtro acotado $($result.archivo)"
+}
+# Aun en Cliente.csv, una fila marcada Host no se excluye.
+$wrongRole=Join-Path $logRoot 'T7-victoria/Cliente.csv'
+[pscustomobject]@{event='error';role='Host';value=$rejections[0]} |
+    Export-Csv -LiteralPath $wrongRole -NoTypeInformation -Encoding UTF8
+Check ((Get-N1bErrors $logRoot | Where-Object archivo -eq $wrongRole).errores -eq 1) 'conserva rol distinto dentro de Cliente.csv'
 Write-Host "PowerShell: $checks comprobaciones sinteticas"
 # Ejecuta los mismos tests NUnit puros que se importan en EditMode, mediante reflexión externa.
 $program=@'

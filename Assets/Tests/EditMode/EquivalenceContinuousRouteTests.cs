@@ -4,12 +4,87 @@ using Fracture.Contracts;
 using Fracture.QA;
 using NUnit.Framework;
 using UnityEngine;
+using EntityId = Fracture.Contracts.EntityId;
 
 namespace Fracture.Tests.EditMode
 {
     public sealed class EquivalenceContinuousRouteTests
     {
         private static SimulationStep Step(double time) => new SimulationStep((ulong)Math.Round(time * 64), 1f / 64, time);
+
+        [TestCase(1ul, 1ul, true, true, true)]
+        [TestCase(1ul, 3ul, true, true, false)]
+        [TestCase(1ul, 0ul, true, true, false)]
+        [TestCase(0ul, 0ul, true, true, false)]
+        [TestCase(1ul, 1ul, false, true, false)]
+        [TestCase(1ul, 1ul, true, false, false)]
+        public void C3RequiresActualSessionIdentityVisibilityAndRest(ulong expected, ulong hit,
+            bool visible, bool settled, bool ready)
+            => Assert.That(EquivalenceContinuousRoute.C3AimReady(new EntityId(expected), new EntityId(hit), visible, settled),
+                Is.EqualTo(ready), "C1 del catálogo puede ser C3 lógica; comparar identidades, no sus etiquetas.");
+
+        [TestCase(1ul, 1ul, true, false)]
+        [TestCase(1ul, 3ul, true, true)]
+        [TestCase(1ul, 0ul, false, true)]
+        [TestCase(1ul, 1ul, false, true)]
+        [TestCase(0ul, 0ul, false, false)]
+        public void C3OnlyRepositionsForBlockedRayNotForRestOrMissingConfiguration(ulong expected,
+            ulong hit, bool visible, bool approach)
+            => Assert.That(EquivalenceContinuousRoute.C3NeedsApproach(new EntityId(expected), new EntityId(hit), visible),
+                Is.EqualTo(approach));
+
+        private static EquivalenceInputSequence C3AtOpenWindow()
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(source.Legs.TakeWhile(l => l.Name != "C3").Sum(l => l.Seconds));
+            source.ObserveArrival(Step(0), true);
+            source.ObserveArrival(Step(.02), true);
+            source.ObserveC3Aim(Step(.02), true);
+            source.ObserveC3Aim(Step(.04), true);
+            source.Sample(Step(.04));
+            return source;
+        }
+
+        [Test]
+        public void C3NewBlockerAtShotThresholdClosesWindowWithoutLosingSinglePendingFlank()
+        {
+            var source = C3AtOpenWindow();
+            Assert.That(source.Sample(Step(.33)).AbilityPressed, Is.False);
+            Assert.That(source.ObserveC3Aim(Step(.35), false), Is.EqualTo("waiting"));
+            Assert.That(source.Sample(Step(.35)).AbilityPressed, Is.False);
+            Assert.That(source.Sample(Step(.7)).AbilityPressed, Is.False);
+            Assert.That(source.ObserveC3Aim(Step(1), true), Is.EqualTo("ready"));
+            Assert.That(source.Sample(Step(1)).AbilityPressed, Is.True);
+            Assert.That(source.Sample(Step(1.02)).AbilityPressed, Is.False);
+        }
+
+        [Test]
+        public void C3ApproachUsesMovementWhileBlockedAndNeverGrantsPermissionToShoot()
+        {
+            var source = C3AtOpenWindow();
+            source.ObserveC3Aim(Step(.35), false);
+            source.AllowC3Approach(true); source.Move = Vector2.up;
+            var input = source.Sample(Step(.4));
+            Assert.That(input.Move, Is.EqualTo(Vector2.up));
+            Assert.That(input.AbilityPressed || input.InteractHeld || input.JumpPressed, Is.False);
+            Assert.That(EquivalenceContinuousRoute.C3Approach.z, Is.LessThan(44 - .5f));
+        }
+
+        [Test]
+        public void C3ReopenedWindowKeepsOriginalDeadlineAndAbortsMovementAndCachedInput()
+        {
+            var source = C3AtOpenWindow();
+            source.ObserveC3Aim(Step(.1), false);
+            source.ObserveC3Aim(Step(20), true);
+            source.ObserveC3Aim(Step(20.01), false);
+            source.AllowC3Approach(true); source.Move = Vector2.up;
+            source.Sample(Step(21.02));
+            Assert.That(source.ObserveC3Aim(Step(21.02), true), Is.EqualTo("timeout"));
+            Assert.That(source.Failure, Is.EqualTo("timeout_tiro_continuo:C3"));
+            var input = source.Sample(Step(21.02));
+            Assert.That(input.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(input.AbilityPressed, Is.False);
+        }
 
         [Test]
         public void DepartureWaitsInCoverThenArrivalAndShotWaitHaveIndependentClocks()

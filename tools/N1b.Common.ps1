@@ -75,12 +75,27 @@ function Test-N1bClean($State) {
     $State.runners -eq 0 -and $State.avatars -eq 0 -and $State.bodies -eq 0 -and $State.missions -eq 0 -and
         $State.sentinels -eq 0 -and $State.physicsWorlds -eq 0 -and $State.closing -eq 1 -and $State.inactive -eq 1
 }
+function Test-N1bExpectedRejection([string]$Message) {
+    # Solo los mensajes completos del rechazo de la sala cerrada; nunca una excepción genérica.
+    $fusion='(?:<color=#[0-9a-fA-F]{6}>\[Fusion\]</color> )?'
+    $stack='  at Fusion\.NetworkRunner\.StartGameModeCloud \(Fusion\.StartGameArgs args\) \[0x[0-9a-fA-F]+\] in <[0-9a-fA-F]+>:0 '
+    $Message -cmatch ('^'+$fusion+'Photon\.Realtime\.OperationException: Game closed \(ErrorCode: 32764\)\z') -or
+        $Message -ceq 'OnJoinRoomFailed(32764, "Game closed")' -or
+        $Message -cmatch ('^'+$fusion+'\[Client\] \[StartGame\] StartGame Failed: \[StartGameResult: Ok:False, ShutdownReason: GameClosed, ErrorMessage=Game closed \(ErrorCode: 32764\), StackTrace='+$stack+'\]\z')
+}
 function Get-N1bErrors([string]$Folder) {
     foreach($file in Get-ChildItem -LiteralPath $Folder -Recurse -File) {
+        $expectedClient=$file.Directory.Name -ceq 'T7-victoria' -and $file.BaseName -ceq 'Cliente'
         if($file.Extension -eq '.log') {
-            [pscustomobject]@{archivo=$file.FullName;errores=@(Select-String -LiteralPath $file.FullName -Pattern 'Exception|\[Error').Count}
+            $errors=@(Select-String -LiteralPath $file.FullName -Pattern 'Exception|\[Error' | Where-Object {
+                !($expectedClient -and (Test-N1bExpectedRejection $_.Line))
+            })
+            [pscustomobject]@{archivo=$file.FullName;errores=$errors.Count}
         } elseif($file.Name -in 'Host.csv','Cliente.csv','Offline.csv') {
-            [pscustomobject]@{archivo=$file.FullName;errores=@(Import-Csv -LiteralPath $file.FullName | Where-Object event -eq 'error').Count}
+            $errors=@(Import-Csv -LiteralPath $file.FullName | Where-Object {
+                $_.event -eq 'error' -and !($expectedClient -and $_.role -ceq 'Cliente' -and (Test-N1bExpectedRejection $_.value))
+            })
+            [pscustomobject]@{archivo=$file.FullName;errores=$errors.Count}
         }
     }
 }

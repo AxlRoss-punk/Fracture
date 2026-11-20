@@ -285,6 +285,8 @@ namespace Fracture.QA
         public bool StageBlocked => (_gateIndex == Index && _gateState != "ready")
             || (_projecting && _gateIndex != Index && NeedsGate(Legs[Index]));
         public bool Navigating => StageBlocked && _gatePhase == "arrival" && _gateState == "waiting";
+        public bool C3Approaching { get; private set; }
+        public void AllowC3Approach(bool moving) => C3Approaching = moving;
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
         // Duración de una pulsación QA; no cuenta como un segundo uso.
@@ -308,6 +310,8 @@ namespace Fracture.QA
         private double _waitingAt = double.NaN, _delay, _completedDelay, _epochDelay;
         private PlayerInputFrame _last;
         private bool _projecting;
+        private int _aimIndex = -1;
+        private double _aimStarted;
 
         private static bool NeedsGate(EquivalenceSequence.Leg leg) => leg.Target == "B"
             || EquivalenceSequence.NeedsEvasionWindow(leg.Name)
@@ -366,7 +370,8 @@ namespace Fracture.QA
             _offset = seconds; _epoch = double.NaN; _sampled = false; _previous = seconds;
             _waitingAt = double.NaN; _completedDelay = _epochDelay = _delay;
             _gateIndex = _arrivedIndex = _departedIndex = -1; _gateState = _gatePhase = Failure = null;
-            _heldIndex = -1;
+            _heldIndex = -1; C3Approaching = false;
+            _aimIndex = -1;
         }
 
         public void ResumeAfterRestart()
@@ -406,6 +411,24 @@ namespace Fracture.QA
 
         public string ObserveRouteWindow(in SimulationStep step, bool ready, double limit)
             => ObserveGate(step, ready, limit, "route_window");
+
+        /// <summary>Revalidar C3 hasta emitir su único flanco. Una oclusión nueva cierra la
+        /// ventana sin consumir el disparo ni reiniciar el plazo total de preparación.</summary>
+        public string ObserveC3Aim(in SimulationStep step, bool ready, double limit = 21)
+        {
+            Clock(step);
+            if (_aimIndex != Index) { _aimIndex = Index; _aimStarted = step.Time; }
+            if (step.Time - _aimStarted + 1e-7 >= limit)
+            { Fail("timeout_tiro_continuo:C3"); return "timeout"; }
+            if (!ready && _gateIndex == Index && _gatePhase == "route_window" && _gateState == "ready")
+            {
+                _gateState = "waiting"; _waitingAt = step.Time; _completedDelay = _delay;
+                _sampled = false;
+                return "waiting";
+            }
+            // El plazo es absoluto desde la primera observación, incluso tras varias reaperturas.
+            return ObserveRouteWindow(step, ready, double.PositiveInfinity);
+        }
 
         public bool Departed => _departedIndex == Index;
         public string ObserveDeparture(in SimulationStep step, bool ready, double limit = EquivalenceSequence.SentinelWaitLimit)
@@ -455,11 +478,13 @@ namespace Fracture.QA
             { _heldIndex = Index; _heldUntil = step.Time + .25; }
             if (jump) ++_jumps;
             bool active = Failure == null && !Finished;
-            _last = new PlayerInputFrame(!active || (StageBlocked && !Navigating) ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,
+            _last = new PlayerInputFrame(!active || (StageBlocked && !Navigating && !C3Approaching) ? Vector2.zero : Move, Yaw, Pitch, false, jump, _jumps,
                 fire, _shots, leg.Ability, active && !StageBlocked && leg.Interact, active && !StageBlocked && leg.Retry);
             // Un lote puede cruzar la entrada de una etapa aún no preparada. No consumir su
             // umbral de disparo mientras espera: al abrirse la ventana sigue pendiente un flanco.
-            _previous = _projecting && StageBlocked ? begin : Time; _tick = step.Tick; _sampled = true;
+            _previous = Continuous && leg.Name == "C3" && StageBlocked ? Math.Min(Time, begin + ShotDelay - 1e-6)
+                : _projecting && StageBlocked ? begin : Time;
+            _tick = step.Tick; _sampled = true;
             return _last;
         }
     }

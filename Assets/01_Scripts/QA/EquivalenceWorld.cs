@@ -39,6 +39,7 @@ namespace Fracture.QA
         private readonly Dictionary<ulong, AbilityKind> _kinds = new Dictionary<ulong, AbilityKind>();
         private readonly Dictionary<int, int> _legs = new Dictionary<int, int>();
         private readonly Dictionary<int, EquivalenceContinuousRoute> _routes = new Dictionary<int, EquivalenceContinuousRoute>();
+        private readonly HashSet<int> _c3Approaches = new HashSet<int>();
         private readonly Dictionary<int, string> _impactCheckReasons = new Dictionary<int, string>();
         private readonly Dictionary<int, int> _placements = new Dictionary<int, int>();
         private readonly Dictionary<int, double> _bVisits = new Dictionary<int, double>();
@@ -541,6 +542,7 @@ namespace Fracture.QA
         private void PrepareContinuous(EquivalenceInputSequence source, in SimulationStep step,
             EquivalenceSequence.Leg leg, Transform player, int actorKey, string actor)
         {
+            source.AllowC3Approach(false);
             if (source.Failure != null) { source.Move = Vector2.zero; return; }
             if (!_routes.TryGetValue(actorKey, out var route))
                 _routes[actorKey] = route = new EquivalenceContinuousRoute();
@@ -602,25 +604,33 @@ namespace Fracture.QA
                     + ";prerequisite=" + (prerequisite ? "1" : "0") + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
                     + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
             if (source.Failure != null) return;
-            if (!source.Navigating && (leg.Name == "C2_impacto" || leg.Name == "C3"))
+            bool c3Pending = leg.Name == "C3" && source.Outcome.Stage != "C3";
+            bool c3Walking = false;
+            if (!source.Navigating && (leg.Name == "C2_impacto" || c3Pending))
             {
-                bool ready = leg.Name == "C3" ? ContinuousClearanceReady(player)
+                string aimDetail = "";
+                bool blocked = false;
+                bool ready = leg.Name == "C3" ? ContinuousClearanceReady(player, out aimDetail, out blocked)
                     : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay, actorKey, actor, step);
-                transition = leg.Name == "C3" ? source.ObserveRouteWindow(step, ready, 21)
+                if (c3Pending && blocked) _c3Approaches.Add(actorKey);
+                c3Walking = c3Pending && _c3Approaches.Contains(actorKey)
+                    && EquivalenceContinuousRoute.Horizontal(EquivalenceContinuousRoute.C3Approach - feet) > .04f;
+                transition = leg.Name == "C3" ? source.ObserveC3Aim(step, ready && !c3Walking)
                     : source.ObserveSentinelWindow(step, ready);
                 if (transition != null)
                 {
                     _emit(leg.Name == "C3" ? "route_window" : Authority ? "stage_wait" : "stage_wait_snapshot",
                         actor, leg.Name, transition, feet, "wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
-                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick);
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick + aimDetail);
                     if (transition == "timeout") source.Fail("timeout_tiro_continuo:" + leg.Name);
                 }
             }
             // Durante la llegada se permite caminar, pero Sample suprime acciones. Tras llegar,
             // el movimiento local se expresa respecto a la orientación de apuntado, sin dejar deriva.
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
-            Vector3 direction = route.Destination - feet; direction.y = 0;
-            bool walking = source.Navigating && prerequisite && !completed;
+            Vector3 destination = c3Walking ? EquivalenceContinuousRoute.C3Approach : route.Destination;
+            Vector3 direction = destination - feet; direction.y = 0;
+            bool walking = (source.Navigating || c3Walking) && prerequisite && !completed && source.Failure == null;
             if (!walking && _targets.TryGetValue(leg.Target, out var target) && target)
                 direction = EquivalenceContinuousRoute.AimPoint(leg.Name,
                     EquivalenceShotGeometry.ObservedBounds(target.GetComponentInChildren<Collider>()), eye) - eye;
@@ -629,7 +639,8 @@ namespace Fracture.QA
                 source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
                 source.Pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
             }
-            source.Move = walking ? EquivalenceContinuousRoute.Steering(feet, route.Destination) : Vector2.zero;
+            source.Move = walking ? EquivalenceContinuousRoute.Steering(feet, destination) : Vector2.zero;
+            source.AllowC3Approach(c3Walking);
         }
 
         private SentinelState ContinuousState(string id)
@@ -639,16 +650,36 @@ namespace Fracture.QA
             return Authority || !net ? target.GetComponent<SentinelController>().State : (SentinelState)net.State;
         }
 
-        private bool ContinuousClearanceReady(Transform player)
+        private bool ContinuousClearanceReady(Transform player, out string detail, out bool blocked)
         {
+            detail = ";aim_reason=push_data";
+            blocked = false;
             if (!_push || !_push.IsValid) return false;
             var collider = _targets["C3"].GetComponentInChildren<BoxCollider>();
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
             Vector3 aim = EquivalenceContinuousRoute.AimPoint("C3", EquivalenceShotGeometry.BoxBounds(collider), eye);
-            return collider.attachedRigidbody.linearVelocity.sqrMagnitude <= .01f
-                && collider.attachedRigidbody.angularVelocity.sqrMagnitude <= .01f
-                && EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes, aim)
-                && (!Authority || ContinuousRayReaches(collider, eye, aim));
+            // Consultar la dirección reconstruida igual que NetAbilities, también tras normalizar
+            // yaw. No conceder permiso por un rayo ideal distinto del que codifica la entrada.
+            Vector3 delta = aim - eye;
+            float yaw = Mathf.Repeat(Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg, 360);
+            float pitch = -Mathf.Atan2(delta.y, new Vector2(delta.x, delta.z).magnitude) * Mathf.Rad2Deg;
+            Vector3 realAim = eye + Quaternion.Euler(pitch, yaw, 0) * Vector3.forward;
+            bool visible = EquivalenceShotGeometry.Visible(eye, _push.Range, collider, _bodyBoxes, realAim);
+            EntityId expected = collider.attachedRigidbody.GetComponent<ManipulableBody>().Id;
+            EntityId hit = visible && !Authority ? expected : default;
+            if (Authority && _queryWorld)
+            {
+                var selection = _queryWorld.Query(new TargetQuery(eye, realAim - eye, _push.Range, _push.Capability));
+                if (selection.IsValid) hit = selection.TargetId;
+            }
+            bool settled = collider.attachedRigidbody.linearVelocity.sqrMagnitude <= .01f
+                && collider.attachedRigidbody.angularVelocity.sqrMagnitude <= .01f;
+            blocked = EquivalenceContinuousRoute.C3NeedsApproach(expected, hit, visible);
+            detail = ";aim_target=" + Id(hit) + ";aim_logical=" + LogicalId(hit)
+                + ";aim_observation=" + (Authority ? "raycast" : "proxy_geometry")
+                + ";visible=" + (visible ? "1" : "0") + ";settled=" + (settled ? "1" : "0")
+                + ";eye=" + Vector(eye) + ";ray=" + Vector(realAim - eye);
+            return EquivalenceContinuousRoute.C3AimReady(expected, hit, visible, settled);
         }
 
         private bool ContinuousRayReaches(BoxCollider collider, Vector3 eye, Vector3 aim)
@@ -797,6 +828,7 @@ namespace Fracture.QA
             _legs.Clear(); _placements.Clear(); _bVisits.Clear(); _expulsionShots.Clear();
             _impactShots.Clear(); _impactBoxes.Clear(); _impactRetired.Clear();
             _impactReturns.Clear(); _impactCheckReasons.Clear();
+            _c3Approaches.Clear();
         }
         public AbilityData QaPush => _push;
         public Vector3 QaFeet => Feet(Player);
