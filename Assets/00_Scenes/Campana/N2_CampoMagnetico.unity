@@ -2105,6 +2105,7 @@ GameObject:
   - component: {fileID: 338655107}
   - component: {fileID: 338655106}
   - component: {fileID: 338655105}
+  - component: {fileID: 338655109}
   m_Layer: 0
   m_Name: Sesion_Red
   m_TagString: Untagged
@@ -2189,6 +2190,22 @@ MonoBehaviour:
   _spawnOrigin: {x: 0, y: 0.5, z: 0}
   _layout: {fileID: 2121139492}
   _input: {fileID: 1747477473}
+--- !u!114 &338655109
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338655103}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9f01c61694182c40b3d4dc0ee7c6c2c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.FusionCampaignAdapter
+  _campaignData: {fileID: 11400000, guid: 36ba5e21194cbd64ca5bc332740c6c63, type: 2}
+  _levelId: 2
+  _statePrefab: {fileID: 0}
+  _qaProgressKey: 
 --- !u!1 &349324602
 GameObject:
   m_ObjectHideFlags: 0
