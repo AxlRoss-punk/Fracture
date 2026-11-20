@@ -36,7 +36,7 @@ namespace Fracture.QA
         {
             public string eventName, detail, phase, level, scene, command, runner;
             public long utcTicks;
-            public int id, tick, runners, gateways, avatars, avatarObjects, missions, worlds, offline, closing, inactive;
+            public int id, tick, runners, gateways, rawGateways, avatars, avatarObjects, missions, worlds, offline, closing, inactive;
             public bool menu, notice, ready, first, second, completed, loadingActive;
             public BodyPose[] bodies;
             public Checkpoint[] checkpoints;
@@ -238,6 +238,21 @@ namespace Fracture.QA
             finally { _busy = false; }
         }
 
+        /// <summary>
+        /// El descriptor pasivo del destino (sin runner, en otra escena que el gateway activo) vive hasta
+        /// el Destroy diferido de RetireScene. Solo durante Loading se descuenta como máximo uno; cualquier
+        /// otro gateway sobrante sigue contando como duplicado. rawGateways conserva el recuento bruto.
+        /// </summary>
+        private int GatewayCensus(out int raw)
+        {
+            var all = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include);
+            raw = all.Length;
+            var active = FusionSessionGateway.Active;
+            if (Phase != "Loading" || !active) return raw;
+            bool passive = all.Any(g => g != active && g.Runner == null && g.gameObject.scene != active.gameObject.scene);
+            return passive ? raw - 1 : raw;
+        }
+
         private Evidence Capture(string name, string detail)
         {
             var mission = NetMissionState.Current;
@@ -248,10 +263,7 @@ namespace Fracture.QA
                 phase = Phase, level = _trace.level, ready = _trace.ready, scene = SceneManager.GetActiveScene().name,
                 runner = _runner ? _runner.GetEntityId().ToString() : null,
                 runners = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include).Length,
-                // El descriptor pasivo del destino (sin runner) vive hasta el Destroy diferido de RetireScene;
-                // se tolera solo durante Loading. Fuera de esa fase cuenta como duplicado.
-                gateways = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include)
-                    .Count(g => g == FusionSessionGateway.Active || g.Runner != null || Phase != "Loading"),
+                gateways = GatewayCensus(out int rawGateways), rawGateways = rawGateways,
                 avatars = players.Length,
                 avatarObjects = FindObjectsByType<NetPlayer>(FindObjectsInactive.Include).Length,
                 missions = FindObjectsByType<NetMissionState>(FindObjectsInactive.Include).Length,

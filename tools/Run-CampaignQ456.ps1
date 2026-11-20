@@ -65,7 +65,7 @@ function Send-Control([string]$Role,[string]$Command) {
     $deadline=[DateTime]::UtcNow.AddSeconds(3)
     do {
         try {
-            if (Test-Path -LiteralPath $path) { [IO.File]::Replace($next,$path,$null) } else { [IO.File]::Move($next,$path) }
+            if (Test-Path -LiteralPath $path) { [IO.File]::Replace($next,$path,[NullString]::Value) } else { [IO.File]::Move($next,$path) }
             return
         } catch [IO.IOException] {
             if ([DateTime]::UtcNow -ge $deadline) { throw }
