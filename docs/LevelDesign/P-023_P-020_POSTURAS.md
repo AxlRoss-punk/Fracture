@@ -1,5 +1,7 @@
 # P-023 / P-020 — Posturas de Claude y Codex para decisión del usuario
 
+> **Aprobado por el usuario el 2026-11-20 (D-044):** A1–A9, N2-R1 y V-R1..V-R5 (V-R4 en su versión revisada).
+
 2026-11-19. Propuesta completa de Codex: [P-023_P-020_PROPUESTA_CODEX.md](P-023_P-020_PROPUESTA_CODEX.md) (rama `codex/F5-P023-P020-diseno`). Claude escribió su postura antes de leerla (se guardó fuera del repositorio hasta recibir la de Codex, D-015). **Pendiente de aprobación del usuario.**
 
 ## Comparación de reglas (A1–A9 de Codex)
