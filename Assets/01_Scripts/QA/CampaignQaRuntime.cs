@@ -316,9 +316,12 @@ namespace Fracture.QA
         {
             if (!_runner || !_runner.IsServer || Phase != "Playing" || _trace.level != "N2")
                 throw new InvalidOperationException("mutate requiere host N2 Playing");
-            var checkpoint = FindObjectsByType<MonoBehaviour>()
-                .Where(c => c.GetType().Name.IndexOf("Checkpoint", StringComparison.OrdinalIgnoreCase) >= 0)
-                .Select(c => c.GetComponent<Collider>()).Where(c => c && c.isTrigger)
+            // Checkpoint referencia su volumen en _volume (puede estar en otro objeto); solo lectura QA.
+            var volumeField = typeof(Fracture.Missions.Checkpoint).GetField("_volume",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var checkpoint = FindObjectsByType<Fracture.Missions.Checkpoint>()
+                .Where(c => c.IsConfigured && !c.IsInitial)
+                .Select(c => volumeField?.GetValue(c) as BoxCollider).Where(c => c && c.isTrigger)
                 .OrderByDescending(c => c.bounds.center.z).FirstOrDefault();
             var body = FindObjectsByType<NetManipulableBody>()
                 .Where(b => b.Object && b.Object.IsValid).OrderBy(b => b.CatalogId).FirstOrDefault();

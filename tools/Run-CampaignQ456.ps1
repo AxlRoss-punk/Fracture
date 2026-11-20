@@ -303,7 +303,10 @@ function Validate-Case($Pass) {
             Match-Peers (Ready-State $h 'N2' 2) (Ready-State $c 'N2' 2)
             Require (@($h.qa | Where-Object eventName -eq 'quit_requested').Count -eq 1) 'Host sin cierre solicitado'
             Require ((Clean-Menu $c.final) -and $c.final.notice) 'Cliente sin menú limpio y aviso'
-            Require (@($c.qa | Where-Object { $_.eventName -in @('shutdown','disconnected') }).Count -gt 0) 'Sin callback de desconexión observado'
+            # Con la caída del host, Fusion puede cerrar el runner sin pasar por el observador QA; el gateway
+            # publica entonces Closing/Inactive con reason=ConnectionLost, que también acredita la desconexión.
+            Require (@($c.qa | Where-Object { $_.eventName -in @('shutdown','disconnected') -or
+                ($_.eventName -eq 'session' -and $_.detail -match '^(Closing|Inactive);reason=ConnectionLost$') }).Count -gt 0) 'Sin callback de desconexión observado'
         }
         'Q4a-*' {
             $phase=if ($Pass.name -eq 'Q4a-Loading') { 'Loading' } else { 'VictoryCountdown' }
