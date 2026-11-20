@@ -612,6 +612,14 @@ namespace Fracture.QA
                 bool blocked = false;
                 bool ready = leg.Name == "C3" ? ContinuousClearanceReady(player, out aimDetail, out blocked)
                     : ContinuousImpactReady(leg, feet, player, (float)source.ShotDelay, actorKey, actor, step);
+                if (c3Pending)
+                {
+                    ObserveSentinel(_targets["S2"], out var s2Position, out _);
+                    bool corridorFree = EquivalenceContinuousRoute.S2OutsideC3Corridor(s2Position);
+                    ready &= corridorFree;
+                    aimDetail += ";s2_x=" + EquivalenceCsv.N(s2Position.x) + ";s2_z=" + EquivalenceCsv.N(s2Position.z)
+                        + ";s2_corredor_libre=" + (corridorFree ? "1" : "0");
+                }
                 if (c3Pending && blocked) _c3Approaches.Add(actorKey);
                 c3Walking = c3Pending && _c3Approaches.Contains(actorKey)
                     && EquivalenceContinuousRoute.Horizontal(EquivalenceContinuousRoute.C3Approach - feet) > .04f;
@@ -621,7 +629,8 @@ namespace Fracture.QA
                 {
                     _emit(leg.Name == "C3" ? "route_window" : Authority ? "stage_wait" : "stage_wait_snapshot",
                         actor, leg.Name, transition, feet, "wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
-                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick + aimDetail);
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick + aimDetail
+                        + (c3Pending ? ";espera_s=" + EquivalenceCsv.N(source.WaitElapsed) : ""));
                     if (transition == "timeout") source.Fail("timeout_tiro_continuo:" + leg.Name);
                 }
             }

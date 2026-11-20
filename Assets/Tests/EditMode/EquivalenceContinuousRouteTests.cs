@@ -12,6 +12,50 @@ namespace Fracture.Tests.EditMode
     {
         private static SimulationStep Step(double time) => new SimulationStep((ulong)Math.Round(time * 64), 1f / 64, time);
 
+        [TestCase(6f, 50.450466f, true)] // t1fix_h1: despeje observado.
+        [TestCase(-1.222063f, 47f, false)] // t1fix_h2: colisión de C3 con S2.
+        [TestCase(-1.338530f, 47f, false)] // t1fix_h3.
+        [TestCase(0f, 47f, false)]
+        [TestCase(2f, 47f, false), TestCase(-2f, 47f, false)]
+        [TestCase(2.001f, 47f, true), TestCase(-2.001f, 47f, true)]
+        [TestCase(0f, 44f, false), TestCase(0f, 49f, false)]
+        [TestCase(0f, 43.999f, true), TestCase(0f, 49.001f, true)]
+        [TestCase(float.NaN, 47f, false), TestCase(6f, float.NaN, false)]
+        [TestCase(float.PositiveInfinity, 47f, false), TestCase(6f, float.NegativeInfinity, false)]
+        public void C3WaitsForS2OutsideObservedCorridorIncludingItsBoundaries(float x, float z, bool ready)
+            => Assert.That(EquivalenceContinuousRoute.S2OutsideC3Corridor(new Vector3(x, .083334f, z)), Is.EqualTo(ready));
+
+        [Test]
+        public void C3RejectsInvalidObservedHeightEvenOutsideCorridor()
+            => Assert.That(EquivalenceContinuousRoute.S2OutsideC3Corridor(new Vector3(6, float.NaN, 51)), Is.False);
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void C3OccupiedCorridorHoldsOnlyScriptClockThenSubmitsOnePushWhenS2Leaves(float dt)
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(source.Legs.TakeWhile(l => l.Name != "C3").Sum(l => l.Seconds));
+            double logicalStart = source.Clock(Step(0));
+            source.ObserveArrival(Step(0), true); source.ObserveArrival(Step(.02), true);
+            source.ObserveC3Aim(Step(.02), false);
+            int shots = 0;
+            for (int tick = 2; tick * dt < 4; ++tick)
+            {
+                var step = new SimulationStep((ulong)tick, dt, tick * (double)dt);
+                Vector3 s2 = step.Time < 2 ? new Vector3(-1.222063f, .083334f, 47) : new Vector3(6, .083334f, 50.45f);
+                source.ObserveC3Aim(step, EquivalenceContinuousRoute.S2OutsideC3Corridor(s2));
+                var input = source.Sample(step);
+                if (step.Time < 2)
+                {
+                    Assert.That(source.Time, Is.EqualTo(logicalStart).Within(1e-6));
+                    Assert.That(input.AbilityPressed, Is.False);
+                    Assert.That(input.Move, Is.EqualTo(Vector2.zero));
+                }
+                if (input.AbilityPressed) ++shots;
+            }
+            Assert.That(shots, Is.EqualTo(1));
+            Assert.That(source.Failure, Is.Null);
+        }
+
         [TestCase(1ul, 1ul, true, true, true)]
         [TestCase(1ul, 3ul, true, true, false)]
         [TestCase(1ul, 0ul, true, true, false)]
