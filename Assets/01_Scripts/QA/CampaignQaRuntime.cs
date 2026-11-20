@@ -52,6 +52,8 @@ namespace Fracture.QA
         private string _lastCensus, _command;
         private bool _busy, _sawCountdown, _mutating;
         private bool _windowTaken;
+        private int _sceneDoneFrame = -10;
+        private bool _sceneLoading;
         private double _nextPoll, _mutationAt;
         private int _closing, _inactive;
         private Checkpoint[] _mutationCheckpoints;
@@ -160,6 +162,7 @@ namespace Fracture.QA
             if (_runner && _callbacks != null) _runner.RemoveCallbacks(_callbacks);
             _runner = runner;
             _callbacks = null;
+            _sceneLoading = false;
             if (!_runner) return;
             _callbacks = new N1bNetworkCallbacks(Callback, observeScenes: true);
             _runner.AddCallbacks(_callbacks);
@@ -169,7 +172,8 @@ namespace Fracture.QA
         private void Callback(string name, string detail)
         {
             if (name == "scene_start") _control.SceneStarted();
-            if (name == "scene_done") _control.SceneDone();
+            if (name == "scene_start") _sceneLoading = true;
+            if (name == "scene_done") { _control.SceneDone(); _sceneDoneFrame = Time.frameCount; _sceneLoading = false; }
             Emit(name, detail);
             MaybeQuit(name);
             var qa = CampaignQaCommandLine.Current;
@@ -217,9 +221,18 @@ namespace Fracture.QA
                 if (command == "menu")
                 {
                     if (!_gateway) throw new InvalidOperationException("menu sin gateway");
-                    await _gateway.RequestLeaveAsync();
-                    await Awaitable.NextFrameAsync();
-                    SceneManager.LoadScene("Menu_Principal");
+                    // Misma ruta que F10 (SessionDebugMenu.ReturnToMenu): cierre, limpieza, menú y
+                    // DestroySessionRoot. Sin esta última, el gateway sobrevivía al ciclo siguiente.
+                    var debugMenu = FindAnyObjectByType<SessionDebugMenu>();
+                    if (!debugMenu) throw new InvalidOperationException("menu sin SessionDebugMenu");
+                    debugMenu.ReturnToMenu();
+                    double limit = Time.realtimeSinceStartupAsDouble + 15;
+                    while (!FindAnyObjectByType<MainMenuController>() || FindObjectsByType<FusionSessionGateway>(
+                        FindObjectsInactive.Include).Length != 0)
+                    {
+                        if (Time.realtimeSinceStartupAsDouble > limit) throw new TimeoutException("menu sin cierre limpio");
+                        await Awaitable.NextFrameAsync();
+                    }
                 }
                 else
                 {
@@ -240,15 +253,16 @@ namespace Fracture.QA
 
         /// <summary>
         /// El descriptor pasivo del destino (sin runner, en otra escena que el gateway activo) vive hasta
-        /// el Destroy diferido de RetireScene. Solo durante Loading se descuenta como máximo uno; cualquier
-        /// otro gateway sobrante sigue contando como duplicado. rawGateways conserva el recuento bruto.
+        /// el Destroy diferido de RetireScene, al final del frame de OnSceneLoadDone. Solo entre
+        /// OnSceneLoadStart y el frame siguiente a OnSceneLoadDone se descuenta como máximo uno, en host y cliente; cualquier otro gateway
+        /// sobrante sigue contando como duplicado. rawGateways conserva el recuento bruto.
         /// </summary>
         private int GatewayCensus(out int raw)
         {
             var all = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include);
             raw = all.Length;
             var active = FusionSessionGateway.Active;
-            if (Phase != "Loading" || !active) return raw;
+            if ((!_sceneLoading && Time.frameCount - _sceneDoneFrame > 1) || !active) return raw;
             bool passive = all.Any(g => g != active && g.Runner == null && g.gameObject.scene != active.gameObject.scene);
             return passive ? raw - 1 : raw;
         }
