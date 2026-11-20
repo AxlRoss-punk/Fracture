@@ -19,3 +19,19 @@ Pendiente:
 - Q2 en dos equipos.
 - Fragilidad del guion T1 en C3 (el empuje alcanza C1), para el arnés de Codex.
 - Reglas A1–A9 sin aprobar: los valores siguen provisionales y nada entra en `main`.
+
+## Actualización 04:45: guion T1 estable
+
+| Corrida | Build | Resultado |
+|---|---|---|
+| t1fix_h1..3 (solo host) | F5-lote2127g | 1/3 PASA: revalidar el rayo no basta |
+| s2wait_h1..4 (solo host) | F5-lote2127h | 4/4 PASA tras esperar a que S2 salga del corredor |
+| s2wait_full | F5-lote2127h | Host PASA; cliente FALLA por regresión del proxy (identificaba C5) |
+| **final_1..3 (completo)** | **F5-lote2127i** | **3/3 PASA, 6/6 pasadas** |
+| T1 Offline (`QA_Salida/N1/t1fix_off1`) | F5-lote2127i | PASA: C3 despejado, victoria y 0 errores |
+
+Causa de `despeje_fallido:C3`: la caja chocaba con el Centinela S2, que en esa fase de su patrulla cruza el pasillo (x≈0, z=47).
+
+Correcciones de Codex: `04efde4` (más el filtro de T7-victoria), `28c548c` y `39d7d05`. Las revisó Claude con prueba en Unity. EditMode 1643/1643.
+
+Riesgo residual: S2 podría entrar al corredor mientras la caja viaja (~1,5 s); 9 de 9 corridas pasan con esta lógica.
