@@ -165,11 +165,12 @@ namespace Fracture.Tests.EditMode
             // Regresión build F5-lote2127j: «Argumento QA desconocido: -fracture-qa-control» impedía T1.
             var args = Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt",
                 CampaignQaCommandLine.QuitAtFlag, "Loading", CampaignQaCommandLine.DeferFlag, CampaignQaCommandLine.SoloFlag,
-                CampaignQaCommandLine.WindowFlag, "3000",
+                CampaignQaCommandLine.WindowFlag, "12000", CampaignQaCommandLine.WindowAtFlag, "VictoryCountdown",
                 "-fracture-qa-run", "T1", "-fracture-qa-out", "QA_Salida/Q5", "-fracture-qa-id", "q5" });
             Assert.That(EquivalenceArguments.TryParse(args, out var plan, out var error), Is.True, error);
             Assert.That(plan.Scenario, Is.EqualTo("T1"));
             Assert.That(plan.Output.Replace('\\', '/'), Does.EndWith("QA_Salida/Q5"));
+            Assert.That(new CampaignQaCommandLine(args).IsValid, Is.True);
         }
 
         [TestCase(CampaignQaCommandLine.DeferFlag), TestCase(CampaignQaCommandLine.SoloFlag)]
@@ -180,17 +181,46 @@ namespace Fracture.Tests.EditMode
             Invalid(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt", flag, flag }));
         }
 
-        [TestCase("-1"), TestCase("5001"), TestCase("1.5"), TestCase("+1"), TestCase(""), TestCase("abc")]
+        [TestCase("-1"), TestCase("30001"), TestCase("1.5"), TestCase("+1"), TestCase(""), TestCase("abc")]
         public void ArtificialWindowIsBoundedAndRequiresControl(string value) =>
             Invalid(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt", CampaignQaCommandLine.WindowFlag, value }));
 
-        [TestCase("0", 0), TestCase("5000", 5000)]
+        [TestCase("0", 0), TestCase("5000", 5000), TestCase("12000", 12000), TestCase("30000", 30000)]
         public void ArtificialWindowAcceptsBounds(string value, int expected)
         {
             var qa = new CampaignQaCommandLine(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag,
                 "QA_Salida/c.txt", CampaignQaCommandLine.WindowFlag, value }));
             Assert.That(qa.IsValid, Is.True, qa.Error);
             Assert.That(qa.WindowMilliseconds, Is.EqualTo(expected));
+            Assert.That(qa.WindowAt, Is.EqualTo("Loading"));
+        }
+
+        [TestCase("Loading"), TestCase("VictoryCountdown")]
+        public void ExplicitWindowTargetWorksWithoutEnablingT1(string phase)
+        {
+            var args = Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt",
+                CampaignQaCommandLine.WindowFlag, "12000", CampaignQaCommandLine.WindowAtFlag, phase });
+            var qa = new CampaignQaCommandLine(args);
+            Assert.That(qa.IsValid, Is.True, qa.Error);
+            Assert.That(qa.WindowAt, Is.EqualTo(phase));
+            Assert.That(EquivalenceArguments.TryParse(args, out _, out var error), Is.False);
+            Assert.That(error, Is.Null);
+            Invalid(Join(args, new[] { CampaignQaCommandLine.WindowAtFlag, phase }));
+        }
+
+        [TestCase("Playing"), TestCase("loading"), TestCase("")]
+        public void InvalidWindowTargetFailsClosed(string phase) => Invalid(Join(Args(), new[] {
+            CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt", CampaignQaCommandLine.WindowFlag, "12000",
+            CampaignQaCommandLine.WindowAtFlag, phase }));
+
+        [Test]
+        public void WindowTargetRequiresControlAndDuration()
+        {
+            Invalid(new[] { CampaignQaCommandLine.WindowAtFlag });
+            Invalid(Join(Args(), new[] { CampaignQaCommandLine.WindowAtFlag, "Loading" }));
+            Invalid(Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt",
+                CampaignQaCommandLine.WindowAtFlag, "Loading" }));
+            Invalid(Join(Args(), new[] { CampaignQaCommandLine.WindowFlag, "12000" }));
         }
 
         private static void Invalid(string[] args)

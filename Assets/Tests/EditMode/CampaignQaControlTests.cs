@@ -53,8 +53,8 @@ namespace Fracture.Tests.EditMode
             var control = new CampaignQaControl();
             control.SceneStarted();
             Assert.That(control.TakeQuitAt("VictoryCountdown", "VictoryCountdown", true), Is.False);
-            Assert.That(control.TakeQuitAt("Loading", "VictoryCountdown", true), Is.False);
-            Assert.That(control.TakeQuitAt("Loading", "Loading", true), Is.True);
+            Assert.That(control.TakeQuitAt("Loading", "VictoryCountdown", true), Is.True);
+            Assert.That(control.TakeQuitAt("Loading", "Loading", true), Is.False);
         }
 
         [Test]
@@ -64,6 +64,45 @@ namespace Fracture.Tests.EditMode
             control.SceneStarted(); control.SceneDone();
             Assert.That(control.LoadingActive, Is.False);
             Assert.That(control.TakeQuitAt("Loading", "Loading", true), Is.False);
+            Assert.That(control.TakeQuitAt("VictoryCountdown", "VictoryCountdown", true), Is.False);
+        }
+
+        [TestCase("Loading"), TestCase("VictoryCountdown"), TestCase("Playing"), TestCase("")]
+        public void RealLoadingCallbackDoesNotWaitForPublishedPhase(string published)
+        {
+            var control = new CampaignQaControl();
+            control.SceneStarted();
+            Assert.That(control.TakeWindowAt("Loading", published, true, true, 12000), Is.True);
+            Assert.That(control.TakeWindowAt("Loading", published, true, true, 12000), Is.False);
+            Assert.That(control.TakeQuitAt("Loading", published, true), Is.True);
+        }
+
+        [Test]
+        public void WindowRequiresSoloExplicitDurationAndTransition()
+        {
+            var control = new CampaignQaControl();
+            control.SceneStarted(false); // Carga inicial, no transición de campaña.
+            Assert.That(control.TakeWindowAt("Loading", "Loading", false, true, 12000), Is.False);
+            control.SceneDone();
+            Assert.That(control.TakeWindowAt("Loading", "Loading", true, true, 12000), Is.False);
+            Assert.That(control.TakeWindowAt("VictoryCountdown", "VictoryCountdown", true, false, 12000), Is.False);
+            Assert.That(control.TakeWindowAt("VictoryCountdown", "VictoryCountdown", true, true, 0), Is.False);
+            Assert.That(control.TakeWindowAt("VictoryCountdown", "VictoryCountdown", true, true, 12000), Is.True);
+        }
+
+        [Test]
+        public void StaleCountdownAfterLoadingCannotOpenWindowAndResetRearmsIt()
+        {
+            var control = new CampaignQaControl();
+            control.SceneStarted(); control.SceneDone();
+            Assert.That(control.TakeWindowAt("VictoryCountdown", "VictoryCountdown", true, true, 12000), Is.False);
+            Assert.That(control.TakeWindowAt("Loading", "Loading", true, true, 12000), Is.False);
+            control.ResetTransition();
+            Assert.That(control.TakeWindowAt("VictoryCountdown", "VictoryCountdown", true, true, 12000), Is.True);
+            Assert.That(control.TakeQuitAt("VictoryCountdown", "VictoryCountdown", true), Is.True);
+            control.ResetTransition();
+            control.SceneStarted();
+            Assert.That(control.TakeQuitAt("Loading", "VictoryCountdown", true), Is.True);
         }
     }
 }

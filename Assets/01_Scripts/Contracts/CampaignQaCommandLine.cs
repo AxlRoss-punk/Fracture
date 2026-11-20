@@ -14,6 +14,7 @@ namespace Fracture.Contracts
         public const string DeferFlag = "-fracture-qa-defer";
         public const string SoloFlag = "-fracture-qa-solo";
         public const string WindowFlag = "-fracture-qa-window-ms";
+        public const string WindowAtFlag = "-fracture-qa-window-at";
         public const string KeyPrefix = "fracture.qa.campaign.";
         public static CampaignQaCommandLine Current { get; } = new CampaignQaCommandLine(Environment.GetCommandLineArgs());
         public bool Requested { get; }
@@ -26,6 +27,7 @@ namespace Fracture.Contracts
         public string QuitAt { get; private set; }
         public bool Solo { get; private set; }
         public int WindowMilliseconds { get; private set; }
+        public string WindowAt { get; private set; } = "Loading";
         private bool _taken;
         private bool _deferred;
 
@@ -33,9 +35,9 @@ namespace Fracture.Contracts
         {
             if (args == null) return;
             Requested = Array.Exists(args, a => a == CampaignFlag || a == ProgressFlag || a == ControlFlag || a == QuitAtFlag
-                || a == DeferFlag || a == SoloFlag || a == WindowFlag);
+                || a == DeferFlag || a == SoloFlag || a == WindowFlag || a == WindowAtFlag);
             if (!Requested) return;
-            bool campaign = false, progress = false, control = false, quit = false, window = false;
+            bool campaign = false, progress = false, control = false, quit = false, window = false, windowAt = false;
             for (int i = 0; i < args.Length; ++i)
             {
                 string flag = args[i];
@@ -48,18 +50,27 @@ namespace Fracture.Contracts
                     if (flag == DeferFlag) _deferred = true; else Solo = true;
                     continue;
                 }
-                if (flag != CampaignFlag && flag != ProgressFlag && flag != ControlFlag && flag != QuitAtFlag && flag != WindowFlag) continue;
+                if (flag != CampaignFlag && flag != ProgressFlag && flag != ControlFlag && flag != QuitAtFlag
+                    && flag != WindowFlag && flag != WindowAtFlag) continue;
                 if ((flag == CampaignFlag && campaign) || (flag == ProgressFlag && progress)
-                    || (flag == ControlFlag && control) || (flag == QuitAtFlag && quit) || (flag == WindowFlag && window))
+                    || (flag == ControlFlag && control) || (flag == QuitAtFlag && quit) || (flag == WindowFlag && window)
+                    || (flag == WindowAtFlag && windowAt))
                 { Error = "Argumento QA duplicado: " + flag; return; }
                 if (++i >= args.Length || Missing(args[i])) { Error = "Falta valor: " + flag; return; }
                 if (flag == ControlFlag) { control = true; ControlPath = args[i]; continue; }
+                if (flag == WindowAtFlag)
+                {
+                    windowAt = true; WindowAt = args[i];
+                    if (WindowAt != "Loading" && WindowAt != "VictoryCountdown")
+                    { Error = "QA window-at requiere VictoryCountdown o Loading."; return; }
+                    continue;
+                }
                 if (flag == WindowFlag)
                 {
                     window = true;
                     if (!int.TryParse(args[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
-                        out int milliseconds) || milliseconds < 0 || milliseconds > 5000)
-                    { Error = "QA window-ms requiere 0..5000."; return; }
+                        out int milliseconds) || milliseconds < 0 || milliseconds > 30000)
+                    { Error = "QA window-ms requiere 0..30000."; return; }
                     WindowMilliseconds = milliseconds;
                     continue;
                 }
@@ -84,7 +95,8 @@ namespace Fracture.Contracts
                 Room = room;
             }
             if (!campaign || !progress) { Error = "Campaña QA requiere modo, sala y -fracture-qa-progress-key."; return; }
-            if ((_deferred || Solo || window) && !control) { Error = "QA defer/solo/window requiere control explícito."; return; }
+            if ((_deferred || Solo || window || windowAt) && !control) { Error = "QA defer/solo/window requiere control explícito."; return; }
+            if (windowAt && !window) { Error = "QA window-at requiere window-ms explícito."; return; }
             if (!ProgressKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || ProgressKey.Length <= KeyPrefix.Length
                 || ProgressKey.Length > 160 || Array.Exists(ProgressKey.ToCharArray(), c =>
                     !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '.' && c != '_' && c != '-'))

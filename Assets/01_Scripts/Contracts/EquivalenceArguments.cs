@@ -17,6 +17,7 @@ namespace Fracture.QA
         private static bool IsCampaignQaFlag(string a) => a == CampaignQaCommandLine.CampaignFlag
             || a == CampaignQaCommandLine.ProgressFlag || a == CampaignQaCommandLine.ControlFlag
             || a == CampaignQaCommandLine.QuitAtFlag || a == CampaignQaCommandLine.WindowFlag
+            || a == CampaignQaCommandLine.WindowAtFlag
             || a == CampaignQaCommandLine.DeferFlag || a == CampaignQaCommandLine.SoloFlag;
 
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
@@ -37,7 +38,8 @@ namespace Fracture.QA
                 // El menú consume estas opciones; no pertenecen al plan de entrada N1.
                 if (key == CampaignQaCommandLine.CampaignFlag) { i += 2; continue; }
                 if (key == CampaignQaCommandLine.ProgressFlag || key == CampaignQaCommandLine.ControlFlag
-                    || key == CampaignQaCommandLine.QuitAtFlag || key == CampaignQaCommandLine.WindowFlag) { ++i; continue; }
+                    || key == CampaignQaCommandLine.QuitAtFlag || key == CampaignQaCommandLine.WindowFlag
+                    || key == CampaignQaCommandLine.WindowAtFlag) { ++i; continue; }
                 if (key == CampaignQaCommandLine.DeferFlag || key == CampaignQaCommandLine.SoloFlag) continue;
                 if (key == null || !key.StartsWith("-fracture-qa-", StringComparison.Ordinal)) continue;
                 if (!seen.Add(key)) { error = "Argumento QA duplicado: " + key; return false; }
