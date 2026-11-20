@@ -28,7 +28,7 @@ namespace Fracture.Physics
         public MagnetismSimulation(MagnetismSceneConfig config)
         {
             if (!config || !config.IsConfigured) throw new ArgumentException("Escena sin magnetismo configurado.");
-            _config = config; Rules = new MagnetismRules(config.Data.Settings);
+            _config = config; Rules = new MagnetismRules(config.Data.Settings, config.CaptureRequiresAlteredGravity);
         }
         public void Register(int id, MagnetismBody body, bool runnerOwned = false)
         {
@@ -68,7 +68,16 @@ namespace Fracture.Physics
         }
         public void Enqueue(MagneticCommand command) => _pending.Add(command);
 
+        /// <summary>Compatibilidad del banco sin requisito de gravedad. N2 exige el paso completo.</summary>
         public void Step(ulong tick, float delta)
+        {
+            if (_config && _config.CaptureRequiresAlteredGravity)
+                throw new InvalidOperationException("La captura con gravedad requiere SimulationStep y su tiempo autoritativo.");
+            Step(new SimulationStep(tick, delta, 0d));
+        }
+
+        /// <summary>La autoridad ya avanzó la gravedad con este mismo paso antes de muestrear.</summary>
+        public void Step(in SimulationStep step)
         {
             if (!_config || !_config.IsConfigured) { Reset(); return; }
             var available = new HashSet<int>();
@@ -76,7 +85,7 @@ namespace Fracture.Physics
                 if (pair.Value.Body && pair.Value.Body.IsAvailable) available.Add(pair.Key);
                 else Rules.Forget(pair.Key);
             if (RecoveryPending) available.Clear();
-            Rules.ResolveBatch(tick, _pending, available, _results);
+            Rules.ResolveBatch(step.Tick, _pending, available, _results);
             _pending.Clear();
             bool reset = false;
             foreach (var result in _results)
@@ -94,12 +103,13 @@ namespace Fracture.Physics
                 var body = pair.Value.Body;
                 if (!body || !body.IsAvailable || RecoveryPending) continue;
                 _samples.Add(new MagneticBodySample(pair.Key, body.Body.position,
-                    body.Body.isKinematic ? Vector3.zero : body.Body.linearVelocity, body.Body.mass));
+                    body.Body.isKinematic ? Vector3.zero : body.Body.linearVelocity, body.Body.mass,
+                    body.GetComponent<ManipulableBody>().GravityState, step.Time));
                 if (Rules.Polarity(pair.Key) != MagneticPolarity.None && Rules.Polarity(pair.Key) != _config.Anchor.Polarity
                     && MagnetismPoseSafety.IsFree(body.transform, _config.Anchor.transform.position, body.Body.rotation))
                     captureCandidates.Add(pair.Key);
             }
-            if (Rules.Step(tick, delta, _samples, _config.Anchor.transform.position, _config.Anchor.Polarity, _motions, captureCandidates))
+            if (Rules.Step(step.Tick, step.DeltaTime, _samples, _config.Anchor.transform.position, _config.Anchor.Polarity, _motions, captureCandidates))
                 foreach (var motion in _motions)
                 {
                     var body = _bodies[motion.Id].Body;

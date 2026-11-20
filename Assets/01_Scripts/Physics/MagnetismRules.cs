@@ -29,11 +29,15 @@ namespace Fracture.Physics
         public readonly int Id;
         public readonly Vector3 Position, Velocity;
         public readonly float Mass;
-        public MagneticBodySample(int id, Vector3 position, Vector3 velocity, float mass)
+        public readonly bool HasAlteredGravity;
+        public MagneticBodySample(int id, Vector3 position, Vector3 velocity, float mass,
+            GravityEffectState gravity = default, double simulationTime = 0d)
         {
             if (id <= 0 || !Finite(position) || !Finite(velocity) || mass <= 0f || float.IsInfinity(mass)
                 || float.IsNaN(mass)) throw new ArgumentException("Muestra magnética inválida.");
             Id = id; Position = position; Velocity = velocity; Mass = mass;
+            // IsActive puede preceder a la limpieza física del efecto: el límite temporal es estricto.
+            HasAlteredGravity = gravity.IsActive && gravity.ExpiresAt > simulationTime;
         }
         private static bool Finite(Vector3 v) => !float.IsNaN(v.sqrMagnitude) && !float.IsInfinity(v.sqrMagnitude);
     }
@@ -53,6 +57,7 @@ namespace Fracture.Physics
     public sealed class MagnetismRules
     {
         private readonly MagnetismSettings _settings;
+        private readonly bool _captureRequiresAlteredGravity;
         private readonly SortedDictionary<int, MagneticPolarity> _charges = new SortedDictionary<int, MagneticPolarity>();
         private readonly Dictionary<int, ulong> _sequences = new Dictionary<int, ulong>();
         private bool _hasTick, _hasBatch;
@@ -69,11 +74,12 @@ namespace Fracture.Physics
                 return new MagnetismState(positive, negative, _settings.ChargesPerSign, _latched);
             }
         }
-        public MagnetismRules(MagnetismSettings settings)
+        public MagnetismRules(MagnetismSettings settings, bool captureRequiresAlteredGravity = false)
         {
             // También rechaza default(MagnetismSettings).
             _settings = new MagnetismSettings(settings.Range, settings.Radius, settings.PairForce,
                 settings.MaxForce, settings.MaxSpeed, settings.ChargesPerSign, settings.CaptureRadius, settings.CaptureSpeed);
+            _captureRequiresAlteredGravity = captureRequiresAlteredGravity;
         }
         public MagneticPolarity Polarity(int id) => _charges.TryGetValue(id, out var sign) ? sign : MagneticPolarity.None;
 
@@ -135,7 +141,7 @@ namespace Fracture.Physics
         }
 
         /// <summary>Parejas i&lt;j más una pareja por cuerpo/anclaje. Devuelve velocidades finales acotadas.
-        /// Una carga opuesta en el radio de captura se une al anclaje hasta retirarla/cambiarla/reiniciar.</summary>
+        /// La gravedad, si se exige, solo valida el inicio; una captura válida persiste sin ella.</summary>
         public bool Step(ulong tick, float delta, IList<MagneticBodySample> bodies, Vector3 anchor,
             MagneticPolarity anchorSign, List<MagneticMotion> motions, ISet<int> captureCandidates = null)
         {
@@ -161,6 +167,7 @@ namespace Fracture.Physics
                 MagneticPolarity signA = Polarity(a.Id);
                 if (!IsSign(signA)) continue;
                 if (_latched == 0 && (captureCandidates == null || captureCandidates.Contains(a.Id)) && Opposite(signA, anchorSign)
+                    && (!_captureRequiresAlteredGravity || a.HasAlteredGravity)
                     && Vector3.Distance(a.Position, anchor) <= _settings.CaptureRadius
                     && a.Velocity.magnitude <= _settings.CaptureSpeed) _latched = a.Id;
                 forces[i] += Pair(a.Position, signA, anchor, anchorSign);
