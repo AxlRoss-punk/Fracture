@@ -2190,6 +2190,7 @@ MonoBehaviour:
   _spawnOrigin: {x: 0, y: 0.5, z: 0}
   _layout: {fileID: 2121139492}
   _input: {fileID: 1747477473}
+  _windWorldPrefab: {fileID: 0}
 --- !u!114 &338655109
 MonoBehaviour:
   m_ObjectHideFlags: 0
