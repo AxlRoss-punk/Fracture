@@ -58,14 +58,15 @@ namespace Fracture.Networking.FusionAdapter
         public FusionCampaignAdapter Campaign { get; set; }
         public NetPlayer LocalAvatar => _local;
         public bool WorldReady => _boxesSpawned && NetMissionState.Current != null
-            && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady;
+            && NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
+            && (Campaign == null || !Campaign.IsActive || Campaign.SceneMechanicsReady);
 
         /// <summary>Los miembros conectados se recrean sin otro OnPlayerJoined y sin tratarlos como admisiones.</summary>
-        public void BeginScene(NetworkRunner runner, ulong epoch)
+        public void BeginScene(NetworkRunner runner, ulong epoch, IEnumerable<PlayerRef> admittedMembers)
         {
             _campaignEpoch = epoch;
             if (!runner.IsServer) return;
-            foreach (PlayerRef member in runner.ActivePlayers) _existingMembers.Add(member);
+            foreach (PlayerRef member in admittedMembers) _existingMembers.Add(member);
             CreateWorld(runner);
             foreach (PlayerRef member in _existingMembers) _pendingPlayers.Add(member);
             TrySpawnPending(runner);
@@ -235,8 +236,9 @@ namespace Fracture.Networking.FusionAdapter
             {
                 PlayerRef player = _pendingPlayers[i];
                 NetMissionWorld mission = NetMissionWorld.Instance;
-                if (!_existingMembers.Contains(player) && ((Campaign != null && !Campaign.CanAcceptPlayers)
-                    || (mission != null && mission.IsHostReady && !mission.CanAcceptPlayers)))
+                bool open = (Campaign == null || Campaign.CanAcceptPlayers)
+                    && (mission == null || !mission.IsHostReady || mission.CanAcceptPlayers);
+                if (!CampaignReadiness.CanSpawnMember(player == runner.LocalPlayer, _existingMembers.Contains(player), open))
                 {
                     if (mission == null || !mission.IsRestarting)
                     {

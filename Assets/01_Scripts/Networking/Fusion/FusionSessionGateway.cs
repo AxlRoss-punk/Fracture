@@ -26,6 +26,7 @@ namespace Fracture.Networking.FusionAdapter
         private byte[] _connectionToken;
         private bool _hasBoundScene;
         private UnityEngine.SceneManagement.Scene _retiredScene;
+        private readonly HashSet<PlayerRef> _campaignMembers = new HashSet<PlayerRef>();
         public NetPlayer LocalAvatar => _players != null ? _players.LocalAvatar : null;
         public bool HasLocalAvatar => LocalAvatar != null;
         public bool WorldReady => _players != null && _players.WorldReady;
@@ -34,7 +35,14 @@ namespace Fracture.Networking.FusionAdapter
         {
             Campaign = GetComponent<FusionCampaignAdapter>();
             // La copia del destino solo aporta referencias de escena; nunca arranca otro runner.
-            if (Active != null && Active != this) enabled = false;
+            if (Active != null && Active != this)
+            {
+                enabled = false;
+                // El descriptor del destino no emite audio ni atiende F10 antes de ser consumido.
+                var menu = GetComponent<SessionDebugMenu>(); if (menu != null) menu.enabled = false;
+                var latency = GetComponent<NetLatencyReport>(); if (latency != null) latency.enabled = false;
+                var audio = GetComponent<NetFeedbackAudio>(); if (audio != null) audio.enabled = false;
+            }
         }
         [Tooltip("Avatar de red por jugador (F3-04). Vacío = solo sesión, sin avatares.")]
         [SerializeField] private NetworkObject _playerPrefab;
@@ -75,6 +83,11 @@ namespace Fracture.Networking.FusionAdapter
             if (_layout != physicsLayout || (_layout != null && !_layout.IsComplete))
             {
                 Debug.LogError("[Red] La disposición debe estar completa y ser la misma en el gateway y NetPhysicsWorld.", this);
+                if (CampaignLaunch.Pending.IsValid)
+                {
+                    SessionLaunch.SetNotice("Configuración del mundo cooperativo incompleta. Has vuelto al menú.");
+                    GetComponent<SessionDebugMenu>()?.ReturnToMenu();
+                }
                 return;
             }
             int operation = ++_operation;
@@ -82,6 +95,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!NetworkSessionContext.TryAcquire(_owner)) return;
             Active = this;
             _sceneBinding = this; _sceneReady = false; _sceneRetired = false; _hasBoundScene = false;
+            _campaignMembers.Clear();
 
             // Se prepara antes de notificar: un suscriptor puede cancelar desde el propio evento.
             _runnerObject = new GameObject("FusionRunner_" + role);
@@ -246,6 +260,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             catch (Exception exception) { Debug.LogWarning("Shutdown: " + exception.Message); }
             players?.Dispose(); // también si Fusion no alcanzó OnShutdown al cancelar StartGame
+            _campaignMembers.Clear();
             if (runner != null)
             {
                 runner.RemoveCallbacks(this);
@@ -320,11 +335,13 @@ namespace Fracture.Networking.FusionAdapter
         private void BindLoadedScene()
         {
             string path = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+            // SceneLoadDone puede preceder al snapshot de campaña del cliente. Reintentar el enlace en Update.
+            if (!Campaign.CanBindPath(path)) return;
             FusionSessionGateway binding = null;
             // En el arranque la raíz de sesión ya se separó de la escena, pero sus referencias siguen vigentes.
             if (_sceneBinding != null && _sceneBinding._layout != null && _sceneBinding._layout.gameObject.scene.path == path)
                 binding = _sceneBinding;
-            foreach (var candidate in FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (var candidate in FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include))
                 if (candidate != this && candidate.gameObject.scene.path == path)
                 {
                     if (binding != null && binding != candidate) { Campaign.Fail("Hay dos gateways en el nivel."); return; }
@@ -342,7 +359,7 @@ namespace Fracture.Networking.FusionAdapter
                 binding._missionStatePrefab, binding._layout, binding._input, enableAutoMag: false);
             _players.Campaign = Campaign;
             _runner.AddCallbacks(_players);
-            try { _players.BeginScene(_runner, Campaign.SpawnEpoch); }
+            try { _players.BeginScene(_runner, Campaign.SpawnEpoch, ConnectedCampaignMembers()); }
             catch (Exception)
             { Campaign.Fail("No se pudo crear el mundo del nivel. Revisa sus referencias de red."); return; }
             _hasBoundScene = true;
@@ -363,18 +380,28 @@ namespace Fracture.Networking.FusionAdapter
         public void DestroySessionRoot()
         { if (_persistent && _runner == null) Destroy(gameObject); }
 
+        private IEnumerable<PlayerRef> ConnectedCampaignMembers()
+        {
+            // ActivePlayers aún puede contener una conexión en vuelo que acaba de ser rechazada.
+            foreach (PlayerRef member in _runner.ActivePlayers)
+                if (member == _runner.LocalPlayer || _campaignMembers.Contains(member)) yield return member;
+        }
+
         // --- Callbacks de Fusion que usamos ---
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             if (runner == _runner && runner.IsServer && Campaign != null && Campaign.IsActive
                 && player != runner.LocalPlayer && !Campaign.CanAcceptPlayers)
             { runner.Disconnect(player); return; }
+            if (runner == _runner && runner.IsServer && Campaign != null && Campaign.IsActive)
+                _campaignMembers.Add(player);
             if (runner != _runner || _current.State != SessionState.Playing) return;
             Publish(SessionState.Playing, _current.Role, _current.SessionName, CountPlayers());
         }
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
+            if (runner == _runner) _campaignMembers.Remove(player);
             if (runner != _runner || _current.State != SessionState.Playing) return;
             Publish(SessionState.Playing, _current.Role, _current.SessionName, CountPlayers());
         }
@@ -420,7 +447,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (runner != _runner || Campaign == null || !Campaign.IsActive || _players != null) return;
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-            if ((_hasBoundScene && scene == _retiredScene) || !Campaign.CanBindPath(scene.path)) return;
+            if (_hasBoundScene && scene == _retiredScene) return;
             _sceneRetired = false; _sceneReady = true;
         }
         public void OnSceneLoadStart(NetworkRunner runner)

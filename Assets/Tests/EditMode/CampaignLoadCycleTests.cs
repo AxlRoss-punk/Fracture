@@ -129,6 +129,36 @@ namespace Fracture.Tests.EditMode
             Assert.That(client.RecordArrival(arrival, true), Is.True); client.Flush();
             Assert.That(clientStore.Saves, Is.EqualTo(1));
         }
+
+        [Test]
+        public void SameRunAdvancesThenRestartsN2WithOneDispatchPerEpochAndNoProgressRegression()
+        {
+            object cycle = Cycle();
+            var store = new CampaignMemoryStore { Value = "1|fracture|N1" };
+            var progress = new CampaignProgress(_catalog, store);
+            var flow = new CampaignFlow(_catalog, _initial);
+            flow.Step(CampaignTestObjects.Step(1, 10), true, false, _ => true);
+            flow.Step(CampaignTestObjects.Step(2, 20), true, false, _ => true);
+            Assert.That(flow.TryTakeLoadRequest(_ => true, out var advance), Is.True);
+            Call(cycle, "Begin", advance); Assert.That(Dispatch(cycle), Is.True);
+            Assert.That(Dispatch(cycle), Is.False);
+            Assert.That(store.Saves, Is.Zero);
+            Assert.That((bool)Call(cycle, "Arrive", advance.Arrival, advance.Target.ScenePath, true), Is.True);
+            progress.RecordArrival(advance.Arrival, true); progress.Flush();
+            flow.Close();
+            flow = new CampaignFlow(_catalog, Value<CampaignLaunchContext>(cycle, "Current"));
+            flow.Step(CampaignTestObjects.Step(3, 21), false, true, _ => true);
+            Assert.That(flow.TryTakeLoadRequest(_ => true, out var restart), Is.True);
+            Assert.That(restart.Arrival.RunId, Is.EqualTo(_initial.RunId));
+            Assert.That(restart.Target.Id, Is.EqualTo(LevelId.N2));
+            Assert.That(restart.Arrival.Epoch, Is.EqualTo(3));
+            Call(cycle, "Begin", restart); Assert.That(Dispatch(cycle), Is.True);
+            Assert.That((bool)Call(cycle, "Arrive", advance.Arrival, advance.Target.ScenePath, true), Is.False);
+            Assert.That((bool)Call(cycle, "Arrive", restart.Arrival, restart.Target.ScenePath, true), Is.True);
+            progress.RecordArrival(restart.Arrival, true); progress.Flush();
+            Assert.That(store.Value, Is.EqualTo("1|fracture|N2"));
+            Assert.That(store.Saves, Is.EqualTo(1));
+        }
         private byte[] Token(Func<CampaignLevel, int> index = null, bool campaign = true)
             => (byte[])Net("CampaignConnectionToken").GetMethod("Create").Invoke(null,
                 new object[] { _catalog, index ?? new Func<CampaignLevel, int>(level => (int)level.Id), campaign });
@@ -166,6 +196,26 @@ namespace Fracture.Tests.EditMode
             Assert.That(Net("CampaignReadiness").GetMethod("CanAccept").Invoke(null,
                 new object[] { phase, true, true, true }), Is.EqualTo(false));
         }
+        [TestCase(CampaignState.Playing), TestCase(CampaignState.VictoryCountdown)]
+        [TestCase(CampaignState.Unavailable), TestCase(CampaignState.Final)]
+        public void SlowPeerCanConfirmArrivalAfterVictoryWithoutReopeningAdmission(CampaignState phase)
+        {
+            Assert.That(Net("CampaignReadiness").GetMethod("CanConfirmArrival").Invoke(null,
+                new object[] { phase }), Is.EqualTo(true));
+            Assert.That(Net("CampaignReadiness").GetMethod("CanAccept").Invoke(null,
+                new object[] { phase, true, true, true }), Is.EqualTo(phase == CampaignState.Playing));
+        }
+        [TestCase(CampaignState.Loading), TestCase((CampaignState)99)]
+        public void LoadingOrInvalidPhaseCannotConfirmArrival(CampaignState phase)
+            => Assert.That(Net("CampaignReadiness").GetMethod("CanConfirmArrival").Invoke(null,
+                new object[] { phase }), Is.EqualTo(false));
+
+        [TestCase(true, false, false, true), TestCase(false, true, false, true)]
+        [TestCase(false, false, false, false), TestCase(false, false, true, true)]
+        public void ClosedAdmissionStillCreatesTheHostAndRecreatesExistingMembers(
+            bool localHost, bool existing, bool open, bool canSpawn)
+            => Assert.That(Net("CampaignReadiness").GetMethod("CanSpawnMember").Invoke(null,
+                new object[] { localHost, existing, open }), Is.EqualTo(canSpawn));
         [TestCase(false, true, true), TestCase(true, false, true), TestCase(true, true, false)]
         public void AdmissionWaitsForHostWorldAndAvatar(bool scene, bool host, bool mission)
         {

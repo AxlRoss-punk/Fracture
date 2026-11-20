@@ -58,6 +58,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!_campaignData || !_campaignData.IsValid || !_statePrefab
                 || !_statePrefab.GetComponent<NetCampaignState>()
                 || _initial.CampaignId != _campaignData.CampaignId
+                || string.IsNullOrWhiteSpace(_campaignData.NetworkContentVersion)
                 || !float.IsFinite(_campaignData.NetworkPreparationSeconds) || _campaignData.NetworkPreparationSeconds <= 0)
                 return false;
             _progress = new CampaignProgress(_campaignData, string.IsNullOrWhiteSpace(_qaProgressKey)
@@ -79,6 +80,18 @@ namespace Fracture.Networking.FusionAdapter
         }
         internal ulong SpawnEpoch => _cycle != null
             ? (_cycle.IsLoading ? _cycle.Pending.Arrival.Epoch : _cycle.Current.Epoch) : _state != null ? _state.Epoch : 0;
+        internal bool SceneMechanicsReady
+        {
+            get
+            {
+                var layout = NetPhysicsWorld.Instance != null ? NetPhysicsWorld.Instance.Layout : null;
+                if (!_sceneBound || layout == null || layout.gameObject.scene.path != _boundPath) return false;
+                var config = Fracture.Physics.MagnetismSceneConfig.FindFor(layout.gameObject.scene);
+                if (config == null) return true;
+                var magnetism = NetMagnetismWorld.ForRunner(_runner);
+                return config.IsConfigured && magnetism != null && magnetism.ConfigScene == layout.gameObject.scene;
+            }
+        }
         internal bool CanAcceptPlayers => !IsActive || (_state != null && !_failed && CampaignReadiness.CanAccept(
             _state.Phase, _sceneBound, !_hostArrivalPending && _gateway.WorldReady
                 && _gateway.LocalAvatar != null && _gateway.LocalAvatar.CampaignReady,
@@ -131,6 +144,7 @@ namespace Fracture.Networking.FusionAdapter
         internal bool RequestRestart(in SimulationStep step)
         {
             if (!IsActive) return false;
+            if (_runner.IsResimulation) return true;
             if (_flow != null && _flow.Snapshot.CanRestart && _flow.Snapshot.State != CampaignState.Loading)
             { _restart = true; _restartTick = step.Tick; }
             return true; // una política que ignora R tampoco debe ejecutar el reinicio anterior
@@ -145,7 +159,7 @@ namespace Fracture.Networking.FusionAdapter
         internal bool MatchesReady(NetPlayer player, in NetPlayerInput input)
         {
             if (!IsActive) return true;
-            return _sceneBound && !_hostArrivalPending && _state != null && _state.Phase == CampaignState.Playing
+            return _sceneBound && !_hostArrivalPending && _state != null && CampaignReadiness.CanConfirmArrival(_state.Phase)
                 && input.CampaignReady && player.GetComponent<NetLife>() != null
                 && player.GetComponent<NetLife>().IsHostInitialized && player.GetComponent<NetAbilities>() != null
                 && player.GetComponent<NetAbilities>().IsHostInitialized
@@ -154,9 +168,9 @@ namespace Fracture.Networking.FusionAdapter
         }
         internal bool CanConfirmLocal(NetPlayer player)
         {
-            if (!IsActive || !_sceneBound || _state == null || !_state.Object.IsValid || !player) return false;
+            if (!IsActive || !SceneMechanicsReady || _state == null || !_state.Object.IsValid || !player) return false;
             NetMissionState mission = NetMissionState.Current;
-            return _state.Phase == CampaignState.Playing && _boundPath == Level(_state.CurrentLevel).ScenePath
+            return CampaignReadiness.CanConfirmArrival(_state.Phase) && _boundPath == Level(_state.CurrentLevel).ScenePath
                 && mission != null && mission.Runner == _runner && mission.CampaignEpoch == _state.Epoch
                 && player.Runner == _runner && player.CampaignEpoch == _state.Epoch;
         }
@@ -171,7 +185,8 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!IsActive || _failed || !_runner.IsRunning) return;
             EnsureState();
-            if (_failed) return;
+            // Fail puede cerrar sincrónicamente y End libera el runner durante EnsureState.
+            if (!IsActive || _failed || !_runner.IsRunning) return;
             if (_runner.IsServer && _flow != null && _flow.TryTakeLoadRequest(level => SceneIndex(level) >= 0, out var load))
             {
                 if (!_cycle.Begin(load) || !_cycle.TryDispatch(SceneIndex, out int index) || !_runner.IsSceneAuthority)
@@ -186,7 +201,6 @@ namespace Fracture.Networking.FusionAdapter
                 Snapshot = new CampaignSnapshot(_state.Phase, Level(_state.CurrentLevel), Level(_state.TargetLevel),
                     run, _state.Epoch, _state.TransitionId, _state.DeadlineTick * (double)_runner.DeltaTime,
                     _state.CanRestart, _state.Message.ToString());
-                SnapshotChanged?.Invoke(Snapshot);
                 NetPlayer local = _gateway.LocalAvatar;
                 if (CanConfirmLocal(local) && local.CampaignReady)
                 {
@@ -199,6 +213,7 @@ namespace Fracture.Networking.FusionAdapter
                         _progress.Flush();
                     }
                 }
+                SnapshotChanged?.Invoke(Snapshot);
             }
             bool preparing = !_sceneBound || _state == null || _hostArrivalPending
                 || _state.Phase == CampaignState.Loading || _gateway.LocalAvatar == null
