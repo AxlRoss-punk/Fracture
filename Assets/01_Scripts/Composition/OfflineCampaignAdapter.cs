@@ -55,8 +55,7 @@ namespace Fracture.Offline
             _flow.SnapshotChanged += OnSnapshot;
             if (_context.WritesProgress)
             {
-                _store = _store ?? (string.IsNullOrWhiteSpace(_qaProgressKey)
-                    ? new CampaignProgressStore() : new CampaignProgressStore(_qaProgressKey));
+                _store = _store ?? CampaignProgressStore.ForCampaign(_qaProgressKey);
                 _progress = new CampaignProgress(_campaignData, _store);
             }
         }

@@ -56,6 +56,19 @@ namespace Fracture.UI
             // QA sin clic: -fracture-host <sala> | -fracture-join <sala> saltan directamente a la sala cooperativa
             // Una sola vez por proceso y compartido con el selector de composición: al volver al menú no se repite.
             string[] args = SessionLaunch.TakeCommandLineOnce();
+            var qa = CampaignQaCommandLine.Current;
+            if (qa.Requested)
+            {
+                EnsureEventSystem();
+                BuildUi();
+                SessionLaunch.Set(SessionRole.None, null);
+                if (qa.Error != null) { Debug.LogError("[QA-Campaign] " + qa.Error); return; }
+                if (!qa.TryTake(out var action, out string room)) return;
+                bool launched = action == CampaignQaAction.Join ? TryJoinCampaign(room)
+                    : TryHostCampaign(room, action == CampaignQaAction.Continue);
+                if (!launched) Debug.LogError("[QA-Campaign] No se pudo lanzar la campaña: " + (_campaignMenu?.Message ?? "sin catálogo"));
+                return;
+            }
             // QA (F5, D-039 p. 10): -fracture-scene <escena> elige N1 o el laboratorio del MVP en la misma build.
             int sceneArg = System.Array.IndexOf(args, "-fracture-scene");
             if (sceneArg >= 0 && sceneArg + 1 < args.Length && Application.CanStreamedLevelBeLoaded(args[sceneArg + 1]))

@@ -445,13 +445,17 @@ namespace Fracture.Networking.FusionAdapter
         public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
         public void OnSceneLoadDone(NetworkRunner runner)
         {
+            if (runner == _runner && Campaign != null && Campaign.IsActive) Campaign.TraceQa("scene_done");
             if (runner != _runner || Campaign == null || !Campaign.IsActive || _players != null) return;
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             if (_hasBoundScene && scene == _retiredScene) return;
             _sceneRetired = false; _sceneReady = true;
         }
         public void OnSceneLoadStart(NetworkRunner runner)
-        { if (runner == _runner && Campaign != null && Campaign.IsActive) RetireScene(); }
+        {
+            if (runner == _runner && Campaign != null && Campaign.IsActive)
+            { Campaign.TraceQa("scene_start"); RetireScene(); }
+        }
         public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
         public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     }

@@ -47,6 +47,8 @@ namespace Fracture.Contracts
         public static bool QueueCommandLine(string[] args)
         {
             if (args == null || HasPending) return false;
+            if (System.Array.IndexOf(args, CampaignQaCommandLine.CampaignFlag) >= 0
+                || System.Array.IndexOf(args, CampaignQaCommandLine.ProgressFlag) >= 0) return false;
             if (System.Array.IndexOf(args, "-fracture-individual") >= 0) return false;
             float delay = 0f;
             for (int i = 0; i < args.Length - 1; ++i)

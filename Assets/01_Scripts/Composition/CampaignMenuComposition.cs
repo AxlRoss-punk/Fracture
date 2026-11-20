@@ -18,8 +18,9 @@ namespace Fracture.Offline
             if (!_campaignData) return;
             if (!_menu || !_campaignData.IsValid)
             { Debug.LogError("CampaignMenuComposition requiere menú y catálogo de campaña válidos.", this); return; }
-            var store = string.IsNullOrWhiteSpace(_qaProgressKey)
-                ? new CampaignProgressStore() : new CampaignProgressStore(_qaProgressKey);
+            // MainMenuController informa el parseo inválido; nunca leer producción en ese caso.
+            if (Fracture.Contracts.CampaignQaCommandLine.Current.Error != null) return;
+            var store = CampaignProgressStore.ForCampaign(_qaProgressKey);
             var progress = new CampaignProgress(_campaignData, store);
             _menu.ConfigureCampaign(_campaignData, progress.HighestReached, progress.HasProgress, progress.Message);
         }
