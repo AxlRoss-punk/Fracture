@@ -65,7 +65,7 @@ namespace Fracture.QA
         public static T Read<T>(object target, string field) => target == null ? default
             : (T)target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(target);
 
-        public bool Bind()
+        public bool Bind(bool laboratory = false)
         {
             Avatar = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.HasInputAuthority);
             Input = Object.FindFirstObjectByType<PlayerInputReader>();
@@ -87,22 +87,23 @@ namespace Fracture.QA
             _push = Avatar ? Read<AbilityData>(Avatar.GetComponent<NetAbilities>(), "_push")
                 : Object.FindFirstObjectByType<OfflineTargetComposition>().Ability;
             var templates = Read<ManipulableBody[]>(_layout, "_bodyTemplates");
-            if (templates == null || templates.Length != 5) throw new InvalidOperationException("N1 requiere catálogo de 5 cajas.");
-            if (templates.Distinct().Count() != 5) throw new InvalidOperationException("Catálogo QA duplicado.");
+            int expectedBodies = 5;
+            if (templates == null || templates.Length != expectedBodies) throw new InvalidOperationException("Catálogo QA inesperado.");
+            if (templates.Distinct().Count() != expectedBodies) throw new InvalidOperationException("Catálogo QA duplicado.");
             _bodies = Avatar ? Object.FindObjectsByType<NetManipulableBody>(FindObjectsSortMode.None)
                 .Where(b => b.Object && b.Object.IsValid && b.Runner == Runner).OrderBy(b => b.CatalogId)
                 .Select(b => b.GetComponent<ManipulableBody>()).ToArray() : templates;
-            if (_bodies.Length != 5) return false;
+            if (_bodies.Length != expectedBodies) return false;
             _bodyBoxes = _bodies.Select(b => b.GetComponentInChildren<BoxCollider>()).ToArray();
             _staticColliders = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)
                 .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
-            if (Avatar && (_bodies.Select(b => b.GetComponent<NetManipulableBody>().CatalogId).Distinct().Count() != 5
-                || _bodies.Any(b => b.GetComponent<NetManipulableBody>().CatalogId < 1 || b.GetComponent<NetManipulableBody>().CatalogId > 5))) return false;
+            if (Avatar && (_bodies.Select(b => b.GetComponent<NetManipulableBody>().CatalogId).Distinct().Count() != expectedBodies
+                || _bodies.Any(b => b.GetComponent<NetManipulableBody>().CatalogId < 1 || b.GetComponent<NetManipulableBody>().CatalogId > expectedBodies))) return false;
             foreach (var body in _bodies)
             {
                 int index = Avatar ? body.GetComponent<NetManipulableBody>().CatalogId : Array.IndexOf(templates, body) + 1;
                 // C1..C5 son nombres lógicos: el catálogo actual del MVP no está ordenado por zona.
-                string label = LabelFor(Avatar && _layout.TryGetBody(index - 1, out var entry)
+                string label = laboratory ? "C" + index : LabelFor(Avatar && _layout.TryGetBody(index - 1, out var entry)
                     ? entry.Pose.position : body.transform.position);
                 _targets[label] = body.transform;
                 _ids[body.Id] = "C" + index;
@@ -116,9 +117,10 @@ namespace Fracture.QA
                 .Where(s => !Avatar || (s.TryGetComponent<NetSentinel>(out var net)
                     && net.Object && net.Object.IsValid && net.Runner == Runner))
                 .OrderBy(s => s.Id.Value).ToArray();
-            if (_sentinels.Length != 2) return false;
-            if (Avatar && (_sentinels.Select(s => s.GetComponent<NetSentinel>().CatalogId).Distinct().Count() != 2
-                || _sentinels.Any(s => s.GetComponent<NetSentinel>().CatalogId < 1 || s.GetComponent<NetSentinel>().CatalogId > 2))) return false;
+            int expectedSentinels = laboratory ? 1 : 2;
+            if (_sentinels.Length != expectedSentinels) return false;
+            if (Avatar && (_sentinels.Select(s => s.GetComponent<NetSentinel>().CatalogId).Distinct().Count() != expectedSentinels
+                || _sentinels.Any(s => s.GetComponent<NetSentinel>().CatalogId < 1 || s.GetComponent<NetSentinel>().CatalogId > expectedSentinels))) return false;
             foreach (var s in _sentinels)
             {
                 var net = s.GetComponent<NetSentinel>();
@@ -784,6 +786,37 @@ namespace Fracture.QA
             else Player.GetComponent<FpsMotor>().Relocate(pose, Input, _pivot);
             UnityEngine.Physics.SyncTransforms();
             _emit("qa_teleport", remote ? "peer" : "local", stage, "1", feet, "preparacion_artificial");
+        }
+
+        // Puertos exclusivos del arnés CLI QA-N1b. Nunca se invocan en una partida normal.
+        public Transform QaTarget(string id) => _targets[id];
+        public string QaLabel(ManipulableBody body) => LogicalId(body.Id);
+        public string QaCatalog(ManipulableBody body) => _bodyIds[body];
+        public void QaResetPlan()
+        {
+            _legs.Clear(); _placements.Clear(); _bVisits.Clear(); _expulsionShots.Clear();
+            _impactShots.Clear(); _impactBoxes.Clear(); _impactRetired.Clear();
+            _impactReturns.Clear(); _impactCheckReasons.Clear();
+        }
+        public AbilityData QaPush => _push;
+        public Vector3 QaFeet => Feet(Player);
+        public void QaPlace(Vector3 feet, bool peer = false)
+        {
+            if (!Authority) return;
+            var remote = peer ? NetPlayer.All.First(p => p && p.Object && p.Object.IsValid
+                && p.Runner == Runner && !p.HasInputAuthority) : null;
+            PlacePlayer(remote, feet, "QA-N1b");
+        }
+        public void QaPlaceBody(string id, Vector3 center)
+        {
+            if (!Authority) return;
+            var target = _targets[id];
+            var body = target.GetComponent<Rigidbody>();
+            body.position = target.position = center;
+            body.rotation = target.rotation = Quaternion.identity;
+            body.linearVelocity = body.angularVelocity = Vector3.zero;
+            UnityEngine.Physics.SyncTransforms();
+            _emit("qa_body_place", "", id, "1", center, "preparacion_artificial;sin_impulso");
         }
 
         private void State(string name, string actor, string target, string value, Vector3 position, string detail = "")
