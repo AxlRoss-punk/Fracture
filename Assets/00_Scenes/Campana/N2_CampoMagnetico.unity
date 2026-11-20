@@ -7455,6 +7455,7 @@ MonoBehaviour:
   _data: {fileID: 11400000, guid: 8605e21140a9790439c05a4b25cee999, type: 2}
   _anchor: {fileID: 1184979580}
   _mechanism: {fileID: 1820752511}
+  _captureRequiresAlteredGravity: 1
   _offlineBodies:
   - {fileID: 523707488}
   - {fileID: 538703525}

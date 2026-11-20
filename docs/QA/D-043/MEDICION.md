@@ -39,3 +39,5 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AB Q3 alineado con D-028 (encargo nuevo) | código QA | después | high | 118 744 | Política detectada, primera pulsación por ticks |
 | AC Q3 late/cliente según evidencia real | código QA | después | high | 78 399 | Corrección dirigida con logs reales nombrados |
 | AD revisión de 4d4a748 + a1d768f (EquivalenceArguments Q3, id T1 por etapa) | revisión pequeña | después | medium | 19 871 | Sin hallazgos; encargo con diffs y archivos nombrados, el más barato hasta ahora |
+| AE viento b2 parte 1 (V-R4 a aceleración) + parada por alcance de Fusion | código | después | xhigh | 86 297 | V-R4 hecha y compilada; Fusion detenido por faltar NetAbilities.cs en la lista: nombrar también el despacho de entrada |
+| AF N2-R1 parte 1 (regla pura) + parada por lectura | código | después | high | 77 194 | Regla pura y 59 pruebas; se detuvo sin ManipulableBody ni reloj de gravedad: en encargos de física nombrar también el origen del estado que se consulta |
