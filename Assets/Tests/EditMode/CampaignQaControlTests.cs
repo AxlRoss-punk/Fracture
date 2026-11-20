@@ -5,7 +5,7 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class CampaignQaControlTests
     {
-        [TestCase("menu"), TestCase("new"), TestCase("continue"), TestCase("join"), TestCase("quit"), TestCase("mutate"), TestCase("sample")]
+        [TestCase("menu"), TestCase("new"), TestCase("continue"), TestCase("join"), TestCase("quit"), TestCase("mutate"), TestCase("sample"), TestCase("retry")]
         public void ACommandIsConsumedOnce(string expected)
         {
             var control = new CampaignQaControl();
@@ -25,6 +25,32 @@ namespace Fracture.Tests.EditMode
             Assert.That(control.TryTake(text, out _), Is.False);
             Assert.That(control.LastId, Is.Zero);
         }
+
+        [Test]
+        public void RetryReleasesBeforeHoldingAndNeverRepeatsAcrossSceneChange()
+        {
+            var control = new CampaignQaControl();
+            var step = new SimulationStep(10, .02f, 10);
+            Assert.That(control.RetryHeld(step), Is.False);
+            control.BeginRetry(4);
+            Assert.That(control.RetryHeld(step), Is.False);
+            Assert.That(control.RetryHeld(new SimulationStep(11, .02f, 10.49)), Is.False);
+            Assert.That(control.RetryHeld(new SimulationStep(12, .02f, 10.5)), Is.True);
+            // Repetir el muestreo no adelanta el reloj; el umbral viene de datos, no del frame rate.
+            Assert.That(control.RetryHeld(new SimulationStep(12, .02f, 10.5)), Is.True);
+            Assert.That(control.RetryHeld(new SimulationStep(13, .02f, 14.6)), Is.True);
+            control.EndRetry();
+            Assert.That(control.RetryHeld(new SimulationStep(14, .02f, 14.7)), Is.False);
+            control.BeginRetry(1);
+            Assert.That(control.RetryHeld(new SimulationStep(15, .02f, 20)), Is.False);
+            Assert.That(control.RetryHeld(new SimulationStep(16, .02f, 20.5)), Is.True);
+            Assert.That(control.RetryHeld(new SimulationStep(17, .02f, 23.5)), Is.False);
+            Assert.That(control.RetryHeld(new SimulationStep(18, .02f, 30)), Is.False);
+        }
+
+        [TestCase(0d), TestCase(-1d), TestCase(double.NaN), TestCase(double.PositiveInfinity)]
+        public void RetryRejectsInvalidHold(double seconds)
+            => Assert.Throws<System.ArgumentOutOfRangeException>(() => new CampaignQaControl().BeginRetry(seconds));
 
         [Test]
         public void PhaseActionRequiresRealTransitionAndFiresOnce()

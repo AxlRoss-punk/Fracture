@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Fracture.Contracts;
+using Fracture.Gameplay;
 using Fracture.Networking.FusionAdapter;
 using Fracture.Offline;
 using Fracture.UI;
@@ -16,7 +17,7 @@ namespace Fracture.QA
     /// Control de dos Players por archivos, solo con CLI QA válida. No acepta conexiones,
     /// modifica reglas ni carga destinos de campaña: el menú y gateway conservan esos caminos.
     /// </summary>
-    public sealed class CampaignQaRuntime : MonoBehaviour
+    public sealed class CampaignQaRuntime : MonoBehaviour, IScriptedPlayerInput, IScriptedInputClock
     {
         [Serializable] private sealed class Trace
         {
@@ -36,8 +37,15 @@ namespace Fracture.QA
         {
             public string eventName, detail, phase, level, scene, command, runner;
             public long utcTicks;
-            public int id, tick, runners, gateways, rawGateways, avatars, avatarObjects, missions, worlds, offline, closing, inactive;
+            public int id, tick, runners, gateways, rawGateways, avatars, avatarObjects, missions, campaigns, worlds, offline, closing, inactive;
             public bool menu, notice, ready, first, second, completed, loadingActive, transitioning;
+            public bool n2Available;
+            public string progress;
+            public string run, room, players, target, message, presentation;
+            public int player;
+            public ulong epoch, operation;
+            public bool canRestart;
+            public double countdownSeconds, deltaTime;
             public BodyPose[] bodies;
             public Checkpoint[] checkpoints;
         }
@@ -57,6 +65,12 @@ namespace Fracture.QA
         private int _closing, _inactive;
         private Checkpoint[] _mutationCheckpoints;
         private NetManipulableBody _mutationBody;
+        private FusionCampaignAdapter _campaign;
+        private CampaignSnapshot _published;
+        private PlayerInputReader _retryInput;
+        private IScriptedPlayerInput _previousInput;
+        private bool? _lastRetryHeld;
+        public bool UseInputTick => true;
 
         internal static void Boot()
         {
@@ -70,6 +84,8 @@ namespace Fracture.QA
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<CampaignQaRuntime>();
             _instance.Emit("capabilities", "q456-v2");
+            _instance.Emit("q1_capabilities", "q1-v2;snapshot-event;retry-scripted-input;scenes=" + string.Join(",", Enumerable.Range(0,
+                SceneManager.sceneCountInBuildSettings).Select(SceneUtility.GetScenePathByBuildIndex)));
         }
 
         private static bool SafeControlPath(string path)
@@ -163,6 +179,13 @@ namespace Fracture.QA
                 _gateway = gateway;
                 if (_gateway) _gateway.SessionStateChanged += SessionChanged;
             }
+            var campaign = _gateway ? _gateway.Campaign : null;
+            if (_campaign != campaign)
+            {
+                if (_campaign) _campaign.SnapshotChanged -= CampaignChanged;
+                _campaign = campaign; _published = default;
+                if (_campaign) _campaign.SnapshotChanged += CampaignChanged;
+            }
             var runner = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include)
                 .FirstOrDefault(r => r.IsRunning);
             if (_runner == runner) return;
@@ -179,6 +202,7 @@ namespace Fracture.QA
 
         private void Callback(string name, string detail)
         {
+            if (name == "scene_start") EndRetry(transitioning: true);
             if (name == "scene_start") _control.SceneStarted(_sawCountdown);
             if (name == "scene_start") _sceneLoading = true;
             if (name == "scene_done") { _control.SceneDone(); _sceneDoneFrame = Time.frameCount; _sceneLoading = false; }
@@ -241,9 +265,14 @@ namespace Fracture.QA
                 if (command == "sample") { Emit("sample", ""); return; }
                 if (command == "quit") { Quit(); return; }
                 if (command == "mutate") { Mutate(); return; }
+                if (command == "retry")
+                {
+                    BeginRetry(); Emit("command_done", command); return;
+                }
                 _busy = true;
                 if (command == "menu")
                 {
+                    EndRetry();
                     if (!_gateway) throw new InvalidOperationException("menu sin gateway");
                     // Misma ruta que F10 (SessionDebugMenu.ReturnToMenu): cierre, limpieza, menú y
                     // DestroySessionRoot. Sin esta última, el gateway sobrevivía al ciclo siguiente.
@@ -298,13 +327,30 @@ namespace Fracture.QA
             var players = NetPlayer.All.Where(p => p && p.Object && p.Object.IsValid).ToArray();
             var evidence = new Evidence {
                 eventName = name, detail = detail, command = _command, id = _control.LastId,
-                phase = Phase, level = _trace.level, ready = _trace.ready, scene = SceneManager.GetActiveScene().name,
+                phase = Phase, level = _published.IsValid ? _published.Current.Id.ToString() : _trace.level,
+                ready = _published.IsValid ? _gateway && _gateway.LocalAvatar && _gateway.LocalAvatar.Object
+                    && _gateway.LocalAvatar.Object.IsValid && _gateway.LocalAvatar.CampaignReady
+                    && _gateway.LocalAvatar.CampaignEpoch == _published.Epoch : _trace.ready,
+                scene = SceneManager.GetActiveScene().name,
+                run = _published.IsValid ? _published.RunId.ToString() : "",
+                epoch = _published.Epoch, operation = _published.OperationId,
+                target = _published.IsValid ? _published.Target.Id.ToString() : "",
+                message = _published.Message ?? "", canRestart = _published.CanRestart,
+                presentation = CampaignPresentation.Format(_published, _runner && _runner.IsRunning
+                    ? _runner.Tick.Raw * (double)_runner.DeltaTime : 0),
+                countdownSeconds = _campaign && _campaign.Data ? _campaign.Data.VictoryCountdownSeconds : 0,
+                deltaTime = _runner && _runner.IsRunning ? _runner.DeltaTime : 0,
+                room = _runner && _runner.IsRunning ? _runner.SessionInfo.Name : "",
+                player = _runner && _runner.IsRunning ? _runner.LocalPlayer.PlayerId : -1,
+                players = _runner && _runner.IsRunning ? string.Join(",", _runner.ActivePlayers
+                    .Select(p => p.PlayerId).OrderBy(p => p)) : "",
                 runner = _runner ? _runner.GetEntityId().ToString() : null,
                 runners = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include).Length,
                 gateways = GatewayCensus(out int rawGateways), rawGateways = rawGateways,
                 avatars = players.Length,
                 avatarObjects = FindObjectsByType<NetPlayer>(FindObjectsInactive.Include).Length,
                 missions = FindObjectsByType<NetMissionState>(FindObjectsInactive.Include).Length,
+                campaigns = FindObjectsByType<NetCampaignState>(FindObjectsInactive.Include).Length,
                 worlds = FindObjectsByType<NetMissionWorld>(FindObjectsInactive.Include).Length,
                 // Solo drivers en marcha: la Composicion_Offline inactiva de la escena de red no cuenta (D-041).
                 offline = FindObjectsByType<OfflineSimulationDriver>(FindObjectsInactive.Exclude).Count(d => d.isActiveAndEnabled),
@@ -313,6 +359,10 @@ namespace Fracture.QA
                     && (t.text.Contains("host salió") || t.text.Contains("conexión"))),
                 closing = _closing, inactive = _inactive,
                 loadingActive = _control.LoadingActive,
+                // Observación de la tabla real del Player, sin consultar EditorBuildSettings ni intentar cargar N2.
+                n2Available = Enumerable.Range(0, SceneManager.sceneCountInBuildSettings).Any(i =>
+                    Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(i)) == "N2_CampoMagnetico"),
+                progress = PlayerPrefs.GetString(CampaignQaCommandLine.Current.ProgressKey, ""),
                 transitioning = _sawCountdown,
                 first = mission && mission.Object && mission.Object.IsValid && mission.FirstActivated,
                 second = mission && mission.Object && mission.Object.IsValid && mission.SecondActivated,
@@ -336,6 +386,54 @@ namespace Fracture.QA
             Write(evidence);
         }
         private static void Write(Evidence evidence) => Debug.Log("[QA-Campaign-Control] " + JsonUtility.ToJson(evidence));
+
+        private void CampaignChanged(CampaignSnapshot snapshot)
+        {
+            bool changed = !_published.IsValid || _published.RunId != snapshot.RunId
+                || _published.State != snapshot.State || _published.Epoch != snapshot.Epoch
+                || _published.OperationId != snapshot.OperationId || _published.Target.Id != snapshot.Target.Id
+                || _published.Message != snapshot.Message || _published.CanRestart != snapshot.CanRestart;
+            _published = snapshot;
+            if (changed && snapshot.IsValid) Emit("campaign_snapshot", "SnapshotChanged");
+        }
+
+        private void BeginRetry()
+        {
+            if (!CampaignQaCommandLine.Current.IsValid || !_runner || !_runner.IsRunning || !_campaign
+                || !_published.IsValid || _published.State != CampaignState.Unavailable || !_published.CanRestart
+                || !_gateway.LocalAvatar || !_gateway.LocalAvatar.CampaignReady || _control.RetryActive)
+                throw new InvalidOperationException("retry requiere campaña QA lista en Unavailable");
+            var life = _gateway.LocalAvatar.GetComponent<NetLife>();
+            _retryInput = FindAnyObjectByType<PlayerInputReader>();
+            if (!life || !_retryInput) throw new InvalidOperationException("retry sin vida/entrada local");
+            _previousInput = _retryInput.ScriptedInput;
+            _control.BeginRetry(life.RestartHold);
+            _lastRetryHeld = null;
+            // Mismo puerto QA que EquivalenceRunner. El mapper de producción conserva generación,
+            // época y CampaignReady; NetLife del host cuenta R y decide el reinicio común.
+            _retryInput.ScriptedInput = this;
+            Emit("retry_armed", "PlayerInputReader.ScriptedInput;RestartHold=" + life.RestartHold);
+        }
+
+        public PlayerInputFrame Sample(in SimulationStep step)
+        {
+            bool held = _control.RetryHeld(step);
+            if (_lastRetryHeld != held)
+            {
+                _lastRetryHeld = held;
+                Emit("retry_input", held ? "held" : "released");
+            }
+            return new PlayerInputFrame(Vector2.zero, _gateway && _gateway.LocalAvatar
+                ? _gateway.LocalAvatar.transform.eulerAngles.y : 0, 0, false, false, 0, retryHeld: held);
+        }
+        private void EndRetry(bool transitioning = false)
+        {
+            _control.EndRetry();
+            // El guion T1 antiguo no debe volver a muestrear un mundo que ya se está retirando.
+            if (_retryInput && ReferenceEquals(_retryInput.ScriptedInput, this))
+                _retryInput.ScriptedInput = transitioning ? null : _previousInput;
+            _retryInput = null; _previousInput = null;
+        }
 
         private void Mutate()
         {
@@ -366,6 +464,8 @@ namespace Fracture.QA
         private void OnApplicationQuit() { if (ExpectedQuit) Emit("quit_actual", ""); }
         private void OnDestroy()
         {
+            EndRetry();
+            if (_campaign) _campaign.SnapshotChanged -= CampaignChanged;
             if (_gateway) _gateway.SessionStateChanged -= SessionChanged;
             if (_runner && _callbacks != null) _runner.RemoveCallbacks(_callbacks);
             if (_instance == this) _instance = null;

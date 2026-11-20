@@ -12,6 +12,15 @@ $null=New-Item -ItemType Directory -Path $root
 # ScriptBlock permite ejecutar en equipos con políticas de scripts restringidas sin cambiarlas.
 $source=[IO.File]::ReadAllText((Join-Path $toolsDir 'Run-CampaignQ456.ps1'))
 $runner=[scriptblock]::Create($source)
+# Selección pura: All conserva los ocho casos históricos hasta recibir una variante explícita.
+Require (@(Select-Q456Cases 'All' $false).Count -eq 8 -and
+    'Q1' -cnotin @(Select-Q456Cases 'All' $false)) 'All incluyó Q1 sin variante'
+Require (@(Select-Q456Cases 'All' $true).Count -eq 9 -and
+    'Q1' -cin @(Select-Q456Cases 'All' $true)) 'All omitió Q1 con variante'
+Require ((@(Select-Q456Cases 'Q1' $true) -join ',') -ceq 'Q1') 'Selección Q1 incorrecta'
+$rejected=$false
+try { $null=Select-Q456Cases 'Q1' $false } catch { $rejected=$true }
+Require $rejected 'Q1 aceptó ausencia de variante'
 function Campaign($Role,$Event,$Level,$Phase,$Count) {
     [pscustomobject]@{ eventName=$Event; role=$Role; room='q456-synthetic'; runner="runner-$Role";
         player=$(if ($Role -eq 'Host') { 1 } else { 2 }); players=$(if ($Count -eq 2) { '1,2' } else { '1' });
@@ -31,6 +40,19 @@ function Control($Event,$Level='N2',$Phase='Playing',$Count=2) {
 function Menu($Entry) {
     $Entry.menu=$true; $Entry.runners=0; $Entry.avatars=0; $Entry.avatarObjects=0; $Entry.missions=0; $Entry.worlds=0
     $Entry.level=''; $Entry.phase=''; $Entry.ready=$false; $Entry.checkpoints=@(); $Entry.bodies=@()
+    if ($Entry.PSObject.Properties['campaigns']) { $Entry.campaigns=0 }
+}
+function Q1-Control($Role,$Event,$Phase,$Seconds,$Tick) {
+    $e=Control $Event 'N1' $Phase
+    $props=@{run='6adab941e2614e59879f24a691013ad9'; room='q456-synthetic'; runner="runner-$Role";
+        player=$(if ($Role -eq 'Host') {1} else {2}); players='1,2'; epoch=2; operation=1;
+        target='N2'; message='N2 aun no disponible en esta version';
+        presentation='N1 completado — N2 aun no disponible en esta version — R: repetir N1 — F10: menú';
+        canRestart=$true; countdownSeconds=5; deltaTime=.01; n2Available=$false; progress='1|fracture|N1'; tick=$Tick; campaigns=1}
+    foreach ($key in $props.Keys) { $e | Add-Member -NotePropertyName $key -NotePropertyValue $props[$key] -Force }
+    $e.utcTicks=[long]($Seconds*1e7); $e.scene='N1_Experimento'
+    $e.completed=($Phase -eq 'Unavailable'); $e.first=$e.completed; $e.second=$e.completed
+    $e
 }
 function Fixture($Name) {
     $script:clock=1000
@@ -51,7 +73,47 @@ function Fixture($Name) {
         $f.peers["seed-$role"]=[pscustomobject]@{campaign=$entries; qa=@($cap,(Control 'sample'))}
     }
     $h=$f.peers['seed-Host']; $c=$f.peers['seed-Client']
-    if ($Name -like 'Q5a*') {
+    if ($Name -eq 'Q1') {
+        foreach ($role in @('Host','Client')) {
+            $peer=$f.peers["seed-$role"]
+            $initial=Campaign $role 'state' 'N1' 'Playing' 2; $initial.scene='N1_Experimento'
+            $save=Campaign $role 'save' 'N1' 'Playing' 2; $save.highest='N1'; $save.readback='1|fracture|N1'; $save.scene='N1_Experimento'
+            $unavailable=Campaign $role 'state' 'N1' 'Unavailable' 2
+            $unavailable.scene='N1_Experimento'
+            $load=Campaign $role 'load' 'N1' 'Loading' 2; $load.target='N1'; $load.operation=2; $load.scene='N1_Experimento'
+            $arrival=Campaign $role 'state' 'N1' 'Playing' 2; $arrival.epoch=3; $arrival.operation=2; $arrival.scene='N1_Experimento'
+            $peer.campaign=@($initial,$save,$unavailable)
+            if ($role -eq 'Host') { $peer.campaign+=,$load }
+            $peer.campaign+=,$arrival
+            $cap=Q1-Control $role 'capabilities' 'Playing' 0 1; $cap.detail='q456-v2'
+            $q1=Q1-Control $role 'q1_capabilities' 'Playing' .1 2
+            $q1.detail='q1-v2;snapshot-event;retry-scripted-input;scenes=Assets/00_Scenes/Campana/N1_Experimento.unity'
+            $pub=Q1-Control $role 'campaign_snapshot' 'Unavailable' 1 100; $pub.detail='SnapshotChanged'
+            $begin=Q1-Control $role 'sample' 'Unavailable' 2 200; $begin.id=1
+            $end=Q1-Control $role 'sample' 'Unavailable' 8 800; $end.id=2
+            $peer.qa=@($cap,$q1,$pub,$begin,$end)
+            if ($role -eq 'Client') {
+                $cmd=Q1-Control $role 'command' 'Unavailable' 9 900; $cmd.command='retry'; $cmd.id=3
+                $arm=Q1-Control $role 'retry_armed' 'Unavailable' 9.01 901; $arm.command='retry'; $arm.id=3
+                $arm.detail='PlayerInputReader.ScriptedInput;RestartHold=4'
+                $release=Q1-Control $role 'retry_input' 'Unavailable' 9.1 910; $release.command='retry'; $release.id=3; $release.detail='released'
+                $hold=Q1-Control $role 'retry_input' 'Unavailable' 9.6 960; $hold.command='retry'; $hold.id=3; $hold.detail='held'
+                $peer.qa+=@($cmd,$arm,$release,$hold)
+            }
+            $start=Q1-Control $role 'scene_start' 'Loading' 14 1400
+            $done=Q1-Control $role 'scene_done' 'Loading' 14.5 1450
+            $after=Q1-Control $role 'sample' 'Playing' 15 1500; $after.epoch=3; $after.operation=2
+            $after.id=$(if ($role -eq 'Host') {3} else {4})
+            $cmd=Q1-Control $role 'command' 'Playing' 16 1600; $cmd.command='menu'; $cmd.id=$after.id+1
+            $closing=Q1-Control $role 'session' 'Playing' 16.1 1610; $closing.detail='Closing;reason=None'
+            $inactive=Q1-Control $role 'session' 'Playing' 16.2 1620; $inactive.detail='Inactive;reason=None'
+            $closed=Q1-Control $role 'command_done' '' 17 0; Menu $closed; $closed.gateways=0
+            $closed.command='menu'; $closed.id=$cmd.id
+            $final=Q1-Control $role 'sample' '' 18 0; Menu $final; $final.gateways=0
+            $final.id=$cmd.id+1
+            $peer.qa+=@($start,$done,$after,$cmd,$closing,$inactive,$closed,$final)
+        }
+    } elseif ($Name -like 'Q5a*') {
         $phase=if ($Name -eq 'Q5a-Loading') {'Loading'} else {'VictoryCountdown'}
         $c.qa=@($c.qa[0])
         if ($phase -eq 'Loading') { $c.qa+=,(Control 'scene_start' 'N1' $phase) }
@@ -119,6 +181,45 @@ function Fixture($Name) {
     return $f
 }
 $tests=@(
+    @{name='q1-missing-n2';case='Q1';ok=$true},
+    @{name='q1-no-snapshot-publication';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[2].eventName='census'}},
+    @{name='q1-missing-client-publication';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[2].eventName='census'}},
+    @{name='q1-wrong-target';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[2].target='N3'}},
+    @{name='q1-missing-reason';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[2].message=''}},
+    @{name='q1-missing-presentation';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[2].presentation=''}},
+    @{name='q1-snapshot-from-other-run';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[2].run=[guid]::NewGuid().ToString()}},
+    @{name='q1-no-completed-mission';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[4].completed=$false}},
+    @{name='q1-publication-precedes-mission-replication';case='Q1';ok=$true;change={param($f)
+        $f.peers['seed-Client'].qa[2].completed=$false; $f.peers['seed-Client'].qa[2].ready=$false}},
+    @{name='q1-n2-included';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[1].n2Available=$true}},
+    @{name='q1-old-hooks';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[1].detail='q1-v1;scenes='}},
+    @{name='q1-short-wall-wait';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[4].utcTicks=6e7}},
+    @{name='q1-stopped-simulation';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[4].tick=201}},
+    @{name='q1-loads-n2';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].campaign[3].target='N2'}},
+    @{name='q1-client-dispatches-load';case='Q1';ok=$false;change={param($f)
+        $e=Campaign 'Client' 'load' 'N1' 'Loading' 2; $e.target='N1'; $f.peers['seed-Client'].campaign+=,$e}},
+    @{name='q1-saves-n2';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].campaign[1].highest='N2'}},
+    @{name='q1-playerprefs-n2';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[4].progress='1|fracture|N2'}},
+    @{name='q1-scene-load-during-wait';case='Q1';ok=$false;change={param($f)
+        $e=Q1-Control 'Host' 'scene_start' 'Unavailable' 3 300; $f.peers['seed-Host'].qa+=,$e}},
+    @{name='q1-no-r-command';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[5].command='sample'}},
+    @{name='q1-r-bypasses-input';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[6].detail='RequestRestart'}},
+    @{name='q1-r-no-release';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[7].detail='held'}},
+    @{name='q1-r-no-press';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[8].detail='released'}},
+    @{name='q1-unchanged-epoch';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[7].epoch=2}},
+    @{name='q1-arrival-not-confirmed-by-campaign';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].campaign[-1].epoch=2}},
+    @{name='q1-different-peer-epoch';case='Q1';ok=$false;change={param($f)
+        $f.peers['seed-Client'].qa[11].epoch=4; $f.peers['seed-Client'].campaign[-1].epoch=4}},
+    @{name='q1-changed-runner';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[7].runner='new-runner'}},
+    @{name='q1-changed-playerref';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[11].player=3}},
+    @{name='q1-changed-room';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[7].room='new-room'}},
+    @{name='q1-changed-run';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[11].run=[guid]::NewGuid().ToString()}},
+    @{name='q1-mission-not-reset';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[11].first=$true}},
+    @{name='q1-duplicate-load';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].campaign+=,$f.peers['seed-Host'].campaign[3]}},
+    @{name='q1-menu-no-ack';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[-2].eventName='census'}},
+    @{name='q1-menu-no-inactive';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[-3].detail='Closing;reason=None'}},
+    @{name='q1-menu-residual-gateway';case='Q1';ok=$false;change={param($f) $f.peers['seed-Host'].qa[-1].gateways=1}},
+    @{name='q1-menu-residual-campaign';case='Q1';ok=$false;change={param($f) $f.peers['seed-Client'].qa[-1].campaigns=1}},
     @{name='countdown';case='Q5a-Countdown';ok=$true},
     @{name='loading';case='Q5a-Loading';ok=$true},
     @{name='host-leave';case='Q5b';ok=$true},

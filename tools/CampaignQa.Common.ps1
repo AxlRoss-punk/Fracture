@@ -1,5 +1,14 @@
 ﻿# Funciones compartidas por los runners QA de campaña. Sin efectos al cargar.
 function Require([bool]$Condition,[string]$Message) { if (!$Condition) { throw $Message } }
+function Select-Q456Cases([string]$Case,[bool]$HasNoN2Build) {
+    if ($Case -eq 'All') {
+        'Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b'
+        if ($HasNoN2Build) { 'Q1' }
+    } else {
+        Require ($Case -ne 'Q1' -or $HasNoN2Build) 'Q1 requiere NoN2Build'
+        $Case
+    }
+}
 function Read-Log([string]$Path) {
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
     $value=Get-Content -LiteralPath $Path -Encoding UTF8 -Raw
