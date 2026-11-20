@@ -119,7 +119,7 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v2' }).Count -eq 1 } "capabilities $Role (requiere build con ganchos Q456 v2)" -Seconds 30
     if ($script:pass.name -eq 'Q1') {
         Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'q1_capabilities' -and
-            $_.detail -clike 'q1-v1;scenes=*' -and $_.n2Available -ceq $false }).Count -eq 1 } "Q1 $Role requiere ganchos nuevos y N2 ausente en SceneUtility" -Seconds 30
+            $_.detail -clike 'q1-v2;snapshot-event;retry-scripted-input;scenes=*' -and $_.n2Available -ceq $false }).Count -eq 1 } "Q1 $Role requiere ganchos nuevos y N2 ausente en SceneUtility" -Seconds 30
     }
     return $process
 }
@@ -166,6 +166,31 @@ function Run-Case($Pass) {
                 Send-Control 'Client' 'join'
                 Wait-Step { $e=Latest $c; $null -ne $e -and $e.id -eq $script:ids.Client -and (Clean-Menu $e) } 'cliente rechazado en menú limpio'
                 Wait-Step { Has-Ready $h 'N2' $true } 'host sigue solo en N2'
+            }
+        } elseif ($Pass.name -eq 'Q1') {
+            Wait-Step { (Q1-Unavailable (Latest $h)) -and (Q1-Unavailable (Latest $c)) } 'pareja N1: N2 no disponible publicado'
+            Sample 'Host' $h; Sample 'Client' $c
+            $beforeH=Latest $h 'sample'; $beforeC=Latest $c 'sample'
+            # Dos relojes: no basta con dormir si la simulación se ha detenido.
+            $waitSeconds=[Math]::Ceiling([Math]::Max($beforeH.countdownSeconds,$beforeC.countdownSeconds))+2
+            Observe-Stable { (Q1-Unavailable (Latest $h)) -and (Q1-Unavailable (Latest $c)) } -Seconds $waitSeconds
+            Sample 'Host' $h; Sample 'Client' $c
+            $afterH=Latest $h 'sample'; $afterC=Latest $c 'sample'
+            Require (($afterH.tick-$beforeH.tick)*$afterH.deltaTime -gt $beforeH.countdownSeconds -and
+                ($afterC.tick-$beforeC.tick)*$afterC.deltaTime -gt $beforeC.countdownSeconds) 'Q1 espera no superó aviso en ticks'
+            # El cliente solicita mediante la entrada normal. El host conserva autoridad sobre R/carga.
+            Send-Control 'Client' 'retry'
+            Wait-Step { $a=Latest $h; $b=Latest $c
+                (Paired-Ready $h $c 'N1') -and $a.ready -and $b.ready -and
+                $a.epoch -gt $beforeH.epoch -and $b.epoch -eq $a.epoch } 'R del cliente repite N1 con época nueva'
+            Sample 'Host' $h; Sample 'Client' $c
+            foreach ($role in @('Client','Host')) {
+                $log=if ($role -eq 'Host') { $h } else { $c }
+                Send-Control $role 'menu'
+                $expected=$script:ids[$role]
+                Wait-Step { $done=Latest $log 'command_done'; $done.id -eq $expected -and
+                    $done.command -eq 'menu' -and (Clean-Menu (Latest $log)) } "Q1 $role menu cerrado"
+                Sample $role $log
             }
         } elseif ($quitAt) {
             Wait-Step { $clientProcess.HasExited } "cliente sale en $quitAt" -Watching @($script:processes[0])
@@ -321,11 +346,102 @@ function Compare-Poses($Initial,$Restored,[double]$Tolerance=.25) {
         Require ($distance -le $Tolerance) "Caja $($body.catalog) no regresó a la pose inicial ($distance m)"
     }
 }
+function Q1-PublishedUnavailable($Entry) {
+    return $null -ne $Entry -and $Entry.phase -ceq 'Unavailable' -and $Entry.level -ceq 'N1' -and
+        $Entry.target -ceq 'N2' -and $Entry.message -ceq 'N2 aun no disponible en esta version' -and
+        $Entry.canRestart -ceq $true -and $Entry.n2Available -ceq $false -and $Entry.scene -ceq 'N1_Experimento'
+}
+function Q1-Unavailable($Entry) {
+    return (Q1-PublishedUnavailable $Entry) -and $Entry.completed -ceq $true -and
+        $Entry.ready -ceq $true -and $Entry.avatars -eq 2 -and $Entry.avatarObjects -eq 2 -and
+        $Entry.runners -eq 1 -and $Entry.gateways -eq 1 -and $Entry.missions -eq 1 -and $Entry.campaigns -eq 1 -and $Entry.worlds -eq 1 -and
+        !$Entry.loadingActive
+}
+function Validate-Q1($HostEvidence,$ClientEvidence) {
+    $pairs=@()
+    $clientRetry=@($ClientEvidence.qa | Where-Object { $_.eventName -ceq 'command' -and $_.command -ceq 'retry' })
+    Require ($clientRetry.Count -eq 1 -and $clientRetry[0].id -gt 0) 'Q1 sin orden retry única del cliente'
+    $retryTime=[long]$clientRetry[0].utcTicks
+    foreach ($peer in @($HostEvidence,$ClientEvidence)) {
+        $qa=$peer.qa; $campaign=$peer.campaign
+        Require (@($qa | Where-Object { $_.eventName -ceq 'q1_capabilities' -and
+            $_.detail -clike 'q1-v2;snapshot-event;retry-scripted-input;scenes=*' -and $_.n2Available -ceq $false }).Count -eq 1) 'Q1 build sin observación/entrada nueva o con N2 incluido'
+        Require (@($qa | Where-Object { $_.n2Available -cne $false }).Count -eq 0) 'Q1 N2 incluido o disponibilidad sin observar'
+        Require (@($qa | Where-Object { $null -eq $_.campaigns -or $_.campaigns -gt 1 }).Count -eq 0) 'Q1 censo de campaña ausente o duplicado'
+        Require (@($campaign | Where-Object { $_.eventName -ceq 'failure' -or $_.level -ceq 'N2' -or
+            ($_.eventName -ceq 'load' -and $_.target -cne 'N1') -or
+            ($_.eventName -ceq 'save' -and ($_.highest -cne 'N1' -or !$_.saved -or !$_.ready -or $_.readback -cnotmatch '^1\|[^|]+\|N1$')) }).Count -eq 0) 'Q1 cargó/acreditó otro nivel o falló campaña'
+        Require (@($qa | Where-Object { $_.level -ceq 'N2' -or $_.scene -ceq 'N2_CampoMagnetico' -or
+            ($_.progress -and $_.progress -cnotmatch '^1\|[^|]+\|N1$') }).Count -eq 0) 'Q1 escena o PlayerPrefs acreditó N2/dato inesperado'
+        $published=@($qa | Where-Object { $_.eventName -ceq 'campaign_snapshot' -and $_.detail -ceq 'SnapshotChanged' -and
+            (Q1-PublishedUnavailable $_) -and [long]$_.utcTicks -lt $retryTime })
+        Require ($published.Count -eq 1 -and $published[0].presentation -clike '*N1 completado*N2 aun no disponible en esta version*R: repetir N1*F10: menú*') 'Q1 falta publicación real de N2 no disponible con victoria/R/menú'
+        $wait=@($qa | Where-Object { $_.eventName -ceq 'sample' -and $_.qaIndex -gt $published[0].qaIndex -and
+            [long]$_.utcTicks -lt $retryTime -and (Q1-Unavailable $_) })
+        Require ($wait.Count -eq 2) 'Q1 sin muestras de inicio/fin de espera'
+        $begin=$wait[0]; $end=$wait[1]
+        Check-Identity $published[0] $begin
+        Check-Identity $begin $end
+        Require ($published[0].epoch -eq $begin.epoch -and $published[0].operation -eq $begin.operation -and
+            $begin.epoch -eq $end.epoch -and $begin.operation -eq $end.operation -and
+            $begin.countdownSeconds -ge 0 -and $begin.countdownSeconds -eq $end.countdownSeconds -and
+            $begin.deltaTime -gt 0 -and $begin.deltaTime -eq $end.deltaTime -and
+            ([long]$end.utcTicks-[long]$begin.utcTicks)/1e7 -gt $begin.countdownSeconds -and
+            ($end.tick-$begin.tick)*$end.deltaTime -gt $begin.countdownSeconds) 'Q1 espera insuficiente o simulación detenida'
+        Require ($begin.progress -cmatch '^1\|[^|]+\|N1$' -and $begin.progress -ceq $end.progress) 'Q1 progreso cambió durante espera o falta guardado inicial'
+        $waiting=@($qa | Where-Object { $_.qaIndex -ge $begin.qaIndex -and [long]$_.utcTicks -lt $retryTime })
+        Require (@($waiting | Where-Object { !(Q1-Unavailable $_) -or $_.epoch -ne $begin.epoch -or
+            $_.operation -ne $begin.operation -or $_.progress -cne $begin.progress -or $_.runner -cne $begin.runner -or
+            $_.eventName -in @('scene_start','scene_done','shutdown','disconnected','left') }).Count -eq 0) 'Q1 cargó/perdió estado mientras esperaba'
+        Require (@($campaign | Where-Object { $_.eventName -ceq 'state' -and $_.phase -ceq 'VictoryCountdown' }).Count -eq 0) 'Q1 inició aviso hacia destino ausente'
+        $menu=@($qa | Where-Object { $_.eventName -ceq 'command' -and $_.command -ceq 'menu' })
+        Require ($menu.Count -eq 1 -and [long]$menu[0].utcTicks -gt $retryTime) 'Q1 sin cierre menu único tras R'
+        $after=@($qa | Where-Object { $_.eventName -ceq 'sample' -and [long]$_.utcTicks -gt $retryTime -and
+            $_.qaIndex -lt $menu[0].qaIndex -and $_.phase -ceq 'Playing' -and $_.level -ceq 'N1' })
+        Require ($after.Count -eq 1) 'Q1 falta llegada N1 tras R'
+        $arrival=$after[0]
+        Check-Identity $end $arrival
+        $confirmed=Ready-State $peer 'N1' 2
+        Check-Identity $arrival $confirmed
+        Require ($arrival.epoch -gt $end.epoch -and $arrival.operation -gt $end.operation -and $arrival.ready -and
+            $arrival.epoch -eq $confirmed.epoch -and $arrival.operation -eq $confirmed.operation -and
+            $arrival.avatars -eq 2 -and $arrival.avatarObjects -eq 2 -and $arrival.runners -eq 1 -and $arrival.gateways -eq 1 -and
+            $arrival.worlds -eq 1 -and $arrival.missions -eq 1 -and $arrival.campaigns -eq 1 -and $arrival.scene -ceq 'N1_Experimento' -and
+            !$arrival.first -and !$arrival.second -and !$arrival.completed -and $arrival.progress -ceq $end.progress) 'Q1 R sin época/operación nueva, misión limpia o pareja'
+        $done=@($qa | Where-Object { $_.eventName -ceq 'command_done' -and $_.command -ceq 'menu' -and
+            $_.id -eq $menu[0].id -and $_.qaIndex -gt $menu[0].qaIndex -and $_.campaigns -eq 0 -and (Clean-Menu $_) })
+        Require ($done.Count -eq 1 -and (Clean-Menu $peer.final) -and $peer.final.qaIndex -gt $done[0].qaIndex -and
+            $peer.final.gateways -eq 0 -and $peer.final.campaigns -eq 0 -and $peer.final.progress -ceq $end.progress) 'Q1 menu sin cierre completado o con residuos/progreso cambiado'
+        foreach ($state in @('Closing','Inactive')) {
+            Require (@($qa | Where-Object { $_.eventName -ceq 'session' -and $_.detail -clike "$state;*" -and
+                $_.qaIndex -gt $menu[0].qaIndex -and $_.qaIndex -lt $done[0].qaIndex }).Count -eq 1) "Q1 falta $state entre menu y command_done"
+        }
+        Require (@($qa | Where-Object eventName -ceq 'command' | Group-Object id | Where-Object Count -gt 1).Count -eq 0) 'Q1 orden duplicada'
+        $pairs+=,[pscustomobject]@{before=$begin;after=$arrival;published=$published[0]}
+    }
+    Match-Peers $pairs[0].before $pairs[1].before
+    Match-Peers $pairs[0].after $pairs[1].after
+    $client=$ClientEvidence.qa
+    $armed=@($client | Where-Object { $_.eventName -ceq 'retry_armed' -and $_.id -eq $clientRetry[0].id -and
+        $_.detail -clike 'PlayerInputReader.ScriptedInput;RestartHold=*' -and $_.qaIndex -gt $clientRetry[0].qaIndex })
+    $inputs=@($client | Where-Object { $_.eventName -ceq 'retry_input' -and $_.id -eq $clientRetry[0].id })
+    Require ($armed.Count -eq 1 -and $inputs.Count -ge 2 -and $inputs[0].detail -ceq 'released' -and
+        $inputs[1].detail -ceq 'held' -and $inputs[0].qaIndex -gt $armed[0].qaIndex -and
+        $inputs[1].qaIndex -gt $inputs[0].qaIndex -and $inputs[1].phase -ceq 'Unavailable') 'Q1 R no recorrió liberación/pulsación por entrada QA'
+    $loads=@($HostEvidence.campaign | Where-Object eventName -ceq 'load')
+    Require ($loads.Count -eq 1 -and $loads[0].target -ceq 'N1' -and
+        $loads[0].epoch -eq $pairs[0].before.epoch -and $loads[0].operation -eq $pairs[0].after.operation -and
+        @( $ClientEvidence.campaign | Where-Object eventName -ceq 'load').Count -eq 0) 'Q1 recarga N1 ausente/duplicada o física/carga del cliente'
+    Check-Identity $pairs[0].before $loads[0]
+    foreach ($peer in @($HostEvidence,$ClientEvidence)) {
+        $starts=@($peer.qa | Where-Object { $_.eventName -ceq 'scene_start' -and
+            [long]$_.utcTicks -ge [long]$pairs[0].published.utcTicks })
+        Require ($starts.Count -eq 1 -and [long]$starts[0].utcTicks -gt [long]$inputs[1].utcTicks) 'Q1 recargó antes de R o más de una vez'
+    }
+}
 function Validate-Case($Pass) {
     Require ($Pass.name -cin $knownCases -and $Pass.cycles -ge 1 -and $Pass.cycles -le 100) 'Caso/ciclos inválidos en manifiesto'
     Require (!$Pass.failure) "Lanzamiento: $($Pass.failure)"
-    # Q1 no puede aprobarse por omisión mientras se define su evidencia específica.
-    Require ($Pass.name -ne 'Q1') 'Q1 pendiente: confirmar publicación de destino ausente y ruta pública R'
     Require ($Pass.hostKey -cne $Pass.clientKey) 'Claves QA compartidas'
     foreach ($key in @($Pass.hostKey,$Pass.clientKey)) {
         Require ($key.Length -le 160 -and $key -cmatch '^fracture\.qa\.campaign\.[A-Za-z0-9._-]+$') 'Clave fuera del espacio QA'
@@ -340,6 +456,7 @@ function Validate-Case($Pass) {
         Require (@($h.campaign | Where-Object eventName -eq 'failure').Count -eq 0) 'Host informó fallo de campaña'
     }
     switch -Wildcard ($Pass.name) {
+        'Q1' { Validate-Q1 $h $c }
         'Q5a-*' {
             $phase=if ($Pass.name -eq 'Q5a-Loading') { 'Loading' } else { 'VictoryCountdown' }
             $requested=@($c.qa | Where-Object eventName -eq 'quit_requested'); $actual=@($c.qa | Where-Object eventName -eq 'quit_actual')
@@ -502,7 +619,7 @@ $results=@(foreach ($pass in $manifest.passes) {
 })
 $ok=@($results | Where-Object result -ne 'PASA').Count -eq 0
 [ordered]@{ result=$(if ($ok) { 'PASA' } else { 'FALLA' }); cases=$results;
-    notAutomated=@('Q1: requiere variante de build sin N2 compatible en ambos procesos',
+    notAutomated=@(if ('Q1' -cnotin @($manifest.passes.name)) { 'Q1: omitido; requiere NoN2Build compatible en ambos procesos' }
         'Q3: requiere entrada R y petición válida coordinadas con tick de vencimiento, no reloj de pared') } |
     ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'q456-result.json') -Encoding UTF8
 $results | Format-Table -AutoSize
