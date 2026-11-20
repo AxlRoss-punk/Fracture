@@ -21,3 +21,4 @@ Criterio para revertir: si las revisiones con `medium` o con lectura acotada omi
 Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 
 | N automatización Q2 | código QA | antes (AGENTS anterior) | xhigh | 162 341 | Compila; EditMode 1588/1588 en Unity |
+| P revisión de correcciones Q2 (red, 25 líneas) | revisión pequeña de riesgo | después | high | 54 238 | APROBADO, sin hallazgos bloqueantes; riesgo residual anotado |
