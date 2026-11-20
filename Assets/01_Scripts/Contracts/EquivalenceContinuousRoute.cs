@@ -99,12 +99,14 @@ namespace Fracture.QA
         public static float Horizontal(Vector3 delta) => new Vector2(delta.x, delta.z).magnitude;
 
         /// <summary>Identidad de sesión, no etiqueta C1..C5 del catálogo. Una caja delante,
-        /// geometría o un rayo sin resultado nunca autorizan el flanco de C3.</summary>
-        public static bool C3AimReady(EntityId expected, EntityId hit, bool visible, bool settled)
-            => expected.IsValid && hit == expected && visible && settled;
+        /// geometría o un rayo sin resultado nunca autorizan el flanco de C3 en autoridad.
+        /// El cliente no tiene identidad física fiable en sus proxies: solo espera a S2;
+        /// la selección y aceptación de la habilidad siguen resolviéndose en el host.</summary>
+        public static bool C3AimReady(EntityId expected, EntityId hit, bool visible, bool settled, bool authority = true)
+            => !authority || (expected.IsValid && hit == expected && visible && settled);
 
-        public static bool C3NeedsApproach(EntityId expected, EntityId hit, bool visible)
-            => expected.IsValid && (!visible || hit != expected);
+        public static bool C3NeedsApproach(EntityId expected, EntityId hit, bool visible, bool authority = true)
+            => authority && expected.IsValid && (!visible || hit != expected);
 
         /// <summary>Ventana QA del empuje de C3: S2 fuera del corredor de la caja y del
         /// ensanche inmediato. Solo pose observada; no presupone una fase por el reloj.
