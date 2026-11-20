@@ -31,3 +31,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | T automatización Q4/Q5/Q6 (encargo nuevo) | código QA | después | high | 206 352 | Grande: runner de 433 líneas, protocolo de control y 44 pruebas sintéticas; compila y EditMode 1683/1683 |
 | U revisión del diff de Claude + rediseño Q4a/Q5a (encargo nuevo) | código QA | después | high | 104 057 | 3 hallazgos media válidos en el diff de Claude; 69 sintéticas |
 | V revisión de 61fc23b (Process.Kill) | revisión pequeña | después | medium | 31 308 | Sin hallazgos bloqueantes |
+| W Q1 destino ausente (parcial; «Lee SOLO» demasiado estrecho) | código QA | después | high | 78 279 | Se detuvo por faltar archivos de producción en el encargo: hay que nombrar también los de solo lectura |
