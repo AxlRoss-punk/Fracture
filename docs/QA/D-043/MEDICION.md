@@ -29,3 +29,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | R regresión del cliente T1/C3 (encargo nuevo y acotado) | código QA | después | high | 69 812 | Corrección dirigida; frente a 166k al retomar |
 | S postura temática visual por nivel | postura de diseño | después | medium | 29 034 | Postura crítica útil (acento ≠ señal de habilidad, decoración sin reglas falsas); barata |
 | T automatización Q4/Q5/Q6 (encargo nuevo) | código QA | después | high | 206 352 | Grande: runner de 433 líneas, protocolo de control y 44 pruebas sintéticas; compila y EditMode 1683/1683 |
+| U revisión del diff de Claude + rediseño Q4a/Q5a (encargo nuevo) | código QA | después | high | 104 057 | 3 hallazgos media válidos en el diff de Claude; 69 sintéticas |

@@ -160,7 +160,11 @@ function Run-Case($Pass) {
         } elseif ($quitAt) {
             Wait-Step { $clientProcess.HasExited } "cliente sale en $quitAt" -Watching @($script:processes[0])
             $null=$clientProcess.WaitForExit(10000)
-            Require ($clientProcess.ExitCode -eq 0) 'El cliente no terminó con la salida QA esperada'
+            # Loading termina el proceso con Process.Kill (código distinto de 0): solo se acepta si el propio
+            # cliente registró quit_actual en su scene_start.
+            $killed=$quitAt -eq 'Loading' -and @(Control-Events (Join-Path $script:dir 'seed-client.log') | Where-Object {
+                $_.eventName -eq 'quit_actual' -and $_.detail -ceq 'qa_process_exit_on_scene_start' }).Count -eq 1
+            Require ($clientProcess.ExitCode -eq 0 -or $killed) 'El cliente no terminó con la salida QA esperada'
             $script:processes=@($script:processes[0])
             Wait-Step { $e=Latest $h; (Has-Ready $h 'N2' $true) -and $e.avatars -eq 1 -and $e.phase -eq 'Playing' } 'host termina solo en N2'
         } elseif ($Pass.name -eq 'Q5b') {

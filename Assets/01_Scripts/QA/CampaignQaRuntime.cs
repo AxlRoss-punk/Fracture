@@ -225,7 +225,8 @@ namespace Fracture.QA
                 // Application.Quit se difiere al final del frame: una carga de 14 ms puede acabar
                 // antes. Solo QA en PC: salida síncrona abrupta para probar pérdida del peer en carga.
                 Emit("quit_actual", "qa_process_exit_on_scene_start");
-                Environment.Exit(0);
+                // Environment.Exit se bloquea en el Player (hilos de Fusion); se termina el proceso.
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
                 return;
             }
             Application.Quit(0);
