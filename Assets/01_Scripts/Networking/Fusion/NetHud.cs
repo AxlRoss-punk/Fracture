@@ -101,7 +101,9 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_presenter == null) return;
             BindCampaign();
-            if (_local != null && _campaignSnapshot.IsValid && _local.CampaignEpoch != _campaignSnapshot.Epoch)
+            // Al cambiar de nivel el avatar anterior queda retirado: sus propiedades de red ya no se leen.
+            if (_local != null && _campaignSnapshot.IsValid && _local.Object != null && _local.Object.IsValid
+                && _local.CampaignEpoch != _campaignSnapshot.Epoch)
             { _local = null; if (_bound) Unbind(); }
             if (_local == null || _local.Object == null || !_local.Object.IsValid)
             {

@@ -373,13 +373,20 @@ namespace Fracture.QA
         private void Stop(bool complete, string reason)
         {
             if (_finished) return;
-            if (_authorityEvents.Count > 0)
-                Emit("relay_incomplete", "", "", _nextAuthoritySequence.ToString(), Vector3.zero, "falta_secuencia_causal");
-            Emit(complete ? "run_end" : "abort", "", "", complete ? "1" : "0", Vector3.zero, reason);
-            _finished = true; Detach();
-            _csv?.Dispose(); _csv = null;
-            SimulationInstrumentation.BootInput = null;
-            Debug.Log("[QA-N1] " + (complete ? "fin" : "SIN EVIDENCIA") + " " + reason);
+            try
+            {
+                if (_authorityEvents.Count > 0)
+                    Emit("relay_incomplete", "", "", _nextAuthoritySequence.ToString(), Vector3.zero, "falta_secuencia_causal");
+                Emit(complete ? "run_end" : "abort", "", "", complete ? "1" : "0", Vector3.zero, reason);
+            }
+            finally
+            {
+                // Aunque un evento final falle, el observador se cierra y no sigue en el nivel siguiente.
+                _finished = true; Detach();
+                _csv?.Dispose(); _csv = null;
+                SimulationInstrumentation.BootInput = null;
+                Debug.Log("[QA-N1] " + (complete ? "fin" : "SIN EVIDENCIA") + " " + reason);
+            }
         }
         private void CampaignChanged(CampaignSnapshot snapshot)
         {

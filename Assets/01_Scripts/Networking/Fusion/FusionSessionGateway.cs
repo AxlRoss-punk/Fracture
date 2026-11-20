@@ -370,11 +370,10 @@ namespace Fracture.Networking.FusionAdapter
                 _sentinelPrefab = binding._sentinelPrefab; _sentinelPosition = binding._sentinelPosition;
                 _missionStatePrefab = binding._missionStatePrefab; _spawnOrigin = binding._spawnOrigin;
                 _layout = binding._layout; _input = binding._input; _sceneBinding = this;
-                var menu = binding.GetComponent<SessionDebugMenu>(); if (menu != null) Destroy(menu);
-                var latency = binding.GetComponent<NetLatencyReport>(); if (latency != null) Destroy(latency);
-                var audio = binding.GetComponent<NetFeedbackAudio>(); if (audio != null) Destroy(audio);
-                Destroy(binding.GetComponent<FusionCampaignAdapter>());
-                Destroy(binding);
+                // La raíz de sesión del destino solo contiene servicios de sesión (adaptador, menú,
+                // diagnósticos y gateway): se retira entera. Destruir componente a componente choca
+                // con los RequireComponent (adaptador → menú → gateway) y deja errores en el log.
+                Destroy(binding.gameObject);
             }
         }
         public void DestroySessionRoot()

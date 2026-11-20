@@ -24,8 +24,9 @@ namespace Fracture.QA
         public NetPlayer Avatar;
         public PlayerInputReader Input;
         public NetworkRunner Runner => Avatar ? Avatar.Runner : null;
-        public string Role => !Avatar ? "Offline" : Runner.IsServer ? "Host" : "Cliente";
-        public bool Authority => !Avatar || Runner.IsServer;
+        // Un avatar ya retirado por la campaña conserva la referencia sin runner: no es autoridad.
+        public string Role => !Avatar ? "Offline" : Runner && Runner.IsServer ? "Host" : "Cliente";
+        public bool Authority => !Avatar || (Runner && Runner.IsServer);
         public bool Completed => Avatar ? (bool)NetMissionState.Current.Completed : Director.Snapshot.IsCompleted;
         public Transform Player => Avatar ? Avatar.transform : Input.transform;
         public ulong LocalId => Avatar ? (ulong)Avatar.Object.InputAuthority.PlayerId : Offline.Life.Snapshot.Player.Value;
