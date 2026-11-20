@@ -160,6 +160,25 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void EveryControllerFlagIsKnownToT1Parser()
+        {
+            // Regresión (builds j y v): cada opción nueva del controlador rompía T1 con
+            // «Argumento QA desconocido» hasta añadirla a mano en EquivalenceArguments.
+            foreach (var field in typeof(CampaignQaCommandLine).GetFields(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+            {
+                if (!field.IsLiteral || !field.Name.EndsWith("Flag")) continue;
+                string flag = (string)field.GetRawConstantValue();
+                if (flag == CampaignQaCommandLine.CampaignFlag || flag == CampaignQaCommandLine.ProgressFlag) continue;
+                bool isSwitch = flag == CampaignQaCommandLine.DeferFlag || flag == CampaignQaCommandLine.SoloFlag;
+                var extra = isSwitch ? new[] { flag } : new[] { flag, "valor" };
+                var args = Join(Join(Args(), extra), new[] { "-fracture-qa-run", "T1", "-fracture-qa-out", "QA_Salida/Q", "-fracture-qa-id", "q" });
+                Assert.That(EquivalenceArguments.TryParse(args, out var plan, out var error), Is.True, flag + ": " + error);
+                Assert.That(plan.Scenario, Is.EqualTo("T1"), flag);
+            }
+        }
+
+        [Test]
         public void ControllerOptionsDoNotBreakT1Plan()
         {
             // Regresión build F5-lote2127j: «Argumento QA desconocido: -fracture-qa-control» impedía T1.
