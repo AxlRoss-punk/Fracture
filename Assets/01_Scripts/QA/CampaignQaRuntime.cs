@@ -48,8 +48,8 @@ namespace Fracture.QA
             public bool canRestart;
             public double countdownSeconds, deltaTime;
             public string q3Role, q3Trial, restartPolicy;
-            public long inputTick, pressTick, deadlineTick, requestTick = -1, decisionTick = -1;
-            public int requester, marginTicks, holdTicks;
+            public long inputTick, pressTick, deadlineTick, releaseTick, requestTick = -1, decisionTick = -1;
+            public int requester, marginTicks, holdTicks, checkpointTicks;
             public float restartHold;
             public BodyPose[] bodies;
             public Checkpoint[] checkpoints;
@@ -83,6 +83,7 @@ namespace Fracture.QA
         private long _q3ArrivalTick, _q3FreshTick;
         private bool _q3Checked, _q3Done;
         private float _q3RestartHold;
+        private int _q3CheckpointTicks;
         private static readonly System.Reflection.FieldInfo FlowField = typeof(FusionCampaignAdapter).GetField("_flow",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private bool Q3 => CampaignQaCommandLine.Current.Q3Role != null;
@@ -386,6 +387,7 @@ namespace Fracture.QA
                 restartPolicy = _campaign && _campaign.Data ? _campaign.Data.RestartDuringCountdown.ToString() : "",
                 deadlineTick = _q3Deadline, pressTick = _q3Plan?.PressTick ?? 0,
                 holdTicks = _q3Plan?.HoldTicks ?? 0,
+                checkpointTicks = _q3CheckpointTicks, releaseTick = _q3Plan?.ReleaseTick ?? 0,
                 inputTick = _q3InputTick, requestTick = _q3Request, decisionTick = _q3Decision,
                 requester = _q3Requester, restartHold = _q3RestartHold,
                 room = _runner && _runner.IsRunning ? _runner.SessionInfo.Name : "",
@@ -497,6 +499,7 @@ namespace Fracture.QA
             if (!life || !_gateway.LocalAvatar.CampaignReady || SafeDeltaTime() <= 0)
                 throw new InvalidOperationException("Q3 sin avatar listo/delta");
             _q3RestartHold = life.RestartHold;
+            _q3CheckpointTicks = CampaignQaTickPlan.DurationTicks(life.CheckpointHold, SafeDeltaTime());
             int offset = qa.Q3Trial == "early" ? -qa.Q3Margin : qa.Q3Trial == "late" ? qa.Q3Margin : 0;
             // El umbral en juego solo dimensiona la observación y la pulsación nueva en destino.
             // Durante el aviso D-028 pide reinicio en el primer flanco, sin esperar este umbral.
@@ -543,12 +546,20 @@ namespace Fracture.QA
                 throw new InvalidOperationException("Q3 R arrastrada causó otra transición antes de soltarla");
             if (_published.Epoch == _q3Epoch + 1)
             {
-                if (_q3ArrivalTick == 0) { _q3ArrivalTick = tick; Emit("q3_arrival", "first-arrival"); }
-                if (!_q3Checked && tick - Math.Max(_q3ArrivalTick, _q3Plan.PressTick)
-                    > _q3Plan.HoldTicks + CampaignQaCommandLine.Current.Q3Margin)
+                if (_q3ArrivalTick == 0)
+                {
+                    _q3ArrivalTick = tick;
+                    _q3Plan.ObserveArrival(tick, _q3CheckpointTicks);
+                    Emit("q3_arrival", "first-arrival");
+                }
+                bool checkedInput = _q3Plan.StartsInDestination
+                    ? _q3InputTick >= _q3Plan.ReleaseTick && _lastRetryHeld == false
+                    : tick - _q3ArrivalTick > _q3Plan.HoldTicks + CampaignQaCommandLine.Current.Q3Margin;
+                if (!_q3Checked && checkedInput)
                 {
                     _q3Checked = true;
-                    Emit("q3_held_checked", "held-through-load-no-second-restart");
+                    Emit(_q3Plan.StartsInDestination ? "q3_postdeadline_checked" : "q3_held_checked",
+                        _q3Plan.StartsInDestination ? "destination-press-released-before-checkpoint" : "held-through-load-no-second-restart");
                     _q3FreshTick = tick + CampaignQaTickPlan.DurationTicks(.5, SafeDeltaTime());
                     Emit("q3_fresh_armed", "release-then-press");
                 }

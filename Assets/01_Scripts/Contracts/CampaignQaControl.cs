@@ -9,6 +9,8 @@ namespace Fracture.Contracts
         public long Deadline { get; private set; }
         public long PressTick { get; private set; }
         public int HoldTicks { get; private set; }
+        public long ReleaseTick { get; private set; }
+        public bool StartsInDestination { get; private set; }
         public CampaignQaTickPlan(long deadline, double restartHold, double delta, int offset)
             : this(deadline, DurationTicks(restartHold, delta), offset) { }
         public CampaignQaTickPlan(long deadline, int holdTicks, int offset)
@@ -19,7 +21,15 @@ namespace Fracture.Contracts
             PressTick = checked(deadline + offset);
             if (PressTick < 1) throw new ArgumentOutOfRangeException("deadline");
         }
-        public bool Held(long tick) { return tick >= PressTick; }
+        // Una R nueva en destino debe soltarse antes de CheckpointHold. La R que ya
+        // estaba pulsada al llegar conserva la observación larga de bloqueo de época.
+        public void ObserveArrival(long arrivalTick, int checkpointTicks)
+        {
+            if (arrivalTick < 1 || checkpointTicks < 2) throw new ArgumentOutOfRangeException("arrivalTick");
+            StartsInDestination = PressTick >= arrivalTick;
+            ReleaseTick = StartsInDestination ? checked(PressTick + Math.Max(1, (checkpointTicks - 1) / 2)) : 0;
+        }
+        public bool Held(long tick) { return tick >= PressTick && (ReleaseTick == 0 || tick < ReleaseTick); }
         public static int DurationTicks(double duration, double delta)
         {
             if (double.IsNaN(duration) || double.IsInfinity(duration) || duration <= 0
