@@ -12,3 +12,12 @@ Fuente: la línea «tokens used» de cada `QA_Salida/Codex/lote2127/log*.txt`. C
 
 Nota: los worktrees de Codex usan su copia de `AGENTS.md`; la lectura por tipo de tarea rige en ellos cuando su rama parte de `2dab91f` o posterior (el encargo N, que parte de `b26c5e4`, aún lleva la regla anterior más la indicación del prompt).
 Criterio para revertir: si las revisiones con `medium` o con lectura acotada omiten hallazgos que después aparecen en Unity o en otra revisión, o si exigen más retrabajo del que ahorran.
+
+**Esfuerzo por tipo de trabajo (2026-11-20, aprobado por el usuario).** El valor por defecto de Codex en este equipo es `gpt-6.1-sol` con esfuerzo `xhigh`: todos los encargos anteriores a D-043 corrieron así. Se elige por encargo con `CODEX_EFFORT`, sin cambiar la configuración global ni el modelo:
+- `medium`: posturas, revisiones pequeñas y registros.
+- `high`: código normal, revisiones medianas y scripts de QA.
+- `xhigh`: red/Fusion, arquitectura y revisiones grandes o de riesgo.
+
+Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
+
+| N automatización Q2 | código QA | antes (AGENTS anterior) | xhigh | 162 341 | Compila; EditMode 1588/1588 en Unity |
