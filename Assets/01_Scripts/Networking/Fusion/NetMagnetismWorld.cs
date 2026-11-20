@@ -115,10 +115,19 @@ namespace Fracture.Networking.FusionAdapter
                 _simulation.Enqueue(new MagneticCommand(player, request.Sequence, target, request.Action, request.Sign));
             }
             _pending.Clear();
-            _simulation.Step((ulong)Runner.Tick.Raw, Runner.DeltaTime);
+            AdvanceSimulation(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime,
+                (double)Runner.Tick.Raw * Runner.DeltaTime));
             foreach (var body in NetMagnetismBody.All)
                 if (body && body.Runner == Runner && body.HasStateAuthority)
                     body.Publish(_simulation.Rules.Polarity(body.MagneticId), LatchedBody == body.MagneticId);
+        }
+        private void AdvanceSimulation(in SimulationStep step)
+        {
+            // Equivale a AdvanceWorld de Offline: efectos/velocidad antes de la captura.
+            // Si otro sistema ya avanzó este tick, StepOnce no vuelve a integrar la gravedad.
+            var physics = NetPhysicsWorld.Instance;
+            if (physics) physics.StepOnce(step.Tick, step.DeltaTime, step.Time);
+            _simulation.Step(step);
         }
         private void Publish(MagnetismState state)
         {

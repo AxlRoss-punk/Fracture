@@ -13,6 +13,7 @@ namespace Fracture.Offline
         [SerializeField] private MagnetismHudView _hud;
         private PlayerInputReader _input;
         private MagnetismSimulation _simulation;
+        private ISimulationClock _clock;
         private int _player;
         private ulong _sequence;
         public bool IsReady => isActiveAndEnabled && _simulation != null;
@@ -31,6 +32,7 @@ namespace Fracture.Offline
                 return;
             }
             _input = input; _player = player;
+            _clock = GetComponent<OfflineSimulationDriver>();
             _simulation = new MagnetismSimulation(config);
             var bodies = config.OfflineBodies;
             for (int i = 0; i < bodies.Length; ++i)
@@ -56,9 +58,11 @@ namespace Fracture.Offline
         }
         public void Step(ulong tick, float delta)
         {
-            if (!IsReady) return;
+            if (!IsReady || _clock == null) return;
             if (!_simulation.IsAvailable) { Shutdown(); return; }
-            _simulation.Step(tick, delta);
+            // El driver ya llamó World.Simulate y aún no incrementó SimulationTime.
+            // No reconstruir el tiempo con tick * delta: Offline acumula sus deltas.
+            _simulation.Step(new SimulationStep(tick, delta, _clock.SimulationTime));
         }
         private void OnResult(MagneticResolution result) { if (_hud) _hud.ShowResult(result.Reason); }
         private void OnState(MagnetismState state) { if (_hud) _hud.SetState(state); }
@@ -73,6 +77,7 @@ namespace Fracture.Offline
                 _input.SetMagnetismAvailable(false);
             }
             _simulation?.Dispose(); _simulation = null;
+            _clock = null;
             if (_hud) _hud.SetAvailable(false);
         }
         private bool _started;

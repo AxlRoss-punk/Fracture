@@ -11,6 +11,8 @@ namespace Fracture.Physics
         [SerializeField] private MagnetismData _data;
         [SerializeField] private MagnetismAnchor _anchor;
         [SerializeField] private MagnetismMechanism _mechanism;
+        [Tooltip("N2-R1: iniciar captura solo con gravedad alterada vigente en la misma pieza.")]
+        [SerializeField] private bool _captureRequiresAlteredGravity;
         [Tooltip("Solo las cajas individuales; las de Fusion se registran al aparecer.")]
         [SerializeField] private MagnetismBody[] _offlineBodies = new MagnetismBody[0];
         [Tooltip("Oclusores y objetivos; no excluir paredes ni cajas.")]
@@ -18,6 +20,7 @@ namespace Fracture.Physics
         public MagnetismData Data => _data;
         public MagnetismAnchor Anchor => _anchor;
         public MagnetismMechanism Mechanism => _mechanism;
+        public bool CaptureRequiresAlteredGravity => _captureRequiresAlteredGravity;
         public MagnetismBody[] OfflineBodies => _offlineBodies != null
             ? (MagnetismBody[])_offlineBodies.Clone() : System.Array.Empty<MagnetismBody>();
         public int RayLayers => _rayLayers.value;
