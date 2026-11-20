@@ -35,9 +35,9 @@ namespace Fracture.QA
         }
         [Serializable] public sealed class Status
         {
-            public int id, tick, players, checkpoint, peerCheckpoint, errors, restarts, runners, avatars, bodies, missions, closing, inactive;
+            public int id, tick, players, checkpoint, peerCheckpoint, errors, restarts, runners, avatars, bodies, missions, sentinels, physicsWorlds, closing, inactive;
             public bool ready, done, a, b, victory, neutral, gravity, free, menu, notice, focused;
-            public string role, scene, action, failure = "", loadVerdict = "";
+            public string role, scene, action, sentinel, failure = "", loadVerdict = "";
             public float x, y, z;
         }
         [Serializable] private sealed class WindowMarker { public long start, end; public double duration; }
@@ -45,9 +45,11 @@ namespace Fracture.QA
         private string _folder, _role;
         private StreamWriter _csv;
         private EquivalenceWorld _world;
+        private ManipulableBody[] _bodies;
         private EquivalenceFusionProbe _probe;
         private N1bNetworkCallbacks _callbacks;
         private NetworkRunner _runner;
+        private NetworkRunner _callbackRunner;
         private FusionSessionGateway _gateway;
         private EquivalenceInputSequence _plan;
         private Command _command = new Command();
@@ -59,11 +61,15 @@ namespace Fracture.QA
         private readonly List<Action> _unsubscribe = new List<Action>();
         private readonly Dictionary<string, Vector3> _beforeShot = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _directions = new Dictionary<string, Vector3>();
+        private readonly Dictionary<ManipulableBody, Vector3> _velocities = new Dictionary<ManipulableBody, Vector3>();
+        private readonly Dictionary<string, (Vector3 Before, Vector3 After, ManipulationCapabilities Kind)> _applications
+            = new Dictionary<string, (Vector3, Vector3, ManipulationCapabilities)>();
         private N1bLoadEvidence _load = new N1bLoadEvidence();
         private double _begin, _windowBegin = double.NaN, _windowDuration, _nextPoll, _nextState;
         private int _cycle = -1, _placedCycle = -1, _loadPhase = -1, _errors, _closing, _inactive;
         private uint _restartCount;
-        private bool _done = true, _disposed, _fallPlaced, _windowEnded;
+        private bool _done = true, _disposed, _fallPlaced, _windowEnded, _loadPresenceValid = true;
+        private NetMissionWorld _missionWorld;
         private string _failure = "", _loadVerdict = "";
         private bool Laboratory => SceneManager.GetActiveScene().name == "Mision_Laboratorio";
         public bool UseInputTick => true;
@@ -106,7 +112,8 @@ namespace Fracture.QA
         private void Update()
         {
             if (_disposed) return;
-            if (_world != null && (!_world.Input || (_runner && !_runner.IsRunning))) Detach();
+            if (_world != null && (!_world.Input || (_role != "Offline"
+                && (!_runner || !_runner.IsRunning || !_world.Avatar || !_world.Avatar.Object || !_world.Avatar.Object.IsValid)))) Detach();
             if (Wall >= _nextPoll)
             {
                 _nextPoll = Wall + .1;
@@ -120,7 +127,7 @@ namespace Fracture.QA
                         var next = JsonUtility.FromJson<Command>(File.ReadAllText(path));
                         if (next != null && next.id > _command.id) Begin(next);
                     }
-                    if (Loading && _world != null && _world.Authority)
+                    if (Loading && _world != null)
                     {
                         string windowPath = Path.Combine(_folder, "window.json");
                         if (File.Exists(windowPath)) ObserveWindow(JsonUtility.FromJson<WindowMarker>(File.ReadAllText(windowPath)));
@@ -129,7 +136,7 @@ namespace Fracture.QA
                 catch (IOException) { /* Un reemplazo atómico concurrente se reintenta, sin fabricar un ack. */ }
                 catch (Exception e) { Fail(e.GetType().Name + ":" + e.Message); }
             }
-            if (!_done && Elapsed > 150 && !Loading) Fail("timeout_orden");
+            if (!_done && Elapsed > 300 && !Loading) Fail("timeout_orden");
             if (!_done && _command.action == "leave" && Elapsed > 1 && FindFirstObjectByType<MainMenuController>()
                 && FindObjectsByType<NetworkRunner>(FindObjectsSortMode.None).Length == 0) Done();
             if (Wall >= _nextState)
@@ -137,6 +144,7 @@ namespace Fracture.QA
                 _nextState = Wall + .25;
                 try { Publish(); _csv.Flush(); }
                 catch (IOException) { }
+                catch (Exception e) { Fail("estado:" + e.GetType().Name + ":" + e.Message); Detach(); }
             }
         }
         private void AttachGateway()
@@ -165,10 +173,18 @@ namespace Fracture.QA
             if (_runner)
             {
                 _probe = _runner.gameObject.AddComponent<EquivalenceFusionProbe>(); _runner.AddGlobal(_probe);
-                _callbacks = new N1bNetworkCallbacks((name, value) => Row(name, "", "", value, Vector3.zero, ""));
-                _runner.AddCallbacks(_callbacks);
+                if (_callbackRunner != _runner)
+                {
+                    RemoveCallbacks();
+                    _callbackRunner = _runner;
+                    _callbacks = new N1bNetworkCallbacks((name, value) => Row(name, "", "", value, Vector3.zero, ""));
+                    _callbackRunner.AddCallbacks(_callbacks);
+                }
+                _missionWorld = NetMissionWorld.Instance;
+                if (_world.Authority && _missionWorld) _missionWorld.RestartStarted += RestartStarted;
             }
-            foreach (var body in FindObjectsByType<ManipulableBody>(FindObjectsSortMode.None))
+            _bodies = FindObjectsByType<ManipulableBody>(FindObjectsSortMode.None);
+            foreach (var body in _bodies)
             {
                 if (!body.Id.IsValid || (_runner && (!body.TryGetComponent<NetManipulableBody>(out var net)
                     || !net.Object || !net.Object.IsValid))) continue;
@@ -176,44 +192,66 @@ namespace Fracture.QA
                 {
                     if (!_world.Authority) return;
                     var rb = body.GetComponent<Rigidbody>();
-                    Row("application", "", body.Id.Value.ToString(), kind.ToString(), rb.linearVelocity,
+                    string label = _world.QaLabel(body);
+                    _applications[label] = (_velocities.TryGetValue(body, out var before) ? before : rb.linearVelocity,
+                        rb.linearVelocity, kind);
+                    _velocities[body] = rb.linearVelocity;
+                    Row("application", "", label, kind.ToString(), rb.linearVelocity,
                         "mass=" + N(rb.mass) + ";limit=" + N(_world.QaPush.MaxSpeed) + ";impulse=" + N(_world.QaPush.Impulse)
                         + ";position=" + EquivalenceWorld.Vector(rb.position));
                 };
                 body.ManipulationAccepted += applied; _unsubscribe.Add(() => { if (body) body.ManipulationAccepted -= applied; });
             }
+            _world.Capture();
             Row("bound", "", "", "1", _world.QaFeet, "free=" + (_world.Avatar
                 ? NetSpawnSelection.IsFreeForPlayer(new Pose(_world.QaFeet, Quaternion.identity), _world.Player) : true));
         }
+        private void RestartStarted() => Row("admission_restart", "", "", "closed=" + !_runner.SessionInfo.IsOpen,
+            Vector3.zero, "restarting=" + _missionWorld.IsRestarting + ";tick=" + _runner.Tick.Raw);
         private void Begin(Command command)
         {
             _command = command; _done = false; _begin = Wall; _failure = "";
             _plan = null; _inputs.Clear(); _placedCycle = _cycle = _loadPhase = -1; _fallPlaced = false;
             Row("command", "", command.target, command.action, new Vector3(command.x, command.y, command.z),
                 "scheduled_tick=" + command.tick + ";peer=" + command.peer);
+            if (Array.IndexOf(new[] { "idle", "plan", "place", "body", "snapshot", "load", "shot", "gravity", "interact", "retry", "leave" }, command.action) < 0)
+            { Fail("orden_desconocida"); return; }
             if (command.action == "leave")
             {
                 if (_gateway) Leave(); else Fail("sin_gateway");
                 return;
             }
             if (_world == null) { Fail("sin_composicion"); return; }
-            if (command.action == "plan") _plan = new EquivalenceInputSequence(command.plan, continuous: false);
+            if (!_world.Authority && (command.action == "place" || command.action == "body" || command.action == "plan"))
+            { Fail("preparacion_solo_autoridad"); return; }
+            if (command.tick <= 0) command.tick = (int)_step.Tick + 32;
+            if (command.action == "plan")
+            {
+                if (!_world.Authority) { Fail("plan_solo_autoridad"); return; }
+                _world.QaResetPlan();
+                _plan = new EquivalenceInputSequence(command.plan, continuous: false);
+            }
             if (command.action == "place") { _world.QaPlace(new Vector3(command.x, command.y, command.z), command.peer); Done(); }
             else if (command.action == "body") { _world.QaPlaceBody(command.target, new Vector3(command.x, command.y, command.z)); Done(); }
             else if (command.action == "snapshot") Done();
             else if (command.action == "load")
             {
                 _load = new N1bLoadEvidence(); _windowBegin = double.NaN; _windowEnded = false; _loadVerdict = "";
+                _loadPresenceValid = true;
             }
         }
         private async void Leave()
         {
             // El doble clic usa la API pública idempotente; el arnés registra Closing/Inactive reales.
-            var gateway = _gateway;
-            gateway.RequestLeave(); gateway.RequestLeave();
-            await gateway.RequestLeaveAsync();
-            await Awaitable.NextFrameAsync();
-            if (this) SceneManager.LoadScene("Menu_Principal");
+            try
+            {
+                var gateway = _gateway;
+                gateway.RequestLeave(); gateway.RequestLeave();
+                await gateway.RequestLeaveAsync();
+                await Awaitable.NextFrameAsync();
+                if (this) SceneManager.LoadScene("Menu_Principal");
+            }
+            catch (Exception e) { if (this) Fail("leave:" + e.Message); }
         }
         public PlayerInputFrame Sample(in SimulationStep step)
         {
@@ -229,7 +267,7 @@ namespace Fracture.QA
             {
                 bool fire = false, interact = _command.action == "interact", retry = _command.action == "retry";
                 AbilityKind kind = _command.action == "gravity" ? AbilityKind.Gravity : AbilityKind.Push;
-                ulong scheduled = _command.tick > 0 ? (ulong)_command.tick : 0;
+                ulong scheduled = _command.tick > 0 ? (ulong)_command.tick : ulong.MaxValue;
                 if (Loading && !_command.peer)
                 {
                     LoadTiming(step, out int cycle, out int phase, out scheduled);
@@ -275,11 +313,14 @@ namespace Fracture.QA
             if (_plan != null) _world.Prepare(_plan, step, true);
             if (Loading)
             {
+                if (WindowTime >= 0 && _world.Authority && _runner
+                    && NetPlayer.All.Count(p => p && p.Object && p.Object.IsValid && p.Runner == _runner) != 2)
+                    _loadPresenceValid = false;
                 LoadTiming(step, out _cycle, out int phase, out _);
                 if (_cycle < 0 || !_world.Authority) return;
-                if (_placedCycle != _cycle)
+                if (_placedCycle != _cycle || (_command.load == "b" && _loadPhase != phase))
                 {
-                    _placedCycle = _cycle; _loadPhase = -1; _fallPlaced = false;
+                    _placedCycle = _cycle; _fallPlaced = false;
                     // Banco seguro: C1 en Z1; c reutiliza el montaje de expulsión probado por T12c.
                     Vector3 center = _command.load == "b" ? new Vector3(0, .55f, 8)
                         : EquivalenceSequence.SafeExpulsionCenter(AbilityKind.Push, .5f);
@@ -290,6 +331,9 @@ namespace Fracture.QA
                 { _fallPlaced = true; _world.QaPlace(new Vector3(8, 0, 30), _command.peer); }
                 if (_loadPhase != phase) { _loadPhase = phase; Row("load_phase", "", "", phase.ToString(), Vector3.zero, "cycle=" + _cycle); }
             }
+            if (_world.Authority)
+                foreach (var body in _bodies)
+                    if (body && body.Id.IsValid) _velocities[body] = body.GetComponent<Rigidbody>().linearVelocity;
         }
         public void InputConsumed(in PlayerInputFrame input, in SimulationStep step, ulong player)
         {
@@ -334,7 +378,8 @@ namespace Fracture.QA
             }
             if (!_done && _plan == null && !Loading && _command.action != "leave" && Elapsed >= _command.seconds) Done();
             // Cache acotada por tick; no conserva entradas de toda una ventana FPS.
-            if (_inputs.Count > 512) foreach (ulong tick in _inputs.Keys.Where(t => t + 256 < step.Tick).ToArray()) _inputs.Remove(tick);
+            ulong currentTick = step.Tick;
+            if (_inputs.Count > 512) foreach (ulong tick in _inputs.Keys.Where(t => t + 256 < currentTick).ToArray()) _inputs.Remove(tick);
         }
         private double WindowTime => double.IsNaN(_windowBegin) || _windowEnded ? -1 : Wall - _windowBegin;
         private void Event(string name, string actor, string target, string value, Vector3 pos, string detail)
@@ -348,17 +393,36 @@ namespace Fracture.QA
                 Row("accepted_velocity", actor, target, "Accepted", _world.QaTarget(_command.target).GetComponent<Rigidbody>().linearVelocity,
                     "before=" + EquivalenceWorld.Vector(before) + ";direction="
                     + (_directions.TryGetValue(actor, out var d) ? EquivalenceWorld.Vector(d) : "unknown") + ";" + detail);
+                if (detail.Split(';').Contains("logical_target=" + _command.target)
+                    && _applications.TryGetValue(_command.target, out var application))
+                {
+                    if (application.Kind == ManipulationCapabilities.Push && _directions.TryGetValue(actor, out var direction))
+                    {
+                        var rb = _world.QaTarget(_command.target).GetComponent<Rigidbody>();
+                        Vector3 expected = Vector3.ClampMagnitude(application.Before
+                            + PushRules.ImpulseDirection(direction) * (_world.QaPush.Impulse / rb.mass), _world.QaPush.MaxSpeed);
+                        Row("impulse_check", actor, _command.target,
+                            Vector3.Distance(expected, application.After) <= .001f ? "PASA" : "FALLA", application.After,
+                            "before=" + EquivalenceWorld.Vector(application.Before) + ";expected=" + EquivalenceWorld.Vector(expected) + ";" + detail);
+                    }
+                    if (Loading && actor == (_command.peer ? "peer" : "local"))
+                    {
+                        string key = actor + ":" + string.Join(";", detail.Split(';').Where(s => s.StartsWith("command=", StringComparison.Ordinal)
+                            || s.StartsWith("generation=", StringComparison.Ordinal)));
+                        bool effective = application.Kind == ManipulationCapabilities.Gravity
+                            ? _world.QaTarget(_command.target).GetComponent<ManipulableBody>().HasGravityEffect
+                            : Vector3.Distance(application.Before, application.After) > .001f;
+                        Row("load_effect", actor, _command.target, effective ? application.Kind.ToString() : "ineffective",
+                            application.After, "window_s=" + N(WindowTime) + ";" + detail);
+                        if (effective) _load.Effect(WindowTime, application.Kind.ToString(), key);
+                    }
+                    _applications.Remove(_command.target);
+                }
             }
             if (!Loading || actor != "" && actor != (_command.peer ? "peer" : "local")) return;
-            if (name == "ability_result" && value == "Accepted")
-            {
-                string kind = detail.Contains("ability=Gravity") ? "Gravity" : "Push";
-                string key = actor + ":" + string.Join(";", detail.Split(';').Where(s => s.StartsWith("command=", StringComparison.Ordinal)
-                    || s.StartsWith("generation=", StringComparison.Ordinal)));
-                _load.Effect(WindowTime, kind, key);
-            }
-            if (name == "recovered") _load.Effect(WindowTime, "recovered");
-            if (name == "downed_cause") _load.Effect(WindowTime, "downed");
+            if (name == "recovered" && target == _world.QaCatalog(_world.QaTarget(_command.target).GetComponent<ManipulableBody>()))
+                _load.Effect(WindowTime, "recovered");
+            if (name == "downed_cause" && value == "Fall") _load.Effect(WindowTime, "downed");
             if (name == "respawn_checkpoint") _load.Effect(WindowTime, "respawn");
         }
         public void AuthorityEvent(string name, string actor, string target, string value, Vector3 position, string detail, int sourceTick, int sequence) { }
@@ -377,6 +441,8 @@ namespace Fracture.QA
             _status.avatars = NetPlayer.All.Count(p => p && p.Object && p.Object.IsValid);
             _status.bodies = FindObjectsByType<NetManipulableBody>(FindObjectsSortMode.None).Count(p => p.Object && p.Object.IsValid);
             _status.missions = FindObjectsByType<NetMissionState>(FindObjectsSortMode.None).Count(p => p.Object && p.Object.IsValid);
+            _status.sentinels = FindObjectsByType<NetSentinel>(FindObjectsSortMode.None).Count(p => p.Object && p.Object.IsValid);
+            _status.physicsWorlds = FindObjectsByType<NetPhysicsWorld>(FindObjectsSortMode.None).Length;
             _status.notice = FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t => t.isActiveAndEnabled
                 && (t.text.Contains("host salió") || t.text.Contains("conexión")));
             if (ready)
@@ -393,6 +459,9 @@ namespace Fracture.QA
                 }
                 _status.neutral = Value("neutralized", "", "S1") == "1" || Value("neutralized_snapshot", "", "S1") == "1"
                     || Value("initial_neutralized", "", "S1") == "1";
+                var sentinel = _world.QaTarget("S1").GetComponent<NetSentinel>();
+                _status.sentinel = sentinel ? ((SentinelState)sentinel.State).ToString()
+                    : _world.QaTarget("S1").GetComponent<SentinelController>().State.ToString();
                 _status.gravity = FindObjectsByType<NetGravityState>(FindObjectsSortMode.None).Any(g => g.Object && g.Object.IsValid && g.GravityState.IsActive)
                     || (!_runner && FindObjectsByType<ManipulableBody>(FindObjectsSortMode.None).Any(b => b.HasGravityEffect));
                 _status.free = !_world.Avatar || NetSpawnSelection.IsFreeForPlayer(new Pose(feet, Quaternion.identity), _world.Player);
@@ -440,8 +509,11 @@ namespace Fracture.QA
             }
             if (marker.end <= 0) return;
             _windowDuration = marker.duration; _windowEnded = true;
-            if (_world != null && _world.Authority) _loadVerdict = _load.Verdict(_command.load, _windowDuration);
-            Row("window_end", "", "", _loadVerdict, Vector3.zero, "duration=" + N(_windowDuration)); Done();
+            if (_world != null && _world.Authority) _loadVerdict = !_loadPresenceValid
+                ? "FALLA: ventana pierde 2P" : _load.Verdict(_command.load, _windowDuration);
+            Row("window_end", "", "", _loadVerdict, Vector3.zero, "duration=" + N(_windowDuration)
+                + ";pushes=" + _load.Pushes + ";gravities=" + _load.Gravities + ";recoveries=" + _load.Recoveries
+                + ";downings=" + _load.Downings + ";respawns=" + _load.Respawns + ";2p=" + _loadPresenceValid); Done();
         }
         private static string N(double value) => value.ToString("R", CultureInfo.InvariantCulture);
         private static string Q(string value) => "\"" + (value ?? "").Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
@@ -453,25 +525,34 @@ namespace Fracture.QA
         }
         private void Detach()
         {
+            if (_missionWorld) _missionWorld.RestartStarted -= RestartStarted;
+            _missionWorld = null;
             foreach (var off in _unsubscribe) off(); _unsubscribe.Clear();
             if (_runner && _runner.IsRunning)
             {
                 if (_probe) _runner.RemoveGlobal(_probe);
-                if (_callbacks != null) _runner.RemoveCallbacks(_callbacks);
             }
-            if (_probe) Destroy(_probe); _probe = null; _callbacks = null; _runner = null;
+            // La observación de admisión sobrevive al cambio de mundo por R, incluido su tick cerrado.
+            if (_probe) Destroy(_probe); _probe = null; _runner = null;
             if (_world != null) { if (_world.Input) _world.Input.ScriptedInput = null; _world.Dispose(); _world = null; }
             if (ReferenceEquals(SimulationInstrumentation.Observer, this)) SimulationInstrumentation.Observer = null;
             _inputs.Clear(); _observed.Clear();
+            _velocities.Clear(); _applications.Clear();
+            _bodies = null;
         }
         private void OnDestroy()
         {
             if (_folder == null) return;
-            Detach(); _disposed = true; _csv?.Dispose();
+            Detach(); RemoveCallbacks(); _disposed = true; _csv?.Dispose();
             Application.logMessageReceived -= Log; SceneManager.sceneLoaded -= SceneLoaded;
             if (_gateway) _gateway.SessionStateChanged -= SessionChanged;
             if (ReferenceEquals(SimulationInstrumentation.BootInput, this)) SimulationInstrumentation.BootInput = null;
             FpsProbe.QaReady = null;
+        }
+        private void RemoveCallbacks()
+        {
+            if (_callbackRunner && _callbacks != null) _callbackRunner.RemoveCallbacks(_callbacks);
+            _callbackRunner = null; _callbacks = null;
         }
     }
 }

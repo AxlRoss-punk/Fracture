@@ -789,6 +789,14 @@ namespace Fracture.QA
 
         // Puertos exclusivos del arnés CLI QA-N1b. Nunca se invocan en una partida normal.
         public Transform QaTarget(string id) => _targets[id];
+        public string QaLabel(ManipulableBody body) => LogicalId(body.Id);
+        public string QaCatalog(ManipulableBody body) => _bodyIds[body];
+        public void QaResetPlan()
+        {
+            _legs.Clear(); _placements.Clear(); _bVisits.Clear(); _expulsionShots.Clear();
+            _impactShots.Clear(); _impactBoxes.Clear(); _impactRetired.Clear();
+            _impactReturns.Clear(); _impactCheckReasons.Clear();
+        }
         public AbilityData QaPush => _push;
         public Vector3 QaFeet => Feet(Player);
         public void QaPlace(Vector3 feet, bool peer = false)

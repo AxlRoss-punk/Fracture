@@ -1,7 +1,8 @@
-<# QA-N1b: arnés de ejecutable; evidencia real por hito, sin certificar una build que no se ejecutó. #>
+﻿<# QA-N1b: arnés de ejecutable; evidencia real por hito, sin certificar una build que no se ejecutó. #>
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$Build,
     [ValidateSet('All','T7','T8','T9')][string]$Scenario='All',
+    [ValidateRange(1,30)][int]$RestartAttempts=6,
     [Parameter(Mandatory=$true)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'N1b.Common.ps1')
@@ -36,18 +37,28 @@ function Test-T7 {
                 $h=Wait-N1b $d Host {param($s) $s.gravity -and $s.neutral}
             }
             $null=Start-N1b $exe $d Cliente $room
-            $c=Wait-N1b $d Cliente {param($s) $s.ready -and ($stage -ne 'S1' -or ($s.gravity -and $s.neutral))}
+            $c=Wait-N1b $d Cliente {param($s)
+                $currentHost=Read-N1b $d Host
+                $s.ready -and $currentHost -and $s.a -eq $currentHost.a -and $s.b -eq $currentHost.b -and
+                    $s.victory -eq $currentHost.victory -and $s.neutral -eq $currentHost.neutral -and
+                    ($stage -ne 'S1' -or ($s.gravity -and $s.neutral -and $currentHost.gravity))
+            }
             $h=Read-N1b $d Host
-            $matches=if($stage -eq 'A') {$c.a -and !$c.b -and !$c.victory} elseif($stage -eq 'AB') {$c.a -and $c.b -and !$c.victory} else {$c.neutral -and $c.gravity}
+            $matches=($c.a -eq $h.a -and $c.b -eq $h.b -and $c.victory -eq $h.victory -and $c.neutral -eq $h.neutral)
+            $matches=$matches -and $(if($stage -eq 'A') {$c.a -and !$c.b -and !$c.victory} elseif($stage -eq 'AB') {$c.a -and $c.b -and !$c.victory} else {$c.neutral -and $c.gravity -and $h.gravity})
             Assert-N1b "T7-$stage-estado" $matches 'Snapshots locales de ambos procesos; no usa eventos históricos relayados'
             $spawn=@(Import-Csv (Join-Path $d 'Cliente.csv') | Where-Object event -eq 'bound' | Select-Object -First 1)
             Assert-N1b "T7-$stage-aparicion" ($spawn.Count -eq 1 -and $spawn[0].detail -eq 'free=True' -and $c.z -lt 10) 'Primera pose antes de colocar al cliente; cápsula libre'
+            if($stage -ne 'S1') {
+                Start-Sleep -Seconds 2
+                Assert-N1b "T7-$stage-poses" (Compare-N1bPose $d) 'Las cinco cajas recibidas convergen tras entrar, 0.10 m / 3 grados'
+            }
             if ($stage -eq 'A') {
                 $null=Send-N1b $d Host @{action='place';peer=$true;x=-10.5;y=1;z=40.5}
                 $cp=Wait-N1b $d Host {param($s) $s.peerCheckpoint -ne 0 -and $s.peerCheckpoint -ne $initial.checkpoint}
                 Assert-N1b 'T7-CP1-previo' ($cp.peerCheckpoint -ne $initial.checkpoint) 'Checkpoint autoritativo del cliente antes de salir'
                 $closed=Send-N1b $d Cliente @{action='leave'}
-                Assert-N1b 'T7-cierre-cliente' ($closed.runners -eq 0 -and $closed.avatars -eq 0 -and $closed.bodies -eq 0 -and $closed.missions -eq 0 -and $closed.closing -eq 1 -and $closed.inactive -eq 1) 'Doble solicitud de salir; una transición Closing/Inactive'
+                Assert-N1b 'T7-cierre-cliente' (Test-N1bClean $closed) 'Doble solicitud de salir; una transición Closing/Inactive; cero objetos/mundos de red'
                 # Termina solo el proceso ya cerrado para mantener un máximo de dos procesos del juego.
                 $p=$script:N1bProcesses | Select-Object -Last 1
                 if (!$p.HasExited) {$p.Kill();$p.WaitForExit()}
@@ -59,7 +70,7 @@ function Test-T7 {
                 Assert-N1b 'T7-reentrada-CP-inicial' ($h.peerCheckpoint -eq $initial.checkpoint -and $c.z -lt 10 -and $c.free) 'Reconexión mediante nuevo proceso; checkpoint del servidor y pose inicial'
                 $null=Send-N1b $again Cliente @{action='leave'}
             }
-        } catch { Add-N1bVerdict "T7-$stage" 'SIN EVIDENCIA' $_.Exception.Message }
+        } catch { Error-N1bVerdict "T7-$stage" $_.Exception.Message }
         finally { Stop-N1b }
     }
     # Victoria: la sala ya cerrada debe rechazar la negociación, sin avatar ni Playing cliente.
@@ -72,20 +83,29 @@ function Test-T7 {
         do { $c=Read-N1b $d Cliente; if($c -and ($c.ready -or $c.inactive -gt 0)){break};Start-Sleep -Milliseconds 200 } while([DateTime]::UtcNow -lt $deadline)
         $h=Read-N1b $d Host
         Assert-N1b 'T7-rechazo-victoria' ($null -ne $c -and !$c.ready -and $c.inactive -eq 1 -and $c.avatars -eq 0 -and $h.players -eq 1 -and $h.victory) 'Host ya en victoria; negociación cliente termina sin avatar'
-    } catch { Add-N1bVerdict 'T7-rechazo-victoria' 'SIN EVIDENCIA' $_.Exception.Message } finally {Stop-N1b}
+    } catch { Error-N1bVerdict 'T7-rechazo-victoria' $_.Exception.Message } finally {Stop-N1b}
     # No ensancha artificialmente el tick de reinicio: intento real sincronizado con R.
-    $d=Join-Path $out 'T7-reinicio';$room=Room-N1b
-    try {
+    $overlapped=$false
+    for($attempt=0;$attempt -lt $RestartAttempts -and !$overlapped;$attempt++) {
+      $d=Join-Path $out "T7-reinicio-$attempt";$room=Room-N1b
+      try {
         $null=Start-N1b $exe $d Host $room; $null=Ready-N1b $d Host
         $null=Send-N1b $d Host @{action='retry';seconds=4.3} -NoWait
+        # Barrido de la latencia de arranque, sin alargar IsRestarting ni cerrar admisión desde QA.
+        Start-Sleep -Milliseconds (1000+$attempt*300)
         $null=Start-N1b $exe $d Cliente $room
         $null=Wait-N1b $d Host {param($s) $s.restarts -gt 0}
         Start-Sleep -Seconds 3
-        $events=@(Import-Csv (Join-Path $d 'Host.csv') | Where-Object {$_.event -eq 'connect_request' -and $_.value -match 'restarting=True'})
+        $events=@(Import-Csv (Join-Path $d 'Host.csv') | Where-Object {$_.event -in 'connect_request','joined' -and $_.value -match 'restarting=True'})
         $c=Read-N1b $d Cliente
-        if (!$events.Count) { Add-N1bVerdict 'T7-rechazo-reinicio' 'SIN EVIDENCIA' 'La negociación no coincidió con el tick real de reinicio; repetir. Host.csv conserva cierre de admisión.' }
-        else { Assert-N1b 'T7-rechazo-reinicio' ($c -and !$c.ready -and $c.inactive -gt 0) 'connect_request real con restarting=True y cliente rechazado' }
-    } catch {Add-N1bVerdict 'T7-rechazo-reinicio' 'SIN EVIDENCIA' $_.Exception.Message} finally {Stop-N1b}
+        if ($events.Count) {
+            $overlapped=$true
+            $c=Wait-N1b $d Cliente {param($s) $s.ready -or $s.inactive -gt 0} -Timeout 45
+            Assert-N1b 'T7-rechazo-reinicio' (!$c.ready -and $c.inactive -gt 0 -and $c.avatars -eq 0) 'connect_request real con restarting=True y cliente rechazado'
+        }
+      } catch {Error-N1bVerdict "T7-reinicio-intento-$attempt" $_.Exception.Message} finally {Stop-N1b}
+    }
+    if (!$overlapped) { Add-N1bVerdict 'T7-rechazo-reinicio' 'SIN EVIDENCIA' 'Ninguna negociación coincidió con el tick real de reinicio. No se sustituye por el cierre de IsOpen: repetir con más intentos.' }
 }
 function Test-T8 {
     foreach($leaving in 'Cliente','Host') {
@@ -93,18 +113,19 @@ function Test-T8 {
         try {
             $null=Start-N1b $exe $d Host $room;$null=Ready-N1b $d Host
             $null=Start-N1b $exe $d Cliente $room;$null=Ready-N1b $d Cliente
-            $null=Send-N1b $d Host @{action='plan';plan='T1';target='A'}
+            $planId=Send-N1b $d Host @{action='plan';plan='T3';target='victory'} -NoWait
+            $null=Wait-N1b $d Host {param($s) $s.id -eq $planId -and $s.gravity -and $s.sentinel -eq 'Manipulated' -and !$s.neutral}
             $closed=Send-N1b $d $leaving @{action='leave'}
-            Assert-N1b "T8-$leaving-cierre-unico" ($closed.closing -eq 1 -and $closed.inactive -eq 1 -and $closed.runners -eq 0 -and $closed.avatars -eq 0 -and $closed.bodies -eq 0 -and $closed.missions -eq 0) 'Cierre solicitado dos veces, sin objetos de red vivos'
+            Assert-N1b "T8-$leaving-cierre-unico" (Test-N1bClean $closed) 'Cierre solicitado dos veces, sin objetos ni mundos de red vivos'
             if($leaving -eq 'Cliente') {
                 $null=Wait-N1b $d Host {param($s) $s.players -eq 1}
-                $h=Send-N1b $d Host @{action='plan';plan='T1';target='victory'}
+                $h=Wait-N1bCommand $d Host $planId
                 Assert-N1b 'T8-host-termina-solo' ($h.victory -and $h.players -eq 1) 'Host continúa la misión conservada y gana'
             } else {
                 $c=Wait-N1b $d Cliente {param($s) $s.menu -and $s.runners -eq 0}
-                Assert-N1b 'T8-cliente-menu-aviso' ($c.notice -and $c.closing -eq 1 -and $c.inactive -eq 1 -and $c.avatars -eq 0 -and $c.bodies -eq 0 -and $c.missions -eq 0) 'Menú real + texto visible de pérdida del host + objetos retirados'
+                Assert-N1b 'T8-cliente-menu-aviso' ($c.notice -and (Test-N1bClean $c)) 'Menú real + texto visible de pérdida del host + objetos retirados'
             }
-        } catch { Add-N1bVerdict "T8-$leaving" 'SIN EVIDENCIA' $_.Exception.Message } finally {Stop-N1b}
+        } catch { Error-N1bVerdict "T8-$leaving" $_.Exception.Message } finally {Stop-N1b}
     }
 }
 function Test-T9 {
@@ -118,18 +139,34 @@ function Test-T9 {
             $peerX=if($variant -eq 'opuestos'){3}else{-3}
             $h=Send-N1b $d Host @{action='place';peer=$true;x=$peerX;y=0;z=8.6}
             $tick=$h.tick+256
-            $null=Send-N1b $d Host @{action='shot';target='C2';tick=$tick;seconds=10} -NoWait
+            $hostId=Send-N1b $d Host @{action='shot';target='C2';tick=$tick;seconds=10} -NoWait
             $offset=if($variant -eq 'aproximados'){1}else{0}
-            $null=Send-N1b $d Cliente @{action='shot';target='C2';tick=$tick+$offset;seconds=10} -NoWait
-            $null=Wait-N1b $d Host {param($s) $s.done}
-            $null=Wait-N1b $d Cliente {param($s) $s.done}
+            $clientId=Send-N1b $d Cliente @{action='shot';target='C2';tick=$tick+$offset;seconds=10} -NoWait
+            $null=Wait-N1bCommand $d Host $hostId
+            $null=Wait-N1bCommand $d Cliente $clientId
             Start-Sleep -Seconds 3
             $rows=@(Import-Csv (Join-Path $d 'Host.csv'))
             $accepted=@($rows | Where-Object {$_.event -eq 'ability_result' -and $_.value -eq 'Accepted' -and $_.detail -match 'logical_target=C2;'})
-            $apps=@($rows | Where-Object {$_.event -eq 'application' -and $_.value -eq 'Push'})
+            $apps=@($rows | Where-Object {$_.event -eq 'application' -and $_.value -eq 'Push' -and $_.target -eq 'C2'})
+            $impulses=@($rows | Where-Object {$_.event -eq 'impulse_check' -and $_.target -eq 'C2'})
             $keys=@($accepted | ForEach-Object { $_.actor+':'+([regex]::Match($_.detail,'command=\d+;generation=\d+')).Value } | Select-Object -Unique)
             Assert-N1b "T9-$variant-dos-comandos" ($accepted.Count -eq 2 -and $keys.Count -eq 2 -and @($accepted.actor | Select-Object -Unique).Count -eq 2) 'Dos actores, command/generation distintos, Accepted sobre la misma caja lógica'
             Assert-N1b "T9-$variant-aplicaciones" ($apps.Count -eq 2 -and $accepted.Count -eq 2) 'ManipulationAccepted: exactamente dos aplicaciones físicas'
+            Assert-N1b "T9-$variant-impulsos" ($impulses.Count -eq 2 -and @($impulses | Where-Object value -ne 'PASA').Count -eq 0) 'Antes del siguiente paso físico: clamp(v + dirección * J/masa, maxSpeed), tolerancia numérica 0.001 m/s'
+            if($variant -eq 'opuestos' -and $impulses.Count -eq 2) {
+                $directions=@($rows | Where-Object {$_.event -eq 'consumed' -and $_.detail -match 'fire=True'} | ForEach-Object {
+                    $m=[regex]::Match($_.detail,'direction=([^;]+);([^;]+);([^;]+)')
+                    if($m.Success) { ,@([double]$m.Groups[1].Value,[double]$m.Groups[2].Value,[double]$m.Groups[3].Value) }
+                })
+                $opposed=$false
+                if($directions.Count -eq 2) {
+                    $dot=$directions[0][0]*$directions[1][0]+$directions[0][2]*$directions[1][2]
+                    $lengths=[math]::Sqrt(($directions[0][0]*$directions[0][0]+$directions[0][2]*$directions[0][2])*
+                        ($directions[1][0]*$directions[1][0]+$directions[1][2]*$directions[1][2]))
+                    $opposed=$lengths -gt .001 -and ($dot/$lengths) -lt -.9
+                }
+                Assert-N1b 'T9-opuestos-direcciones' $opposed 'Producto escalar horizontal < -0.9 observado al consumir'
+            }
             $limitOk=$apps.Count -eq 2
             foreach($a in $apps) {
                 $speed=[math]::Sqrt([double]$a.x*[double]$a.x+[double]$a.y*[double]$a.y+[double]$a.z*[double]$a.z)
@@ -142,8 +179,8 @@ function Test-T9 {
                 $expected=if($variant -eq 'aproximados'){$delta -ge 1 -and $delta -le 2}else{$delta -eq 0}
                 Add-N1bVerdict "T9-$variant-temporizacion" $(if($expected){'PASA'}else{'SIN EVIDENCIA'}) "Separación real entre aplicaciones: $delta ticks"
             } else {Add-N1bVerdict "T9-$variant-temporizacion" 'SIN EVIDENCIA' 'Faltan comandos aceptados'}
-            Assert-N1b "T9-$variant-pose-final" (Compare-N1bPose $d) 'Poses y rotaciones de todas las cajas: 0.10 m / 3 grados tras asentamiento'
-        } catch {Add-N1bVerdict "T9-$variant" 'SIN EVIDENCIA' $_.Exception.Message} finally {Stop-N1b}
+            Assert-N1b "T9-$variant-pose-final" (Compare-N1bPose $d -RequireRest) 'Cinco cajas con velocidad <=0.05 m/s: 0.10 m / 3 grados tras asentamiento'
+        } catch {Error-N1bVerdict "T9-$variant" $_.Exception.Message} finally {Stop-N1b}
     }
 }
 try {
@@ -151,10 +188,7 @@ try {
     if($Scenario -in 'All','T8'){Test-T8}
     if($Scenario -in 'All','T9'){Test-T9}
 } finally {Stop-N1b;Export-N1b $out}
-$logs=@(Get-ChildItem -LiteralPath $out -Recurse -Filter '*.log' | ForEach-Object {
-    $count=@(Select-String -LiteralPath $_.FullName -Pattern 'Exception|\[Error').Count
-    [pscustomobject]@{log=$_.FullName;errores=$count}
-})
+$logs=@(Get-N1bErrors $out)
 $logs | Export-Csv -LiteralPath (Join-Path $out 'errores.csv') -NoTypeInformation -Encoding UTF8
 Assert-N1b 'logs-sin-errores' (@($logs | Where-Object errores -gt 0).Count -eq 0) 'errores.csv; revisar también advertencias de Fusion'
 Export-N1b $out

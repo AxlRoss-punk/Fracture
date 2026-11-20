@@ -1,4 +1,4 @@
-# Funciones compartidas por QA-N1b. No lanza ni termina procesos al importarse.
+﻿# Funciones compartidas por QA-N1b. No lanza ni termina procesos al importarse.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $script:N1bIds=@{}
@@ -9,7 +9,7 @@ function Start-N1b([string]$Build,[string]$Folder,[string]$Role,[string]$Room=''
     $null=New-Item -ItemType Directory -Force -Path $Folder
     $Folder=[IO.Path]::GetFullPath($Folder)
     if (Test-Path -LiteralPath (Join-Path $Folder "$Role.csv")) { throw 'La evidencia de ese proceso ya existe' }
-    $launch=@('-fracture-n1b',$Folder,'-fracture-n1b-role',$Role,'-fracture-report',
+    $launch=@('-fracture-n1b',$Folder,'-fracture-n1b-role',$Role,'-fracture-report','-fracture-scene','N1_Experimento',
         '-screen-fullscreen','0','-screen-width','1280','-screen-height','720','-logFile',(Join-Path $Folder "$Role.log"))
     if ($Role -eq 'Offline') { $launch+='-fracture-individual' }
     elseif ($Role -eq 'Host') { $launch+=@('-fracture-host',$Room) }
@@ -54,7 +54,12 @@ function Send-N1b([string]$Folder,[string]$Role,[hashtable]$Command,[switch]$NoW
         $s=Wait-N1b $Folder $Role {param($s) $s.id -eq $expected -and $s.done}
         if ($s.failure) { throw "FALLA: $($s.failure)" }
         $s
-    }
+    } else { $Command.id }
+}
+function Wait-N1bCommand([string]$Folder,[string]$Role,[int]$Id) {
+    $s=Wait-N1b $Folder $Role {param($s) $s.id -eq $Id -and $s.done}
+    if ($s.failure) { throw "FALLA: $($s.failure)" }
+    $s
 }
 function Add-N1bVerdict([string]$Id,[string]$Result,[string]$Detail) {
     $script:N1bVerdicts.Add([pscustomobject]@{hito=$Id; resultado=$Result; evidencia=$Detail})
@@ -63,25 +68,50 @@ function Add-N1bVerdict([string]$Id,[string]$Result,[string]$Detail) {
 function Assert-N1b([string]$Id,[bool]$Passed,[string]$Detail) {
     Add-N1bVerdict $Id $(if($Passed){'PASA'}else{'FALLA'}) $Detail
 }
+function Error-N1bVerdict([string]$Id,[string]$Detail) {
+    Add-N1bVerdict $Id $(if($Detail.StartsWith('FALLA:')){'FALLA'}else{'SIN EVIDENCIA'}) $Detail
+}
+function Test-N1bClean($State) {
+    $State.runners -eq 0 -and $State.avatars -eq 0 -and $State.bodies -eq 0 -and $State.missions -eq 0 -and
+        $State.sentinels -eq 0 -and $State.physicsWorlds -eq 0 -and $State.closing -eq 1 -and $State.inactive -eq 1
+}
+function Get-N1bErrors([string]$Folder) {
+    foreach($file in Get-ChildItem -LiteralPath $Folder -Recurse -File) {
+        if($file.Extension -eq '.log') {
+            [pscustomobject]@{archivo=$file.FullName;errores=@(Select-String -LiteralPath $file.FullName -Pattern 'Exception|\[Error').Count}
+        } elseif($file.Name -in 'Host.csv','Cliente.csv','Offline.csv') {
+            [pscustomobject]@{archivo=$file.FullName;errores=@(Import-Csv -LiteralPath $file.FullName | Where-Object event -eq 'error').Count}
+        }
+    }
+}
 function Export-N1b([string]$Folder) {
     $script:N1bVerdicts | Export-Csv -LiteralPath (Join-Path $Folder 'veredictos.csv') -NoTypeInformation -Encoding UTF8
 }
-function Compare-N1bPose([string]$Folder,[string]$ClientFolder=$Folder) {
+function Compare-N1bPose([string]$Folder,[string]$ClientFolder=$Folder,[switch]$RequireRest) {
     $h=@(Import-Csv -LiteralPath (Join-Path $Folder 'Host.csv') | Where-Object event -eq 'body_pose')
     $c=@(Import-Csv -LiteralPath (Join-Path $ClientFolder 'Cliente.csv') | Where-Object event -eq 'body_pose')
     if (!$h.Count -or !$c.Count) { return $false }
-    foreach ($target in @($h.target | Select-Object -Unique)) {
+    $targets=@($h.target | Select-Object -Unique)
+    if($targets.Count -ne 5 -or @($c.target | Select-Object -Unique).Count -ne 5) {return $false}
+    foreach ($target in $targets) {
         $a=$h | Where-Object target -eq $target | Select-Object -Last 1
         $b=$c | Where-Object target -eq $target | Select-Object -Last 1
         if (!$b) { return $false }
+        if($RequireRest) {
+            $speed=[regex]::Match($a.detail,'velocity=([^;]+);([^;]+);([^;]+)')
+            if(!$speed.Success) {return $false}
+            $v2=0.0
+            for($i=1;$i -le 3;$i++) {$v=[double]::Parse($speed.Groups[$i].Value,[cultureinfo]::InvariantCulture);$v2+=$v*$v}
+            if([double]::IsNaN($v2) -or [double]::IsInfinity($v2) -or $v2 -gt .0025) {return $false}
+        }
         $d=[math]::Sqrt([math]::Pow([double]$a.x-[double]$b.x,2)+[math]::Pow([double]$a.y-[double]$b.y,2)+[math]::Pow([double]$a.z-[double]$b.z,2))
-        if ($d -gt .10) { return $false }
+        if ([double]::IsNaN($d) -or [double]::IsInfinity($d) -or $d -gt .10) { return $false }
         $qa=([regex]::Match($a.detail,'rotation=([^;]+);([^;]+);([^;]+);([^;]+)')).Groups
         $qb=([regex]::Match($b.detail,'rotation=([^;]+);([^;]+);([^;]+);([^;]+)')).Groups
         if ($qa.Count -ne 5 -or $qb.Count -ne 5) { return $false }
         $dot=0.0
         for($i=1;$i -le 4;$i++) { $dot += [double]::Parse($qa[$i].Value,[cultureinfo]::InvariantCulture)*[double]::Parse($qb[$i].Value,[cultureinfo]::InvariantCulture) }
-        if (2*[math]::Acos([math]::Min(1,[math]::Abs($dot)))*180/[math]::PI -gt 3) { return $false }
+        if ([double]::IsNaN($dot) -or [double]::IsInfinity($dot) -or [math]::Abs($dot) -gt 1.001 -or 2*[math]::Acos([math]::Min(1.0,[math]::Abs($dot)))*180/[math]::PI -gt 3) { return $false }
     }
     $true
 }

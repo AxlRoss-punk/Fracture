@@ -17,10 +17,14 @@ namespace Fracture.QA
             var world = NetMissionWorld.Instance;
             _record("connect_request", world && world.IsHostReady
                 ? "restarting=" + world.IsRestarting + ";victory=" + world.Director.Snapshot.IsCompleted
-                    + ";can_accept=" + world.CanAcceptPlayers : "world_not_ready");
+                    + ";can_accept=" + world.CanAcceptPlayers + ";tick=" + runner.Tick.Raw : "world_not_ready");
         }
         public void OnConnectFailed(NetworkRunner r, NetAddress a, NetConnectFailedReason reason) => _record("connect_failed", reason.ToString());
-        public void OnPlayerJoined(NetworkRunner r, PlayerRef p) => _record("joined", p.ToString());
+        public void OnPlayerJoined(NetworkRunner r, PlayerRef p)
+        {
+            var world = NetMissionWorld.Instance;
+            _record("joined", p + ";restarting=" + (world && world.IsRestarting) + ";tick=" + r.Tick.Raw);
+        }
         public void OnPlayerLeft(NetworkRunner r, PlayerRef p) => _record("left", p.ToString());
         public void OnShutdown(NetworkRunner r, ShutdownReason reason) => _record("shutdown", reason.ToString());
         public void OnDisconnectedFromServer(NetworkRunner r, NetDisconnectReason reason) => _record("disconnected", reason.ToString());
