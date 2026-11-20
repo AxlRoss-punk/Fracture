@@ -13,13 +13,19 @@ namespace Fracture.QA
         public string Run { get; private set; } = "n1";
         public bool Teleport { get; private set; }
 
+        /// <summary>Opciones del controlador de campaña QA (F5-08a-Qauto); las valida CampaignQaCommandLine.</summary>
+        private static bool IsCampaignQaFlag(string a) => a == CampaignQaCommandLine.CampaignFlag
+            || a == CampaignQaCommandLine.ProgressFlag || a == CampaignQaCommandLine.ControlFlag
+            || a == CampaignQaCommandLine.QuitAtFlag || a == CampaignQaCommandLine.WindowFlag
+            || a == CampaignQaCommandLine.DeferFlag || a == CampaignQaCommandLine.SoloFlag;
+
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
         {
             config = null; error = null;
             if (args == null || Array.IndexOf(args, "-fracture-qa-run") < 0)
             {
                 if (args != null && Array.Exists(args, a => a != null && a.StartsWith("-fracture-qa-", StringComparison.Ordinal)
-                    && a != CampaignQaCommandLine.CampaignFlag && a != CampaignQaCommandLine.ProgressFlag))
+                    && !IsCampaignQaFlag(a)))
                     error = "QA requiere -fracture-qa-run y -fracture-qa-out.";
                 return false;
             }
@@ -30,7 +36,9 @@ namespace Fracture.QA
                 string key = args[i];
                 // El menú consume estas opciones; no pertenecen al plan de entrada N1.
                 if (key == CampaignQaCommandLine.CampaignFlag) { i += 2; continue; }
-                if (key == CampaignQaCommandLine.ProgressFlag) { ++i; continue; }
+                if (key == CampaignQaCommandLine.ProgressFlag || key == CampaignQaCommandLine.ControlFlag
+                    || key == CampaignQaCommandLine.QuitAtFlag || key == CampaignQaCommandLine.WindowFlag) { ++i; continue; }
+                if (key == CampaignQaCommandLine.DeferFlag || key == CampaignQaCommandLine.SoloFlag) continue;
                 if (key == null || !key.StartsWith("-fracture-qa-", StringComparison.Ordinal)) continue;
                 if (!seen.Add(key)) { error = "Argumento QA duplicado: " + key; return false; }
                 if (key == "-fracture-qa-teleport") { result.Teleport = true; continue; }

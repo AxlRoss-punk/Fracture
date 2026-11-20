@@ -248,14 +248,18 @@ namespace Fracture.QA
                 phase = Phase, level = _trace.level, ready = _trace.ready, scene = SceneManager.GetActiveScene().name,
                 runner = _runner ? _runner.GetEntityId().ToString() : null,
                 runners = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include).Length,
-                gateways = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include).Length,
+                // El descriptor pasivo del destino (sin runner) vive hasta el Destroy diferido de RetireScene;
+                // se tolera solo durante Loading. Fuera de esa fase cuenta como duplicado.
+                gateways = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include)
+                    .Count(g => g == FusionSessionGateway.Active || g.Runner != null || Phase != "Loading"),
                 avatars = players.Length,
                 avatarObjects = FindObjectsByType<NetPlayer>(FindObjectsInactive.Include).Length,
                 missions = FindObjectsByType<NetMissionState>(FindObjectsInactive.Include).Length,
                 worlds = FindObjectsByType<NetMissionWorld>(FindObjectsInactive.Include).Length,
-                offline = FindObjectsByType<OfflineSimulationDriver>(FindObjectsInactive.Include).Length,
+                // Solo drivers en marcha: la Composicion_Offline inactiva de la escena de red no cuenta (D-041).
+                offline = FindObjectsByType<OfflineSimulationDriver>(FindObjectsInactive.Exclude).Count(d => d.isActiveAndEnabled),
                 menu = FindAnyObjectByType<MainMenuController>() != null,
-                notice = FindObjectsByType<TMP_Text>().Any(t => t.isActiveAndEnabled
+                notice = FindObjectsByType<TMP_Text>().Any(t => t && t.isActiveAndEnabled && t.text != null
                     && (t.text.Contains("host salió") || t.text.Contains("conexión"))),
                 closing = _closing, inactive = _inactive,
                 loadingActive = _control.LoadingActive,

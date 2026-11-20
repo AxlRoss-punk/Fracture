@@ -155,7 +155,21 @@ namespace Fracture.Tests.EditMode
             Assert.That(qa.RearmForQa(CampaignQaAction.Join), Is.True);
             Assert.That(qa.TryTake(out var action, out _), Is.True);
             Assert.That(action, Is.EqualTo(CampaignQaAction.Join));
-            Assert.That(EquivalenceArguments.TryParse(args, out _, out _), Is.False);
+            Assert.That(EquivalenceArguments.TryParse(args, out _, out var noRunError), Is.False);
+            Assert.That(noRunError, Is.Null);
+        }
+
+        [Test]
+        public void ControllerOptionsDoNotBreakT1Plan()
+        {
+            // Regresión build F5-lote2127j: «Argumento QA desconocido: -fracture-qa-control» impedía T1.
+            var args = Join(Args(), new[] { CampaignQaCommandLine.ControlFlag, "QA_Salida/c.txt",
+                CampaignQaCommandLine.QuitAtFlag, "Loading", CampaignQaCommandLine.DeferFlag, CampaignQaCommandLine.SoloFlag,
+                CampaignQaCommandLine.WindowFlag, "3000",
+                "-fracture-qa-run", "T1", "-fracture-qa-out", "QA_Salida/Q5", "-fracture-qa-id", "q5" });
+            Assert.That(EquivalenceArguments.TryParse(args, out var plan, out var error), Is.True, error);
+            Assert.That(plan.Scenario, Is.EqualTo("T1"));
+            Assert.That(plan.Output.Replace('\\', '/'), Does.EndWith("QA_Salida/Q5"));
         }
 
         [TestCase(CampaignQaCommandLine.DeferFlag), TestCase(CampaignQaCommandLine.SoloFlag)]
