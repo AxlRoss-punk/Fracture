@@ -62,10 +62,12 @@ namespace Fracture.Tests.EditMode
             var edge = new PlayerInputFrame(Vector2.zero, 0, 0, false, true, 1, true, 1);
             Assert.That(Button(Map(mapper, edge), bit), Is.True);
             Assert.That(Button(Map(mapper, edge), bit), Is.False, "Liberación entre dos pulsaciones consumidas.");
-            Assert.That(Button(Map(mapper, default), bit), Is.True, "Segundo flanco conservado.");
+            // Liberación con la misma selección (Push): F5-02 b2 descarta disparos en cola al cambiar de habilidad.
+            var release = new PlayerInputFrame(Vector2.zero, 0, 0, false, false, 1, false, 1);
+            Assert.That(Button(Map(mapper, release), bit), Is.True, "Segundo flanco conservado.");
             Map(mapper, edge); // queda pendiente mientras se libera el botón
-            Map(mapper, default, false); // Escape, pérdida de foco, derribo o victoria
-            Assert.That(Button(Map(mapper, default), bit), Is.False, "No reaparece un uso antiguo al recuperar captura.");
+            Map(mapper, release, false); // Escape, pérdida de foco, derribo o victoria
+            Assert.That(Button(Map(mapper, release), bit), Is.False, "No reaparece un uso antiguo al recuperar captura.");
         }
 
         [Test]
