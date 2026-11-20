@@ -168,8 +168,7 @@ function Run-Case($Pass) {
             Send-Control 'Host' 'mutate'
             Wait-Step { $null -ne (Latest $h 'mutation_done') } 'preparación artificial: checkpoint avanzado de ambos'
             $mutation=Latest $h 'mutation_done'
-            Require (@($mutation.checkpoints).Count -eq 2 -and @($mutation.checkpoints | Where-Object checkpoint -eq
-                $baseline.checkpoints[0].checkpoint).Count -eq 0) 'La preparación QA no avanzó los checkpoints; revisar trigger N2'
+            Require (@($mutation.checkpoints).Count -eq 2 -and @($mutation.checkpoints | Where-Object { $_.checkpoint -eq $baseline.checkpoints[0].checkpoint }).Count -eq 0) 'La preparación QA no avanzó los checkpoints; revisar trigger N2'
             Stop-Owned
             # Cada proceso conserva exclusivamente su clave QA; no se toca la clave de producción.
             $script:ids=@{ Host=0; Client=0 }
@@ -210,12 +209,25 @@ function Run-Case($Pass) {
     } finally { Stop-Owned }
 }
 
+function Test-Q456ExpectedRejection([string]$Line) {
+    # Solo las líneas completas del rechazo de sala cerrada (mismo criterio que Test-N1bExpectedRejection).
+    $p='^(?:\[QA-Campaign-Error\] Error: )?(?:<color=#[0-9a-fA-F]{6}>\[Fusion\]</color> )?'
+    $Line -cmatch ($p+'OnJoinRoomFailed\(32764, "Game closed"\)\r?$') -or
+        $Line -cmatch ($p+'Photon\.Realtime\.OperationException: Game closed \(ErrorCode: 32764\)\r?$') -or
+        $Line -cmatch ($p+'\[Client\] \[StartGame\] StartGame Failed: \[StartGameResult: Ok:False, ShutdownReason: GameClosed, ErrorMessage=Game closed \(ErrorCode: 32764\), StackTrace=')
+}
+
 function Load-Evidence($Pass,[string]$Stage,[string]$Role) {
     $path=Join-Path (Join-Path $out $Pass.name) ($Stage + '-' + $Role.ToLowerInvariant() + '.log')
     $log=Read-Log $path
     Require ($log.Length -gt 0) "$Stage/$Role sin log"
     Require ([regex]::Matches($log,'(?m)^\[QA-Campaign-Monitor\] active\r?$').Count -eq 1) "$Stage/$Role monitor ausente o duplicado"
-    Require (![regex]::IsMatch($log,'(?im)\[QA-Campaign-Error\]|\[QA-N1\] SIN EVIDENCIA|\b(?:NullReferenceException|InvalidOperationException|Exception:|Error:)|Assertion failed|error CS\d+')) "$Stage/$Role tiene errores"
+    # Q4a: el rechazo GameClosed 32764 es el resultado esperado del cliente; cualquier otro error falla.
+    $errorText=$log
+    if ($Pass.name -like 'Q4a-*' -and $Role -eq 'Client') {
+        $errorText=(($log -split '\r?\n') | Where-Object { !(Test-Q456ExpectedRejection $_) }) -join "`n"
+    }
+    Require (![regex]::IsMatch($errorText,'(?im)\[QA-Campaign-Error\]|\[QA-N1\] SIN EVIDENCIA|\b(?:NullReferenceException|InvalidOperationException|Exception:|Error:)|Assertion failed|error CS\d+')) "$Stage/$Role tiene errores"
     $qa=@(Control-Events $path); $campaign=@(Events $log)
     Require ($qa.Count -eq [regex]::Matches($log,'(?m)^\[QA-Campaign-Control\] ').Count) "$Stage/$Role trazas de control inválidas"
     Require ($campaign.Count -eq [regex]::Matches($log,'(?m)^\[QA-Campaign\] ').Count) "$Stage/$Role trazas de campaña inválidas"
@@ -315,6 +327,11 @@ function Validate-Case($Pass) {
             $requests=@($h.qa | Where-Object eventName -eq 'connect_request')
             $refused=@($c.qa | Where-Object { ($_.eventName -eq 'connect_failed' -or $_.eventName -eq 'session') -and
                 $_.detail -match 'GameClosed|GameIsFull|ServerRefused|ConnectionRefused' })
+            # El gateway publica el rechazo de sala cerrada como Closing;reason=ConnectionLost. Solo cuenta
+            # como rechazo si el log del cliente contiene la línea completa OnJoinRoomFailed(32764).
+            if ($refused.Count -eq 0 -and @(($c.log -split '\r?\n') | Where-Object { $_ -cmatch 'OnJoinRoomFailed\(32764, "Game closed"\)' }).Count -gt 0) {
+                $refused=@($c.qa | Where-Object { $_.eventName -eq 'session' -and $_.detail -ceq 'Closing;reason=ConnectionLost' } | Select-Object -First 1)
+            }
             $inWindow=@($requests | Where-Object phase -ceq $phase).Count -gt 0
             # Fusion/Photon puede rechazar una sala cerrada antes del callback de conexión del host.
             if (!$inWindow -and $refused.Count -gt 0) {
