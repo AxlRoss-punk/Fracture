@@ -37,3 +37,5 @@ Límites:
 - Las corridas son de un solo PC. Faltan Q2, Q4 y Q5 esenciales en dos laptops, una prueba del usuario.
 - La ventana de 12 s y `Process.Kill` son artificiales: solo QA, con la CLI `-fracture-qa-*`.
 - Q1 y Q3 siguen siendo manuales.
+
+Regresión Q2 con la build s (08:37, `QA_Salida/CampaignQ2/s_regresion`): PASA en HostExit y en ClientExit.
