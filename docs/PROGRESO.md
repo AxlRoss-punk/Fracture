@@ -4,6 +4,7 @@
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-14  
 **Estado real:** **MVP F0–F4 cerrado (38/38)** el 2026-11-14: F4-06 aprobada 10/10 (demostración humana en 1P y en dos laptops con el paquete de respaldo) y F4-07 completada. Respaldo (D-039, p. 10, no se sobrescribe): `Builds/Fracture_MVP_Respaldo_02f8517.zip` (39,9 MB, SHA-256 `2756218C15D306D0B6CD5024528374D91EEE5D161625D276384946EA13AD25C4`, commit `02f8517`, código de `915f6f0`). Campaña de 3 niveles (D-039) empezada: N1 en la rama `claude/F5-N1`.  
+**2026-11-20 12:00 (Claude):** el usuario aprueba A1–A9, N2-R1 y V-R1..V-R5 (**D-044**) y la integración: **`claude/F5-N1` integrada en `main` por avance rápido** (`d97d5df..ed07ba6`, local, sin subir); código igual al de `159c670` (EditMode 1719/1719, Q1–Q6 PASA). Pendiente: temática visual por nivel (decisión del usuario), dos laptops, migrar `WindRules` a aceleración (V-R4).  
 **2026-11-20 11:40 (Claude, AutomatizacionOnFire):** build `F5-lote2127x` (`159c670`): **Q3-Host y Q3-Client PASA** (D-028, RestartsLevel; early/edge reinician N1, late sigue a N2) y regresión **Q456 PASA 8/8** (`docs/QA/F5/N2/Q456_EVIDENCIA.md`). F5-08.a bloque 2: Q1–Q6 automatizados y PASA en un PC; falta dos laptops. EditMode 1719/1719.  
 **2026-11-20 07:45 (Claude, AutomatizacionOnFire):** en `claude/F5-N1` hasta `6f40deb`:
 - Q2 3/3 y T1 Offline PASA (`62077e0`).
