@@ -1,6 +1,7 @@
 using System;
 using Fracture.Contracts;
 using UnityEngine;
+using EntityId = Fracture.Contracts.EntityId;
 
 namespace Fracture.QA
 {
@@ -96,6 +97,19 @@ namespace Fracture.QA
         }
 
         public static float Horizontal(Vector3 delta) => new Vector2(delta.x, delta.z).magnitude;
+
+        /// <summary>Identidad de sesión, no etiqueta C1..C5 del catálogo. Una caja delante,
+        /// geometría o un rayo sin resultado nunca autorizan el flanco de C3.</summary>
+        public static bool C3AimReady(EntityId expected, EntityId hit, bool visible, bool settled)
+            => expected.IsValid && hit == expected && visible && settled;
+
+        public static bool C3NeedsApproach(EntityId expected, EntityId hit, bool visible)
+            => expected.IsValid && (!visible || hit != expected);
+
+        // Paso de aproximación del guion si la línea desde z=41 está tapada. Sigue al sur
+        // de la caja natural (borde z=44); no altera ningún cuerpo ni el plan Teleport.
+        public static Vector3 C3Approach => new Vector3(0, 0, 42.5f);
+
         // El empuje sigue la mirada (D-023 aplana solo la componente descendente).
         public static Vector3 AimPoint(string stage, Bounds box, Vector3? eye = null)
             // fix9d: S1 evita la caja hacia el oeste (vx≈-0,8), no sigue x=0.
