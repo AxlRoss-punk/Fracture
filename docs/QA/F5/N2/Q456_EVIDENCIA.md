@@ -20,7 +20,8 @@ Corridas con dos procesos en un PC; salidas en `QA_Salida/CampaignQ456/`. El val
 | Q4b | PASA | Entra al N2 vivo y llega a checkpoint Inicio |
 | Q6a | PASA | Checkpoint avanzado y caja movida antes de cerrar; Continuar en una sala nueva da un N2 limpio en ambos |
 | Q6b | PASA, 10 ciclos | Ruta F10 (`DestroySessionRoot`) sin gateways, runners ni callbacks duplicados |
-| Q1 / Q3 | No automatizados | Q1 necesita una build sin N2; Q3, coordinación por tick |
+| Q1 | PASA 3/3 (build `u-sinN2`: `u_Q1_1..3`) | Victoria estable con «N2 aun no disponible en esta version»; esperar más del aviso no carga ni guarda N2; R por entrada QA scripted repite N1 (época 1→2, misma partida/runner/PlayerRef/sala); el menú cierra el runner |
+| Q3 | No automatizado | Umbral de R por tick: necesita coordinación con Fusion (Codex, xhigh) |
 
 Historial: con las builds j–q hubo fallos, todos en los ganchos o el validador QA, ninguno de producto.
 - Claude: argumentos T1; censo de Offline y del descriptor pasivo; orden `menu` sin `DestroySessionRoot`; volumen del checkpoint; `File.Replace`; sala de Q6a.
@@ -39,3 +40,9 @@ Límites:
 - Q1 y Q3 siguen siendo manuales.
 
 Regresión Q2 con la build s (08:37, `QA_Salida/CampaignQ2/s_regresion`): PASA en HostExit y en ClientExit.
+
+**Actualización 09:43 (build `F5-lote2127u`):**
+- Q456 PASA 8/8 (`u_all`) y Q1 PASA 3/3 (`F5-lote2127u-sinN2`).
+- Correcciones: Codex F5-08a-Q1, y la guarda `SafeDeltaTime` de Claude (`0687899`). Antes, el cliente desactivaba el controlador QA al leer `DeltaTime` antes del primer estado del servidor.
+- Validador: el cliente puede ver dos generaciones de objetos entre `scene_start` y `scene_done` durante la recarga por R. Se tolera solo en esa ventana y con convergencia a 1 misión y 2 avatares; anotado como transitorio de `FindObjectsByType`.
+- EditMode 1710/1710; sintéticas 121/121.

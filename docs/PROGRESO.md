@@ -7,7 +7,7 @@
 **2026-11-20 07:45 (Claude, AutomatizacionOnFire):** en `claude/F5-N1` hasta `6f40deb`:
 - Q2 3/3 y T1 Offline PASA (`62077e0`).
 - Posturas de temática visual por nivel, pendientes de decisión del usuario (`docs/LevelDesign/TEMATICA_NIVELES_POSTURAS.md`).
-- F5-08a-Qauto: Codex automatizó Q4/Q5/Q6 y Claude lo corrigió y probó (`docs/QA/F5/N2/Q456_EVIDENCIA.md`). PASA: Q5a ×2, Q5b, Q4a-Countdown, Q4b, Q6a y Q6b (10 ciclos). Actualización 08:32: con F5-08a-Qauto2 (Codex) y `61fc23b` (Claude), **Q456 PASA 8/8** con la build s. Revisiones de Codex resueltas.
+- F5-08a-Qauto: Codex automatizó Q4/Q5/Q6 y Claude lo corrigió y probó (`docs/QA/F5/N2/Q456_EVIDENCIA.md`). PASA: Q5a ×2, Q5b, Q4a-Countdown, Q4b, Q6a y Q6b (10 ciclos). Actualización 08:32: con F5-08a-Qauto2 (Codex) y `61fc23b` (Claude), **Q456 PASA 8/8** con la build s. Revisiones de Codex resueltas. A las 09:43, con la build u: Q456 8/8 y **Q1 PASA 3/3** (variante sin N2). Pendiente: Q3.
 - EditMode 1698/1698; sintéticas 69/69.
 
 **2026-11-20 03:25 (Claude, AutomatizacionOnFire):** F5-08.a bloque 2 (campaña en Fusion) montado y corregido en `claude/F5-N1`; **Q2 real N1→N2 en red PASA** en las dos pasadas (`docs/QA/F5/N2/Q2_EVIDENCIA.md`). D-043 (economía de tokens de Codex) en prueba, medición en `docs/QA/D-043/MEDICION.md`. `main` sin cambios (reglas A1–A9, N2-R1 y V-R1–V-R5 sin aprobar).  
