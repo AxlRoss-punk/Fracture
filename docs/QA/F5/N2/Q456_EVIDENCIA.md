@@ -21,7 +21,7 @@ Corridas con dos procesos en un PC; salidas en `QA_Salida/CampaignQ456/`. El val
 | Q6a | PASA | Checkpoint avanzado y caja movida antes de cerrar; Continuar en una sala nueva da un N2 limpio en ambos |
 | Q6b | PASA, 10 ciclos | Ruta F10 (`DestroySessionRoot`) sin gateways, runners ni callbacks duplicados |
 | Q1 | PASA 3/3 (build `u-sinN2`: `u_Q1_1..3`) | Victoria estable con «N2 aun no disponible en esta version»; esperar más del aviso no carga ni guarda N2; R por entrada QA scripted repite N1 (época 1→2, misma partida/runner/PlayerRef/sala); el menú cierra el runner |
-| Q3 | En curso (Codex F5-08a-Q3) | Alineado con D-028: tras la victoria basta pulsar R. Política configurada: RestartsLevel. Con la build w, Q3-Host pasa early y edge; late falla porque el arnés mantiene una pulsación nueva en N2 hasta los 4 s, que por la regla MVP reinicia, así que no es defecto de producto. Q3-Client: la medición del tick de entrada está en ajuste |
+| Q3 | PASA (build `F5-lote2127x`: `x_Q3-Host`, `x_Q3-Client`) | Alineado con D-028: tras la victoria basta pulsar R; política RestartsLevel. Host y Cliente: early (−8 ticks) y edge (0, frontera exacta: petición válida en vencimiento) reinician N1; late (pulsación tras el vencimiento, ya en destino) sigue a N2. Checkpoint individual, R común antes de la victoria siguiente y política alternativa siguen manuales |
 
 Historial: con las builds j–q hubo fallos, todos en los ganchos o el validador QA, ninguno de producto.
 - Claude: argumentos T1; censo de Offline y del descriptor pasivo; orden `menu` sin `DestroySessionRoot`; volumen del checkpoint; `File.Replace`; sala de Q6a.
@@ -46,3 +46,9 @@ Regresión Q2 con la build s (08:37, `QA_Salida/CampaignQ2/s_regresion`): PASA e
 - Correcciones: Codex F5-08a-Q1, y la guarda `SafeDeltaTime` de Claude (`0687899`). Antes, el cliente desactivaba el controlador QA al leer `DeltaTime` antes del primer estado del servidor.
 - Validador: el cliente puede ver dos generaciones de objetos entre `scene_start` y `scene_done` durante la recarga por R. Se tolera solo en esa ventana y con convergencia a 1 misión y 2 avatares; anotado como transitorio de `FindObjectsByType`.
 - EditMode 1710/1710; sintéticas 121/121.
+
+**Actualización 11:40 (build `F5-lote2127x`, Codex `ad30e08` + Claude `4d4a748`, `a1d768f`):**
+- **Q3-Host PASA y Q3-Client PASA** (`x_Q3-Host`, `x_Q3-Client`), 3/3 pruebas cada uno.
+- Regresión **Q456 PASA 8/8** con 10 ciclos (`x_all`).
+- EditMode 1719/1719; sintéticas 159.
+- Con esto, Q1–Q6 de F5-08.a bloque 2 están automatizados y pasan en un PC. Falta la prueba en dos laptops (usuario).
