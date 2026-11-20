@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-Casos Q1/Q4/Q5/Q6 con un máximo de dos Players simultáneos. Nunca abre Unity.
+Casos Q1/Q3/Q4/Q5/Q6 con un máximo de dos Players simultáneos. Nunca abre Unity.
 .EXAMPLE
 ./tools/Run-CampaignQ456.ps1 -Build ./Builds/Fracture.exe -Case Q5a-Countdown
 .EXAMPLE
@@ -8,13 +8,15 @@ Casos Q1/Q4/Q5/Q6 con un máximo de dos Players simultáneos. Nunca abre Unity.
 .EXAMPLE
 ./tools/Run-CampaignQ456.ps1 -NoN2Build ./Builds/SinN2/Fracture.exe -Case Q1
 .EXAMPLE
+./tools/Run-CampaignQ456.ps1 -Build ./Builds/Fracture.exe -Case Q3-Client -Q3MarginTicks 8
+.EXAMPLE
 ./tools/Run-CampaignQ456.ps1 -ValidateOnly -OutputDirectory ./QA_Salida/CampaignQ456/corrida
 #>
 [CmdletBinding()]
 param(
     [string]$Build,
     [string]$NoN2Build,
-    [ValidateSet('All','Q1','Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b')]
+    [ValidateSet('All','Q1','Q3-Host','Q3-Client','Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b')]
     [string]$Case='All',
     [ValidateRange(1,100)][int]$Cycles=10,
     [ValidateRange(60,900)][int]$TimeoutSeconds=300,
@@ -22,6 +24,8 @@ param(
     [ValidateRange(6000,30000)][int]$AdmissionWindowMilliseconds=12000,
     [string]$OutputDirectory,
     [switch]$ValidateOnly,
+    [switch]$IncludeQ3,
+    [ValidateRange(2,24)][int]$Q3MarginTicks=8,
     [switch]$Visible
 )
 $ErrorActionPreference='Stop'
@@ -34,7 +38,13 @@ if (!$OutputDirectory) {
 $out=Resolve-QaOutput $repo $OutputDirectory
 $manifestPath=Join-Path $out 'q456-run.json'
 $allCases=@('Q5a-Countdown','Q5a-Loading','Q5b','Q4a-Countdown','Q4a-Loading','Q4b','Q6a','Q6b')
-$knownCases=@('Q1')+$allCases
+$knownCases=@('Q1','Q3-Host','Q3-Client')+$allCases
+
+function Select-CampaignCases([string]$Selected,[bool]$HasNoN2,[bool]$WithQ3) {
+    if ($Selected -in @('Q3-Host','Q3-Client')) { return $Selected }
+    Select-Q456Cases $Selected $HasNoN2
+    if ($Selected -eq 'All' -and $WithQ3) { 'Q3-Host'; 'Q3-Client' }
+}
 
 function Control-Events([string]$Path) {
     $log=Read-Log $Path
@@ -98,6 +108,7 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     # Q6a reanuda en otra sala: Photon conserva unos segundos la sala de los procesos cerrados (32766).
     # El progreso depende de la clave QA, no de la sala.
     $room=if ($Stage -eq 'resume') { $script:pass.room + '-r' } else { $script:pass.room }
+    if ($script:pass.name -like 'Q3-*') { $room+='-'+$Stage }
     $arguments=@('-fracture-qa-campaign',$Action,$room,'-fracture-qa-progress-key',$key,
         '-fracture-qa-control',(Join-Path $script:dir ($Role.ToLowerInvariant() + '.control')),'-logFile',$log)
     if ($Defer) { $arguments+='-fracture-qa-defer' }
@@ -107,6 +118,9 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
         $arguments+=@('-fracture-qa-window-ms',[string]$AdmissionWindowMilliseconds,'-fracture-qa-window-at',$windowAt)
     }
     if ($QuitAt) { $arguments+=@('-fracture-qa-quit-at',$QuitAt) }
+    if ($script:pass.name -like 'Q3-*') {
+        $arguments+=@('-fracture-qa-q3',"$($script:pass.name.Substring(3)):$($Stage):$($script:pass.marginTicks)",'-fracture-report')
+    }
     if ($Plan) {
         $peerPlan=if ($Plan -eq 'T1') { 'Quieto' } else { 'T1' }
         $arguments+=@('-fracture-qa-run',$Plan,'-fracture-qa-peer-run',$peerPlan,
@@ -120,6 +134,10 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     if ($script:pass.name -eq 'Q1') {
         Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -eq 'q1_capabilities' -and
             $_.detail -clike 'q1-v2;snapshot-event;retry-scripted-input;scenes=*' -and $_.n2Available -ceq $false }).Count -eq 1 } "Q1 $Role requiere ganchos nuevos y N2 ausente en SceneUtility" -Seconds 30
+    }
+    if ($script:pass.name -like 'Q3-*') {
+        Wait-Step { @(Control-Events $log | Where-Object { $_.eventName -ceq 'q3_capabilities' -and
+            $_.detail -ceq 'q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' }).Count -eq 1 } "Q3 $Role requiere ganchos D-028 por tick" -Seconds 30
     }
     return $process
 }
@@ -138,6 +156,28 @@ function Run-Case($Pass) {
     $buildPath=if ($Pass.name -eq 'Q1') { $noN2Path } else { $normalBuildPath }
     $null=New-Item -ItemType Directory -Path $script:dir
     $script:ids=@{ Host=0; Client=0 }; $script:processes=@()
+    if ($Pass.name -like 'Q3-*') {
+        foreach ($trial in @('early','edge','late')) {
+            try {
+                $script:ids=@{ Host=0; Client=0 }
+                foreach ($role in @('host','client')) {
+                    $controlPath=Join-Path $script:dir ($role+'.control')
+                    [IO.File]::WriteAllText($controlPath,'0 sample')
+                }
+                $h=Join-Path $script:dir ($trial+'-host.log'); $c=Join-Path $script:dir ($trial+'-client.log')
+                $null=Start-Peer 'Host' $trial 'new' 'T1'
+                Wait-Step { Has-Ready $h 'N1' $false } "Q3 $trial host N1"
+                $null=Start-Peer 'Client' $trial 'join' 'Quieto'
+                $actor=if ($Pass.name -eq 'Q3-Host') { $h } else { $c }
+                Wait-Step { $null -ne (Latest $actor 'q3_done') } "Q3 $trial frontera, R mantenida y nueva pulsación"
+                Wait-Step { $a=Latest $h; $b=Latest $c
+                    $a.ready -and $b.ready -and $a.phase -eq 'Playing' -and $b.phase -eq 'Playing' -and
+                    $a.epoch -eq $b.epoch -and $a.level -eq $b.level -and $a.avatars -eq 2 -and $b.avatars -eq 2 } "Q3 $trial convergencia"
+                Sample 'Host' $h; Sample 'Client' $c
+            } finally { Stop-Owned }
+        }
+        return
+    }
     $h=Join-Path $script:dir 'seed-host.log'; $c=Join-Path $script:dir 'seed-client.log'
     $admission=$Pass.name -like 'Q4*'
     $cycles=$Pass.name -eq 'Q6b'
@@ -300,11 +340,12 @@ function Load-Evidence($Pass,[string]$Stage,[string]$Role) {
     Require (@($qa | Where-Object { $_.eventName -eq 'capabilities' -and $_.detail -eq 'q456-v2' }).Count -eq 1) "$Stage/$Role build sin ganchos Q456 v2 únicos"
     $key=if ($Role -eq 'Host') { $Pass.hostKey } else { $Pass.clientKey }
     $room=if ($Stage -eq 'resume') { $Pass.room + '-r' } else { $Pass.room }
+    if ($Pass.name -like 'Q3-*') { $room+='-'+$Stage }
     Require (@($campaign | Where-Object { $_.key -cne $key -or $_.role -cne $Role -or $_.room -cne $room }).Count -eq 0) "$Stage/$Role perdió clave/rol/sala"
-    # Solo Q1/Client difiere el censo de misiones: Validate-Q1 exige callbacks de la recarga R,
+    # Q1/Q3 Client difieren el censo de misiones: sus validadores exigen callbacks de la recarga R,
     # límites de solapamiento y convergencia. Offline/runner/gateway/world siguen siendo estrictos.
     Require (@($qa | Where-Object { $_.offline -ne 0 -or $_.runners -gt 1 -or $_.gateways -gt 1 -or $_.worlds -gt 1 -or
-        ($_.missions -gt 1 -and !($Pass.name -ceq 'Q1' -and $Role -ceq 'Client')) }).Count -eq 0) "$Stage/$Role Offline o composiciones duplicadas"
+        ($_.missions -gt 1 -and !(($Pass.name -ceq 'Q1' -or $Pass.name -like 'Q3-*') -and $Role -ceq 'Client')) }).Count -eq 0) "$Stage/$Role Offline o composiciones duplicadas"
     return [pscustomobject]@{ qa=$qa; campaign=$campaign; final=@($qa | Where-Object eventName -eq 'sample')[-1]; log=$log }
 }
 function Ready-State($Evidence,[string]$Level,[int]$Players) {
@@ -459,6 +500,156 @@ function Validate-Q1($HostEvidence,$ClientEvidence) {
         Require ($starts.Count -eq 1 -and [long]$starts[0].utcTicks -gt [long]$inputs[1].utcTicks) 'Q1 recargó antes de R o más de una vez'
     }
 }
+function Validate-Q3($Pass) {
+    $actorRole=$Pass.name.Substring(3)
+    $observed=@()
+    $policy=$null
+    foreach ($trial in @('early','edge','late')) {
+        $h=Load-Evidence $Pass $trial 'Host'; $c=Load-Evidence $Pass $trial 'Client'
+        $actor=if ($actorRole -ceq 'Host') { $h } else { $c }
+        foreach ($peer in @($h,$c)) {
+            $cap=@($peer.qa | Where-Object { $_.eventName -ceq 'q3_capabilities' -and
+                $_.detail -ceq 'q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override' })
+            Require ($cap.Count -eq 1) 'Q3 sin capacidades por tick únicas'
+            Require (@($peer.qa | Where-Object { $_.q3Role -cne $actorRole -or $_.q3Trial -cne $trial -or
+                $_.marginTicks -ne $Pass.marginTicks }).Count -eq 0) 'Q3 rol/pasada/margen distinto del manifiesto'
+            Require (@($peer.campaign | Where-Object eventName -ceq 'failure').Count -eq 0) 'Q3 fallo de campaña'
+            # Todo solapamiento de generaciones debe estar dentro de callbacks reales del cliente.
+            foreach ($e in $peer.qa) {
+                if ($e.missions -le 1 -and $e.avatarObjects -le 2 -and $e.avatars -le 2) { continue }
+                $last=@($peer.qa | Where-Object { $_.qaIndex -le $e.qaIndex -and
+                    $_.eventName -cin @('scene_start','scene_done') }) | Select-Object -Last 1
+                Require ([object]::ReferenceEquals($peer,$c) -and $null -ne $last -and
+                    $last.eventName -ceq 'scene_start' -and $e.loadingActive -and !$e.ready -and
+                    $e.missions -le 2 -and $e.avatarObjects -le 4 -and $e.avatars -le 2) 'Q3 duplicados fuera de ventana cliente'
+            }
+        }
+        $arms=@($actor.qa | Where-Object eventName -ceq 'q3_armed')
+        Require ($arms.Count -eq 1) 'Q3 plan por ticks ausente/duplicado'
+        $arm=$arms[0]
+        Check-Identity $arm $actor.final
+        Require ($arm.detail -ceq 'PlayerInputReader.ScriptedInput;D028-first-press;scheduled-not-received' -and
+            $arm.phase -ceq 'VictoryCountdown' -and $arm.level -ceq 'N1' -and $arm.ready -and
+            $arm.restartPolicy -cin @('RestartsLevel','Ignored') -and $arm.restartHold -gt 0 -and $arm.deltaTime -gt 0 -and
+            $arm.holdTicks -gt 1 -and $arm.holdTicks -le [Math]::Ceiling($arm.restartHold/$arm.deltaTime)+1 -and
+            $arm.holdTicks -ge [Math]::Ceiling($arm.restartHold/$arm.deltaTime)-1 -and
+            $arm.pressTick -gt $arm.tick+1) 'Q3 plan inválido o armado tarde'
+        if ($null -eq $policy) { $policy=$arm.restartPolicy }
+        Require ($policy -ceq $arm.restartPolicy) 'Q3 cambió la política entre pasadas'
+        $offset=if ($trial -eq 'early') { -$Pass.marginTicks } elseif ($trial -eq 'late') { $Pass.marginTicks } else { 0 }
+        Require ($arm.pressTick -eq $arm.deadlineTick+$offset) 'Q3 primera pulsación no corresponde al lado de frontera'
+        foreach ($peer in @($h,$c)) {
+            $countdown=@($peer.qa | Where-Object { $_.eventName -ceq 'campaign_snapshot' -and $_.phase -ceq 'VictoryCountdown' })
+            Require ($countdown.Count -eq 1 -and $countdown[0].deadlineTick -eq $arm.deadlineTick -and
+                $countdown[0].restartPolicy -ceq $policy -and
+                $countdown[0].canRestart -eq ($policy -ceq 'RestartsLevel')) 'Q3 vencimiento/política de los peers no coincide'
+        }
+        $inputs=@($actor.qa | Where-Object eventName -ceq 'q3_input')
+        Require ($inputs.Count -ge 2 -and $inputs[0].detail -ceq 'released' -and $inputs[1].detail -ceq 'held' -and
+            $inputs[0].qaIndex -gt $arm.qaIndex -and $inputs[1].qaIndex -gt $inputs[0].qaIndex -and
+            $inputs[0].inputTick -lt $arm.pressTick -and $inputs[1].inputTick -eq $arm.pressTick -and
+            (($trial -ne 'late' -and $inputs[1].phase -ceq 'VictoryCountdown') -or
+                ($trial -eq 'late' -and $inputs[1].phase -cin @('VictoryCountdown','Loading','Playing')))) 'Q3 input no empezó en tick programado'
+        $decisions=@($h.qa | Where-Object eventName -ceq 'q3_decision')
+        $requests=@($h.qa | Where-Object eventName -ceq 'q3_request')
+        $loads=@($h.campaign | Where-Object eventName -ceq 'load')
+        $arrivals=@($actor.qa | Where-Object eventName -ceq 'q3_arrival')
+        $checks=@($actor.qa | Where-Object eventName -ceq 'q3_held_checked')
+        $done=@($actor.qa | Where-Object eventName -ceq 'q3_done')
+        $expectedLoads=2
+        Require ($decisions.Count -eq $expectedLoads -and $loads.Count -eq $expectedLoads -and
+            @($c.campaign | Where-Object eventName -ceq 'load').Count -eq 0 -and
+            @($c.qa | Where-Object { $_.eventName -cin @('q3_request','q3_decision') }).Count -eq 0) 'Q3 decisiones/cargas ausentes, duplicadas o de cliente'
+        Require ($arrivals.Count -eq 1 -and $checks.Count -eq 1 -and $done.Count -eq 1) 'Q3 sin llegada/comprobación/final únicos'
+        $d=$decisions[0]; $arrival=$arrivals[0]; $check=$checks[0]
+        $initialRequests=@($requests | Where-Object epoch -eq $arm.epoch)
+        Require ($initialRequests.Count -le 1) 'Q3 varias peticiones iniciales'
+        $r=if ($initialRequests.Count) { $initialRequests[0] } else { $null }
+        $before=$null -ne $r -and $r.phase -ceq 'VictoryCountdown' -and $r.requestTick -le $arm.deadlineTick
+        if ($null -ne $r) {
+            Require ($r.requestTick -ge $arm.pressTick) 'Q3 petición anterior a la primera pulsación programada'
+            if ($actorRole -ceq 'Host' -and $trial -ne 'late') {
+                Require ($r.requestTick -eq $arm.pressTick) 'Q3 host no pidió reinicio en el primer flanco (D-028)'
+            }
+            Require ($r.detail -ceq 'NetLife.RestartMission;before-RequestRestart' -and
+                $r.requestTick -eq $r.tick -and $r.requester -eq $arm.player -and
+                (($before -and $r.qaIndex -lt $d.qaIndex) -or
+                    ($r.phase -ceq 'Loading' -and $r.requestTick -ge $arm.deadlineTick -and $r.qaIndex -gt $d.qaIndex))) 'Q3 no acredita primera pulsación/petición del rol y su orden respecto a decisión'
+        }
+        $target=if ($before -and $policy -ceq 'RestartsLevel') { 'N1' } else { 'N2' }
+        Require ($d.detail -ceq 'CampaignFlow.SnapshotChanged;inside-Step' -and $d.phase -ceq 'Loading' -and
+            !$d.canRestart -and $d.target -ceq $target -and $d.decisionTick -eq $d.tick -and
+            $loads[0].target -ceq $target -and $d.operation -eq $arm.operation+1 -and
+            $arrival.level -ceq $target -and $arrival.epoch -eq $arm.epoch+1 -and
+            $arrival.operation -eq $d.operation -and $arrival.phase -ceq 'Playing' -and $arrival.ready) 'Q3 decisión no coincide con CampaignFlow'
+        if ($target -ceq 'N1') {
+            Require ($d.decisionTick -eq $r.requestTick -and $d.requestTick -eq $r.requestTick) 'Q3 R válida no ganó en el mismo tick'
+        } else {
+            Require ($d.decisionTick -eq $arm.deadlineTick -and
+                $d.requestTick -eq $(if ($before) {$r.requestTick} else {-1})) 'Q3 avance fuera del tick de vencimiento/petición registrada'
+        }
+        if ($trial -eq 'early') {
+            Require ($before -and $r.requestTick -lt $arm.deadlineTick -and
+                $arm.deadlineTick-$r.requestTick -le $Pass.marginTicks+1) 'SIN EVIDENCIA: Q3 lado anterior no alcanzado cerca del vencimiento; ajustar margen'
+        } elseif ($trial -eq 'late') {
+            Require (!$before -and $target -ceq 'N2') 'SIN EVIDENCIA: Q3 lado posterior no alcanzado'
+        }
+        Require ($check.tick-[Math]::Max($arrival.tick,$arm.pressTick) -gt $arm.holdTicks+$Pass.marginTicks -and
+            $check.epoch -eq $arrival.epoch -and $check.operation -eq $arrival.operation -and
+            $check.level -ceq $arrival.level -and $check.ready) 'Q3 no observó R más de un umbral en destino'
+        foreach ($peer in @($h,$c)) {
+            $initial=Ready-State $peer 'N1' 2
+            Check-Identity $initial $peer.final
+            foreach ($load in @($peer.campaign | Where-Object eventName -ceq 'load')) { Check-Identity $initial $load }
+            Require ($peer.final.ready -and $peer.final.phase -ceq 'Playing' -and $peer.final.level -ceq $target -and
+                $peer.final.epoch -eq $arm.epoch+$expectedLoads -and $peer.final.avatars -eq 2 -and
+                $peer.final.avatarObjects -eq 2 -and $peer.final.missions -eq 1 -and $peer.final.worlds -eq 1 -and
+                $peer.final.campaigns -eq 1 -and !$peer.final.first -and !$peer.final.second -and !$peer.final.completed) 'Q3 destino final no está limpio/listo'
+            $callbacks=@($peer.qa | Where-Object { $_.eventName -cin @('scene_start','scene_done') -and $_.transitioning })
+            Require ($callbacks.Count -eq 2*$expectedLoads) 'Q3 callbacks de carga ausentes/duplicados'
+            for ($i=0; $i -lt $callbacks.Count; $i+=2) {
+                Require ($callbacks[$i].eventName -ceq 'scene_start' -and $callbacks[$i].loadingActive -and
+                    $callbacks[$i+1].eventName -ceq 'scene_done' -and !$callbacks[$i+1].loadingActive) 'Q3 carga sin ventana cerrada'
+            }
+            if ($target -eq 'N2') {
+                $saves=@($peer.campaign | Where-Object { $_.eventName -ceq 'save' -and $_.level -ceq 'N2' })
+                Require ($saves.Count -eq $expectedLoads -and $peer.final.progress -cmatch '^1\|[^|]+\|N2$') 'Q3 guardado N2 ausente/duplicado'
+                for ($i=0; $i -lt $saves.Count; ++$i) {
+                    Check-Identity $initial $saves[$i]
+                    Require ($saves[$i].epoch -eq $arm.epoch+1+$i -and $saves[$i].operation -eq $arm.operation+1+$i -and
+                        $saves[$i].ready -and $saves[$i].saved -and $saves[$i].highest -ceq 'N2' -and
+                        $saves[$i].readback -cmatch '^1\|[^|]+\|N2$') 'Q3 guardado sin llegada confirmada'
+                }
+            }
+        }
+        Match-Peers $h.final $c.final
+        $fresh=@($actor.qa | Where-Object eventName -ceq 'q3_fresh_armed')
+        Require ($fresh.Count -eq 1 -and $fresh[0].qaIndex -ge $check.qaIndex -and $inputs.Count -ge 4 -and
+            $inputs[2].detail -ceq 'released' -and $inputs[2].inputTick -ge $check.tick -and
+            $inputs[3].detail -ceq 'held' -and $inputs[3].inputTick-$inputs[2].inputTick -ge 2) 'Q3 no soltó/pulsó después de mantener R'
+        $freshRequests=@($requests | Where-Object epoch -eq $arrival.epoch)
+        Require ($freshRequests.Count -eq 1 -and $requests.Count -eq $initialRequests.Count+1 -and
+            $freshRequests[0].requester -eq $arm.player -and $freshRequests[0].phase -ceq 'Playing' -and
+            $freshRequests[0].requestTick -ge $inputs[3].inputTick+$arm.holdTicks-1 -and
+            $decisions[1].decisionTick -eq $freshRequests[0].requestTick -and
+            $decisions[1].target -ceq $target -and $loads[1].target -ceq $target) 'Q3 R arrastrada reinició o nueva pulsación no reinició'
+        # Ninguna liberación entre la primera pulsación y la comprobación en el destino.
+        Require (@($inputs | Where-Object { $_.detail -ceq 'released' -and
+            $_.qaIndex -gt $inputs[1].qaIndex -and $_.qaIndex -lt $check.qaIndex }).Count -eq 0) 'Q3 soltó R durante carga/destino'
+        $observed+=,[pscustomobject]@{ trial=$trial; deadline=$arm.deadlineTick; scheduledPress=$arm.pressTick;
+            sampledPress=$inputs[1].inputTick;
+            received=$(if ($null -ne $r) {$r.requestTick} else {$null}); decision=$d.decisionTick; target=$target;
+            receivedOffset=$(if ($null -ne $r) {$r.requestTick-$arm.deadlineTick} else {$null}) }
+    }
+    $edge=$observed | Where-Object trial -eq 'edge'
+    $late=$observed | Where-Object trial -eq 'late'
+    [pscustomobject]@{ case=$Pass.name; result='PASA'; policy=$policy; trials=$observed;
+        frontier=$(if ($null -ne $edge.received -and $edge.received -eq $edge.deadline) {'Exacta: petición válida en vencimiento'}
+            elseif ($null -ne $late.received) {'Acotada: peticiones válidas antes y después; Loading conserva N2'}
+            else {'Acotada: petición válida antes y pulsación muestreada después; retirada/bloqueo de época impide petición N1'});
+        scope='D-028 tras victoria; dos procesos; pulso corto en juego fuera del arnés Q3; pendiente Unity/dos equipos' }
+}
+
 function Validate-Case($Pass) {
     Require ($Pass.name -cin $knownCases -and $Pass.cycles -ge 1 -and $Pass.cycles -le 100) 'Caso/ciclos inválidos en manifiesto'
     Require (!$Pass.failure) "Lanzamiento: $($Pass.failure)"
@@ -466,6 +657,7 @@ function Validate-Case($Pass) {
     foreach ($key in @($Pass.hostKey,$Pass.clientKey)) {
         Require ($key.Length -le 160 -and $key -cmatch '^fracture\.qa\.campaign\.[A-Za-z0-9._-]+$') 'Clave fuera del espacio QA'
     }
+    if ($Pass.name -like 'Q3-*') { return Validate-Q3 $Pass }
     $h=Load-Evidence $Pass 'seed' 'Host'; $c=Load-Evidence $Pass 'seed' 'Client'
     if ($Pass.name -notin @('Q1','Q6b')) {
         Saved-N2 $h
@@ -605,7 +797,7 @@ if ($ValidateOnly) {
     $manifest=Get-Content -LiteralPath $manifestPath -Encoding UTF8 -Raw | ConvertFrom-Json
 } else {
     Require ($Case -ne 'Q1' -or ![string]::IsNullOrWhiteSpace($NoN2Build)) 'Q1 requiere NoN2Build (variante sin N2 para ambos peers)'
-    Require ($Case -eq 'Q1' -or ![string]::IsNullOrWhiteSpace($Build)) 'Build es obligatorio para Q4/Q5/Q6'
+    Require ($Case -eq 'Q1' -or ![string]::IsNullOrWhiteSpace($Build)) 'Build es obligatorio para Q3/Q4/Q5/Q6'
     Require (!(Test-Path -LiteralPath $out)) 'Usa una carpeta nueva para conservar evidencia'
     $normalBuildPath=$null; $noN2Path=$null
     if ($Build) {
@@ -617,11 +809,11 @@ if ($ValidateOnly) {
         Require ([IO.Path]::GetExtension($noN2Path) -eq '.exe') 'NoN2Build debe ser ejecutable Windows'
     }
     $runId=[guid]::NewGuid().ToString('N')
-    $selected=@(Select-Q456Cases $Case (![string]::IsNullOrWhiteSpace($NoN2Build)))
+    $selected=@(Select-CampaignCases $Case (![string]::IsNullOrWhiteSpace($NoN2Build)) $IncludeQ3.IsPresent)
     $passes=@(foreach ($name in $selected) {
-        [pscustomobject]@{ name=$name; room="q456-$($runId.Substring(0,12))-$name";
+        [pscustomobject]@{ name=$name; room=$(if ($name -like 'Q3-*') {"q3-$($runId.Substring(0,12))-$($name.Substring(3,1))"} else {"q456-$($runId.Substring(0,12))-$name"});
             hostKey="fracture.qa.campaign.q456.$runId.$name.Host";
-            clientKey="fracture.qa.campaign.q456.$runId.$name.Client"; cycles=$Cycles; launches=@(); failure=$null }
+            clientKey="fracture.qa.campaign.q456.$runId.$name.Client"; cycles=$Cycles; marginTicks=$Q3MarginTicks; launches=@(); failure=$null }
     })
     $null=New-Item -ItemType Directory -Path $out
     $manifest=[ordered]@{ utc=[DateTime]::UtcNow.ToString('o'); build=$normalBuildPath;
@@ -640,7 +832,9 @@ $results=@(foreach ($pass in $manifest.passes) {
 $ok=@($results | Where-Object result -ne 'PASA').Count -eq 0
 [ordered]@{ result=$(if ($ok) { 'PASA' } else { 'FALLA' }); cases=$results;
     notAutomated=@(if ('Q1' -cnotin @($manifest.passes.name)) { 'Q1: omitido; requiere NoN2Build compatible en ambos procesos' }
-        'Q3: requiere entrada R y petición válida coordinadas con tick de vencimiento, no reloj de pared') } |
+        if ('Q3-Host' -cnotin @($manifest.passes.name) -or 'Q3-Client' -cnotin @($manifest.passes.name)) {
+            'Q3: omitido total/parcialmente; usar -Case Q3-Host/Q3-Client o -IncludeQ3' }
+        'Q3: checkpoint individual y R común antes de victoria siguen manuales; política alternativa requiere otra build compatible') } |
     ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'q456-result.json') -Encoding UTF8
 $results | Format-Table -AutoSize
 if (!$ok) { throw "Q456 FALLA; revisar $out/q456-result.json y logs" }

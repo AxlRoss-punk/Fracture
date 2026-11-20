@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Fracture.Contracts;
 using Fracture.Gameplay;
+using Fracture.Missions;
 using Fracture.Networking.FusionAdapter;
 using Fracture.Offline;
 using Fracture.UI;
@@ -46,6 +47,10 @@ namespace Fracture.QA
             public ulong epoch, operation;
             public bool canRestart;
             public double countdownSeconds, deltaTime;
+            public string q3Role, q3Trial, restartPolicy;
+            public long inputTick, pressTick, deadlineTick, requestTick = -1, decisionTick = -1;
+            public int requester, marginTicks, holdTicks;
+            public float restartHold;
             public BodyPose[] bodies;
             public Checkpoint[] checkpoints;
         }
@@ -70,6 +75,18 @@ namespace Fracture.QA
         private PlayerInputReader _retryInput;
         private IScriptedPlayerInput _previousInput;
         private bool? _lastRetryHeld;
+        private CampaignQaTickPlan _q3Plan;
+        private CampaignFlow _observedFlow;
+        private long _q3Deadline, _q3InputTick, _q3Request = -1, _q3Decision = -1;
+        private int _q3Requester;
+        private ulong _q3Epoch;
+        private long _q3ArrivalTick, _q3FreshTick;
+        private bool _q3Checked, _q3Done;
+        private float _q3RestartHold;
+        private static readonly System.Reflection.FieldInfo FlowField = typeof(FusionCampaignAdapter).GetField("_flow",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private bool Q3 => CampaignQaCommandLine.Current.Q3Role != null;
+        private bool Q3Actor => Q3 && _runner && (_runner.IsServer ? "Host" : "Client") == CampaignQaCommandLine.Current.Q3Role;
         public bool UseInputTick => true;
 
         internal static void Boot()
@@ -83,6 +100,12 @@ namespace Fracture.QA
             var go = new GameObject("QA-Campaign-Control");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<CampaignQaRuntime>();
+            if (_instance.Q3)
+            {
+                Application.logMessageReceived += _instance.ObserveLifeRequest;
+                SceneManager.sceneLoaded += _instance.Q3SceneLoaded;
+                _instance.Emit("q3_capabilities", "q3-v2;D028-first-press;tick-input;NetLife-log;CampaignFlow-event;no-rule-override");
+            }
             _instance.Emit("capabilities", "q456-v2");
             _instance.Emit("q1_capabilities", "q1-v2;snapshot-event;retry-scripted-input;scenes=" + string.Join(",", Enumerable.Range(0,
                 SceneManager.sceneCountInBuildSettings).Select(SceneUtility.GetScenePathByBuildIndex)));
@@ -124,10 +147,15 @@ namespace Fracture.QA
 
         private void Update()
         {
-            if (Time.realtimeSinceStartupAsDouble < _nextPoll) return;
-            _nextPoll = Time.realtimeSinceStartupAsDouble + .1;
             try
             {
+                if (Q3)
+                {
+                    // Cada frame: enlazar antes del primer input de la escena nueva.
+                    Attach(); BindQ3Input(); AdvanceQ3();
+                }
+                if (Time.realtimeSinceStartupAsDouble < _nextPoll) return;
+                _nextPoll = Time.realtimeSinceStartupAsDouble + .1;
                 Attach();
                 // Fuera del publicador del snapshot: le permite terminar el cierre de admisión.
                 // Solo el host sin pareja puede detener aquí el hilo durante el aviso QA.
@@ -186,6 +214,7 @@ namespace Fracture.QA
                 _campaign = campaign; _published = default;
                 if (_campaign) _campaign.SnapshotChanged += CampaignChanged;
             }
+            ObserveFlow();
             var runner = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include)
                 .FirstOrDefault(r => r.IsRunning);
             if (_runner == runner) return;
@@ -202,10 +231,11 @@ namespace Fracture.QA
 
         private void Callback(string name, string detail)
         {
-            if (name == "scene_start") EndRetry(transitioning: true);
+            if (name == "scene_start" && !Q3) EndRetry(transitioning: true);
             if (name == "scene_start") _control.SceneStarted(_sawCountdown);
             if (name == "scene_start") _sceneLoading = true;
             if (name == "scene_done") { _control.SceneDone(); _sceneDoneFrame = Time.frameCount; _sceneLoading = false; }
+            if (name == "scene_done" && Q3) BindQ3Input();
             Emit(name, detail);
             MaybeQuit(name);
             if (name == "scene_start") MaybeWindow();
@@ -351,6 +381,13 @@ namespace Fracture.QA
                     ? _runner.Tick.Raw * (double)SafeDeltaTime() : 0),
                 countdownSeconds = _campaign && _campaign.Data ? _campaign.Data.VictoryCountdownSeconds : 0,
                 deltaTime = SafeDeltaTime(),
+                q3Role = CampaignQaCommandLine.Current.Q3Role, q3Trial = CampaignQaCommandLine.Current.Q3Trial,
+                marginTicks = CampaignQaCommandLine.Current.Q3Margin,
+                restartPolicy = _campaign && _campaign.Data ? _campaign.Data.RestartDuringCountdown.ToString() : "",
+                deadlineTick = _q3Deadline, pressTick = _q3Plan?.PressTick ?? 0,
+                holdTicks = _q3Plan?.HoldTicks ?? 0,
+                inputTick = _q3InputTick, requestTick = _q3Request, decisionTick = _q3Decision,
+                requester = _q3Requester, restartHold = _q3RestartHold,
                 room = _runner && _runner.IsRunning ? _runner.SessionInfo.Name : "",
                 player = _runner && _runner.IsRunning ? _runner.LocalPlayer.PlayerId : -1,
                 players = _runner && _runner.IsRunning ? string.Join(",", _runner.ActivePlayers
@@ -405,7 +442,119 @@ namespace Fracture.QA
                 || _published.OperationId != snapshot.OperationId || _published.Target.Id != snapshot.Target.Id
                 || _published.Message != snapshot.Message || _published.CanRestart != snapshot.CanRestart;
             _published = snapshot;
+            if (Q3 && snapshot.State == CampaignState.VictoryCountdown)
+            {
+                _q3Deadline = (long)Math.Round(snapshot.CountdownUntil / SafeDeltaTime());
+                if (Q3Actor && _q3Plan == null) ArmQ3(snapshot);
+            }
             if (changed && snapshot.IsValid) Emit("campaign_snapshot", "SnapshotChanged");
+        }
+
+        // Lectura del flujo privado solo en QA. No sustituye métodos, fuerzas, datos ni decisiones.
+        // Su evento sucede dentro de Step, antes de Pump/retirada: conserva el tick de decisión real.
+        private void ObserveFlow()
+        {
+            if (!Q3) return;
+            var flow = _campaign ? FlowField?.GetValue(_campaign) as CampaignFlow : null;
+            if (ReferenceEquals(flow, _observedFlow)) return;
+            if (_observedFlow != null) _observedFlow.SnapshotChanged -= Q3FlowChanged;
+            _observedFlow = flow;
+            if (flow != null) flow.SnapshotChanged += Q3FlowChanged;
+        }
+        private void Q3FlowChanged(CampaignSnapshot snapshot)
+        {
+            if (snapshot.State == CampaignState.VictoryCountdown)
+                _q3Deadline = (long)Math.Ceiling(snapshot.CountdownUntil / (double)SafeDeltaTime());
+            if (snapshot.State != CampaignState.Loading) return;
+            _q3Decision = _runner.Tick.Raw;
+            var evidence = Capture("q3_decision", "CampaignFlow.SnapshotChanged;inside-Step");
+            evidence.phase = snapshot.State.ToString(); evidence.target = snapshot.Target.Id.ToString();
+            evidence.epoch = snapshot.Epoch; evidence.operation = snapshot.OperationId;
+            evidence.canRestart = snapshot.CanRestart; evidence.tick = _runner.Tick.Raw;
+            evidence.utcTicks = DateTime.UtcNow.Ticks;
+            Write(evidence);
+        }
+        private void ObserveLifeRequest(string message, string stack, UnityEngine.LogType type)
+        {
+            if (!_runner || !_runner.IsServer || _runner.IsResimulation || !_campaign) return;
+            foreach (var life in NetLife.All)
+            {
+                if (!life || !life.Object || !life.Object.IsValid || life.Runner != _runner) continue;
+                if (message != "[Vida] jugador " + life.Object.InputAuthority + " reinicia la misión (D-028)") continue;
+                // NetLife escribe exactamente al salir RetryAction.RestartMission, antes de RequestRestart.
+                _q3Request = _runner.Tick.Raw; _q3Requester = life.Object.InputAuthority.PlayerId;
+                var evidence = Capture("q3_request", "NetLife.RestartMission;before-RequestRestart");
+                if (_observedFlow != null) evidence.phase = _observedFlow.Snapshot.State.ToString();
+                evidence.tick = _runner.Tick.Raw; evidence.utcTicks = DateTime.UtcNow.Ticks;
+                Write(evidence);
+                return;
+            }
+        }
+        private void ArmQ3(CampaignSnapshot snapshot)
+        {
+            var qa = CampaignQaCommandLine.Current;
+            var life = _gateway.LocalAvatar ? _gateway.LocalAvatar.GetComponent<NetLife>() : null;
+            if (!life || !_gateway.LocalAvatar.CampaignReady || SafeDeltaTime() <= 0)
+                throw new InvalidOperationException("Q3 sin avatar listo/delta");
+            _q3RestartHold = life.RestartHold;
+            int offset = qa.Q3Trial == "early" ? -qa.Q3Margin : qa.Q3Trial == "late" ? qa.Q3Margin : 0;
+            // El umbral en juego solo dimensiona la observación y la pulsación nueva en destino.
+            // Durante el aviso D-028 pide reinicio en el primer flanco, sin esperar este umbral.
+            var probe = new RetryHold(life.CheckpointHold, life.RestartHold);
+            int holdTicks = 0;
+            for (int i = 1; i <= CampaignQaTickPlan.DurationTicks(life.RestartHold, SafeDeltaTime()) + 2; ++i)
+            {
+                var step = new SimulationStep((ulong)i, SafeDeltaTime(), i * (double)SafeDeltaTime());
+                if (probe.Advance(true, step, false) == RetryAction.RestartMission) { holdTicks = i; break; }
+            }
+            if (holdTicks == 0) throw new InvalidOperationException("Q3 no pudo medir RetryHold puro");
+            _q3Plan = new CampaignQaTickPlan(_q3Deadline, holdTicks, offset);
+            _q3Epoch = snapshot.Epoch;
+            if (_q3Plan.PressTick <= _runner.Tick.Raw + 1)
+                throw new InvalidOperationException("SIN EVIDENCIA: Q3 no alcanzó a armar liberación antes del primer tick held");
+            BindQ3Input();
+            Emit("q3_armed", "PlayerInputReader.ScriptedInput;D028-first-press;scheduled-not-received");
+        }
+        private void Q3SceneLoaded(Scene scene, LoadSceneMode mode) => BindQ3Input();
+        private void BindQ3Input()
+        {
+            if (!Q3Actor || _q3Plan == null) return;
+            // El descriptor referencia la entrada Network aun con ambas composiciones inactivas.
+            // No elegir un Reader arbitrario: también existe la entrada de Offline en la escena.
+            var scene = SceneManager.GetActiveScene();
+            var fields = typeof(FusionSessionGateway).GetFields(System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+                .Where(f => f.FieldType == typeof(PlayerInputReader)).ToArray();
+            var input = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include)
+                .OrderBy(g => g.gameObject.scene == scene ? 0 : 1)
+                .SelectMany(g => fields.Select(f => f.GetValue(g) as PlayerInputReader))
+                .FirstOrDefault(i => i && i.gameObject.scene == scene);
+            if (!input || ReferenceEquals(input.ScriptedInput, this)) return;
+            _retryInput = input; _previousInput = input.ScriptedInput; input.ScriptedInput = this;
+            Emit("q3_input_bound", "scene-input;held-state-preserved");
+        }
+        private void AdvanceQ3()
+        {
+            if (!Q3Actor || _q3Plan == null || _q3Done || !_published.IsValid || !_gateway.LocalAvatar
+                || !_gateway.LocalAvatar.Object || !_gateway.LocalAvatar.Object.IsValid
+                || !_gateway.LocalAvatar.CampaignReady || _published.State != CampaignState.Playing) return;
+            long tick = _runner.Tick.Raw;
+            if (!_q3Checked && _published.Epoch > _q3Epoch + 1)
+                throw new InvalidOperationException("Q3 R arrastrada causó otra transición antes de soltarla");
+            if (_published.Epoch == _q3Epoch + 1)
+            {
+                if (_q3ArrivalTick == 0) { _q3ArrivalTick = tick; Emit("q3_arrival", "first-arrival"); }
+                if (!_q3Checked && tick - Math.Max(_q3ArrivalTick, _q3Plan.PressTick)
+                    > _q3Plan.HoldTicks + CampaignQaCommandLine.Current.Q3Margin)
+                {
+                    _q3Checked = true;
+                    Emit("q3_held_checked", "held-through-load-no-second-restart");
+                    _q3FreshTick = tick + CampaignQaTickPlan.DurationTicks(.5, SafeDeltaTime());
+                    Emit("q3_fresh_armed", "release-then-press");
+                }
+            }
+            else if (_q3Checked && _published.Epoch == _q3Epoch + 2)
+            { _q3Done = true; Emit("q3_done", "fresh-press-restarted-current-level"); }
         }
 
         private void BeginRetry()
@@ -428,11 +577,13 @@ namespace Fracture.QA
 
         public PlayerInputFrame Sample(in SimulationStep step)
         {
-            bool held = _control.RetryHeld(step);
+            bool held = Q3 ? _q3Plan != null && !_q3Done && (_q3FreshTick > 0
+                ? (long)step.Tick >= _q3FreshTick : _q3Plan.Held((long)step.Tick)) : _control.RetryHeld(step);
+            _q3InputTick = (long)step.Tick;
             if (_lastRetryHeld != held)
             {
                 _lastRetryHeld = held;
-                Emit("retry_input", held ? "held" : "released");
+                Emit(Q3 ? "q3_input" : "retry_input", held ? "held" : "released");
             }
             return new PlayerInputFrame(Vector2.zero, _gateway && _gateway.LocalAvatar
                 ? _gateway.LocalAvatar.transform.eulerAngles.y : 0, 0, false, false, 0, retryHeld: held);
@@ -475,6 +626,9 @@ namespace Fracture.QA
         private void OnApplicationQuit() { if (ExpectedQuit) Emit("quit_actual", ""); }
         private void OnDestroy()
         {
+            Application.logMessageReceived -= ObserveLifeRequest;
+            SceneManager.sceneLoaded -= Q3SceneLoaded;
+            if (_observedFlow != null) _observedFlow.SnapshotChanged -= Q3FlowChanged;
             EndRetry();
             if (_campaign) _campaign.SnapshotChanged -= CampaignChanged;
             if (_gateway) _gateway.SessionStateChanged -= SessionChanged;
