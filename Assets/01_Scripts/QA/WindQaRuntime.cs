@@ -172,6 +172,8 @@ namespace Fracture.QA
             _gateway = FusionSessionGateway.Active;
             if (!_gateway) _gateway = FindObjectsByType<FusionSessionGateway>().FirstOrDefault(g => g.enabled);
             var runner = _gateway ? _gateway.Runner : null;
+            // AddGlobal exige un runner arrancado (SimulationBehaviourUpdater); esperar al siguiente Update.
+            if (runner && !runner.IsRunning) runner = null;
             if (_runner != runner)
             {
                 Detach(); _runner = runner;
@@ -377,11 +379,24 @@ namespace Fracture.QA
         }
         private void Record(string name, string detail)
         { if (_events != null) _events.WriteLine(JsonUtility.ToJson(Capture(name, detail))); }
+        private int _stateWriteFailures;
         private void WriteState()
         {
             string path = Path.Combine(_options.Directory, _options.Role + ".state.json");
             File.WriteAllText(path + ".tmp", JsonUtility.ToJson(Capture("state", "")));
-            if (File.Exists(path)) File.Replace(path + ".tmp", path, null); else File.Move(path + ".tmp", path);
+            // El lanzador lee este archivo en paralelo: reintentar el reemplazo concurrente unas veces; si sigue
+            // ocupado, la siguiente escritura periódica (50 ms) lo sustituye. Las trazas JSONL conservan la historia.
+            for (int attempt = 0; ; ++attempt)
+            {
+                try { if (File.Exists(path)) File.Replace(path + ".tmp", path, null); else File.Move(path + ".tmp", path); return; }
+                catch (IOException) when (attempt < 20) { System.Threading.Thread.Sleep(2); }
+                catch (IOException e)
+                {
+                    // Si 20 reintentos no bastan, no ocultarlo: queda en las trazas y el caso no puede dar PASA.
+                    if (++_stateWriteFailures >= 10 && _failure.Length == 0) _failure = "SIN EVIDENCIA: estado no publicado: " + e.Message;
+                    Record("state_write_retry", e.Message); return;
+                }
+            }
         }
         private void Log(string message, string stack, LogType type)
         {
