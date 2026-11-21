@@ -1,0 +1,208 @@
+# F5-2.e/f. Importar no inicia Players. Compatible con Windows PowerShell 5.1.
+Set-StrictMode -Version Latest
+$script:N2Checks=New-Object 'Collections.Generic.List[object]'
+$script:N2Results=New-Object 'Collections.Generic.List[object]'
+function Quote-N2([string]$Value) { '"' + (($Value -replace '(\\*)"','$1$1\"') -replace '(\\+)$','$1$1') + '"' }
+function Distance-N2($A,$B) {
+    if(!$A -or !$B){return [double]::PositiveInfinity}
+    $d=[math]::Sqrt([math]::Pow($A.x-$B.x,2)+[math]::Pow($A.y-$B.y,2)+[math]::Pow($A.z-$B.z,2))
+    if([double]::IsNaN($d)){return [double]::PositiveInfinity};$d
+}
+function Read-N2($Context,[string]$Role) {
+    $path=Join-Path (Join-Path $Context.folder $Role) 'state.json'
+    if(!(Test-Path -LiteralPath $path)){return $null}
+    try {
+        $stream=[IO.File]::Open($path,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        $reader=New-Object IO.StreamReader($stream,[Text.Encoding]::UTF8)
+        try {$raw=$reader.ReadToEnd()} finally {$reader.Dispose()}
+        $raw | ConvertFrom-Json
+    } catch {return $null}
+}
+function Rows-N2($Context,[string]$Role) {
+    $path=Join-Path (Join-Path $Context.folder $Role) 'events.jsonl'
+    if(!(Test-Path -LiteralPath $path)){return}
+    $stream=[IO.File]::Open($path,'Open','Read',[IO.FileShare]::ReadWrite)
+    $reader=New-Object IO.StreamReader($stream,[Text.Encoding]::UTF8)
+    try {$raw=$reader.ReadToEnd()}finally{$reader.Dispose()}
+    $end=$raw.LastIndexOf("`n");if($end -lt 0){return}
+    foreach($line in ($raw.Substring(0,$end) -split '\r?\n')){
+        if(!$line.Trim()){continue}
+        try {$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
+    }
+}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds=45) {
+    $deadline=[DateTime]::UtcNow.AddSeconds($Seconds)
+    do {
+        $s=Read-N2 $Context $Role
+        if($s){
+            if($s.errors -gt 0){throw "FALLA: errores de Player en $Role; consultar events.jsonl"}
+            if(&$Until $s){return $s}
+        }
+        if($Context.processes.ContainsKey($Role) -and $Context.processes[$Role].HasExited){
+            throw "SIN EVIDENCIA: $Role terminó antes de la evidencia requerida"
+        }
+        Start-Sleep -Milliseconds 40
+    } while([DateTime]::UtcNow -lt $deadline)
+    $detail=if($s){"tick=$($s.tick);$($s.failure)"}else{'sin estado'}
+    throw "SIN EVIDENCIA: timeout $Role; $detail"
+}
+function Ready-N2($Context,[string]$Role) {
+    Wait-N2 $Context $Role {param($s) $s.ready -and @($s.bodies).Count -eq 5 -and @($s.sentinels).Count -eq 2} 120
+}
+function Start-N2($Context,[string]$Role,[switch]$Deferred) {
+    $folder=Join-Path $Context.folder $Role
+    $null=New-Item -ItemType Directory -Path $folder
+    $stdin=Join-Path $folder 'stdin.empty';[IO.File]::WriteAllText($stdin,'')
+    $launch=@('-fracture-qa-n2',$Context.case,'-fracture-qa-out',$folder,'-fracture-scene','N2_CampoMagnetico',
+        '-fracture-report','-screen-fullscreen','0','-screen-width','800','-screen-height','450','-logFile',(Join-Path $folder 'Player.log'))
+    if($Role -eq 'Offline'){$launch+='-fracture-individual'}
+    elseif($Role -eq 'Host'){$launch+=@('-fracture-host',$Context.room)}
+    else {$launch+=@('-fracture-join',$Context.room);if($Deferred){$launch+=@('-fracture-join-delay','999')}}
+    $p=Start-Process -FilePath $Context.exe -WorkingDirectory (Split-Path -Parent $Context.exe) -WindowStyle Hidden -PassThru `
+        -ArgumentList (($launch | ForEach-Object {Quote-N2 $_}) -join ' ') -RedirectStandardInput $stdin `
+        -RedirectStandardOutput (Join-Path $folder 'stdout.log') -RedirectStandardError (Join-Path $folder 'stderr.log')
+    $Context.processes[$Role]=$p;$Context.ids[$Role]=0
+    @{pid=$p.Id;arguments=$launch;utc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 6 |
+        Set-Content -LiteralPath (Join-Path $folder 'launch.json') -Encoding UTF8
+}
+function Stop-N2($Context) {
+    foreach($p in $Context.processes.Values){
+        if(!$p.HasExited){$p.Kill();$null=$p.WaitForExit(5000)}
+        $p.Dispose()
+    }
+}
+function Send-N2($Context,[string]$Role,[hashtable]$Command,[switch]$NoWait) {
+    $Command.id=++$Context.ids[$Role]
+    $path=Join-Path (Join-Path $Context.folder $Role) 'command.json'
+    $Command | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$path.tmp" -Encoding UTF8
+    Move-Item -LiteralPath "$path.tmp" -Destination $path -Force
+    if($NoWait){return $Command.id}
+    Done-N2 $Context $Role $Command.id
+}
+function Done-N2($Context,[string]$Role,[int]$Id) {
+    $s=Wait-N2 $Context $Role {param($s) $s.id -eq $Id -and $s.done} 100
+    if($s.failure){throw $s.failure};$s
+}
+function Body-N2($State,[string]$Target) {
+    if($Target.StartsWith('M')){return $State.bodies | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1}
+    $State.sentinels | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1
+}
+function Check-N2($Context,[string]$Name,[bool]$Observed,[bool]$Passed,[string]$Detail) {
+    $v=if(!$Observed){'SIN EVIDENCIA'}elseif($Passed){'PASA'}else{'FALLA'}
+    $script:N2Checks.Add([pscustomobject]@{caso=$Context.case;variante=$Context.variant;prueba=$Name;resultado=$v;evidencia=$Detail})
+    Write-Host "$($Context.case)/$($Context.variant)/$Name : $v"
+    if($v -ne 'PASA'){throw "${v}: $Name; $Detail"}
+}
+function Pause-N2($Context,[string]$Role,[double]$Seconds) {
+    Send-N2 $Context $Role @{action='wait';seconds=$Seconds}
+}
+function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnetism',[int]$Sign=1,[uint64]$Tick=0,[switch]$NoWait) {
+    $s=Send-N2 $Context $Role @{action='shot';target=$Target;ability=$Ability;sign=$Sign;seconds=.12;tick=$Tick} -NoWait:$NoWait
+    if($NoWait){return $s}
+    $state=Authority-StateN2 $Context $s
+    if($Ability -ne 'Magnetism'){
+        $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+        $applied=@(Rows-N2 $Context $a | Where-Object {$_.eventName -eq 'ability-applied' -and $_.tick -ge $s.start -and $_.tick -le $s.end -and $_.detail -eq "target=$Target;kind=$Ability"})
+        Check-N2 $Context "entrada-aceptada-$Target-$Ability" ($applied.Count -eq 1) ($applied.Count -eq 1) "cita=$($s.start);eventos=$($applied.Count)"
+    }
+    $state
+}
+function Remove-N2($Context,[string]$Role,[string]$Target) {
+    $s=Send-N2 $Context $Role @{action='remove';target=$Target;seconds=.12}
+    Expect-ReasonN2 $Context $Role $s.id Accepted
+    Authority-StateN2 $Context $s
+}
+function Reset-N2($Context,[string]$Role) {
+    $command=Send-N2 $Context $Role @{action='reset';seconds=.2}
+    Expect-ReasonN2 $Context $Role $command.id Accepted
+    $null=Authority-StateN2 $Context $command
+    $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+    $s=Wait-N2 $Context $a {param($s) $s.ready -and !$s.recoveryPending} 15
+    Check-N2 $Context 'Backspace-limpia' $true ($s.positive -eq 0 -and $s.negative -eq 0 -and $s.latched -eq 0 -and (!$s.gate -or $s.gatePending)) "tick=$($s.tick);plazas=$($s.positive)/$($s.negative);latched=$($s.latched);gate=$($s.gate);pending=$($s.gatePending)"
+}
+function Move-N2($Context,[string]$Role,$Points) {
+    $waypoints=@($Points | ForEach-Object {@{x=$_[0];y=0;z=$_[1]}})
+    $null=Send-N2 $Context $Role @{action='move';waypoints=$waypoints;seconds=60}
+}
+function To-C1N2($Context,[string]$Role) {
+    # Ruta ya utilizada en N2R1; atraviesa Z2 al este de la pantalla de CP1 y al oeste del foso.
+    Move-N2 $Context $Role @(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(1,23.4),@(1,28.5),@(0,29))
+}
+function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0)) {
+    $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+    $null=Send-N2 $Context $authority @{action='prepare';fixture=$Fixture;target=$Target;
+        position=@{x=$Position[0];y=$Position[1];z=$Position[2]}}
+}
+function Resolutions-N2($Context,[string]$Role,[int]$Id) {
+    $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+    # En red, id pertenece al operador; identificar por el PlayerId del avatar y por la cita, nunca por id local del host.
+    $command=@(Rows-N2 $Context $Role | Where-Object {$_.id -eq $Id -and $_.eventName -eq 'armed'}) | Select-Object -Last 1
+    if(!$command){throw 'SIN EVIDENCIA: falta cita armada'}
+    $rows=@(Rows-N2 $Context $authority | Where-Object {$_.eventName -eq 'resolved' -and $_.tick -ge $command.start -and $_.tick -le $command.end})
+    if($Role -ne 'Offline'){
+        $sample=@(Rows-N2 $Context $Role | Where-Object {$_.eventName -eq 'input' -and $_.id -eq $Id}) | Select-Object -Last 1
+        if($sample){$rows=@($rows | Where-Object player -eq $sample.player)}else{$rows=@()}
+    }
+    $rows
+}
+function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected) {
+    $deadline=[DateTime]::UtcNow.AddSeconds(3)
+    do {$rows=@(Resolutions-N2 $Context $Role $Id);if($rows.Count){break};Start-Sleep -Milliseconds 40}while([DateTime]::UtcNow -lt $deadline)
+    $detail=@($rows | ForEach-Object {$_.detail}) -join '|'
+    Check-N2 $Context "resultado-$Expected" ($rows.Count -eq 1) ($rows.Count -eq 1 -and $rows[0].detail -match ";reason=$Expected`$") "id=$Id;resoluciones=$($rows.Count);$detail"
+    if($Expected -eq 'ChargeLimit'){
+        $s=Wait-N2 $Context $Role {param($s) $s.ready -and $s.hudLimit} 3
+        Check-N2 $Context 'aviso-cupo-HUD' $true $s.hudLimit "tick=$($s.tick);HUD=$($s.hud -replace '\r?\n',' / ')"
+    }
+}
+function Authority-StateN2($Context,$CommandState) {
+    $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+    $s=Wait-N2 $Context $a {param($s) $s.ready -and $s.tick -ge $CommandState.end} 5
+    $s.id=$CommandState.id;$s.start=$CommandState.start;$s.end=$CommandState.end
+    $s
+}
+function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[string]$Expected='Accepted',[uint64]$Tick=0) {
+    $s=Shot-N2 $Context $Role $Target Magnetism $Sign $Tick
+    Expect-ReasonN2 $Context $Role $s.id $Expected
+    Authority-StateN2 $Context $s
+}
+function Signature-N2($State) {
+    $b=@($State.bodies | Sort-Object catalog | Select-Object catalog,id,sign,expires,latched)
+    $s=@($State.sentinels | Sort-Object catalog | Select-Object catalog,id,sign,expires,adhered,ai)
+    @($State.positive,$State.negative,$State.capacity,$State.latched,$State.gate,$State.gatePending,$State.recoveryPending,
+        ($b | ConvertTo-Json -Compress),($s | ConvertTo-Json -Compress)) -join '|'
+}
+function Compare-PairN2($HostRow,$ClientRow,$History) {
+    if((Signature-N2 $HostRow) -cne (Signature-N2 $ClientRow)){return $false}
+    $at=$ClientRow.renderTime/$ClientRow.dt;$lo=[uint64][math]::Floor($at);$hi=$lo+1
+    if(!$History.ContainsKey("$lo") -or !$History.ContainsKey("$hi")){return $false}
+    $a=$History["$lo"];$b=$History["$hi"];$fraction=$at-$lo
+    foreach($target in 'M1','M2','M3','M4','M5','S1','S2'){
+        $p=Body-N2 $a $target;$q=Body-N2 $b $target;$r=Body-N2 $ClientRow $target
+        $interpolated=[pscustomobject]@{x=$p.position.x+($q.position.x-$p.position.x)*$fraction;
+            y=$p.position.y+($q.position.y-$p.position.y)*$fraction;z=$p.position.z+($q.position.z-$p.position.z)*$fraction}
+        if((Distance-N2 $interpolated $r.position) -gt .25){return $false}
+        $dot=[math]::Abs($p.rotation.x*$r.rotation.x+$p.rotation.y*$r.rotation.y+$p.rotation.z*$r.rotation.z+$p.rotation.w*$r.rotation.w)
+        if($dot -lt [math]::Cos(10*[math]::PI/360)){return $false}
+    }
+    $true
+}
+function Converge-N2($Context,[uint64]$After=0,[scriptblock]$Predicate={param($s) $true}) {
+    if(!$Context.processes.ContainsKey('Cliente')){return}
+    if($Context.PSObject.Properties['peerLeft'] -and $Context.peerLeft){return}
+    $deadline=[DateTime]::UtcNow.AddSeconds(4);$matched=0;$last=0;$history=@{}
+    do {
+        foreach($h in @(Rows-N2 $Context Host | Where-Object {$_.ready -and $_.eventName -eq 'tick'})){$history["$($h.tick)"]=$h}
+        $c=Read-N2 $Context Cliente
+        if($c -and $c.ready -and $c.sentinels.Count -eq 2){
+            $tick=[uint64]$c.sentinels[0].tick
+            if($tick -gt $After -and $tick -ne $last -and $history.ContainsKey("$tick") -and (&$Predicate $c)){
+                $last=$tick
+                if(Compare-PairN2 $history["$tick"] $c $history){$matched++}else{$matched=0}
+                if($matched -ge 3){Check-N2 $Context 'convergencia' $true $true "3 snapshots;StateTick=$tick;poses a RemoteRenderTime;<=.25m/10grados";return}
+            }
+        }
+        Start-Sleep -Milliseconds 70
+    }while([DateTime]::UtcNow -lt $deadline)
+    throw 'SIN EVIDENCIA: convergencia no demostrada en tres snapshots con ticks/poses alineados'
+}

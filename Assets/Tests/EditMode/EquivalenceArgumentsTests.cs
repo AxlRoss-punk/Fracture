@@ -5,6 +5,52 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class EquivalenceArgumentsTests
     {
+        [TestCase("E1")][TestCase("E2")][TestCase("E3")][TestCase("E4")]
+        [TestCase("E5")][TestCase("E6")][TestCase("E7")][TestCase("E8")]
+        [TestCase("F1")][TestCase("F2")][TestCase("F3")][TestCase("F4")][TestCase("F5")]
+        public void N2SelectsOnlyItsOwnController(string scenario)
+        {
+            Assert.That(EquivalenceArguments.TryParse(new[] { "game.exe", EquivalenceArguments.N2Flag, scenario,
+                "-fracture-qa-out", "QA_Salida/N2 con espacios/Host", "-fracture-host", "n2-room",
+                "-fracture-scene", "Campana/N2_CampoMagnetico" }, out var c, out var error), Is.True, error);
+            Assert.That(c.N2Requested, Is.True); Assert.That(c.N2Case, Is.EqualTo(scenario));
+            Assert.That(c.Scenario, Is.Null); Assert.That(c.AdhesionRequested, Is.False);
+            Assert.That(System.IO.Path.IsPathRooted(c.Output), Is.True);
+        }
+        [TestCase("-fracture-qa-adhere")][TestCase("-fracture-qa-run")]
+        [TestCase("-fracture-qa-campaign")][TestCase("-fracture-qa-n2")]
+        [TestCase("-fracture-qa-out")][TestCase("-fracture-qa-n2-typo")]
+        [TestCase("-fracture-windqa")][TestCase("-fracture-windqa-role")]
+        [TestCase("-fracture-automag")][TestCase("-fracture-autowalk")]
+        [TestCase("-fracture-nosentinel")][TestCase("-fracture-n1b")]
+        [TestCase("-fracture-yaw")][TestCase("-fracture-pitch")]
+        public void N2RejectsConflictingUnknownAndDuplicateOptions(string extra)
+        {
+            Assert.That(EquivalenceArguments.TryParse(new[] { EquivalenceArguments.N2Flag, "E1",
+                "-fracture-qa-out", "QA_Salida/N2", extra, "E1" }, out var c, out var error), Is.False);
+            Assert.That(c, Is.Null); Assert.That(error, Is.Not.Empty);
+        }
+        [TestCase("E0")][TestCase("E9")][TestCase("F6")][TestCase("e1")][TestCase("All")][TestCase("")]
+        public void N2UnknownCasesFailClosed(string scenario)
+        {
+            Assert.That(EquivalenceArguments.TryParse(new[] { EquivalenceArguments.N2Flag, scenario,
+                "-fracture-qa-out", "QA_Salida/N2" }, out _, out var error), Is.False);
+            Assert.That(error, Is.Not.Empty);
+        }
+        [Test]
+        public void N2RequiresBothValuesAndRejectsTemp()
+        {
+            foreach (var args in new[] { new[] { EquivalenceArguments.N2Flag },
+                new[] { EquivalenceArguments.N2Flag, "E1" },
+                new[] { "-fracture-qa-out", "QA_Salida/N2", EquivalenceArguments.N2Flag },
+                new[] { EquivalenceArguments.N2Flag, "E1", "-fracture-qa-out" },
+                new[] { EquivalenceArguments.N2Flag, "E1", "-fracture-qa-out", "Temp/N2" },
+                new[] { EquivalenceArguments.N2Flag, "E1", "-fracture-qa-out", "QA_Salida/../tEmP/N2" } })
+            {
+                Assert.That(EquivalenceArguments.TryParse(args, out var c, out var error), Is.False);
+                Assert.That(c, Is.Null); Assert.That(error, Is.Not.Empty);
+            }
+        }
         [TestCase("+", Fracture.Contracts.MagneticPolarity.Positive)]
         [TestCase("-", Fracture.Contracts.MagneticPolarity.Negative)]
         [TestCase("observe", Fracture.Contracts.MagneticPolarity.None)]
