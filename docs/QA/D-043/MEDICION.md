@@ -49,3 +49,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AL revisión del guard Retired (Sample/BeforeStep) | revisión pequeña | después | medium | 25 731 | Favorable; nota baja de cobertura |
 | AM revisión de las 3 correcciones del arnés y las apariciones | revisión pequeña | después | medium | 42 284 | Favorable; 2 medias (IOException silenciada, ya corregida; trayecto por la repisa, a la iteración 2) |
 | AN arnés iteración 2 (waypoints, diagnóstico, lector tolerante, velocidad por ventana) | código QA | después | high | 183 684 | Completo; W6/W8/W9 PASA en build; quedan 1 error de sintaxis PS (corregido por Claude) y el clasificador de captura N2R1 |
+| AO clasificador N2R1 (captura con gravedad, muestra previa a T) | código QA | después | high | 53 161 | Completo y correcto a la primera; 99/99 PS; N2R1 PASA 11/11 en build |

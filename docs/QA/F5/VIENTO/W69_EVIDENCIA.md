@@ -1,6 +1,6 @@
 # F5-02 — viento en red: montaje y QA W6–W9 / N2R1-2P (2026-11-21)
 
-**Estado: en curso.** Dos procesos en un PC; no sustituye la prueba en dos laptops.
+**Estado: W6–W9 y N2R1-2P PASA (salvo los SIN EVIDENCIA declarados de W6 y W7).** Dos procesos en un PC; no sustituye la prueba en dos laptops.
 
 ## Montaje (Claude, `2a4ab57` y `6663ec8`)
 - Prefab `Assets/02_Prefabs/NetWindWorld.prefab` (tabla de prefabs Fusion reconstruida) y variante `Caja_Red_Viento_Sandbox` (WindBody + NetWindBody).
@@ -77,3 +77,9 @@ Ejecución completa en `QA_Salida/Viento/z_w69_r5`; W7 y W8 repetidos en `z_w69_
 **N2R1-2P — captura con gravedad: SIN EVIDENCIA del clasificador.** En el host, la gravedad está vigente en el tick 3409 (tiro consumido) y la captura ocurre en el 3410 (`latched=1028`, compuerta abierta). Desde la captura la pieza figura con `gravity=false`, y el clasificador exige ambas cosas en la misma muestra.
 
 **Pendiente de análisis (D-041):** en Offline (`N2R1_EVIDENCIA.md`) la gravedad seguía vigente tras la captura hasta vencer. Hay que confirmar si en red la captura retira la gravedad (diferencia de paridad) o si solo cambia el campo que lee el arnés.
+
+## Causa y cierre de N2R1-2P con gravedad (Claude, 2026-11-21; corrección Codex `f31cc22`, merge `5f0ed08`)
+- **No es un defecto de paridad (D-041).** Al capturar, `MagnetismBody` deja la pieza cinemática y `ManipulableBody.Simulate` retira la gravedad de todo cuerpo cinemático. Es código compartido por los dos adaptadores; las pruebas puras `BothAdaptersKeepValidLatchAfterKinematicGravityCleanup` y `BothAdaptersExpireGravityAtExactSimulationTime` exigen `gravity=false` tras la captura en Offline y en Host. `WindQaRuntime` lee `NetGravityState`, el espejo de ese mismo estado.
+- La nota Offline del 20-nov («la gravedad vence y la captura sigue») solo prueba que la captura persiste. No muestra la gravedad activa después de la captura.
+- **Defecto del clasificador:** pedía `gravity` y `attached` en la misma muestra, lo que es imposible. Ahora se usa la última muestra de la pieza anterior a T (gravedad activa, carga −1, ≤ 0,25 s) con el tiro ya consumido (≤ T), más una comprobación informativa de que la gravedad se retira al quedar acoplada. Arnés 99/99 PowerShell; EditMode 1837/1837.
+- **`QA_Salida/Viento/z_n2r1_r1` (build `F5-02-We`): N2R1 PASA 11/11.** Host operador: T=3435, gravedad en 3434. Cliente operador: T=3466, gravedad en 3465. Misma identidad y compuerta abierta en los dos procesos; 0 errores en los logs.

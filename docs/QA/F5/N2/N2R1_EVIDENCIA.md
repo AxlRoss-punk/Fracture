@@ -10,3 +10,4 @@ Regla aprobada en D-044: el receptor de N2 solo inicia la captura si la misma pi
   2. Gravedad alterada aplicada con los datos de `AbilityData_Gravedad` (5 s, −0,15) → captura (`latched=4`) y `Compuerta_MAG` abierta (`IsOpen=True`, panel a y = 9).
   3. La gravedad vence (t = 89,7 > 87,06) y la captura sigue: coincide con la regla.
 - Pendiente: el mismo caso con Host y Cliente (dos procesos), el recorrido 1P de N2 con el arma real (F5-2.e) y la revisión de Codex del montaje.
+- 2026-11-21: precisión al punto 3. Tras capturar, la gravedad se retira al quedar la pieza cinemática; es la regla compartida por los dos adaptadores. 2P PASA 11/11 (`QA_Salida/Viento/z_n2r1_r1`; `docs/QA/F5/VIENTO/W69_EVIDENCIA.md`).
