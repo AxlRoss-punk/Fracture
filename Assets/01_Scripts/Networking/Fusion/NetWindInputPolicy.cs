@@ -7,6 +7,10 @@ namespace Fracture.Networking.FusionAdapter
             int lifeGeneration, ulong campaignEpoch) => active && ready && !completed && !restarting
                 && input.Capturing && input.MatchesContext(lifeGeneration, campaignEpoch);
 
+        /// <summary>Un tick sin entrada (paquete perdido o tardío) no rearma: solo conserva el bloqueo que ya hubiera.
+        /// Las fronteras reales (captura, vida, misión) siguen exigiendo liberación.</summary>
+        public static bool WaitingAfterMissingInput(bool waiting) => waiting;
+
         /// <summary>Un límite de captura/vida/misión requiere una liberación observada; mantener clic no rearma.</summary>
         public static bool SkipActions(NetPlayerInput input, bool waiting, out bool stillWaiting)
         {

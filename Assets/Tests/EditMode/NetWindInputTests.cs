@@ -122,5 +122,31 @@ namespace Fracture.Tests.EditMode
             args = new object[] { Input(), false, true };
             Assert.That(method.Invoke(null, args), Is.False); Assert.That(args[2], Is.False);
         }
+        [Test]
+        public void MissingInputTickKeepsTheNextFirePulse()
+        {
+            // Secuencia de NetAbilities.FixedUpdateNetwork: entrada liberada → tick sin entrada → pulso Fire.
+            var skip = Net("NetWindInputPolicy").GetMethod("SkipActions");
+            var missing = Net("NetWindInputPolicy").GetMethod("WaitingAfterMissingInput");
+            object released = Input(fire: false);
+            object[] args = { released, false, false };
+            Assert.That(skip.Invoke(null, args), Is.False);
+            bool waiting = (bool)args[2];
+            object previous = released.GetType().GetField("Buttons").GetValue(released);
+            // Tick ausente: no hay entrada, PreviousButtons no cambia y el bloqueo no se rearma.
+            waiting = (bool)missing.Invoke(null, new object[] { waiting });
+            Assert.That(waiting, Is.False);
+            object pressed = Input(fire: true);
+            args = new object[] { pressed, waiting, false };
+            Assert.That(skip.Invoke(null, args), Is.False, "el pulso tras un tick sin entrada debe procesarse");
+            object buttons = pressed.GetType().GetField("Buttons").GetValue(pressed);
+            int fireBit = (int)Net("NetPlayerInput").GetField("ButtonFire").GetValue(null);
+            var wasPressed = buttons.GetType().GetMethods()
+                .First(m => m.Name == "WasPressed" && !m.IsGenericMethod && m.GetParameters().Length == 2
+                    && m.GetParameters()[1].ParameterType == typeof(int));
+            Assert.That(wasPressed.Invoke(buttons, new[] { previous, (object)fireBit }), Is.True);
+            // Una frontera real sigue exigiendo liberación aunque falte la entrada.
+            Assert.That(missing.Invoke(null, new object[] { true }), Is.True);
+        }
     }
 }

@@ -219,7 +219,9 @@ namespace Fracture.Networking.FusionAdapter
                 AwaitingActionRelease = true;
                 return;
             }
-            if (!hasInput) { AwaitingActionRelease = true; return; }
+            // Un tick sin entrada no es una frontera de juego: conserva bloqueo y botones previos; rearmar aquí
+            // perdía el pulso Fire del tick siguiente (revisión de Codex de dd06e4e/fe8f1fd).
+            if (!hasInput) { AwaitingActionRelease = NetWindInputPolicy.WaitingAfterMissingInput(AwaitingActionRelease); return; }
             NetLife life = GetComponent<NetLife>();
             if (!InputCanAct(input, life))
             { AwaitingActionRelease = true; ClearPresentation(); return; }
