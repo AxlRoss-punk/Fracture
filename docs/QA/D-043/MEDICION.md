@@ -48,3 +48,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AK arnés W6–W9 + N2R1-2P + carrera del observador (encargo nuevo con todos los archivos nombrados) | código QA | después | high | 242 207 | Completo sin paradas; en build: 2 defectos de arranque (runner sin arrancar, File.Replace) y trayectos en línea recta bloqueados |
 | AL revisión del guard Retired (Sample/BeforeStep) | revisión pequeña | después | medium | 25 731 | Favorable; nota baja de cobertura |
 | AM revisión de las 3 correcciones del arnés y las apariciones | revisión pequeña | después | medium | 42 284 | Favorable; 2 medias (IOException silenciada, ya corregida; trayecto por la repisa, a la iteración 2) |
+| AN arnés iteración 2 (waypoints, diagnóstico, lector tolerante, velocidad por ventana) | código QA | después | high | 183 684 | Completo; W6/W8/W9 PASA en build; quedan 1 error de sintaxis PS (corregido por Claude) y el clasificador de captura N2R1 |

@@ -36,3 +36,44 @@
 - `N2R1/Host-configuracion` PASA: `CaptureRequiresAlteredGravity` está activo en N2.
 
 Iteración 2 encargada a Codex (`QA_Salida/codex/lote2127/pW69b.txt`): puntos intermedios, diagnóstico de atascos y lector tolerante.
+
+## Iteración 2 (Codex `44c12d0`, merge `f70e2c0`; Claude `b6f1177`). EditMode 1837/1837. Build `F5-02-We`
+
+Ejecución completa en `QA_Salida/Viento/z_w69_r5`; W7 y W8 repetidos en `z_w69_W7_r6` y `z_w69_W8_r6` tras corregir el lanzador.
+
+**W6 suma y oposición — PASA:**
+- simultaneidad con el mismo StartTick;
+- direcciones (producto escalar > 0,9 en suma y < −0,9 en oposición);
+- cupos y rechazo del tercer intento;
+- selección None sin efectos;
+- snapshots: 96 ticks, 0 diferencias;
+- velocidad media del cliente en ventanas iguales de 125–250 ms: 96/96, máximo 0,46 m/s;
+- integración Y/tope: 192 muestras, 0 fallos.
+
+**W6 — SIN EVIDENCIA (declarado):** el paquete forjado o duplicado en red real. El lector normal no puede producirlo; está cubierto por las pruebas puras.
+
+**W7 — PASA:**
+- entrada durante una corriente, sin recomenzar su duración;
+- snapshots de los dos roles: 18 ticks, 0 diferencias;
+- sin mensaje histórico;
+- sin simulación en el cliente;
+- salir no libera plaza.
+
+**W7 — SIN EVIDENCIA:** el rechazo de una tercera corriente tras la reentrada. La corriente dura 3 s y la reconexión tarda ≈ 3,04 s, así que no se observa el solapamiento. Para verlo habría que cambiar la duración (V-R), y eso no se toca.
+
+**W8 — PASA:** pérdida y recuperación de captura con una corriente vigente, reset magnético y tiro en el mismo tick, R con época nueva y sin corrientes resucitadas, y dos sesiones.
+
+**W9 — PASA con los dos operadores:**
+- masas 10/25/60 kg con igual delta-v (0,125 m/s, diferencia ≤ 0,001);
+- gravedad + viento en ambos órdenes;
+- Y y tope: 960 muestras, 0 fallos;
+- snapshots: 480 ticks, 0 diferencias;
+- velocidad media del cliente: 480/480.
+
+**N2R1-2P (Host y Cliente operadores) — PASA:**
+- configuración;
+- carga opuesta sin gravedad durante ≥ 27 s, sin captura ni compuerta, en los dos procesos.
+
+**N2R1-2P — captura con gravedad: SIN EVIDENCIA del clasificador.** En el host, la gravedad está vigente en el tick 3409 (tiro consumido) y la captura ocurre en el 3410 (`latched=1028`, compuerta abierta). Desde la captura la pieza figura con `gravity=false`, y el clasificador exige ambas cosas en la misma muestra.
+
+**Pendiente de análisis (D-041):** en Offline (`N2R1_EVIDENCIA.md`) la gravedad seguía vigente tras la captura hasta vencer. Hay que confirmar si en red la captura retira la gravedad (diferencia de paridad) o si solo cambia el campo que lee el arnés.
