@@ -23,6 +23,12 @@ namespace Fracture.QA
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
         {
             config = null; error = null;
+            // Lista explícita de opciones del arnés independiente: se validan juntas y no activan N1.
+            if (args != null && Array.Exists(args, WindQaOptions.IsFlag))
+            {
+                WindQaOptions.TryParse(args, out _, out error);
+                return false;
+            }
             if (args == null || Array.IndexOf(args, "-fracture-qa-run") < 0)
             {
                 if (args != null && Array.Exists(args, a => a != null && a.StartsWith("-fracture-qa-", StringComparison.Ordinal)

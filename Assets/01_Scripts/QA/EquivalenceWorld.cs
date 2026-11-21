@@ -61,6 +61,19 @@ namespace Fracture.QA
         private AbilityData _push;
         private RaycastManipulationWorld _queryWorld;
         private bool _observed;
+        private bool _networkBound;
+        private NetMissionState _boundMission;
+        private UnityEngine.SceneManagement.Scene _boundScene;
+        private bool _retired;
+        public void Retire() => _retired = true;
+
+        // Unity convierte una referencia destruida en false. No interpretar ese avatar como Offline.
+        public bool CanCapture => !_retired && EquivalenceCaptureGuard.CanCapture(_networkBound,
+            _boundScene.IsValid() && _boundScene.isLoaded && Input && Input.isActiveAndEnabled,
+            Avatar && Avatar.Object && Avatar.Object.IsValid && Runner && Runner.IsRunning,
+            _boundMission && _boundMission.Object && _boundMission.Object.IsValid
+                && NetMissionState.Current == _boundMission,
+            Director && Offline && Offline.isActiveAndEnabled);
 
         public EquivalenceWorld(Action<string, string, string, string, Vector3, string> emit) { _emit = emit; }
         public static T Read<T>(object target, string field) => target == null ? default
@@ -71,11 +84,14 @@ namespace Fracture.QA
             Avatar = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.HasInputAuthority);
             Input = Object.FindFirstObjectByType<PlayerInputReader>();
             if (!Input || !Input.isActiveAndEnabled) return false;
+            _networkBound = Avatar;
+            _boundScene = Input.gameObject.scene;
             if (Avatar)
             {
                 if (!NetMissionState.Current || !NetMissionState.Current.Object || !NetMissionState.Current.Object.IsValid) return false;
                 if (Runner.IsServer && (!NetMissionWorld.Instance || !NetMissionWorld.Instance.IsHostReady)) return false;
                 Director = Runner.IsServer ? NetMissionWorld.Instance.Director : null;
+                _boundMission = NetMissionState.Current;
             }
             else
             {
@@ -872,7 +888,7 @@ namespace Fracture.QA
 
         public void Capture()
         {
-            if (Avatar && (!NetMissionState.Current || !Avatar.Object || !Avatar.Object.IsValid)) return;
+            if (!CanCapture) return;
             bool a = Avatar ? (bool)NetMissionState.Current.FirstActivated : Director.Snapshot.First.IsActivated;
             bool b = Avatar ? (bool)NetMissionState.Current.SecondActivated : Director.Snapshot.Second.IsActivated;
             bool win = Avatar ? (bool)NetMissionState.Current.Completed : Director.Snapshot.IsCompleted;

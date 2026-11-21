@@ -5,6 +5,34 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class EquivalenceArgumentsTests
     {
+        [TestCase(WindQaOptions.DirectoryFlag)][TestCase(WindQaOptions.RoleFlag)]
+        public void WindQaFlagsAreExplicitlyKnownAndNeverEnableEquivalence(string flag)
+        {
+            var args = new[] { WindQaOptions.DirectoryFlag, "Temp/QA espacio", WindQaOptions.RoleFlag, "Host" };
+            Assert.That(WindQaOptions.IsFlag(flag), Is.True);
+            Assert.That(WindQaOptions.TryParse(args, out var options, out var error), Is.True, error);
+            Assert.That(System.IO.Path.IsPathRooted(options.Directory), Is.True);
+            Assert.That(EquivalenceArguments.TryParse(args, out _, out error), Is.False);
+            Assert.That(error, Is.Null);
+        }
+        [TestCase("-fracture-windqa")][TestCase("-fracture-windqa-role")][TestCase("-fracture-windqa-typo")]
+        public void PartialWindQaCannotActivate(string flag)
+        {
+            Assert.That(WindQaOptions.TryParse(new[] { flag }, out _, out var error), Is.False);
+            Assert.That(error, Is.Not.Empty);
+        }
+        [TestCase("-fracture-automag")][TestCase("-fracture-n1b")][TestCase("-fracture-qa-run")]
+        [TestCase("-fracture-qa-campaign")][TestCase("-fracture-windqa")][TestCase("-fracture-windqa-role")]
+        [TestCase("-fracture-autofire")][TestCase("-fracture-autofire-gravity")][TestCase("-fracture-autowalk")]
+        [TestCase("-fracture-autointeract")][TestCase("-fracture-autoretry")][TestCase("-fracture-yaw")][TestCase("-fracture-pitch")]
+        public void WindQaRejectsOtherScriptsAndDuplicateOptions(string extra)
+        {
+            var args = new[] { WindQaOptions.DirectoryFlag, "Temp/QA", WindQaOptions.RoleFlag, "Host", extra, "Host" };
+            Assert.That(WindQaOptions.TryParse(args, out _, out var error), Is.False);
+            Assert.That(error, Is.Not.Empty);
+            Assert.That(EquivalenceArguments.TryParse(args, out _, out error), Is.False);
+            Assert.That(error, Is.Not.Empty);
+        }
         [Test]
         public void NoArgumentsAndNormalLaunchFlagsNeverEnableQA()
         {
