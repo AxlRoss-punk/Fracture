@@ -43,6 +43,7 @@ namespace Fracture.UI
             {
                 case MagneticReason.ChargeLimit: return "Límite de cargas del equipo: retira una de ese signo";
                 case MagneticReason.AlreadyCharged: return "Ya tiene ese signo; clic derecho para retirar";
+                case MagneticReason.AdhesionImmune: return "Centinela inmune temporalmente a la adhesión";
                 case MagneticReason.NotCharged: return "El objeto no tiene carga";
                 case MagneticReason.NoTarget: return "Sin objetivo";
                 case MagneticReason.Blocked: return "Bloqueado por geometría";

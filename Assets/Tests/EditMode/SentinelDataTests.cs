@@ -14,7 +14,7 @@ namespace Fracture.Tests.EditMode
             "_detectionDelay", "_loseSightTime", "_searchDuration", "_patrolWaitTime", "_arrivalTolerance",
             "_eyeHeight", "_repathInterval", "_maxTravelTime", "_settleSpeed", "_settleTime",
             "_navMeshSnapDistance", "_strandedTime", "_impactMinSpeed", "_impactMinMass", "_impactMinMomentum",
-            "_catchDistance", "_catchHeight"
+            "_catchDistance", "_catchHeight", "_adhesionSeconds", "_adhesionImmunitySeconds"
         };
 
         [SetUp]
@@ -39,7 +39,7 @@ namespace Fracture.Tests.EditMode
         {
             Assert.That(_data.IsValid, Is.True);
             float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f, 15f,
-                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f, 1.2f, 1.5f };
+                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f, 1.2f, 1.5f, 4f, 2f };
             for (int i = 0; i < FloatFields.Length; ++i)
                 Assert.That(typeof(SentinelData).GetField(FloatFields[i], BindingFlags.Instance | BindingFlags.NonPublic)
                     .GetValue(_data), Is.EqualTo(expected[i]), FloatFields[i]);
@@ -61,6 +61,8 @@ namespace Fracture.Tests.EditMode
 
         [TestCase("_catchDistance", 0f), TestCase("_catchDistance", -1f)]
         [TestCase("_catchHeight", 0f), TestCase("_catchHeight", -1f)]
+        [TestCase("_adhesionSeconds", 0f), TestCase("_adhesionSeconds", -1f)]
+        [TestCase("_adhesionImmunitySeconds", 0f), TestCase("_adhesionImmunitySeconds", -1f)]
         public void CatchThresholdsMustBePositive(string field, float value)
         { Set(field, value); Assert.That(_data.IsValid, Is.False); }
 

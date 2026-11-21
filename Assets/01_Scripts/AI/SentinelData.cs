@@ -31,6 +31,10 @@ namespace Fracture.AI
         [SerializeField, Min(0.01f)] private float _catchDistance = 1.2f;
         [SerializeField, Min(0.01f)] private float _catchHeight = 1.5f;
         [SerializeField, Range(0, 31)] private int _neutralizedBodyLayer = 11;
+        [SerializeField, Min(0.01f)] private float _adhesionSeconds = 4f;
+        [SerializeField, Min(0.01f)] private float _adhesionImmunitySeconds = 2f;
+        public float AdhesionSeconds => _adhesionSeconds;
+        public float AdhesionImmunitySeconds => _adhesionImmunitySeconds;
         public float CatchDistance => _catchDistance;
         public float CatchHeight => _catchHeight;
         public int NeutralizedBodyLayer => _neutralizedBodyLayer;
@@ -78,6 +82,8 @@ namespace Fracture.AI
             && Finite(_catchDistance) && _catchDistance > 0f
             && Finite(_catchHeight) && _catchHeight > 0f
             && _neutralizedBodyLayer >= 0 && _neutralizedBodyLayer <= 31
+            && Finite(_adhesionSeconds) && _adhesionSeconds > 0f
+            && Finite(_adhesionImmunitySeconds) && _adhesionImmunitySeconds > 0f
             && _occluderMask.value != 0;
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

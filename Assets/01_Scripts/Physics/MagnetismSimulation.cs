@@ -16,6 +16,15 @@ namespace Fracture.Physics
         }
         private readonly MagnetismSceneConfig _config;
         private readonly SortedDictionary<int, Entry> _bodies = new SortedDictionary<int, Entry>();
+        private sealed class SentinelEntry
+        {
+            public ISentinelAdhesionTarget Target;
+            public Component Owner;
+            public Action<AdhesionRelease> Cancel;
+        }
+        private readonly SortedDictionary<int, SentinelEntry> _sentinels = new SortedDictionary<int, SentinelEntry>();
+        private SimulationStep _lastStep;
+        private bool _hasStep;
         private readonly List<MagneticCommand> _pending = new List<MagneticCommand>();
         private readonly List<MagneticResolution> _results = new List<MagneticResolution>();
         private readonly List<MagneticBodySample> _samples = new List<MagneticBodySample>();
@@ -32,12 +41,41 @@ namespace Fracture.Physics
         }
         public void Register(int id, MagnetismBody body, bool runnerOwned = false)
         {
-            if (id <= 0 || !body || (!runnerOwned && body.gameObject.scene != _config.gameObject.scene))
+            if (id <= 0 || _sentinels.ContainsKey(id) || !body || (!runnerOwned && body.gameObject.scene != _config.gameObject.scene))
                 throw new ArgumentException("Registro magnético inválido.");
             if (_bodies.TryGetValue(id, out var existing))
             { if (existing.Body == body) return; throw new ArgumentException("ID magnético repetido."); }
             foreach (var entry in _bodies.Values) if (entry.Body == body) throw new ArgumentException("Cuerpo repetido.");
             _bodies.Add(id, new Entry { Body = body, Position = body.Body.position, Rotation = body.Body.rotation });
+        }
+        public void RegisterSentinel(int id, ISentinelAdhesionTarget target, bool runnerOwned = false)
+        {
+            if (!_config.SentinelAdhesionEnabled) return;
+            var owner = target as Component;
+            if (id <= 0 || !owner || !target.AdhesionBody || _bodies.ContainsKey(id)
+                || (!runnerOwned && owner.gameObject.scene != _config.gameObject.scene))
+                throw new ArgumentException("Registro de Centinela inválido.");
+            if (_sentinels.TryGetValue(id, out var old))
+            { if (ReferenceEquals(old.Target, target)) return; throw new ArgumentException("ID de Centinela repetido."); }
+            foreach (var entry in _sentinels.Values)
+                if (ReferenceEquals(entry.Target, target)) throw new ArgumentException("Centinela repetido.");
+            Rules.RegisterSentinel(id, target.AdhesionSeconds, target.AdhesionImmunitySeconds);
+            Action<AdhesionRelease> cancel = reason =>
+            {
+                Rules.CancelAdhesion(id, reason); // Libera el cupo en el mismo callback, también tras Simulate del Centinela.
+                if (IsAvailable) Present();
+            };
+            _sentinels.Add(id, new SentinelEntry { Owner = owner, Target = target, Cancel = cancel });
+            target.AdhesionInterrupted += cancel;
+        }
+        public void UnregisterSentinel(int id)
+        {
+            if (_sentinels.TryGetValue(id, out var entry))
+            {
+                entry.Target.AdhesionInterrupted -= entry.Cancel;
+                if (entry.Owner) entry.Target.ApplyAdhesion(MagneticPolarity.None, 0, _lastStep);
+            }
+            _sentinels.Remove(id); Rules.UnregisterSentinel(id);
         }
         public void Unregister(int id)
         {
@@ -59,6 +97,11 @@ namespace Fracture.Physics
                 _config.RayLayers, QueryTriggerInteraction.Ignore)) { reason = MagneticReason.NoTarget; return false; }
             if (hit.distance > _config.Data.Settings.Range) { reason = MagneticReason.OutOfRange; return false; }
             var body = hit.rigidbody ? hit.rigidbody.GetComponent<MagnetismBody>() : null;
+            if (_config.SentinelAdhesionEnabled && hit.rigidbody)
+                foreach (var pair in _sentinels)
+                    if (pair.Value.Owner && pair.Value.Target.AdhesionBody == hit.rigidbody
+                        && pair.Value.Target.IsAdhesionAvailable)
+                    { id = pair.Key; reason = MagneticReason.Accepted; return true; }
             if (!body) { reason = MagneticReason.Blocked; return false; }
             foreach (var pair in _bodies)
                 if (pair.Value.Body == body && body.IsAvailable)
@@ -79,14 +122,22 @@ namespace Fracture.Physics
         /// <summary>La autoridad ya avanzó la gravedad con este mismo paso antes de muestrear.</summary>
         public void Step(in SimulationStep step)
         {
+            if (!WindSettings.Positive(step.DeltaTime) || (_hasStep && step.Tick <= _lastStep.Tick)) return;
+            _hasStep = true; _lastStep = step;
             if (!_config || !_config.IsConfigured) { Reset(); return; }
+            Rules.AdvanceAdhesions(step.Tick, step.DeltaTime);
             var available = new HashSet<int>();
+            foreach (var pair in _sentinels)
+                if (_config.SentinelAdhesionEnabled && pair.Value.Owner && pair.Value.Target.IsAdhesionAvailable)
+                    available.Add(pair.Key);
+                else Rules.CancelAdhesion(pair.Key);
             foreach (var pair in _bodies)
                 if (pair.Value.Body && pair.Value.Body.IsAvailable) available.Add(pair.Key);
                 else Rules.Forget(pair.Key);
             if (RecoveryPending) available.Clear();
             Rules.ResolveBatch(step.Tick, _pending, available, _results);
             _pending.Clear();
+            ApplyAdhesions(step);
             bool reset = false;
             foreach (var result in _results)
                 if (result.Reason == MagneticReason.Accepted && result.Command.Action == MagneticAction.Reset) reset = true;
@@ -136,7 +187,17 @@ namespace Fracture.Physics
         public void Reset()
         {
             _pending.Clear(); Rules.Reset();
+            ApplyAdhesions(_lastStep);
             RestorePoses(); Present();
+        }
+        private void ApplyAdhesions(in SimulationStep step)
+        {
+            foreach (var pair in _sentinels)
+                if (pair.Value.Owner)
+                {
+                    var state = Rules.Adhesion(pair.Key);
+                    pair.Value.Target.ApplyAdhesion(state.Polarity, state.ExpiresTick, step);
+                }
         }
         private void RestorePoses()
         {
@@ -170,6 +231,9 @@ namespace Fracture.Physics
         public void Dispose()
         {
             _pending.Clear(); Rules.Reset();
+            ApplyAdhesions(_lastStep);
+            foreach (var entry in _sentinels.Values) entry.Target.AdhesionInterrupted -= entry.Cancel;
+            _sentinels.Clear();
             foreach (var entry in _bodies.Values)
                 if (entry.Body)
                 {

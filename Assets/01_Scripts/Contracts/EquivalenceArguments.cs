@@ -12,6 +12,9 @@ namespace Fracture.QA
         public string Output { get; private set; }
         public string Run { get; private set; } = "n1";
         public bool Teleport { get; private set; }
+        public bool AdhesionRequested { get; private set; }
+        public MagneticPolarity AdhesionSign { get; private set; }
+        public const string AdhesionFlag = "-fracture-qa-adhere";
 
         /// <summary>Opciones del controlador de campaña QA (F5-08a-Qauto); las valida CampaignQaCommandLine.</summary>
         private static bool IsCampaignQaFlag(string a) => a == CampaignQaCommandLine.CampaignFlag
@@ -23,6 +26,8 @@ namespace Fracture.QA
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
         {
             config = null; error = null;
+            if (args != null && Array.IndexOf(args, AdhesionFlag) >= 0)
+                return TryParseAdhesion(args, out config, out error);
             // Lista explícita de opciones del arnés independiente: se validan juntas y no activan N1.
             if (args != null && Array.Exists(args, WindQaOptions.IsFlag))
             {
@@ -67,6 +72,32 @@ namespace Fracture.QA
             try { result.Output = Path.GetFullPath(result.Output); }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
             { error = "Carpeta QA inválida."; return false; }
+            config = result;
+            return true;
+        }
+
+        private static bool TryParseAdhesion(string[] args, out EquivalenceArguments config, out string error)
+        {
+            config = null; error = null;
+            var result = new EquivalenceArguments { AdhesionRequested = true };
+            bool seen = false;
+            for (int i = 0; i < args.Length; ++i)
+            {
+                string key = args[i];
+                if (key == AdhesionFlag)
+                {
+                    if (seen || ++i >= args.Length) { error = "Adhesión QA duplicada o sin signo."; return false; }
+                    seen = true;
+                    if (args[i] == "+") result.AdhesionSign = MagneticPolarity.Positive;
+                    else if (args[i] == "-") result.AdhesionSign = MagneticPolarity.Negative;
+                    else if (args[i] != "observe") { error = "Adhesión QA requiere +, - u observe."; return false; }
+                }
+                else if (key != null && (key.StartsWith("-fracture-qa-", StringComparison.Ordinal)
+                    || key.StartsWith("-fracture-windqa", StringComparison.Ordinal)
+                    || key == "-fracture-automag" || key == "-fracture-n1b" || key == "-fracture-nosentinel"
+                    || key.StartsWith("-fracture-auto", StringComparison.Ordinal) || key == "-fracture-yaw" || key == "-fracture-pitch"))
+                { error = "Adhesión QA requiere entrada exclusiva: " + key; return false; }
+            }
             config = result;
             return true;
         }

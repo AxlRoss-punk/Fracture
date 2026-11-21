@@ -13,6 +13,9 @@ namespace Fracture.Physics
         [SerializeField] private MagnetismMechanism _mechanism;
         [Tooltip("N2-R1: iniciar captura solo con gravedad alterada vigente en la misma pieza.")]
         [SerializeField] private bool _captureRequiresAlteredGravity;
+        [Tooltip("D-045: habilitar solo en N2; no añadir MagnetismBody al Centinela.")]
+        [SerializeField] private bool _sentinelAdhesionEnabled;
+        public bool SentinelAdhesionEnabled => _sentinelAdhesionEnabled;
         [Tooltip("Solo las cajas individuales; las de Fusion se registran al aparecer.")]
         [SerializeField] private MagnetismBody[] _offlineBodies = new MagnetismBody[0];
         [Tooltip("Oclusores y objetivos; no excluir paredes ni cajas.")]

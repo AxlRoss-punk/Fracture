@@ -7,8 +7,8 @@ using UnityEngine;
 
 namespace Fracture.Networking.FusionAdapter
 {
-    /// <summary>Mundo de equipo, solo en Sandbox. Cierra la cola tras TODOS los FixedUpdateNetwork.</summary>
-    [DisallowMultipleComponent]
+    /// <summary>Mundo de equipo optativo. Cierra la cola tras todos los inputs, antes de IA y capturas.</summary>
+    [DisallowMultipleComponent, DefaultExecutionOrder(-50)]
     public sealed class NetMagnetismWorld : NetworkBehaviour, IAfterTick
     {
         private static readonly List<NetMagnetismWorld> Worlds = new List<NetMagnetismWorld>();
@@ -86,6 +86,13 @@ namespace Fracture.Networking.FusionAdapter
         }
         public void Register(NetMagnetismBody body)
         { if (HasStateAuthority && IsReady && body.Runner == Runner) _simulation.Register(body.MagneticId, body.Body, runnerOwned: true); }
+        public bool RegisterSentinel(NetSentinel sentinel)
+        {
+            if (!HasStateAuthority || !IsReady || !_config.SentinelAdhesionEnabled || !sentinel || sentinel.Runner != Runner) return false;
+            _simulation.RegisterSentinel(checked((int)sentinel.Object.Id.Raw), sentinel.GetComponent<Fracture.AI.SentinelController>(), runnerOwned: true);
+            return true;
+        }
+        public void UnregisterSentinel(int id) => _simulation?.UnregisterSentinel(id);
         public void Unregister(int id) { if (_simulation != null) _simulation.Unregister(id); }
         public void Queue(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
         {
@@ -133,7 +140,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             PositiveCount = state.Positive; NegativeCount = state.Negative; Capacity = state.Capacity;
             LatchedBody = state.LatchedBody; MechanismActive = state.MechanismActive;
-            GateOpen = _config.Mechanism.IsOpen; GateClosePending = state.GateClosePending;
+            GateOpen = _config && _config.Mechanism && _config.Mechanism.IsOpen; GateClosePending = state.GateClosePending;
             RecoveryPending = state.RecoveryPending;
         }
         private void OnResolved(MagneticResolution result)
