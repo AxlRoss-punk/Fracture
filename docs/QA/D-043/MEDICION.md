@@ -51,3 +51,6 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AN arnés iteración 2 (waypoints, diagnóstico, lector tolerante, velocidad por ventana) | código QA | después | high | 183 684 | Completo; W6/W8/W9 PASA en build; quedan 1 error de sintaxis PS (corregido por Claude) y el clasificador de captura N2R1 |
 | AO clasificador N2R1 (captura con gravedad, muestra previa a T) | código QA | después | high | 53 161 | Completo y correcto a la primera; 99/99 PS; N2R1 PASA 11/11 en build |
 | AP postura F5-2.d (Centinela adherido, alcance de enemigos nuevos) | postura | después | high | 53 030 | Completa; coincide en el alcance y difiere de Claude en las reglas y el esfuerzo (`F5-2d_POSTURAS.md`) |
+| AQ código F5-2.d (D-045, Offline + Fusion + QA CLI) | código red | después | xhigh | 207 509 | Completo; 133 puros; en Unity 1 test mal planteado para EditMode (Warp) y 1 defecto de vencimiento hallado en la revisión |
+| AR revisión del montaje F5-2.d | revisión pequeña | después | medium | 62 047 | Útil: halló el retraso de 31–40 ticks tras vencer (corregido en 88f2721) |
+| AS revisión de la corrección 88f2721 | revisión pequeña | después | medium | 54 203 | Sin bloqueantes; 2 riesgos residuales a F5-2.e/f |
