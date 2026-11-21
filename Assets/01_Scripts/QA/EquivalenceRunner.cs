@@ -24,6 +24,7 @@ namespace Fracture.QA
         private EquivalenceFusionProbe _probe;
         private NetworkRunner _probeRunner;
         private FusionCampaignAdapter _campaign;
+        private N1bNetworkCallbacks _sceneCallbacks;
         private SimulationStep _step;
         private readonly EquivalenceObservationClock _observationClock = new EquivalenceObservationClock();
         private bool _ready, _finished, _submitted;
@@ -137,6 +138,14 @@ namespace Fracture.QA
                     _probeRunner = world.Runner;
                     _probe = _probeRunner.gameObject.AddComponent<EquivalenceFusionProbe>();
                     _probeRunner.AddGlobal(_probe);
+                    _sceneCallbacks = new N1bNetworkCallbacks((name, detail) =>
+                    {
+                        // OnSceneLoadStart precede al snapshot Loading y a AfterStep en Q3-edge.
+                        if (name == "scene_start") world.Retire();
+                        if (name == "scene_start" && CampaignQaCommandLine.Current.IsValid)
+                            Stop(true, "transicion_campana;N2_se_valida_en_logs");
+                    }, observeScenes: true);
+                    _probeRunner.AddCallbacks(_sceneCallbacks);
                 }
                 Emit("epoch_start", "", "", _epoch.ToString(), Vector3.zero, "");
                 var capsule = world.Player.GetComponent<CharacterController>();
@@ -151,7 +160,7 @@ namespace Fracture.QA
 
         public PlayerInputFrame Sample(in SimulationStep step)
         {
-            if (!_ready || _finished) return default;
+            if (!_ready || _finished || !_world.CanCapture) return default;
             if (_config.Teleport && _submittedInputs.TryGetValue(step.Tick, out var submitted)) return submitted;
             // OnInput de Fusion puede preceder BeforeTick; preparar aquí también es idempotente por etapa.
             // El cliente solo orienta entrada. Las colocaciones de su avatar se hacen en el host con peer-run.
@@ -178,7 +187,7 @@ namespace Fracture.QA
 
         public void BeforeStep(in SimulationStep step)
         {
-            if (!_ready || _finished) return;
+            if (!_ready || _finished || !_world.CanCapture) return;
             _step = step;
             _observationClock.Observe(_epoch, step);
             _world.RefreshServices();
@@ -218,13 +227,14 @@ namespace Fracture.QA
         public void AfterStep(in SimulationStep step)
         {
             if (!_ready || _finished) return;
+            // No leer ni resultados ni objetivos de un mundo retirado. No se capturan excepciones aquí:
+            // los errores de un mundo vigente siguen llegando a Stop(false, ...).
+            if (!_world.CanCapture) return;
             _step = step;
             _observationClock.Observe(_epoch, step);
             try
             {
                 _source.Clock(step);
-                _world.ObserveContinuousOutcome(_source, step);
-                if (_source.Failure != null) { Stop(false, _source.Failure); return; }
                 // R retira los NetworkObjects antes de este callback. Cambiar de época antes
                 // de capturar evita leer propiedades tejidas de Centinelas ya despawned.
                 if (_world.Avatar && NetMissionState.Current
@@ -239,9 +249,11 @@ namespace Fracture.QA
                     Detach(); ++_epoch; _submitted = false;
                     return;
                 }
+                _world.ObserveContinuousOutcome(_source, step);
+                if (_source.Failure != null) { Stop(false, _source.Failure); return; }
                 _world.FinishConsumedShots();
                 // El mundo antiguo puede desaparecer en este paso al procesar R Offline.
-                if (_world.Player && (_world.Avatar || _world.Director)) _world.Capture();
+                if (_world.CanCapture) _world.Capture();
                 if (!_campaignExitLogged && CampaignQaCommandLine.Current.IsValid && _config.Scenario == "T1"
                     && _world.Completed && _source.Index < _source.Legs.Length && _source.Legs[_source.Index].Name == "salida")
                 {
@@ -409,6 +421,8 @@ namespace Fracture.QA
                 _world.Dispose(); _world = null;
             }
             if (_probeRunner && _probeRunner.IsRunning && _probe) _probeRunner.RemoveGlobal(_probe);
+            if (_probeRunner && _sceneCallbacks != null) _probeRunner.RemoveCallbacks(_sceneCallbacks);
+            _sceneCallbacks = null;
             if (_probe) Destroy(_probe);
             _probe = null; _probeRunner = null;
         }

@@ -1,0 +1,49 @@
+using System;
+using Fracture.Contracts;
+using UnityEngine;
+
+namespace Fracture.QA
+{
+    /// <summary>Guion de intención absoluta, cacheado por InputTick como automag. Sin acceso a física.</summary>
+    public sealed class WindQaSequence : IScriptedPlayerInput, IScriptedInputClock, IScriptedAbilityHold
+    {
+        public bool UseInputTick => true;
+        public bool AbilityHeld => Held && _lastTick >= StartTick && _lastTick < EndTick;
+        public ulong StartTick { get; private set; } = ulong.MaxValue;
+        public ulong EndTick { get; private set; } = ulong.MaxValue;
+        public bool Held { get; private set; }
+        public bool Missed { get; private set; }
+        public bool Fired { get; private set; }
+        public float Yaw, Pitch;
+        public Vector2 Move;
+        private string _action;
+        private AbilityKind _ability;
+        private bool _sampled;
+        private ulong _lastTick, _sequence;
+        private PlayerInputFrame _last;
+        public void Arm(string action, AbilityKind ability, ulong tick, ulong ticks, float yaw, float pitch, bool held = false)
+        {
+            if (tick == 0 || ticks == 0 || tick > ulong.MaxValue - ticks) throw new ArgumentException("Reloj QA inválido.");
+            _action = action; _ability = ability; StartTick = tick; EndTick = tick + ticks;
+            Yaw = yaw; Pitch = pitch; Held = held; Missed = Fired = _sampled = false;
+        }
+        public PlayerInputFrame Sample(in SimulationStep step)
+        {
+            if (_sampled && _lastTick == step.Tick) return _last;
+            bool active = step.Tick >= StartTick && step.Tick < EndTick;
+            bool crossed = active && (!_sampled || _lastTick < StartTick);
+            // No inventar el flanco perdido durante una carga o un runner sin muestras.
+            if (crossed && step.Tick != StartTick) Missed = true;
+            bool edge = crossed && !Missed;
+            bool fire = edge && (_action == "shot" || _action == "unknown");
+            if (fire) { ++_sequence; Fired = true; }
+            _last = new PlayerInputFrame(active && _action == "move" ? Move : Vector2.zero,
+                Yaw, Pitch, false, false, 0, fire, _sequence,
+                _action == "unknown" ? AbilityKind.None : _ability,
+                retryHeld: active && _action == "retry", magneticPolarity: MagneticPolarity.Negative,
+                magnetismResetPressed: edge && _action == "reset");
+            _lastTick = step.Tick; _sampled = true;
+            return _last;
+        }
+    }
+}
