@@ -38,3 +38,5 @@ MonoBehaviour:
   _catchDistance: 1.2
   _catchHeight: 1.5
   _neutralizedBodyLayer: 11
+  _adhesionSeconds: 4
+  _adhesionImmunitySeconds: 2
