@@ -66,6 +66,8 @@ namespace Fracture.QA
         private UnityEngine.SceneManagement.Scene _boundScene;
         private bool _retired;
         public void Retire() => _retired = true;
+        // Entrada y preparación solo se cortan tras la retirada de escena; la captura usa CanCapture completo.
+        public bool Retired => _retired;
 
         // Unity convierte una referencia destruida en false. No interpretar ese avatar como Offline.
         public bool CanCapture => !_retired && EquivalenceCaptureGuard.CanCapture(_networkBound,

@@ -160,7 +160,7 @@ namespace Fracture.QA
 
         public PlayerInputFrame Sample(in SimulationStep step)
         {
-            if (!_ready || _finished || !_world.CanCapture) return default;
+            if (!_ready || _finished || _world.Retired) return default;
             if (_config.Teleport && _submittedInputs.TryGetValue(step.Tick, out var submitted)) return submitted;
             // OnInput de Fusion puede preceder BeforeTick; preparar aquí también es idempotente por etapa.
             // El cliente solo orienta entrada. Las colocaciones de su avatar se hacen en el host con peer-run.
@@ -187,7 +187,7 @@ namespace Fracture.QA
 
         public void BeforeStep(in SimulationStep step)
         {
-            if (!_ready || _finished || !_world.CanCapture) return;
+            if (!_ready || _finished || _world.Retired) return;
             _step = step;
             _observationClock.Observe(_epoch, step);
             _world.RefreshServices();
