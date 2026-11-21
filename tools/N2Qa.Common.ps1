@@ -18,7 +18,7 @@ function Read-N2($Context,[string]$Role) {
         $raw | ConvertFrom-Json
     } catch {return $null}
 }
-function Rows-N2($Context,[string]$Role) {
+function Rows-N2($Context,[string]$Role,[string]$Event='') {
     $path=Join-Path (Join-Path $Context.folder $Role) 'events.jsonl'
     if(!(Test-Path -LiteralPath $path)){return}
     $stream=[IO.File]::Open($path,'Open','Read',[IO.FileShare]::ReadWrite)
@@ -27,6 +27,8 @@ function Rows-N2($Context,[string]$Role) {
     $end=$raw.LastIndexOf("`n");if($end -lt 0){return}
     foreach($line in ($raw.Substring(0,$end) -split '\r?\n')){
         if(!$line.Trim()){continue}
+        # Filtro textual previo: el JSONL crece a varios MB y ConvertFrom-Json de todo supera las esperas (Claude).
+        if($Event -and $line.IndexOf('"eventName":"'+$Event+'"') -lt 0){continue}
         try {$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
     }
 }
@@ -61,6 +63,7 @@ function Start-N2($Context,[string]$Role,[switch]$Deferred) {
     $p=Start-Process -FilePath $Context.exe -WorkingDirectory (Split-Path -Parent $Context.exe) -WindowStyle Hidden -PassThru `
         -ArgumentList (($launch | ForEach-Object {Quote-N2 $_}) -join ' ') -RedirectStandardInput $stdin `
         -RedirectStandardOutput (Join-Path $folder 'stdout.log') -RedirectStandardError (Join-Path $folder 'stderr.log')
+    $null=$p.Handle  # PS 5.1: sin leer Handle, ExitCode queda vacío al salir (Claude)
     $Context.processes[$Role]=$p;$Context.ids[$Role]=0
     @{pid=$p.Id;arguments=$launch;utc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 6 |
         Set-Content -LiteralPath (Join-Path $folder 'launch.json') -Encoding UTF8
@@ -125,8 +128,10 @@ function Move-N2($Context,[string]$Role,$Points) {
     $null=Send-N2 $Context $Role @{action='move';waypoints=$waypoints;seconds=60}
 }
 function To-C1N2($Context,[string]$Role) {
-    # Ruta ya utilizada en N2R1; atraviesa Z2 al este de la pantalla de CP1 y al oeste del foso.
-    Move-N2 $Context $Role @(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(1,23.4),@(1,28.5),@(0,29))
+    # Lado oeste hasta el puesto seguro (-4;33) del diseño, rodeando Pantalla_Puesto por el este: evita la patrulla de S1 (x1..5, z23..28) (Claude).
+    # Preparación explícita: S1 a Z3 tras G cerrada. La evasión de S1 es habilidad del jugador (guion manual M-1..M5); aquí se mide C1.
+    Prepare-N2 $Context sentinel S1 @(-4,0,46)
+    Move-N2 $Context $Role @(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@(-3.5,32.5))
 }
 function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0)) {
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}

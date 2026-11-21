@@ -6,8 +6,10 @@ function Captured-N2($Context,[string]$Role,[string]$Target='M4',[uint64]$After=
     $rows=@(Rows-N2 $Context $a | Where-Object {$_.ready -and $_.eventName -eq 'tick'})
     $capture=@($rows | Where-Object {$b=Body-N2 $_ $Target;$_.tick -ge $After -and $b.latched -and $_.latched -eq $b.id}) | Select-Object -First 1
     $before=@($rows | Where-Object tick -lt $capture.tick) | Select-Object -Last 1
-    $b=Body-N2 $before $Target
-    Check-N2 $Context "C1-$Target-gravedad-vigente" ($null -ne $before) ($b.gravity -and $b.sign -eq -1 -and $capture.requiresGravity -and $capture.gate) "preTick=$($before.tick);captureTick=$($capture.tick);gravityEnd=$($b.gravityEnd);time=$($before.time);latched=$($capture.latched)"
+    $b=Body-N2 $before $Target;$cb=Body-N2 $capture $Target
+    # La carga y la captura pueden caer en el mismo tick: gravedad vigente en la muestra previa y signo - en la de captura;
+    # la compuerta abierta ya la exige la espera de arriba (Claude).
+    Check-N2 $Context "C1-$Target-gravedad-vigente" ($null -ne $before) ($b.gravity -and $b.gravityEnd -gt $before.time -and $cb.sign -eq -1 -and $capture.requiresGravity -and $s.gate) "signoCaptura=$($cb.sign);preTick=$($before.tick);captureTick=$($capture.tick);gravityEnd=$($b.gravityEnd);time=$($before.time);latched=$($capture.latched)"
     Converge-N2 $Context $capture.tick {param($c) $c.gate -and (Body-N2 $c $Target).latched}
     $s
 }

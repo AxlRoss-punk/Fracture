@@ -54,3 +54,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AQ código F5-2.d (D-045, Offline + Fusion + QA CLI) | código red | después | xhigh | 207 509 | Completo; 133 puros; en Unity 1 test mal planteado para EditMode (Warp) y 1 defecto de vencimiento hallado en la revisión |
 | AR revisión del montaje F5-2.d | revisión pequeña | después | medium | 62 047 | Útil: halló el retraso de 31–40 ticks tras vencer (corregido en 88f2721) |
 | AS revisión de la corrección 88f2721 | revisión pequeña | después | medium | 54 203 | Sin bloqueantes; 2 riesgos residuales a F5-2.e/f |
+| AT código QA N2 F5-2.e/f (Offline + Fusion, 13 casos) | código red | después | xhigh | 201 388 | **Cortado por cuota** (vuelve el 25-nov 20:48) tras compilar con Roslyn y el arnés puro 22/22, sin informe; en build: E1/E6/E7/E8c PASA tras 5 correcciones de Claude; cargas en Z1 sin comando (abierto) |

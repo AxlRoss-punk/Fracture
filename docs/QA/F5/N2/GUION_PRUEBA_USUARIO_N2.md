@@ -1,0 +1,44 @@
+# F5-2.g — Prueba manual del usuario: N2 «Campo Magnético» (guion corto)
+
+Estado: **preparado, sin ejecutar**. Se hace al cierre de N2 (F5-2.g), después de las corridas automáticas de F5-2.e/f. Cubre lo que solo puede comprobarse con el arma real, el teclado y el ratón. Sin guía previa en la Parte 1.
+
+**Paquete:** la build que indique PROGRESO al cerrar F5-2.f. El respaldo del MVP no se toca.
+**Teclas:** 1 empuje · 2 gravedad · 3 magnetismo + · 4 magnetismo − · clic izquierdo aplica · clic derecho retira la carga apuntada · Backspace reinicia el magnetismo (con 3/4 seleccionado) · R reinicio individual.
+
+## Parte 1 — Individual, sin ayuda (≈10–15 min)
+Menú → Individual → Continuar o Nueva partida hasta N2. Jugar hasta la salida.
+
+| # | Pregunta | Respuesta |
+|---|---|---|
+| M1 | ¿Terminaste N2? (si No, dónde te quedaste) | |
+| M2 | Duración aproximada (min) | |
+| M3 | ¿Entendiste sin ayuda que la compuerta necesita gravedad **y** carga − en la misma caja? | |
+| M4 | ¿El aviso «Suspende la pieza con Gravedad» u otros avisos se entendieron? | |
+| M5 | ¿Quedaste bloqueado (caja atascada, compuerta que no abre, caída sin volver)? ¿Backspace o R lo resolvieron? | |
+
+## Parte 2 — Individual, comprobaciones dirigidas (≈10 min)
+| # | Acción | ¿Pasó lo esperado? |
+|---|---|---|
+| M6 | 3 + clic en una caja, 4 + clic en otra cercana: se atraen. Mismo signo en ambas: se repelen | |
+| M7 | Pon 2 cargas +; intenta una tercera: se rechaza con aviso. Clic derecho en una: la plaza vuelve | |
+| M8 | Deja una caja cargada 30 s: la carga sigue (no caduca) | |
+| M9 | Carga (+ o −) directa al Centinela: queda inmóvil ~4 s con el signo visible y luego sigue buscando | |
+| M10 | Con el Centinela adherido: empújalo (1) o aplícale gravedad (2): se suelta antes y la plaza vuelve | |
+| M11 | Recién soltado, vuelve a cargarlo enseguida: no se adhiere (inmunidad ~2 s); después sí | |
+| M12 | Con el Centinela adherido, lánzale una caja o hazlo caer al foso: queda neutralizado | |
+| M13 | Empuja al Centinela y cárgalo en el aire: ¿cómo queda y qué pasa al soltarse? (describir) | |
+| M14 | Las dos vías de la compuerta: caja baja (M4) y caja alta lateral (M5) | |
+
+## Parte 3 — Cooperativo en dos laptops (≈10–15 min)
+Laptop A: Cooperativo → Crear. Laptop B: Cooperativo → Unirse.
+
+| # | Acción / pregunta | Respuesta |
+|---|---|---|
+| M15 | Uno aplica gravedad y el otro la carga −: la compuerta abre en las dos | |
+| M16 | Los dos cargan a la vez con una sola plaza libre: solo entra una, y ambos ven lo mismo | |
+| M17 | B sale con cargas puestas (o con el Centinela adherido) y vuelve a entrar: ve el estado actual | |
+| M18 | Con B fuera, A termina N2 solo | |
+| M19 | ¿Algo se vio distinto en cada laptop (signos, cajas, Centinela, compuerta, HUD)? | |
+| M20 | Tirones, saltos o retraso notable (Sí/No; dónde) | |
+
+Devolver la tabla rellena y, si hubo algo raro, el `Player.log` de las dos laptops.

@@ -184,15 +184,29 @@ namespace Fracture.QA
             bool fire = active && step.Tick == _start && _command.action == "shot";
             bool remove = active && step.Tick == _start && _command.action == "remove";
             bool reset = active && step.Tick == _start && _command.action == "reset";
-            if (active && (_command.action == "shot" || _command.action == "remove"))
+            // Apuntar desde que se arma la orden: el rayo del disparo usa la orientación ya aplicada,
+            // no la del mismo tick (Claude; si no, solo acierta en objetivos alineados con la marcha).
+            bool aiming = !_finished && !_done && _world != null && _world.Ready && step.Tick < _end;
+            if (aiming && (_command.action == "shot" || _command.action == "remove"))
             {
                 Vector3 aim = _world.Aim(_command.target) - _world.Eye;
                 _yaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
                 _pitch = -Mathf.Atan2(aim.y, new Vector2(aim.x, aim.z).magnitude) * Mathf.Rad2Deg;
             }
             if (active && _command.action == "move") move = _route.Advance(new Vector2(_world.Feet.x, _world.Feet.z));
-            var ability = active && Enum.TryParse(_command.ability, out AbilityKind selected) ? selected : AbilityKind.None;
-            if (fire) { ++_shots; _sampledShot = step.Tick; }
+            // La habilidad se selecciona ya en la ventana previa: si el cambio de habilidad cae en el tick del
+            // disparo, la pulsación se pierde (Claude; E2–E5 sin resolución con la build F5-2ef-c).
+            var ability = (active || aiming) && Enum.TryParse(_command.ability, out AbilityKind selected) ? selected : AbilityKind.None;
+            if (fire)
+            {
+                ++_shots; _sampledShot = step.Tick;
+                // Diagnóstico de solo lectura: qué toca el rayo desde el ojo con la orientación enviada (Claude).
+                var dir = Quaternion.Euler(_pitch, _yaw, 0f) * Vector3.forward;
+                string hit = UnityEngine.Physics.Raycast(_world.Eye, dir, out var h, 12f, ~0, QueryTriggerInteraction.Ignore)
+                    ? h.collider.name + "@" + h.distance.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "nada";
+                Record("aim", "objetivo=" + _command.target + ";yaw=" + _yaw.ToString("F1") + ";pitch=" + _pitch.ToString("F1")
+                    + ";ojo=" + _world.Eye.ToString("F2") + ";rayo=" + hit);
+            }
             if (fire || remove || reset)
             {
                 _sawInput = true;

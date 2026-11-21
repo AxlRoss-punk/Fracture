@@ -55,7 +55,7 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
                 $null=Send-N2 $ctx $role @{action='finish';result=$roleVerdict;reason=$roleReason;checks=($script:N2Checks.Count-$first)} -NoWait
                 $deadline=[DateTime]::UtcNow.AddSeconds(8)
                 do {
-                    $terminal=@(Rows-N2 $ctx $role | Where-Object eventName -eq 'result') | Select-Object -Last 1
+                    $terminal=@(Rows-N2 $ctx $role result) | Select-Object -Last 1
                     if($terminal){break};Start-Sleep -Milliseconds 50
                 }while([DateTime]::UtcNow -lt $deadline -and !$ctx.processes[$role].HasExited)
                 if(!$terminal){throw 'SIN EVIDENCIA: falta resultado terminal del runtime'}
