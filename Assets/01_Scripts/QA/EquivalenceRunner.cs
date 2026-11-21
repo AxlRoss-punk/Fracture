@@ -49,6 +49,7 @@ namespace Fracture.QA
             if (!EquivalenceArguments.TryParse(Environment.GetCommandLineArgs(), out var config, out string error))
             { if (error != null) Debug.LogError("[QA-N1] " + error); return; }
             if (config.AdhesionRequested) { SentinelAdhesionQaRuntime.Boot(config); return; }
+            if (config.N2Requested) { N2QaRuntime.Boot(config); return; }
             var go = new GameObject("QA-ARN-Campana");
             DontDestroyOnLoad(go);
             go.AddComponent<EquivalenceRunner>().Initialize(config);

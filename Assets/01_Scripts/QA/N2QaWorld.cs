@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fracture.AI;
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.Networking.FusionAdapter;
+using Fracture.Offline;
+using Fracture.Physics;
+using Fusion;
+using UnityEngine;
+using UnityEngine.AI;
+using Object = UnityEngine.Object;
+
+namespace Fracture.QA
+{
+    /// <summary>Lecturas comunes de N2. Solo Prepare escribe poses físicas, exclusivamente en autoridad.</summary>
+    internal sealed class N2QaWorld : IDisposable
+    {
+        [Serializable] public sealed class Body
+        {
+            public int catalog, id, sign;
+            public ulong entity;
+            public ulong expires;
+            public bool gravity, latched, kinematic;
+            public double gravityEnd;
+            public float mass, recoveryDelay;
+            public Vector3 position, velocity;
+            public Quaternion rotation;
+        }
+        [Serializable] public sealed class Sentinel
+        {
+            public int catalog, id, sign;
+            public ulong entity;
+            public ulong expires, tick, immuneUntil;
+            public string ai;
+            public bool adhered, nav, support, kinematic;
+            public float duration, immunity, recoveryTimeout;
+            public float edgeDistance;
+            public Vector3 position, velocity;
+            public Quaternion rotation;
+        }
+        [Serializable] public sealed class Actor
+        {
+            public int player, resultTick, pushReady, gravityReady;
+            public uint magneticVersion;
+            public string magneticReason, abilityReason;
+        }
+        public PlayerInputReader Input;
+        public NetPlayer Local;
+        public NetworkRunner Runner => Local ? Local.Runner : null;
+        public OfflineSimulationDriver Driver;
+        public MagnetismSceneConfig Config;
+        public NetMagnetismWorld Network;
+        public MagnetismSimulation Simulation;
+        public MagnetismBody[] Bodies;
+        public SentinelController[] Sentinels;
+        private string _role = "Offline";
+        public string Role => _role;
+        public bool Authority => !Runner || Runner.IsServer;
+        private OfflineTargetComposition _targets;
+        private readonly List<Collider> _withdrawn = new List<Collider>();
+        private Action<MagneticResolution> _resolved;
+        private Action<SentinelNeutralized> _neutralized;
+        private Action<BodyRecovered> _recovered;
+        private RaycastManipulationWorld _recoveryWorld;
+        private Fracture.UI.MagnetismHudView _hud;
+        private readonly List<Action> _unsubscribeAbilities = new List<Action>();
+        public bool Ready => Input && Input.isActiveAndEnabled && Config && Config.IsConfigured
+            && (Local ? Runner && Runner.IsRunning && Local.Object && Local.Object.IsValid && Local.CampaignReady
+                && Network && Network.IsReady : Driver && Driver.IsCampaignReady && Simulation != null);
+        public Vector3 Feet
+        {
+            get
+            {
+                var t = Local ? Local.transform : Input.transform;
+                var c = t.GetComponent<CharacterController>();
+                return c ? t.TransformPoint(c.center) - Vector3.up * c.height * t.lossyScale.y * .5f : t.position;
+            }
+        }
+        public Vector3 Eye => Local ? Local.transform.position
+            + Vector3.up * EquivalenceWorld.Read<float>(Local.GetComponent<NetAbilities>(), "_eyeHeight") : _targets.CameraPivot.position;
+        public int Players => Runner ? NetPlayer.All.Count(p => p && p.Object && p.Object.IsValid && p.Runner == Runner && p.CampaignReady) : 1;
+        public MagnetismState State => Network ? Network.State : Simulation.Rules.State;
+        public bool Gate => Network ? (bool)Network.GateOpen : Config.Mechanism.IsOpen;
+
+        public bool Bind(Action<MagneticResolution> resolved, Action<SentinelNeutralized> neutralized, Action<BodyRecovered> recovered,
+            Action<string> accepted)
+        {
+            Config = Object.FindObjectsByType<MagnetismSceneConfig>().FirstOrDefault(c => c.IsConfigured
+                && c.gameObject.scene.name == "N2_CampoMagnetico");
+            if (!Config) return false;
+            Input = Object.FindObjectsByType<PlayerInputReader>().FirstOrDefault(i => i.isActiveAndEnabled && i.gameObject.scene == Config.gameObject.scene);
+            if (!Input) return false;
+            Local = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.HasInputAuthority && p.CampaignReady);
+            if (Local)
+            {
+                _role = Runner.IsServer ? "Host" : "Cliente";
+                Network = NetMagnetismWorld.ForRunner(Runner);
+                if (!Network) return false;
+                Bodies = NetMagnetismBody.All.Where(b => b && b.Object && b.Object.IsValid && b.Runner == Runner)
+                    .OrderBy(b => b.GetComponent<NetManipulableBody>().CatalogId).Select(b => b.GetComponent<MagnetismBody>()).ToArray();
+                Sentinels = NetSentinel.All.Where(s => s && s.TryGetComponent<NetSentinel>(out var n)
+                    && n.Object && n.Object.IsValid && n.Runner == Runner).OrderBy(s => s.GetComponent<NetSentinel>().CatalogId).ToArray();
+                if (Authority) Simulation = EquivalenceWorld.Read<MagnetismSimulation>(Network, "_simulation");
+            }
+            else
+            {
+                Driver = Object.FindObjectsByType<OfflineSimulationDriver>().FirstOrDefault(d => d.IsCampaignReady);
+                _targets = Object.FindAnyObjectByType<OfflineTargetComposition>();
+                if (!Driver || !_targets) return false;
+                var offline = Driver.GetComponent<OfflineMagnetismComposition>();
+                if (!offline || !offline.IsReady) return false;
+                Simulation = EquivalenceWorld.Read<MagnetismSimulation>(offline, "_simulation");
+                Bodies = Config.OfflineBodies;
+                Sentinels = Object.FindObjectsByType<SentinelController>().Where(s => s.isActiveAndEnabled
+                    && s.gameObject.scene == Config.gameObject.scene).OrderBy(s => s.Id.Value).ToArray();
+            }
+            if (Bodies.Length != 5 || Bodies.Any(b => !b) || Sentinels.Length != 2 || (Authority && Simulation == null)) return false;
+            _hud = Object.FindObjectsByType<Fracture.UI.MagnetismHudView>().FirstOrDefault(h => h.isActiveAndEnabled && h.gameObject.scene == Config.gameObject.scene);
+            // No asumir que M4/M5 cambiaron de índice por su ubicación en escena.
+            if (Mathf.Abs(Bodies[3].Body.mass - 25) > .01f || Mathf.Abs(Bodies[4].Body.mass - 60) > .01f)
+                throw new InvalidOperationException("Catálogo N2 inesperado: M4=25 kg y M5=60 kg requeridos.");
+            _resolved = resolved; _neutralized = neutralized; _recovered = recovered;
+            if (Authority)
+            {
+                Simulation.Resolved += _resolved;
+                foreach (var s in Sentinels) s.Neutralized += _neutralized;
+                _recoveryWorld = Driver ? _targets.World : NetPhysicsWorld.Instance.World as RaycastManipulationWorld;
+                if (_recoveryWorld) _recoveryWorld.BodyRecovered += _recovered;
+                for (int i = 0; i < Bodies.Length + Sentinels.Length; ++i)
+                {
+                    var body = i < Bodies.Length ? Bodies[i].GetComponent<ManipulableBody>() : Sentinels[i - Bodies.Length].GetComponent<ManipulableBody>();
+                    string label = i < Bodies.Length ? "M" + (i + 1) : "S" + (i - Bodies.Length + 1);
+                    Action<ManipulationCapabilities> handler = kind => accepted("target=" + label + ";kind=" + kind);
+                    body.ManipulationAccepted += handler;
+                    _unsubscribeAbilities.Add(() => { if (body) body.ManipulationAccepted -= handler; });
+                }
+            }
+            return Ready;
+        }
+        public Body[] ReadBodies() => Bodies.Select((b, i) =>
+        {
+            var net = b.GetComponent<NetMagnetismBody>();
+            var m = b.GetComponent<ManipulableBody>();
+            var gravity = !Authority && b.TryGetComponent<NetGravityState>(out var g) ? g.GravityState : m.GravityState;
+            return new Body { catalog = i + 1, id = net ? net.MagneticId : i + 1, entity = m.Id.Value, sign = (int)(net ? net.Polarity : b.Polarity),
+                expires = net ? (ulong)net.ExpiresTick : 0, latched = net ? (bool)net.Attached : b.IsLatched,
+                mass = b.Body.mass, kinematic = b.Body.isKinematic, gravity = gravity.IsActive, gravityEnd = gravity.ExpiresAt,
+                position = Authority ? b.Body.position : b.transform.position, rotation = Authority ? b.Body.rotation : b.transform.rotation,
+                velocity = b.Body.isKinematic ? Vector3.zero : b.Body.linearVelocity, recoveryDelay = m.Data ? m.Data.RecoveryDelay : 0 };
+        }).ToArray();
+        public Sentinel[] ReadSentinels(ulong tick) => Sentinels.Select((s, i) =>
+        {
+            var n = s.GetComponent<NetSentinel>(); var rb = s.AdhesionBody; var agent = s.GetComponent<NavMeshAgent>();
+            var id = n ? checked((int)n.Object.Id.Raw) : 0;
+            // Registro Offline no ordena FindObjectsByType: resolver la identidad por referencia, solo lectura.
+            var states = Simulation == null ? null : EquivalenceWorld.Read<System.Collections.IDictionary>(Simulation, "_sentinels");
+            if (!n && states != null)
+                foreach (System.Collections.DictionaryEntry pair in states)
+                    if (ReferenceEquals(pair.Value.GetType().GetField("Target").GetValue(pair.Value), s)) id = (int)pair.Key;
+            var adhesion = Simulation?.Rules.Adhesion(id);
+            bool support = HasSupport(s);
+            return new Sentinel { catalog = n ? n.CatalogId : i + 1, id = id, entity = s.Id.Value, sign = (int)(n ? n.AdhesionSign : s.Polarity),
+                expires = n ? n.AdhesionExpiresTick : s.AdhesionExpiresTick, tick = n ? n.StateTick : tick,
+                immuneUntil = adhesion?.ImmuneUntilTick ?? 0, ai = n ? ((SentinelState)n.State).ToString() : s.State.ToString(),
+                adhered = n ? (bool)n.Adhered : s.IsAdhered, kinematic = rb.isKinematic, nav = agent.isActiveAndEnabled && agent.isOnNavMesh,
+                support = support, duration = s.AdhesionSeconds, immunity = s.AdhesionImmunitySeconds, recoveryTimeout = s.Data.StrandedTime,
+                edgeDistance = NavMesh.FindClosestEdge(rb.position, out var edge, NavMesh.AllAreas) ? edge.distance : -1,
+                position = Authority ? rb.position : s.transform.position, rotation = Authority ? rb.rotation : s.transform.rotation,
+                velocity = rb.isKinematic ? Vector3.zero : rb.linearVelocity };
+        }).ToArray();
+        private static bool HasSupport(SentinelController s)
+        {
+            var collider = s.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger && c.attachedRigidbody == s.AdhesionBody);
+            if (!collider) return false;
+            var bottom = new Vector3(collider.bounds.center.x, collider.bounds.min.y + .02f, collider.bounds.center.z);
+            return UnityEngine.Physics.RaycastAll(bottom, Vector3.down, .35f, ~0, QueryTriggerInteraction.Ignore)
+                .Any(h => h.rigidbody != s.AdhesionBody);
+        }
+        public Actor[] ReadActors() => Runner ? NetPlayer.All.Where(p => p && p.Object && p.Object.IsValid && p.Runner == Runner)
+            .Select(p => { var a = p.GetComponent<NetAbilities>(); return new Actor { player = p.Object.InputAuthority.PlayerId,
+                resultTick = a.LastResultTick, abilityReason = ((ActionReason)a.LastResultReason).ToString(),
+                pushReady = a.PushReadyTick, gravityReady = a.GravityReadyTick,
+                magneticReason = ((MagneticReason)a.MagneticResultReason).ToString(), magneticVersion = a.MagneticResultVersion }; }).ToArray()
+            : Array.Empty<Actor>();
+        public string HudText
+        {
+            get
+            {
+                var text = _hud ? EquivalenceWorld.Read<TMPro.TMP_Text>(_hud, "_text") : null;
+                return text && text.isActiveAndEnabled && text.gameObject.activeInHierarchy ? text.text : "";
+            }
+        }
+        public Transform Target(string name)
+        {
+            if (name != null && name.Length == 2 && name[0] == 'M' && name[1] >= '1' && name[1] <= '5') return Bodies[name[1] - '1'].transform;
+            if (name == "S1" || name == "S2") return Sentinels[name[1] - '1'].transform;
+            throw new ArgumentException("Objetivo QA desconocido: " + name);
+        }
+        public Vector3 Aim(string name)
+        {
+            var t = Target(name);
+            return t.TryGetComponent<SentinelController>(out _) ? t.position + Vector3.up : t.position;
+        }
+
+        /// <summary>Micropreparaciones identificadas en la orden; nunca carga, captura, neutraliza ni dispara.</summary>
+        public string Prepare(string fixture, string target, Vector3 position)
+        {
+            if (!Authority) throw new InvalidOperationException("Preparación prohibida en proxy cliente.");
+            var t = Target(target); var rb = t.GetComponent<Rigidbody>(); var before = rb.position;
+            if (fixture == "body")
+            {
+                if (!t.TryGetComponent<MagnetismBody>(out var b) || b.IsLatched)
+                    throw new InvalidOperationException("Preparación requiere caja libre; retirar por entrada normal.");
+                rb.position = position; t.position = position;
+                rb.linearVelocity = rb.angularVelocity = Vector3.zero; rb.WakeUp();
+            }
+            else if (fixture == "dynamic-air")
+            {
+                var s = t.GetComponent<SentinelController>();
+                if (!s || s.IsAdhered || s.State != SentinelState.Manipulated || rb.isKinematic)
+                    throw new InvalidOperationException("SIN EVIDENCIA: elevar pose exige empuje previo y estado Manipulated dinámico.");
+                rb.position += Vector3.up * 1.5f; t.position = rb.position; rb.WakeUp();
+            }
+            else if (fixture == "sentinel" || fixture == "edge")
+            {
+                var s = t.GetComponent<SentinelController>(); var agent = t.GetComponent<NavMeshAgent>();
+                if (!s || s.IsAdhered || s.State == SentinelState.Neutralized || !agent.isActiveAndEnabled || !agent.isOnNavMesh)
+                    throw new InvalidOperationException("SIN EVIDENCIA: preparación necesita Centinela navegando.");
+                if (fixture == "edge")
+                {
+                    if (!NavMesh.FindClosestEdge(rb.position, out var edge, NavMesh.AllAreas))
+                        throw new InvalidOperationException("SIN EVIDENCIA: no hay borde de NavMesh.");
+                    position = edge.position - edge.normal * .12f;
+                }
+                if (!agent.Warp(position)) throw new InvalidOperationException("SIN EVIDENCIA: Warp rechazado.");
+                rb.position = agent.nextPosition; t.position = rb.position;
+            }
+            else if (fixture == "withdraw-support")
+            {
+                var s = t.GetComponent<SentinelController>();
+                if (!s || !s.IsAdhered) throw new InvalidOperationException("SIN EVIDENCIA: retirar apoyo exige adhesión observada.");
+                var hits = UnityEngine.Physics.RaycastAll(rb.position + Vector3.up * .15f, Vector3.down, .7f, ~0, QueryTriggerInteraction.Ignore);
+                var support = hits.Where(h => !h.rigidbody && h.collider.enabled).OrderBy(h => h.distance).FirstOrDefault().collider;
+                if (!support) throw new InvalidOperationException("SIN EVIDENCIA: apoyo no identificado.");
+                var bounds = support.bounds;
+                _withdrawn.Add(support); support.enabled = false;
+                UnityEngine.Physics.SyncTransforms();
+                return "retirar-soporte;objeto=" + support.name + ";bounds=" + bounds + ";centinela=" + target;
+            }
+            else throw new ArgumentException("Preparación desconocida.");
+            UnityEngine.Physics.SyncTransforms();
+            return fixture + ";objetivo=" + target + ";antes=" + before.ToString("F4") + ";despues=" + rb.position.ToString("F4");
+        }
+        public void Dispose()
+        {
+            foreach (var support in _withdrawn) if (support) support.enabled = true;
+            if (Simulation != null) Simulation.Resolved -= _resolved;
+            if (Sentinels != null) foreach (var s in Sentinels) if (s) s.Neutralized -= _neutralized;
+            if (_recoveryWorld) _recoveryWorld.BodyRecovered -= _recovered;
+            foreach (var unsubscribe in _unsubscribeAbilities) unsubscribe();
+            _unsubscribeAbilities.Clear();
+        }
+    }
+}

@@ -1,0 +1,339 @@
+using System;
+using System.IO;
+using System.Linq;
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.Networking.FusionAdapter;
+using Fracture.Physics;
+using UnityEngine;
+
+namespace Fracture.QA
+{
+    /// <summary>F5-2.e/f: transporte de órdenes/evidencia; las acciones pasan por el lector normal.
+    /// El lanzador evalúa las trazas y devuelve el veredicto. Sin CLI explícita no se crea nada.</summary>
+    public sealed class N2QaRuntime : MonoBehaviour, IScriptedPlayerInput, IScriptedInputClock,
+        IScriptedAbilityHold, ISimulationObserver
+    {
+        [Serializable] public sealed class Command
+        {
+            public int id;
+            public ulong tick;
+            public string action = "wait", target = "M1", ability = "Magnetism", fixture = "", result = "", reason = "", room = "";
+            public int sign = 1, checks;
+            public float seconds = .2f;
+            public Vector3 position;
+            public Vector3[] waypoints = Array.Empty<Vector3>();
+        }
+        [Serializable] private sealed class Evidence
+        {
+            public string eventName, role, scene, detail, action, target, failure, result, qaCase, hud;
+            public int id, players, positive, negative, capacity, latched, errors, player, resolvedTarget;
+            public ulong tick, inputTick, start, end, sampled;
+            public double time, dt, wall, renderTime;
+            public bool ready, done, authority, gate, gatePending, recoveryPending, requiresGravity, adhesionEnabled, joinReady, hudLimit;
+            public Vector3 feet, eye;
+            public N2QaWorld.Body[] bodies = Array.Empty<N2QaWorld.Body>();
+            public N2QaWorld.Sentinel[] sentinels = Array.Empty<N2QaWorld.Sentinel>();
+            public N2QaWorld.Actor[] actors = Array.Empty<N2QaWorld.Actor>();
+        }
+        private EquivalenceArguments _options;
+        private N2QaWorld _world;
+        private N2QaProbe _probe;
+        private N2QaAfterProbe _after;
+        private StreamWriter _events;
+        private Command _command = new Command();
+        private WindQaRoute _route;
+        private SimulationStep _step;
+        private ulong _lastInputTick, _start, _end, _shots, _sampledShot, _cachedTick = ulong.MaxValue;
+        private PlayerInputFrame _cached;
+        private bool _bound, _done = true, _finished, _busy, _sawInput;
+        private string _failure = "", _result = "";
+        private int _errors;
+        private double _created, _began, _lastCommand, _nextPoll, _nextWrite;
+        private float _yaw, _pitch;
+        private bool _previousBackground;
+        private Evidence _lastReady;
+        private string ExpectedRole => Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-host") >= 0 ? "Host"
+            : Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-join") >= 0 ? "Cliente" : "Offline";
+        public bool UseInputTick => true;
+        public bool AbilityHeld => !_done && _sawInput && _command.action == "shot"
+            && _sampledShot == _start && _lastInputTick >= _start && _lastInputTick < _start + 2;
+        private double Wall => Time.realtimeSinceStartupAsDouble;
+
+        internal static void Boot(EquivalenceArguments config)
+        {
+            var go = new GameObject("QA-N2"); DontDestroyOnLoad(go);
+            var runtime = go.AddComponent<N2QaRuntime>();
+            runtime._options = config; runtime._created = runtime._lastCommand = runtime.Wall;
+            runtime._previousBackground = Application.runInBackground; Application.runInBackground = true;
+            Directory.CreateDirectory(config.Output);
+            runtime._events = new StreamWriter(new FileStream(Path.Combine(config.Output, "events.jsonl"),
+                FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+            Application.logMessageReceived += runtime.Log;
+            SimulationInstrumentation.BootInput = runtime;
+            runtime.Record("boot", "base=0cb30ef;entrada-normal;preparaciones-explicitas;unity=" + Application.unityVersion);
+        }
+        private void Update()
+        {
+            if (_options == null || _finished) return;
+            try
+            {
+                if (!_bound)
+                {
+                    if (Wall - _created > 120) { Finish("SIN EVIDENCIA", "timeout de montaje N2"); return; }
+                    var candidate = new N2QaWorld();
+                    if (candidate.Bind(Resolved, Neutralized, Recovered, detail => Record("ability-applied", detail)))
+                    {
+                        _world = candidate; _bound = true;
+                        if (_world.Runner)
+                        {
+                            _probe = _world.Runner.gameObject.AddComponent<N2QaProbe>();
+                            _probe.Owner = this; _world.Runner.AddGlobal(_probe);
+                            _after = _world.Runner.gameObject.AddComponent<N2QaAfterProbe>();
+                            _after.Owner = this; _world.Runner.AddGlobal(_after);
+                        }
+                        else SimulationInstrumentation.Observer = this;
+                        if (_world.Input.ScriptedInput != null && !ReferenceEquals(_world.Input.ScriptedInput, this))
+                            throw new InvalidOperationException("Otro guion ocupa PlayerInputReader.");
+                        _world.Input.ScriptedInput = this;
+                        Record("ready", "composicion=" + _world.Role);
+                    }
+                    else candidate.Dispose();
+                }
+                if (Wall >= _nextPoll)
+                {
+                    _nextPoll = Wall + .025;
+                    var path = Path.Combine(_options.Output, "command.json");
+                    if (!_busy && File.Exists(path))
+                    {
+                        Command command = null;
+                        try { command = JsonUtility.FromJson<Command>(File.ReadAllText(path)); } catch (IOException) { }
+                        if (command != null && command.id > _command.id) Begin(command);
+                    }
+                }
+                if (!_done && !_busy)
+                {
+                    if (_world == null || !_world.Ready) { _failure = "SIN EVIDENCIA: composición retirada"; Done(); }
+                    else if (_command.action == "move" && _route != null && _route.Complete) Done();
+                    else if (_step.Tick >= _end)
+                    {
+                        if (_command.action == "move") _failure = "SIN EVIDENCIA: timeout de recorrido;waypoint=" + _route.Index + ";pies=" + _world.Feet;
+                        Done();
+                    }
+                    else if (Wall - _began > Math.Max(15, _command.seconds + 10))
+                    { _failure = "SIN EVIDENCIA: timeout de orden"; Done(); }
+                }
+                if (Wall - _lastCommand > 180) { Finish("SIN EVIDENCIA", "timeout sin órdenes del lanzador"); return; }
+                if (Wall >= _nextWrite) { _nextWrite = Wall + .05; WriteState(); }
+            }
+            catch (Exception e)
+            {
+                _failure = e.Message.StartsWith("SIN EVIDENCIA", StringComparison.Ordinal) ? e.Message : "FALLA: arnes: " + e;
+                _done = true; Record("harness_error", _failure); WriteState();
+            }
+        }
+        private void Begin(Command command)
+        {
+            if (!_done) throw new InvalidOperationException("Orden anterior sin terminar.");
+            _command = command; _done = false; _failure = ""; _sawInput = false; _sampledShot = 0;
+            _began = _lastCommand = Wall; _cachedTick = ulong.MaxValue;
+            Record("command", JsonUtility.ToJson(command));
+            if (command.action == "finish")
+            {
+                if (command.result == "PASA" && command.checks < 1) throw new ArgumentException("PASA sin comprobaciones.");
+                Finish(command.result, command.reason); return;
+            }
+            if (command.action == "leave") { Leave(); return; }
+            if (command.action == "join")
+            {
+                var gateway = FindObjectsByType<FusionSessionGateway>().FirstOrDefault(g => g.isActiveAndEnabled);
+                if (!gateway || !SessionRequest.TryNormalizeName(command.room, out string room))
+                    throw new InvalidOperationException("SIN EVIDENCIA: gateway/sala no disponible para entrada tardía.");
+                gateway.RequestJoin(new SessionRequest(room));
+                Record("joining", "RequestJoin;room=" + room); _done = true; WriteState(); return;
+            }
+            if (!_bound || !_world.Ready) { _failure = "SIN EVIDENCIA: composición no disponible"; Done(); return; }
+            if (command.action == "prepare")
+            {
+                var detail = _world.Prepare(command.fixture, command.target, command.position);
+                Debug.Log("[QA-N2] preparacion=" + detail + ";rol=" + _world.Role + ";tick=" + _step.Tick);
+                Record("preparation", detail); Done(); return;
+            }
+            if (Array.IndexOf(new[] { "shot", "remove", "reset", "move", "wait" }, command.action) < 0
+                || !Enum.TryParse(command.ability, out AbilityKind kind) || !Enum.IsDefined(typeof(AbilityKind), kind)
+                || !WindSettings.Positive(command.seconds) || command.seconds > 90 || (command.sign != 1 && command.sign != -1))
+                throw new ArgumentException("Orden N2 inválida.");
+            ulong clock = _world.Runner ? (ulong)_world.Runner.InputTick.Raw : Math.Max(_step.Tick, _lastInputTick);
+            _start = command.tick == 0 ? clock + 8 : command.tick;
+            if (_start <= clock + 1) { _failure = "SIN EVIDENCIA: cita recibida tarde"; Done(); return; }
+            _end = _start + WindSettings.SecondsToTicks(command.seconds, _world.Runner ? _world.Runner.DeltaTime : Time.fixedDeltaTime);
+            if (command.action == "move")
+            {
+                if (command.waypoints == null || command.waypoints.Length == 0) throw new ArgumentException("Ruta vacía.");
+                _route = new WindQaRoute(command.waypoints.Select(p => new Vector2(p.x, p.z)).ToArray());
+                _yaw = 0; _pitch = 0;
+            }
+            Record("armed", "cita=" + _start);
+        }
+        public PlayerInputFrame Sample(in SimulationStep step)
+        {
+            if (_cachedTick == step.Tick) return _cached;
+            _lastInputTick = step.Tick;
+            Vector2 move = Vector2.zero;
+            bool active = !_finished && !_done && _world != null && _world.Ready && step.Tick >= _start && step.Tick < _end;
+            bool fire = active && step.Tick == _start && _command.action == "shot";
+            bool remove = active && step.Tick == _start && _command.action == "remove";
+            bool reset = active && step.Tick == _start && _command.action == "reset";
+            if (active && (_command.action == "shot" || _command.action == "remove"))
+            {
+                Vector3 aim = _world.Aim(_command.target) - _world.Eye;
+                _yaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+                _pitch = -Mathf.Atan2(aim.y, new Vector2(aim.x, aim.z).magnitude) * Mathf.Rad2Deg;
+            }
+            if (active && _command.action == "move") move = _route.Advance(new Vector2(_world.Feet.x, _world.Feet.z));
+            var ability = active && Enum.TryParse(_command.ability, out AbilityKind selected) ? selected : AbilityKind.None;
+            if (fire) { ++_shots; _sampledShot = step.Tick; }
+            if (fire || remove || reset)
+            {
+                _sawInput = true;
+                Record("input", "inputTick=" + step.Tick + ";fire=" + fire + ";remove=" + remove + ";reset=" + reset
+                    + ";ability=" + ability + ";sign=" + _command.sign,
+                    _world.Runner ? _world.Runner.LocalPlayer.PlayerId : 1);
+            }
+            _cachedTick = step.Tick;
+            _cached = new PlayerInputFrame(move, _yaw, _pitch, false, false, 0, fire, _shots, ability,
+                magneticPolarity: (MagneticPolarity)_command.sign, magnetismRemovePressed: remove, magnetismResetPressed: reset);
+            return _cached;
+        }
+        private void Done()
+        {
+            if ((_command.action == "shot" || _command.action == "remove" || _command.action == "reset") && !_sawInput && _failure.Length == 0)
+                _failure = "SIN EVIDENCIA: tick de entrada no muestreado";
+            _done = true; Record("done", _failure); WriteState();
+        }
+        private async void Leave()
+        {
+            _busy = true;
+            try
+            {
+                if (_world == null || !_world.Runner || _world.Runner.IsServer)
+                    throw new InvalidOperationException("Esta corrida solo desconecta al cliente por la API normal.");
+                Record("before_leave", "RequestLeaveAsync");
+                // La prueba de desconexión necesita el veredicto después de cerrar el runner.
+                await FusionSessionGateway.Active.RequestLeaveAsync();
+                _done = true; Record("left", "salida normal;Host Mode no migra host"); WriteState();
+            }
+            catch (Exception e) { _failure = "SIN EVIDENCIA: salida: " + e.Message; _done = true; WriteState(); }
+            finally { _busy = false; }
+        }
+        public void BeforeStep(in SimulationStep step) { _step = step; }
+        public void InputConsumed(in PlayerInputFrame input, in SimulationStep step, ulong player)
+        {
+            if (input.AbilityPressed || input.MagnetismRemovePressed || input.MagnetismResetPressed)
+                Record("consumed", "player=" + player + ";tick=" + step.Tick + ";ability=" + input.SelectedAbility);
+        }
+        public void AuthorityEvent(string name, string actor, string target, string value, Vector3 position, string detail, int sourceTick, int sequence) { }
+        public void AfterStep(in SimulationStep step)
+        {
+            if (!_bound || _finished || _world == null || !_world.Ready) return;
+            _step = step; Record("tick", "pose=" + (_world.Authority ? "fisica" : "render"));
+        }
+        internal void NetworkBefore()
+        {
+            if (!_bound || !_world.Ready || !_world.Runner.IsForward) return;
+            var runner = _world.Runner;
+            _step = new SimulationStep((ulong)runner.Tick.Raw, runner.DeltaTime, runner.Tick.Raw * (double)runner.DeltaTime);
+            if (!_world.Authority) return;
+            foreach (var p in NetPlayer.All)
+                if (p && p.Object && p.Object.IsValid && p.Runner == runner && p.GetInput(out NetPlayerInput input)
+                    && (input.Buttons.IsSet(NetPlayerInput.ButtonFire) || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticReset)
+                        || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticRemove)))
+                    Record("consumed", "player=" + p.Object.InputAuthority.PlayerId + ";tick=" + runner.Tick.Raw
+                        + ";ability=" + (input.TrySelection(out var kind) ? kind.ToString() : "Invalid"));
+        }
+        private void Resolved(MagneticResolution resolution)
+        {
+            Record("resolved", "player=" + resolution.Command.Player + ";target=" + resolution.Command.Target
+                + ";action=" + resolution.Command.Action + ";reason=" + resolution.Reason,
+                resolution.Command.Player, resolution.Command.Target);
+        }
+        private void Neutralized(SentinelNeutralized e) => Record("neutralized", "cause=" + e.Cause + ";tick=" + e.Tick + ";sentinel=" + e.Sentinel.Value);
+        private void Recovered(BodyRecovered e) => Record("recovered", "body=" + e.EntityId.Value + ";tick=" + e.Tick);
+        private Evidence Capture(string name, string detail, int player = 0, int target = 0)
+        {
+            var e = new Evidence { eventName = name, role = ExpectedRole, qaCase = _options.N2Case,
+                scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, wall = Wall, tick = _step.Tick,
+                time = _step.Time, dt = _step.DeltaTime, inputTick = _lastInputTick, id = _command.id,
+                action = _command.action, target = _command.target, start = _start, end = _end, sampled = _sampledShot,
+                done = _done, ready = _bound && _world.Ready, failure = _failure, errors = _errors,
+                detail = detail, result = _result, player = player, resolvedTarget = target };
+            e.joinReady = FindObjectsByType<FusionSessionGateway>().Any(g => g.isActiveAndEnabled);
+            if (!e.ready) return e;
+            var state = _world.State;
+            e.authority = _world.Authority; e.players = _world.Players; e.feet = _world.Feet; e.eye = _world.Eye;
+            e.positive = state.Positive; e.negative = state.Negative; e.capacity = state.Capacity; e.latched = state.LatchedBody;
+            e.gate = _world.Gate; e.gatePending = state.GateClosePending; e.recoveryPending = state.RecoveryPending;
+            e.requiresGravity = _world.Config.CaptureRequiresAlteredGravity; e.adhesionEnabled = _world.Config.SentinelAdhesionEnabled;
+            e.hud = _world.HudText;
+            e.hudLimit = e.hud.Contains(Fracture.UI.MagnetismHudView.Message(MagneticReason.ChargeLimit));
+            e.bodies = _world.ReadBodies(); e.sentinels = _world.ReadSentinels(_step.Tick); e.actors = _world.ReadActors();
+            e.renderTime = _world.Runner ? _world.Runner.RemoteRenderTime : _step.Time;
+            _lastReady = e;
+            return e;
+        }
+        private void Record(string name, string detail, int player = 0, int target = 0)
+        { _events?.WriteLine(JsonUtility.ToJson(Capture(name, detail, player, target))); }
+        private void WriteState()
+        {
+            var path = Path.Combine(_options.Output, "state.json");
+            File.WriteAllText(path + ".tmp", JsonUtility.ToJson(Capture("state", "")));
+            try { if (File.Exists(path)) File.Replace(path + ".tmp", path, null); else File.Move(path + ".tmp", path); }
+            catch (IOException) { /* Un lector concurrente: la traza JSONL conserva evidencia; reintentar en Update. */ }
+        }
+        private void Finish(string result, string reason)
+        {
+            if (_finished) return;
+            if (result != "PASA" && result != "FALLA" && result != "SIN EVIDENCIA") result = "SIN EVIDENCIA";
+            if (_errors > 0) { result = "FALLA"; reason += ";errores=" + _errors; }
+            _done = true; _result = result;
+            var measured = Capture("result", reason);
+            if (!measured.ready && _lastReady != null)
+            {
+                measured.bodies = _lastReady.bodies; measured.sentinels = _lastReady.sentinels;
+                measured.positive = _lastReady.positive; measured.negative = _lastReady.negative;
+                measured.latched = _lastReady.latched; measured.gate = _lastReady.gate;
+                measured.detail += ";ultima-muestra-lista-tick=" + _lastReady.tick;
+            }
+            _events.WriteLine(JsonUtility.ToJson(measured)); WriteState();
+            Debug.Log("[QA-N2] caso=" + _options.N2Case + " resultado=" + result + " motivo=" + reason.Replace('\n', ' ')
+                + " rol=" + measured.role + " ticks=" + measured.tick + " plazas+=" + measured.positive + " plazas-=" + measured.negative
+                + " latched=" + measured.latched + " compuerta=" + measured.gate + " medidas=" + JsonUtility.ToJson(measured));
+            _finished = true; _events.Flush();
+            Application.Quit(result == "PASA" ? 0 : result == "FALLA" ? 1 : 2);
+        }
+        private void Log(string message, string stack, LogType type)
+        {
+            if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+            ++_errors;
+            _events?.WriteLine(JsonUtility.ToJson(new Evidence { eventName = "error", qaCase = _options.N2Case,
+                wall = Wall, detail = message + "\n" + stack, errors = _errors }));
+        }
+        private void OnDestroy()
+        {
+            Application.logMessageReceived -= Log;
+            Application.runInBackground = _previousBackground;
+            if (_world != null)
+            {
+                if (_world.Input && ReferenceEquals(_world.Input.ScriptedInput, this)) _world.Input.ScriptedInput = null;
+                if (_world.Runner && _probe) _world.Runner.RemoveGlobal(_probe);
+                if (_world.Runner && _after) _world.Runner.RemoveGlobal(_after);
+                _world.Dispose();
+            }
+            if (_probe) Destroy(_probe);
+            if (_after) Destroy(_after);
+            if (ReferenceEquals(SimulationInstrumentation.BootInput, this)) SimulationInstrumentation.BootInput = null;
+            if (ReferenceEquals(SimulationInstrumentation.Observer, this)) SimulationInstrumentation.Observer = null;
+            _events?.Dispose();
+        }
+    }
+}

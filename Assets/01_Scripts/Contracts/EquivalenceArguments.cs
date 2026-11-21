@@ -15,6 +15,12 @@ namespace Fracture.QA
         public bool AdhesionRequested { get; private set; }
         public MagneticPolarity AdhesionSign { get; private set; }
         public const string AdhesionFlag = "-fracture-qa-adhere";
+        public const string N2Flag = "-fracture-qa-n2";
+        public string N2Case { get; private set; }
+        public bool N2Requested => N2Case != null;
+        public static bool IsN2Case(string value) => value == "E1" || value == "E2" || value == "E3"
+            || value == "E4" || value == "E5" || value == "E6" || value == "E7" || value == "E8"
+            || value == "F1" || value == "F2" || value == "F3" || value == "F4" || value == "F5";
 
         /// <summary>Opciones del controlador de campaña QA (F5-08a-Qauto); las valida CampaignQaCommandLine.</summary>
         private static bool IsCampaignQaFlag(string a) => a == CampaignQaCommandLine.CampaignFlag
@@ -26,6 +32,8 @@ namespace Fracture.QA
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
         {
             config = null; error = null;
+            if (args != null && Array.IndexOf(args, N2Flag) >= 0)
+                return TryParseN2(args, out config, out error);
             if (args != null && Array.IndexOf(args, AdhesionFlag) >= 0)
                 return TryParseAdhesion(args, out config, out error);
             // Lista explícita de opciones del arnés independiente: se validan juntas y no activan N1.
@@ -74,6 +82,39 @@ namespace Fracture.QA
             { error = "Carpeta QA inválida."; return false; }
             config = result;
             return true;
+        }
+
+        private static bool TryParseN2(string[] args, out EquivalenceArguments config, out string error)
+        {
+            config = null; error = null;
+            var result = new EquivalenceArguments();
+            var seen = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < args.Length; ++i)
+            {
+                string key = args[i];
+                if (key == N2Flag || key == "-fracture-qa-out")
+                {
+                    if (!seen.Add(key) || ++i >= args.Length || string.IsNullOrWhiteSpace(args[i])
+                        || args[i].StartsWith("-", StringComparison.Ordinal))
+                    { error = "N2 QA: opción duplicada o sin valor: " + key; return false; }
+                    if (key == N2Flag) result.N2Case = args[i]; else result.Output = args[i];
+                }
+                else if (key != null && (key.StartsWith("-fracture-qa-", StringComparison.Ordinal)
+                    || key.StartsWith("-fracture-windqa", StringComparison.Ordinal)
+                    || key.StartsWith("-fracture-auto", StringComparison.Ordinal) || key == "-fracture-n1b"
+                    || key == "-fracture-nosentinel" || key == "-fracture-yaw" || key == "-fracture-pitch"))
+                { error = "N2 QA requiere entrada exclusiva: " + key; return false; }
+            }
+            if (!IsN2Case(result.N2Case) || string.IsNullOrWhiteSpace(result.Output))
+            { error = "N2 QA requiere caso E1..E8/F1..F5 y -fracture-qa-out."; return false; }
+            try { result.Output = Path.GetFullPath(result.Output); }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            { error = "Carpeta QA inválida."; return false; }
+            // La evidencia de N2 nunca acaba en Temp, ni siquiera al invocar el Player directamente.
+            if (Array.Exists(result.Output.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                p => string.Equals(p, "Temp", StringComparison.OrdinalIgnoreCase)))
+            { error = "N2 QA: la salida no puede estar en Temp."; return false; }
+            config = result; return true;
         }
 
         private static bool TryParseAdhesion(string[] args, out EquivalenceArguments config, out string error)
