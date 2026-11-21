@@ -9,7 +9,7 @@ using EntityId = Fracture.Contracts.EntityId;
 namespace Fracture.AI
 {
     [DisallowMultipleComponent, RequireComponent(typeof(NavMeshAgent), typeof(Rigidbody))]
-    public sealed class SentinelController : MonoBehaviour, IManipulationHost
+    public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource
     {
         [SerializeField] private SentinelData _data = null;
         [SerializeField] private Transform[] _patrolPoints = new Transform[0];
@@ -25,6 +25,22 @@ namespace Fracture.AI
         private Quaternion _initialRotation;
         private Quaternion _navigationRotation;
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
+        private bool _adhered, _hasAdhesionRelease;
+        private ulong _adhesionReleaseTick;
+        private Vector3 _adhesionPosition;
+        private Quaternion _adhesionRotation;
+        public bool IsAdhered => _adhered;
+        public Rigidbody AdhesionBody => _body ? _body : GetComponent<Rigidbody>();
+        public bool IsAdhesionAvailable => isActiveAndEnabled && _brain != null && !_neutralized && _body;
+        public float AdhesionSeconds => _data.AdhesionSeconds;
+        public float AdhesionImmunitySeconds => _data.AdhesionImmunitySeconds;
+        public MagneticPolarity Polarity { get; private set; }
+        public ulong AdhesionExpiresTick { get; private set; }
+        public bool IsAttached => Polarity != MagneticPolarity.None;
+        private event Action<MagneticPolarity, bool> MagneticStateChanged;
+        event Action<MagneticPolarity, bool> IMagneticStateSource.StateChanged
+        { add => MagneticStateChanged += value; remove => MagneticStateChanged -= value; }
+        public event Action<AdhesionRelease> AdhesionInterrupted;
         private ulong _lastTick;
         private double _lastTime, _settledTime, _strandedTime, _impactMomentum;
         private EntityId _impactor;
@@ -34,12 +50,12 @@ namespace Fracture.AI
         private bool _destinationApplied;
         private readonly HashSet<Transform> _unavailableTargets = new HashSet<Transform>();
         public SentinelState State => _neutralized ? SentinelState.Neutralized
-            : _manipulated ? SentinelState.Manipulated : _brain != null ? _brain.State : SentinelState.Patrol;
+            : _manipulated || _adhered ? SentinelState.Manipulated : _brain != null ? _brain.State : SentinelState.Patrol;
         public EntityId Id => new EntityId(_entityId);
         public SentinelData Data => _data;
         public Transform[] CapturePatrolPoints() => _patrolPoints == null ? null : (Transform[])_patrolPoints.Clone();
         public BoxCollider[] CaptureNeutralizationZones() => _neutralizationZones == null ? null : (BoxCollider[])_neutralizationZones.Clone();
-        public int TargetIndex => !_manipulated && !_neutralized && _brain != null ? _brain.TargetIndex : -1;
+        public int TargetIndex => !_manipulated && !_adhered && !_neutralized && _brain != null ? _brain.TargetIndex : -1;
         public event Action<SentinelStateChanged> StateChanged;
         public event Action<SentinelNeutralized> Neutralized;
 
@@ -69,9 +85,18 @@ namespace Fracture.AI
         public bool PrepareForManipulation(ManipulationCapabilities kind)
         {
             if (!isActiveAndEnabled || _brain == null || _neutralized) return false;
+            SentinelState previous = State;
+            // La adhesión usa cuerpo cinemático: la habilidad debe pasar por este relevo antes de escribir velocidad.
+            bool wasAdhered = _adhered;
+            if (wasAdhered) RestoreAdhesionPose();
+            _adhered = false;
+            if (wasAdhered)
+            {
+                PresentAdhesion(MagneticPolarity.None, 0);
+                AdhesionInterrupted?.Invoke(kind == ManipulationCapabilities.Gravity ? AdhesionRelease.Gravity : AdhesionRelease.Push);
+            }
             if (_manipulated) return !_body.isKinematic;
             SynchronizeNavigationPose();
-            SentinelState previous = State;
             _agent.enabled = false;
             _body.isKinematic = false;
             _body.linearVelocity = Vector3.zero;
@@ -85,12 +110,67 @@ namespace Fracture.AI
             return true;
         }
 
+        /// <summary>Único escritor autoritativo. Inmóvil no entra en SimulateManipulated ni puede asentarse antes de plazo.</summary>
+        public void ApplyAdhesion(MagneticPolarity sign, ulong expiresTick, in SimulationStep step)
+        {
+            if (sign != MagneticPolarity.None)
+            {
+                if (!_adhered)
+                {
+                    SynchronizeNavigationPose();
+                    SentinelState previous = State;
+                    _agent.enabled = false;
+                    if (!_body.isKinematic) _body.linearVelocity = _body.angularVelocity = Vector3.zero;
+                    _manipulable?.RestoreGravity(); // El cuerpo cinemático también cancela este efecto en el mundo físico.
+                    _body.isKinematic = true;
+                    _adhesionPosition = _body.position; _adhesionRotation = _body.rotation;
+                    _manipulated = false;
+                    _adhered = true;
+                    _destinationApplied = false;
+                    _velocityBeforeContact = Vector3.zero;
+                    StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, step.Tick));
+                }
+                RestoreAdhesionPose();
+                PresentAdhesion(sign, expiresTick);
+                return;
+            }
+            PresentAdhesion(sign, 0);
+            if (!_adhered) return;
+            RestoreAdhesionPose();
+            _adhered = false;
+            _manipulated = true;
+            _body.isKinematic = false;
+            _body.linearVelocity = _body.angularVelocity = Vector3.zero;
+            _body.constraints = RigidbodyConstraints.FreezeRotation;
+            _body.WakeUp();
+            _settledTime = _strandedTime = 0d;
+            // Normalmente conserva el soporte y la pose exacta. Sin soporte/NavMesh, vuelve a recuperación física.
+            if (HasSupport() && NavMesh.SamplePosition(_body.position, out var hit, _data.NavMeshSnapDistance, NavMesh.AllAreas))
+                ResumeNavigation(hit.position, _body.rotation, step);
+            _hasAdhesionRelease = true; _adhesionReleaseTick = step.Tick;
+        }
+
+        private void RestoreAdhesionPose()
+        {
+            _body.position = _adhesionPosition; _body.rotation = _adhesionRotation;
+            transform.SetPositionAndRotation(_adhesionPosition, _adhesionRotation);
+        }
+
+        /// <summary>Proxies solo actualizan eventos visuales; nunca habilitan agentes ni física.</summary>
+        public void PresentAdhesion(MagneticPolarity sign, ulong expiresTick)
+        {
+            if (Polarity == sign && AdhesionExpiresTick == expiresTick) return;
+            Polarity = sign; AdhesionExpiresTick = expiresTick;
+            MagneticStateChanged?.Invoke(sign, sign != MagneticPolarity.None);
+        }
+
         /// <summary>Solo el conductor consume evidencia y alterna el escritor de pose.</summary>
         public void Simulate(SimulationStep step)
         {
             if (!isActiveAndEnabled || _brain == null || _neutralized || step.DeltaTime <= 0f
                 || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime))) return;
             SynchronizeNavigationPose(step.DeltaTime);
+            if (_adhered) RestoreAdhesionPose(); // Render puede interpolar Transform en el host; no altera la pose simulada.
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
@@ -106,6 +186,7 @@ namespace Fracture.AI
             }
             // Velocidad propia antes del próximo contacto; cinemático cuenta como quieto para PhysX.
             _velocityBeforeContact = _body.isKinematic ? Vector3.zero : _body.linearVelocity;
+            if (_adhered || (_hasAdhesionRelease && _adhesionReleaseTick == step.Tick)) return;
             if (_manipulated)
             {
                 SimulateManipulated(step);
@@ -157,6 +238,9 @@ namespace Fracture.AI
         {
             SentinelState previous = State;
             _neutralized = true;
+            _adhered = false;
+            PresentAdhesion(MagneticPolarity.None, 0);
+            AdhesionInterrupted?.Invoke(AdhesionRelease.Neutralized);
             _manipulated = false;
             _hasImpact = false;
             _impactMomentum = 0d;
@@ -211,7 +295,7 @@ namespace Fracture.AI
         /// </summary>
         public bool InitializeNavigation(in Pose initialPose, bool externalPosePresentation = false)
         {
-            if (!isActiveAndEnabled || _brain == null || _hasStep || _manipulated || _neutralized) return false;
+            if (!isActiveAndEnabled || _brain == null || _hasStep || _manipulated || _adhered || _neutralized) return false;
             _agent.enabled = false;
             // En red Render interpola Transform también en el host cinemático. El agente debe conservar
             // su posición simulada independiente; el conductor la copia antes de percepción/captura.
@@ -241,7 +325,7 @@ namespace Fracture.AI
 
         private void SynchronizeNavigationPose(float deltaTime = 0f)
         {
-            if (_manipulated || _neutralized || !_body.isKinematic || _agent.updatePosition
+            if (_manipulated || _adhered || _neutralized || !_body.isKinematic || _agent.updatePosition
                 || !_agent.isActiveAndEnabled || !_agent.isOnNavMesh) return;
             Vector3 position = _agent.nextPosition;
             _navigationRotation = SentinelNavigationRotation.Advance(_navigationRotation,
@@ -273,7 +357,7 @@ namespace Fracture.AI
 
         public void ForgetTarget(Transform target, in SimulationStep step)
         {
-            if (_brain == null || _neutralized || _manipulated || !target) return;
+            if (_brain == null || _neutralized || _manipulated || _adhered || !target) return;
             if (!_brain.ForgetTarget(Array.IndexOf(_targets, target), transform.position)) return;
             _destinationApplied = false;
             ApplyNavigation(step);
@@ -396,6 +480,13 @@ namespace Fracture.AI
 
         private void OnDisable()
         {
+            if (_adhered)
+            {
+                _adhered = false; _manipulated = true;
+                PresentAdhesion(MagneticPolarity.None, 0);
+                AdhesionInterrupted?.Invoke(AdhesionRelease.Unavailable);
+                if (_body) { _body.isKinematic = false; _body.constraints = RigidbodyConstraints.FreezeRotation; }
+            }
             if (_manipulated || _neutralized) return;
             if (_agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = true;
             _destinationApplied = false;

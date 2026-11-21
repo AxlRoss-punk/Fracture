@@ -5,6 +5,33 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class EquivalenceArgumentsTests
     {
+        [TestCase("+", Fracture.Contracts.MagneticPolarity.Positive)]
+        [TestCase("-", Fracture.Contracts.MagneticPolarity.Negative)]
+        [TestCase("observe", Fracture.Contracts.MagneticPolarity.None)]
+        public void AdhesionHasAnExplicitIndependentMode(string sign, Fracture.Contracts.MagneticPolarity expected)
+        {
+            Assert.That(EquivalenceArguments.TryParse(new[] { "-fracture-qa-adhere", sign,
+                "-fracture-scene", "Campana/N2_CampoMagnetico", "-fracture-join", "qa-adh" }, out var config, out var error), Is.True, error);
+            Assert.That(config.AdhesionRequested, Is.True); Assert.That(config.AdhesionSign, Is.EqualTo(expected));
+            Assert.That(config.Scenario, Is.Null); Assert.That(config.Output, Is.Null);
+        }
+        [TestCase("-fracture-qa-run")] [TestCase("-fracture-windqa")]
+        [TestCase("-fracture-automag")] [TestCase("-fracture-n1b")]
+        [TestCase("-fracture-nosentinel")] [TestCase("-fracture-autofire")]
+        [TestCase("-fracture-qa-campaign")] [TestCase("-fracture-qa-adhere")]
+        public void AdhesionRejectsConflictingOrDuplicateScripts(string extra)
+        {
+            Assert.That(EquivalenceArguments.TryParse(new[] { "-fracture-qa-adhere", "+", extra, "+" },
+                out var config, out var error), Is.False);
+            Assert.That(config, Is.Null); Assert.That(error, Is.Not.Empty);
+        }
+        [TestCase(null)] [TestCase("")] [TestCase("x")] [TestCase("-fracture-host")]
+        public void AdhesionRejectsMissingOrUnknownSign(string sign)
+        {
+            var args = sign == null ? new[] { "-fracture-qa-adhere" } : new[] { "-fracture-qa-adhere", sign };
+            Assert.That(EquivalenceArguments.TryParse(args, out var config, out var error), Is.False);
+            Assert.That(config, Is.Null); Assert.That(error, Is.Not.Empty);
+        }
         [TestCase(WindQaOptions.DirectoryFlag)][TestCase(WindQaOptions.RoleFlag)]
         public void WindQaFlagsAreExplicitlyKnownAndNeverEnableEquivalence(string flag)
         {

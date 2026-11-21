@@ -60,6 +60,10 @@ namespace Fracture.Physics
         private readonly bool _captureRequiresAlteredGravity;
         private readonly SortedDictionary<int, MagneticPolarity> _charges = new SortedDictionary<int, MagneticPolarity>();
         private readonly Dictionary<int, ulong> _sequences = new Dictionary<int, ulong>();
+        private readonly Dictionary<int, SentinelAdhesionRules> _sentinels = new Dictionary<int, SentinelAdhesionRules>();
+        private float _adhesionDelta;
+        private bool _hasAdhesionTick;
+        private ulong _adhesionTick;
         private bool _hasTick, _hasBatch;
         private ulong _tick, _batchTick;
         private int _latched;
@@ -83,11 +87,42 @@ namespace Fracture.Physics
         }
         public MagneticPolarity Polarity(int id) => _charges.TryGetValue(id, out var sign) ? sign : MagneticPolarity.None;
 
+        public SentinelAdhesionRules Adhesion(int id) => _sentinels.TryGetValue(id, out var state) ? state : null;
+        public void RegisterSentinel(int id, float seconds, float immunitySeconds)
+        {
+            if (id <= 0 || _sentinels.ContainsKey(id) || _charges.ContainsKey(id))
+                throw new ArgumentException("ID de adhesión repetido/inválido.");
+            _sentinels.Add(id, new SentinelAdhesionRules(seconds, immunitySeconds));
+        }
+        public void UnregisterSentinel(int id) { Forget(id); _sentinels.Remove(id); }
+        public void CancelAdhesion(int id, AdhesionRelease reason = AdhesionRelease.Unavailable)
+        {
+            if (_sentinels.TryGetValue(id, out var state))
+            { if (reason == AdhesionRelease.Neutralized) state.Neutralize(); else state.RequestRelease(); }
+            Forget(id);
+        }
+        public void AdvanceAdhesions(ulong tick, float delta)
+        {
+            if (!WindSettings.Positive(delta)) throw new ArgumentException("Paso inválido.");
+            if (_hasAdhesionTick && tick <= _adhesionTick) return;
+            _hasAdhesionTick = true; _adhesionTick = tick;
+            _adhesionDelta = delta;
+            foreach (var pair in _sentinels)
+            {
+                pair.Value.Advance(tick, delta);
+                if (!pair.Value.IsAdhered) Forget(pair.Key);
+            }
+        }
+
         public void Forget(int id)
         { _charges.Remove(id); if (_latched == id) _latched = 0; }
 
         /// <summary>Reinicio explícito: libera el mecanismo y las cargas, conserva deduplicación y reloj.</summary>
-        public void Reset() { _charges.Clear(); _latched = 0; }
+        public void Reset()
+        {
+            _charges.Clear(); _latched = 0;
+            foreach (var state in _sentinels.Values) state.Reset();
+        }
 
         /// <summary>El host llama una vez al cerrar el tick. Menor PlayerId gana la última plaza.
         /// Reinicio tiene prioridad sobre disparos del mismo tick; ningún disparo viejo recarga el mundo.</summary>
@@ -116,25 +151,34 @@ namespace Fracture.Physics
                     if (reset && c.Action != MagneticAction.Reset) reason = MagneticReason.ResetInProgress;
                     else if (c.Action == MagneticAction.Reset) { Reset(); reason = MagneticReason.Accepted; }
                     else if (!availableBodies.Contains(c.Target)) reason = MagneticReason.NotMetal;
-                    else reason = Apply(c);
+                    else reason = Apply(c, tick);
                 }
                 results.Add(new MagneticResolution(c, reason));
             }
         }
 
-        private MagneticReason Apply(MagneticCommand command)
+        private MagneticReason Apply(MagneticCommand command, ulong tick)
         {
             MagneticPolarity old = Polarity(command.Target);
             if (command.Action == MagneticAction.Remove)
             {
                 if (old == MagneticPolarity.None) return MagneticReason.NotCharged;
+                Adhesion(command.Target)?.Release(tick, _adhesionDelta);
                 Forget(command.Target);
                 return MagneticReason.Accepted;
             }
             if (command.Action != MagneticAction.Charge || !IsSign(command.Polarity)) return MagneticReason.Invalid;
+            var adhesion = Adhesion(command.Target);
+            if (adhesion != null)
+            {
+                var reason = adhesion.CanAdhere(tick);
+                if (reason != MagneticReason.Accepted) return reason;
+                if (!_hasAdhesionTick || _adhesionTick != tick) return MagneticReason.Unavailable;
+            }
             if (old == command.Polarity) return MagneticReason.AlreadyCharged;
             int used = command.Polarity == MagneticPolarity.Positive ? State.Positive : State.Negative;
             if (used >= _settings.ChargesPerSign) return MagneticReason.ChargeLimit;
+            adhesion?.Adhere(command.Polarity, tick, _adhesionDelta);
             _charges[command.Target] = command.Polarity;
             if (_latched == command.Target) _latched = 0; // cambiar signo suelta la pieza
             return MagneticReason.Accepted;
@@ -157,13 +201,14 @@ namespace Fracture.Physics
                 throw new ArgumentException("Cuerpos inválidos/repetidos.");
             _hasTick = true; _tick = tick; PairsEvaluated = 0;
             var missing = new List<int>();
-            foreach (var c in _charges) if (!present.Contains(c.Key)) missing.Add(c.Key);
+            foreach (var c in _charges) if (!present.Contains(c.Key) && !_sentinels.ContainsKey(c.Key)) missing.Add(c.Key);
             foreach (int id in missing) Forget(id);
             if (_latched != 0 && !Opposite(Polarity(_latched), anchorSign)) _latched = 0;
             var forces = new Vector3[sorted.Count];
             for (int i = 0; i < sorted.Count; ++i)
             {
                 var a = sorted[i];
+                if (_sentinels.ContainsKey(a.Id)) continue; // Ni fuerzas ni receptor, incluso ante una muestra errónea.
                 MagneticPolarity signA = Polarity(a.Id);
                 if (!IsSign(signA)) continue;
                 if (_latched == 0 && (captureCandidates == null || captureCandidates.Contains(a.Id)) && Opposite(signA, anchorSign)
@@ -173,6 +218,7 @@ namespace Fracture.Physics
                 forces[i] += Pair(a.Position, signA, anchor, anchorSign);
                 for (int j = i + 1; j < sorted.Count; ++j)
                 {
+                    if (_sentinels.ContainsKey(sorted[j].Id)) continue;
                     MagneticPolarity signB = Polarity(sorted[j].Id);
                     if (!IsSign(signB)) continue;
                     Vector3 force = Pair(a.Position, signA, sorted[j].Position, signB);
@@ -183,6 +229,7 @@ namespace Fracture.Physics
             for (int i = 0; i < sorted.Count; ++i)
             {
                 var body = sorted[i];
+                if (_sentinels.ContainsKey(body.Id)) continue;
                 if (!IsSign(Polarity(body.Id))) continue;
                 Vector3 force = Vector3.ClampMagnitude(forces[i], _settings.MaxForce);
                 Vector3 velocity = body.Id == _latched ? Vector3.zero

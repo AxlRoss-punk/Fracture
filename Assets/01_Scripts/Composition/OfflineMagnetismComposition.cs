@@ -1,4 +1,5 @@
 using Fracture.Contracts;
+using Fracture.AI;
 using Fracture.Gameplay;
 using Fracture.Physics;
 using Fracture.UI;
@@ -17,6 +18,7 @@ namespace Fracture.Offline
         private int _player;
         private ulong _sequence;
         public bool IsReady => isActiveAndEnabled && _simulation != null;
+        public MagnetismState State => _simulation != null ? _simulation.Rules.State : default;
 
         public void Initialize(PlayerInputReader input, int player)
         {
@@ -37,6 +39,13 @@ namespace Fracture.Offline
             var bodies = config.OfflineBodies;
             for (int i = 0; i < bodies.Length; ++i)
                 if (bodies[i] && bodies[i].isActiveAndEnabled) _simulation.Register(i + 1, bodies[i]);
+            if (config.SentinelAdhesionEnabled)
+            {
+                int id = bodies.Length;
+                foreach (var sentinel in FindObjectsByType<SentinelController>())
+                    if (sentinel.isActiveAndEnabled && sentinel.gameObject.scene == gameObject.scene)
+                        _simulation.RegisterSentinel(++id, sentinel);
+            }
             _simulation.Resolved += OnResult;
             _simulation.StateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelection;

@@ -133,7 +133,7 @@ namespace Fracture.Networking.FusionAdapter
                     if (argument == "-fracture-autofire-gravity") { _autoFire = true; _autoFireGravity = true; }
                 }
             string[] all = Environment.GetCommandLineArgs();
-            _qaRelay = EquivalenceArguments.TryParse(all, out _, out _);
+            _qaRelay = EquivalenceArguments.TryParse(all, out var qaConfig, out _) && !qaConfig.AdhesionRequested;
             if (_qaRelay) _qaMessages = new Queue<(QaObservationMessage, int, string)>();
             for (int i = 0; i < all.Length - 1; i++)
             {

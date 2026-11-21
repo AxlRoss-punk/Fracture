@@ -29,10 +29,17 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public NetworkBool Neutralized { get; set; }
         /// <summary>Índice de plantilla + 1; se replica antes de Spawned, también al entrar tarde.</summary>
         [Networked] public int CatalogId { get; set; }
+        [Networked] public MagneticPolarity AdhesionSign { get; set; }
+        [Networked] public NetworkBool Adhered { get; set; }
+        [Networked] public ulong AdhesionExpiresTick { get; set; }
+        [Networked] public ulong StateTick { get; set; }
+        private NetMagnetismWorld _magnetism;
+        private int _magneticId;
 
         public override void Spawned()
         {
             _controller = GetComponent<SentinelController>();
+            _magneticId = checked((int)Object.Id.Raw);
             // Incluso una plantilla inválida deja al cliente sin escritores de física o navegación.
             if (!HasStateAuthority)
             {
@@ -59,6 +66,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             _presenter = GetComponent<SentinelStatePresenter>();
             if (_presenter != null) _presenter.SetState((SentinelState)State);
+            if (!HasStateAuthority) _controller.PresentAdhesion(AdhesionSign, AdhesionExpiresTick);
             All.Add(_controller);
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
@@ -66,9 +74,18 @@ namespace Fracture.Networking.FusionAdapter
             {
                 // F3-08b: capa 10 y máscara 1280 no bastan; Query exige pertenecer al registro del host.
                 world?.Register(GetComponent<ManipulableBody>());
+                TryRegisterAdhesion();
                 return;
             }
         }
+
+        private void TryRegisterAdhesion()
+        {
+            if (!HasStateAuthority || _magnetism) return;
+            var world = NetMagnetismWorld.ForRunner(Runner);
+            if (world && world.RegisterSentinel(this)) _magnetism = world;
+        }
+        public override void FixedUpdateNetwork() => TryRegisterAdhesion();
 
         // Relevo A1 (D-017): el coordinador lo resuelve tras habilidades/movimiento y antes de los derribos.
         internal void ResolveAfterTick(in SimulationStep step)
@@ -85,10 +102,16 @@ namespace Fracture.Networking.FusionAdapter
             if (_report && state != State) Debug.Log("[Centinela " + CatalogId + "] estado " + (SentinelState)State + " → " + (SentinelState)state);
             State = state;
             Neutralized = _controller.State == SentinelState.Neutralized;
+            AdhesionSign = _controller.Polarity;
+            Adhered = _controller.IsAdhered;
+            AdhesionExpiresTick = _controller.AdhesionExpiresTick;
+            StateTick = step.Tick;
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (_magnetism) _magnetism.UnregisterSentinel(_magneticId);
+            _magnetism = null;
             if (HasStateAuthority) NetPhysicsWorld.Instance?.Unregister(GetComponent<ManipulableBody>());
             All.Remove(_controller);
         }
@@ -98,6 +121,7 @@ namespace Fracture.Networking.FusionAdapter
         public override void Render()
         {
             if (_presenter != null) _presenter.SetState((SentinelState)State);
+            if (!HasStateAuthority && _controller) _controller.PresentAdhesion(AdhesionSign, AdhesionExpiresTick);
         }
 
         private void Update()

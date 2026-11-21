@@ -12,7 +12,7 @@ namespace Fracture.Contracts
     public enum MagneticReason
     {
         Invalid, Accepted, Unavailable, NoTarget, Blocked, OutOfRange, NotMetal,
-        ChargeLimit, AlreadyCharged, NotCharged, Duplicate, ResetInProgress
+        ChargeLimit, AlreadyCharged, NotCharged, Duplicate, ResetInProgress, AdhesionImmune
     }
 
     /// <summary>Estado común del equipo. Cero vencimiento significa carga persistente.</summary>
