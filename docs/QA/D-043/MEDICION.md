@@ -44,3 +44,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AG N2-R1 parte 2 (muestreo con step.Time en Offline y host; encargo nuevo con lecturas nombradas) | código | después | high | 107 670 | Completo; Play Offline confirma la regla. Primer intento colgado 3 h por stdin abierto (sin coste de tokens) |
 | AH viento b2 parte 2 (Fusion, encargo nuevo con NetAbilities autorizado) | código red | después | xhigh | 184 470 | Completo; 1 prueba existente con supuesto cambiado; riesgo medio de pulso perdido tras tick sin entrada (hallado por Claude, confirmado por Codex) |
 | AI revisión de dd06e4e + fe8f1fd + riesgo de pulso | revisión pequeña | después | medium | 38 208 | Sin bloqueantes; confirma el riesgo y da la corrección mínima |
+| AJ revisión de la corrección del pulso (NetAbilities.cs:222 + prueba) | revisión pequeña | después | medium | 18 887 | Sin hallazgos; confirma que captura/vida/misión siguen rearmando |
