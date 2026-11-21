@@ -14,8 +14,8 @@ $null=New-Item -ItemType Directory -Path $OutputDirectory
 $out=(Resolve-Path -LiteralPath $OutputDirectory).Path
 $cases=if($Case -eq 'All'){@('W6','W7','W8','W9','N2R1')}else{@($Case)}
 [ordered]@{schema='windqa-v1';build=$exe;sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
-    utc=[DateTime]::UtcNow.ToString('o');cases=$cases;base='2a4ab57';
-    note='Dos procesos locales, misma build. Entrada normal, sin escribir simulación ni poses. Cinemática cliente: velocidad estimada de pose al RemoteRenderTime, tolerancia 1m/s/.25m. No sustituye dos equipos ni prueba humana.'} |
+    utc=[DateTime]::UtcNow.ToString('o');cases=$cases;base='6663ec8';
+    note='Dos procesos locales, misma build. Entrada normal y waypoints, sin escribir simulación ni poses. Velocidad media de pose en ventanas iguales de 125..250ms al RemoteRenderTime, tolerancia 1m/s/.25m. No sustituye dos equipos ni prueba humana.'} |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $out 'manifest.json') -Encoding UTF8
 function Room-WQ {'w69-'+[guid]::NewGuid().ToString('N').Substring(0,12)}
 function Pair-WQ([string]$Folder,[string]$Scene='Sandbox_Viento') {
@@ -25,14 +25,14 @@ function Pair-WQ([string]$Folder,[string]$Scene='Sandbox_Viento') {
     $null=Wait-WQ $Folder Host {param($s) $s.players -eq 2}
     $room
 }
-function Scheduled-WQ([string]$Folder) {
-    $h=Read-WQ $Folder Host;$c=Read-WQ $Folder Cliente
-    [int][math]::Max($h.tick,$c.tick)+256
+function Scheduled-WQ([string]$Folder,[int]$Lead=256) {
+    $h=Ready-WQ $Folder Host;$c=Ready-WQ $Folder Cliente
+    [int](@($h.tick,$c.tick,$h.inputTick,$c.inputTick) | Measure-Object -Maximum).Maximum+$Lead
 }
 function Opposition-WQ([string]$Folder) {
-    Move-WQ $Folder Host 6.5 -7
-    # Rodear CatalogId=4: el trayecto recto del cliente cruzaría la caja que se quiere medir.
-    Move-WQ $Folder Cliente 9 -8;Move-WQ $Folder Cliente 9 3;Move-WQ $Folder Cliente 6.5 3
+    Suma-WQ $Folder
+    Route-WQ $Folder Cliente Oposicion-Cliente
+    Route-WQ $Folder Host Oposicion-Host
 }
 function Fault-WQ([string]$Name,[string]$Check,[string]$Message) {
     $v=if($Message.StartsWith('FALLA:')){'FALLA'}else{'SIN EVIDENCIA'}
@@ -43,7 +43,7 @@ function Test-W6 {
         $d=Join-Path $out "W6-$variant"
         try {
             $null=Pair-WQ $d
-            if($variant -eq 'suma'){Move-WQ $d Host 3 -8;Move-WQ $d Cliente 5 -8}
+            if($variant -eq 'suma'){Suma-WQ $d}
             else{Opposition-WQ $d}
             $tick=Scheduled-WQ $d
             $hi=Shot-WQ $d Host 4 -Tick $tick -NoWait
@@ -86,7 +86,7 @@ function Test-W7 {
     $d=Join-Path $out 'W7'
     try {
         $room=Pair-WQ $d
-        Move-WQ $d Host 3 -8
+        Suma-WQ $d
         # Conservar dos procesos: salir/reentrar por el gateway, sin arrancar un tercer jugador.
         $null=Send-WQ $d Cliente @{action='leave'}
         $null=Wait-WQ $d Host {param($s) $s.players -eq 1}
@@ -113,8 +113,10 @@ function Test-W7 {
         $left=Wait-WQ $d Host {param($s) $s.players -eq 1}
         Check-WQ W7 'salir-no-libera-plaza' ($left.ready) (@($left.currents).Count -eq 2) "${d}: snapshot host inmediatamente tras cierre cliente"
         $null=Send-WQ $d Cliente @{action='session';room=$room};$null=Ready-WQ $d Cliente
-        # Aim actual y tick próximo: si la negociación agotó los 3s, registrar falta de solapamiento.
-        $s=Read-WQ $d Cliente;$attemptTick=$s.tick+8;$aim=Aim-WQ $s 4
+        # B -> pasillo libre; evita un tiro fuera de alcance desde B. La negociación y el trayecto
+        # pueden agotar los 3s: conservar SIN EVIDENCIA, nunca reiniciar/ampliar las corrientes.
+        Route-WQ $d Cliente W7-reentrada
+        $s=Ready-WQ $d Cliente;$attemptTick=[math]::Max($s.tick,$s.inputTick)+32;$aim=Aim-WQ $s 4
         $third=Send-WQ $d Cliente @{action='shot';ability='Wind';tick=$attemptTick;seconds=.15;yaw=$aim.yaw;pitch=$aim.pitch} -NoWait
         $null=Wait-CommandWQ $d Cliente $third
         $h=@(Rows-WQ $d Host | Where-Object eventName -eq 'tick')
@@ -128,13 +130,13 @@ function Test-W8 {
     $d=Join-Path $out 'W8'
     try {
         $null=Pair-WQ $d
+        Suma-WQ $d
         for($session=1;$session -le 2;$session++){
             foreach($actor in 'Host','Cliente'){
-                Move-WQ $d Host 3 -8;Move-WQ $d Cliente 5 -8
                 $null=Shot-WQ $d $actor 4
                 $before=Read-WQ $d Host
                 Check-WQ W8 "s$session-$actor-precondicion" ($before.ready -and @($before.currents).Count -gt 0) $true "${d}: corriente realmente activa antes de frontera"
-                $null=Send-WQ $d $actor @{action='capture';seconds=1.2;held=$true;tick=(Read-WQ $d $actor).tick+8}
+                $null=Send-WQ $d $actor @{action='capture';seconds=1.2;held=$true}
                 Start-Sleep -Seconds 4
                 $s=Read-WQ $d Host
                 # Ids son por rol; para Cliente consultar su propio último id, no el id de Host.
@@ -144,8 +146,7 @@ function Test-W8 {
                 Check-WQ W8 "s$session-$actor-captura" ($events.Count -eq 2 -and $lost.Count -eq 1) (!@($s.currents).Count) "${d}: OnDisable/OnEnable del lector con corriente vigente, botón mantenido descartado, sin resurrección"
                 Reset-WQ $d;Start-Sleep -Seconds 4
                 $null=Shot-WQ $d $actor 4
-                $hs=Read-WQ $d Host;$cs=Read-WQ $d Cliente
-                $tick=[int][math]::Max($hs.tick,$cs.tick)+32
+                $tick=Scheduled-WQ $d -Lead 64
                 $shot=Shot-WQ $d $actor 4 -Tick $tick -NoWait
                 $other=if($actor -eq 'Host'){'Cliente'}else{'Host'}
                 $reset=Send-WQ $d $other @{action='reset';ability='Magnetism';tick=$tick;seconds=.35} -NoWait
@@ -156,7 +157,6 @@ function Test-W8 {
                 $activeBefore=@(Rows-WQ $d Host | Where-Object {$_.eventName -eq 'tick' -and $_.tick -eq $tick-1 -and @($_.currents).Count -gt 0})
                 Check-WQ W8 "s$session-$actor-reset-magnetico" ($s.ready -and $players.Count -eq 2 -and $activeBefore.Count -eq 1) (!@($s.currents).Count) "${d}: corriente activa el tick anterior, reset y tiro consumidos mismo tick por dos actores, sin corrientes"
                 Reset-WQ $d;Start-Sleep -Seconds 4
-                Move-WQ $d Host 3 -8;Move-WQ $d Cliente 5 -8
                 $prior=Read-WQ $d Host
                 # R alcanza el umbral en ~4s, viento dura 3s: disparar desde el otro jugador junto al umbral.
                 $start=Scheduled-WQ $d
@@ -171,6 +171,7 @@ function Test-W8 {
                 Start-Sleep -Seconds 2
                 $h=Read-WQ $d Host;$c=Read-WQ $d Cliente
                 Check-WQ W8 "s$session-$actor-sin-resurreccion" ($h.ready -and $c.ready) (!@($h.currents).Count -and !@($c.currents).Count) "${d}: muestras dos segundos después de R"
+                Suma-WQ $d
             }
             if($session -eq 1){
                 $room=Room-WQ
@@ -178,6 +179,7 @@ function Test-W8 {
                 $null=Send-WQ $d Host @{action='session';room=$room}
                 $null=Ready-WQ $d Host
                 $null=Send-WQ $d Cliente @{action='session';room=$room};$null=Ready-WQ $d Cliente
+                Suma-WQ $d
                 $h=Read-WQ $d Host;$c=Read-WQ $d Cliente
                 $closed=@(Rows-WQ $d Host | Where-Object eventName -eq 'closed' | Select-Object -Last 1)
                 Check-WQ W8 'dos-sesiones-limpias' ($closed.Count -gt 0) ($closed[0].runners -eq 0 -and $closed[0].windWorlds -eq 0 -and $h.runners -eq 1 -and $h.windWorlds -eq 1 -and $c.windWorlds -eq 1 -and !@($h.currents).Count) "${d}: mismos dos procesos, cierre gateway y sala nueva sin mundos anteriores"
@@ -186,15 +188,18 @@ function Test-W8 {
     }catch{Fault-WQ W8 'recorrido' $_.Exception.Message}finally{Stop-WQ}
 }
 function Test-W9 {
-    $d=Join-Path $out 'W9'
-    try {
-        $null=Pair-WQ $d
-        foreach($actor in 'Host','Cliente'){
+    foreach($actor in 'Host','Cliente'){
+        $d=Join-Path $out "W9-$actor"
+        try {
+            $null=Pair-WQ $d
+            # Pareja nueva por actor: el compañero queda fuera del corredor medido.
+            if($actor -eq 'Host'){Route-WQ $d Cliente W9-park-Cliente}
             $deltas=@()
             foreach($catalog in 2,4,5){
                 Reset-WQ $d;Start-Sleep -Seconds 4
                 $s=Read-WQ $d $actor;$b=Body-WQ $s $catalog
-                Move-WQ $d $actor $b.position.x ($b.position.z-5)
+                $route=if($catalog -eq 2){'W9-2'}elseif($catalog -eq 4){'W9-4-desde2'}else{'W9-5'}
+                Route-WQ $d $actor $route
                 $tick=Scheduled-WQ $d
                 $null=Shot-WQ $d $actor $catalog -Tick $tick
                 Start-Sleep -Seconds 3
@@ -206,10 +211,10 @@ function Test-W9 {
             $equal=$deltas.Count -eq 3
             if($equal){$equal=[math]::Abs($deltas[0]-$deltas[1]) -lt .001 -and [math]::Abs($deltas[0]-$deltas[2]) -lt .001 -and $deltas[0] -gt .01}
             Check-WQ W9 "$actor-igual-delta-v" ($deltas.Count -eq 3) $equal "${d}: primera integración observada por masa; delta-v=$($deltas -join ','); diferencia <=.001m/s"
+            Route-WQ $d $actor W9-4-desde5
             foreach($order in 'Gravity-Wind','Wind-Gravity'){
                 Reset-WQ $d;Start-Sleep -Seconds 4
                 $s=Read-WQ $d $actor;$b=Body-WQ $s 4
-                Move-WQ $d $actor $b.position.x ($b.position.z-5)
                 $tick=Scheduled-WQ $d;$a,$bkind=$order.Split('-')
                 $i=Shot-WQ $d $actor 4 -Ability $a -Tick $tick -NoWait
                 $null=Wait-CommandWQ $d $actor $i
@@ -222,9 +227,9 @@ function Test-W9 {
                     Check-WQ W9 "$actor-$order-$role" ($rows.Count -gt 0) ($rows.Count -gt 0) "$d/$role.jsonl: gravedad y viento simultáneos sobre CatalogId=4, orden de entrada en input/consumed"
                 }
             }
-        }
-        Motion-WQ W9 $d;Compare-SnapshotsWQ W9 $d
-    }catch{Fault-WQ W9 'recorrido' $_.Exception.Message}finally{Stop-WQ}
+            Motion-WQ W9 $d;Compare-SnapshotsWQ W9 $d
+        }catch{Fault-WQ W9 "$actor-recorrido" $_.Exception.Message}finally{Stop-WQ}
+    }
 }
 function Test-N2R1 {
     foreach($actor in 'Host','Cliente'){
@@ -233,7 +238,7 @@ function Test-N2R1 {
             $null=Pair-WQ $d N2_CampoMagnetico
             $s=Read-WQ $d $actor;$box=Body-WQ $s 4
             Check-WQ N2R1 "$actor-configuracion" $s.ready $s.captureRequiresGravity "${d}: CaptureRequiresAlteredGravity activo en N2"
-            Move-WQ $d $actor $box.position.x ($box.position.z-4)
+            Route-WQ $d $actor N2R1-4
             $start=(Read-WQ $d Host).tick
             $null=Shot-WQ $d $actor 4 -Ability Magnetism
             Start-Sleep -Seconds 27

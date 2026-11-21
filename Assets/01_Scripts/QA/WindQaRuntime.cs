@@ -22,6 +22,8 @@ namespace Fracture.QA
             public string action = "idle", ability = "Wind", room = "";
             public float seconds = 1, yaw, pitch, x, y, z;
             public bool held;
+            public string route = "";
+            public Vector3[] waypoints = Array.Empty<Vector3>();
         }
         [Serializable] public sealed class Current
         {
@@ -53,7 +55,7 @@ namespace Fracture.QA
         [Serializable] public sealed class Evidence
         {
             public string eventName, role, scene, action, failure, detail;
-            public int id, tick, localPlayer, players, errors, restarts, latched, runners, windWorlds, session;
+            public int id, tick, inputTick, localPlayer, players, errors, restarts, latched, runners, windWorlds, session;
             public bool ready, done, capturing, gate, captureRequiresGravity;
             public ulong epoch, snapshotTick;
             public double wall, dt, remoteRenderTime;
@@ -77,6 +79,8 @@ namespace Fracture.QA
         private readonly Dictionary<int, Vector3> _pre = new Dictionary<int, Vector3>();
         private readonly Dictionary<int, (Vector3 Position, double Time)> _poses = new Dictionary<int, (Vector3, double)>();
         private Command _command = new Command();
+        private WindQaRoute _route;
+        private string _lastBlocker = "ninguno observado";
         private bool _done = true, _busy, _captureDisabled;
         private int _errors, _session, _preTick, _lastInputTick = -1;
         private string _failure = "";
@@ -135,14 +139,23 @@ namespace Fracture.QA
                     { _input.enabled = false; _captureDisabled = true; Record("capture_lost", "OnDisable normal del lector QA"); }
                     if (_command.action == "move")
                     {
-                        Vector3 delta = new Vector3(_command.x, Feet.y, _command.z) - Feet;
-                        if (delta.magnitude < .2f) { _source.Move = Vector2.zero; Done(); }
-                        else _source.Move = Vector2.ClampMagnitude(new Vector2(delta.x, delta.z) * .8f, 1);
+                        if ((ulong)_runner.InputTick.Raw >= _source.StartTick)
+                        {
+                            int prior = _route.Index;
+                            _source.Move = _route.Advance(new Vector2(Feet.x, Feet.z));
+                            if (_route.Index != prior) Record("waypoint", MoveDetail());
+                            ObserveBlocker();
+                            if (_route.Complete) Done();
+                            else if ((ulong)_runner.InputTick.Raw >= _source.EndTick) MoveTimeout();
+                        }
                     }
                     else if ((ulong)_runner.Tick.Raw >= _source.EndTick) Done();
                 }
                 if (!_done && !_busy && Wall - _began > Math.Max(30, _command.seconds + 15))
-                { _failure = "SIN EVIDENCIA: timeout de orden o trayecto bloqueado"; Done(); }
+                {
+                    if (_command.action == "move") MoveTimeout();
+                    else { _failure = "SIN EVIDENCIA: timeout de orden"; Done(); }
+                }
                 if (Wall >= _nextState)
                 {
                     _nextState = Wall + .05;
@@ -209,6 +222,7 @@ namespace Fracture.QA
         {
             if (!_done) throw new InvalidOperationException("Orden anterior sin terminar.");
             _command = command; _done = false; _failure = ""; _began = Wall; _lastInputTick = -1;
+            _route = null; _source.Move = Vector2.zero; _lastBlocker = "ninguno observado";
             Record("command", JsonUtility.ToJson(command));
             if (command.action == "leave" || command.action == "session") { SessionAction(command.action == "session"); return; }
             if (command.action == "sample" || command.action == "idle") { Done(); return; }
@@ -217,10 +231,41 @@ namespace Fracture.QA
                 throw new ArgumentException("Orden WindQA desconocida.");
             if (!Enum.TryParse(command.ability, out AbilityKind kind) || !Enum.IsDefined(typeof(AbilityKind), kind))
                 throw new ArgumentException("Habilidad QA desconocida.");
-            if (command.tick <= _runner.InputTick.Raw + 2)
+            if (!WindQaSequence.TrySchedule(command.tick, _runner.InputTick.Raw, out int start))
             { _failure = "SIN EVIDENCIA: orden recibida tarde"; Done(); return; }
+            command.tick = start;
+            if (command.action == "move")
+                _route = new WindQaRoute(command.waypoints != null && command.waypoints.Length > 0
+                    ? command.waypoints.Select(p => new Vector2(p.x, p.z)).ToArray()
+                    : new[] { new Vector2(command.x, command.z) });
             _source.Arm(command.action, kind, (ulong)command.tick,
                 WindSettings.SecondsToTicks(command.seconds, _runner.DeltaTime), command.yaw, command.pitch, command.held);
+            Record("armed", "start=" + start + ";inputTick=" + _runner.InputTick.Raw + ";route=" + command.route);
+        }
+        private string MoveDetail()
+            => "route=" + _command.route + ";waypointIndex=" + (_route?.Index ?? -1)
+                + ";feet=" + V(Feet) + ";destination=" + (_route == null ? "?" : N(_route.Destination.x) + "," + N(_route.Destination.y))
+                + ";waypoint=" + (_route == null ? "?" : N(_route.Waypoint.x) + "," + N(_route.Waypoint.y))
+                + ";lastCollider=" + _lastBlocker;
+        private void ObserveBlocker()
+        {
+            if (!Ready || _route == null || _route.Complete) return;
+            Vector3 direction = new Vector3(_route.Waypoint.x - Feet.x, 0, _route.Waypoint.y - Feet.z);
+            // Observación corta a altura de repisa. No toca el motor ni agrega componentes al avatar.
+            if (direction.sqrMagnitude > .0001f && _local.gameObject.scene.GetPhysicsScene().Raycast(
+                Feet + Vector3.up * .6f, direction.normalized, out RaycastHit hit, 1.25f, ~0, QueryTriggerInteraction.Ignore)
+                && hit.collider && !hit.collider.transform.IsChildOf(_local.transform))
+            {
+                string path = hit.collider.name;
+                for (Transform parent = hit.collider.transform.parent; parent; parent = parent.parent) path = parent.name + "/" + path;
+                _lastBlocker = path + ";hit=" + V(hit.point) + ";observedWall=" + Wall.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+        private void MoveTimeout()
+        {
+            _source.Move = Vector2.zero; ObserveBlocker();
+            _failure = "SIN EVIDENCIA: timeout de trayecto;" + MoveDetail();
+            Record("move_timeout", _failure); Done();
         }
         public PlayerInputFrame Sample(in SimulationStep step)
         {
@@ -333,7 +378,7 @@ namespace Fracture.QA
                 runners = FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include).Length,
                 windWorlds = FindObjectsByType<NetWindWorld>(FindObjectsInactive.Include).Length };
             if (!Ready) return e;
-            e.tick = _runner.Tick.Raw; e.dt = _runner.DeltaTime; e.remoteRenderTime = _runner.RemoteRenderTime;
+            e.tick = _runner.Tick.Raw; e.inputTick = _runner.InputTick.Raw; e.dt = _runner.DeltaTime; e.remoteRenderTime = _runner.RemoteRenderTime;
             e.localPlayer = _runner.LocalPlayer.PlayerId;
             e.feet = Feet; e.capturing = _input.IsCapturing;
             // Misma altura serializada que NetAbilities, solo lectura. No deducirla de los pies de la cápsula.

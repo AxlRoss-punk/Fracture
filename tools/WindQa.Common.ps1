@@ -3,6 +3,25 @@ Set-StrictMode -Version Latest
 $script:WindProcesses=New-Object 'Collections.Generic.List[Diagnostics.Process]'
 $script:WindIds=@{}
 $script:WindVerdicts=New-Object 'Collections.Generic.List[object]'
+# Único lugar de coordenadas XZ (pies); ajustar aquí tras observar la build, nunca colocar avatares.
+$script:WindRoutes=@{
+    'Suma-Cliente-stage'=@(@(5.25,-10),@(5.25,-6))
+    'Suma-Host-spawn'=@(@(5.25,-14),@(5.25,-10),@(3,-8))
+    'Suma-Host-return'=@(@(5.25,-4.25),@(5.25,-8),@(3,-8))
+    'Suma-Host-swap'=,@(3,-6)
+    'Suma-Host-final'=,@(3,-8)
+    'Suma-Cliente-spawn'=@(@(5.25,-14),@(5.25,-10),@(5.25,-8))
+    'Suma-Cliente'=,@(5.25,-8)
+    'Oposicion-Cliente'=@(@(5.25,-4.25),@(8.5,-4.25),@(8.5,1),@(6.5,1))
+    'Oposicion-Host'=@(@(5.25,-8),@(5.25,-4.25),@(6.5,-4.25))
+    'W7-reentrada'=@(@(5.25,-14),@(5.25,-10))
+    'W9-park-Cliente'=@(@(5.25,-10),@(3,-6))
+    'W9-2'=@(@(5.25,-14),@(5.25,-10),@(3,-8.5),@(-4.6,-8.5),@(-4.6,-10))
+    'W9-4-desde2'=@(@(-4.6,-8.5),@(3,-8.5),@(5.25,-8.5),@(5.25,-4.25),@(6.5,-4.25))
+    'W9-5'=@(@(8.5,-4.25),@(8.5,1),@(10,1))
+    'W9-4-desde5'=@(@(8.5,1),@(8.5,-4.25),@(6.5,-4.25))
+    'N2R1-4'=@(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(1,23.4),@(1,28.5),@(0,29))
+}
 function Quote-WQ([string]$Value) { '"' + (($Value -replace '(\\*)"','$1$1\"') -replace '(\\+)$','$1$1') + '"' }
 function Start-WQ([string]$Exe,[string]$Folder,[string]$Role,[string]$Room,[string]$Scene) {
     $null=New-Item -ItemType Directory -Force -Path $Folder
@@ -26,7 +45,21 @@ function Stop-WQ {
 function Read-WQ([string]$Folder,[string]$Role) {
     $path=Join-Path $Folder "$Role.state.json"
     if(!(Test-Path -LiteralPath $path)){return $null}
-    try {Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json} catch {return $null}
+    # File.Replace necesita compartir Delete; Get-Content retenía el archivo y podía devolver null en la carrera.
+    try {
+        $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        $reader=New-Object IO.StreamReader($stream,[Text.Encoding]::UTF8)
+        try {$raw=$reader.ReadToEnd()}finally{$reader.Dispose()}
+        Normalize-StateWQ ($raw | ConvertFrom-Json)
+    } catch {return $null}
+}
+function Normalize-StateWQ($State) {
+    if($null -eq $State){return $null}
+    foreach($field in 'bodies','actors','currents','cooldowns'){
+        if(!$State.PSObject.Properties[$field]){$State | Add-Member -NotePropertyName $field -NotePropertyValue @()}
+        elseif($null -eq $State.$field){$State.$field=@()}
+    }
+    $State
 }
 function Wait-WQ([string]$Folder,[string]$Role,[scriptblock]$Until,[int]$Timeout=90) {
     $deadline=[DateTime]::UtcNow.AddSeconds($Timeout)
@@ -48,11 +81,11 @@ function Send-WQ([string]$Folder,[string]$Role,[hashtable]$Command,[switch]$NoWa
     if(!$script:WindIds.ContainsKey($key)){$script:WindIds[$key]=0}
     $Command.id=++$script:WindIds[$key]
     if(!$Command.ContainsKey('tick')){
-        $s=Read-WQ $Folder $Role
-        $Command.tick=if($s){$s.tick+128}else{0}
+        # El Player programa InputTick+8 al recibirla; no fabricar una cita desde una lectura fallida/obsoleta.
+        $Command.tick=0
     }
     $path=Join-Path $Folder "$Role.command.json"
-    $Command | ConvertTo-Json | Set-Content -LiteralPath "$path.tmp" -Encoding UTF8
+    $Command | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$path.tmp" -Encoding UTF8
     Move-Item -LiteralPath "$path.tmp" -Destination $path -Force
     if($NoWait){return $Command.id}
     Wait-CommandWQ $Folder $Role $Command.id
@@ -96,13 +129,40 @@ function Export-WQ([string]$Out,[string[]]$Cases) {
     $summary | Export-Csv -LiteralPath (Join-Path $Out 'veredictos.csv') -NoTypeInformation -Encoding UTF8
     $summary
 }
-function Body-WQ($State,[int]$Catalog) {$State.bodies | Where-Object catalog -eq $Catalog | Select-Object -First 1}
+function Body-WQ($State,[int]$Catalog) {
+    if($null -eq $State -or !$State.PSObject.Properties['bodies']){return $null}
+    $State.bodies | Where-Object catalog -eq $Catalog | Select-Object -First 1
+}
 function AbilitySignature-WQ($State) {
     @($State.actors | Sort-Object player | Select-Object player,life,pushReady,gravityReady,resultTick,windVersion,magneticVersion) |
         ConvertTo-Json -Depth 4 -Compress
 }
 function Move-WQ([string]$Folder,[string]$Role,[double]$X,[double]$Z) {
     $null=Send-WQ $Folder $Role @{action='move';x=$X;z=$Z;yaw=0;pitch=0;seconds=25}
+}
+function Route-WQ([string]$Folder,[string]$Role,[string]$Name) {
+    if(!$script:WindRoutes.ContainsKey($Name)){throw "Ruta QA desconocida: $Name"}
+    $points=@($script:WindRoutes[$Name] | ForEach-Object {@{x=$_[0];y=0;z=$_[1]}})
+    $null=Send-WQ $Folder $Role @{action='move';route=$Name;waypoints=$points;yaw=0;pitch=0;seconds=25}
+}
+function Suma-WQ([string]$Folder) {
+    $h=Ready-WQ $Folder Host;$c=Ready-WQ $Folder Cliente
+    if($h.feet.z -lt -11){
+        # El que ocupa B sale primero. R usa los checkpoints y puede intercambiar B/C entre roles.
+        if($h.feet.x -lt $c.feet.x){
+            Route-WQ $Folder Host Suma-Cliente-stage
+            Route-WQ $Folder Cliente Suma-Host-spawn
+            Route-WQ $Folder Host Suma-Host-swap
+            Route-WQ $Folder Cliente Suma-Cliente
+            Route-WQ $Folder Host Suma-Host-final
+            return
+        }
+        Route-WQ $Folder Cliente Suma-Cliente-stage
+        Route-WQ $Folder Host Suma-Host-spawn
+    }elseif($h.feet.x -gt 4){Route-WQ $Folder Host Suma-Host-return}
+    $c=Ready-WQ $Folder Cliente
+    if($c.feet.z -lt -11){Route-WQ $Folder Cliente Suma-Cliente-spawn}
+    elseif((Distance-WQ $c.feet ([pscustomobject]@{x=5.25;y=$c.feet.y;z=-8})) -gt .3){Route-WQ $Folder Cliente Suma-Cliente}
 }
 function Aim-WQ($State,[int]$Catalog) {
     $body=Body-WQ $State $Catalog
@@ -112,7 +172,7 @@ function Aim-WQ($State,[int]$Catalog) {
     @{yaw=[math]::Atan2($x,$z)*180/[math]::PI;pitch=-[math]::Atan2($y,[math]::Sqrt($x*$x+$z*$z))*180/[math]::PI}
 }
 function Shot-WQ([string]$Folder,[string]$Role,[int]$Catalog,[string]$Ability='Wind',[int]$Tick=0,[switch]$NoWait) {
-    $s=Read-WQ $Folder $Role;$aim=Aim-WQ $s $Catalog
+    $s=Ready-WQ $Folder $Role;$aim=Aim-WQ $s $Catalog
     $c=@{action='shot';ability=$Ability;yaw=$aim.yaw;pitch=$aim.pitch;seconds=.35}
     if($Tick -gt 0){$c.tick=$Tick}
     Send-WQ $Folder $Role $c -NoWait:$NoWait
@@ -125,6 +185,55 @@ function Distance-WQ($A,$B) {
     $distance=[math]::Sqrt([math]::Pow($A.x-$B.x,2)+[math]::Pow($A.y-$B.y,2)+[math]::Pow($A.z-$B.z,2))
     if([double]::IsNaN($distance) -or [double]::IsInfinity($distance)){return [double]::PositiveInfinity}
     $distance
+}
+function PoseAt-WQ($Index,[uint64]$Epoch,[double]$Dt,[double]$Time,[int]$Catalog,[uint32]$NetworkId) {
+    if($Dt -le 0 -or [double]::IsNaN($Time) -or [double]::IsInfinity($Time)){return $null}
+    $at=$Time/$Dt;$low=[int][math]::Floor($at);$high=$low+1
+    $ka="${Epoch}:$low";$kb="${Epoch}:$high"
+    if(!$Index.ContainsKey($ka) -or !$Index.ContainsKey($kb)){return $null}
+    $a=Body-WQ $Index[$ka] $Catalog;$b=Body-WQ $Index[$kb] $Catalog
+    if(!$a -or !$b -or $a.networkId -ne $NetworkId -or $b.networkId -ne $NetworkId){return $null}
+    $t=$at-$low
+    [pscustomobject]@{x=$a.position.x+($b.position.x-$a.position.x)*$t;y=$a.position.y+($b.position.y-$a.position.y)*$t;z=$a.position.z+($b.position.z-$a.position.z)*$t}
+}
+function WindowVelocity-WQ($Start,$End,[double]$Seconds) {
+    [pscustomobject]@{x=($End.x-$Start.x)/$Seconds;y=($End.y-$Start.y)/$Seconds;z=($End.z-$Start.z)/$Seconds}
+}
+function AlignedMotion-WQ($HostRows,$ClientRows) {
+    # Derivar ambos extremos del MISMO intervalo renderizado. 125 ms limita la amplificación
+    # de error de pose; conservar 1 m/s y .25 m. No afirmar velocidad instantánea ni física proxy.
+    $index=@{};foreach($r in $HostRows){$index["$($r.epoch):$($r.tick)"]=$r}
+    $history=New-Object 'Collections.Generic.List[object]'
+    foreach($r in $ClientRows){
+        if($history.Count -and ($r.epoch -ne $history[$history.Count-1].epoch -or $r.remoteRenderTime -le $history[$history.Count-1].remoteRenderTime)){$history.Clear()}
+        foreach($b in $r.bodies){
+            if(!@($r.currents | Where-Object catalog -eq $b.catalog).Count){continue}
+            $position=PoseAt-WQ $index $r.epoch $r.dt $r.remoteRenderTime $b.catalog $b.networkId
+            if(!$position){continue}
+            $poseError=Distance-WQ $position $b.position
+            $from=$null;$fromBody=$null;$span=0
+            for($j=$history.Count-1;$j -ge 0;$j--){
+                $p=$history[$j];$span=$r.remoteRenderTime-$p.remoteRenderTime
+                if($span -gt .25 -or $p.epoch -ne $r.epoch){break}
+                if($span -lt .125 -or $p.dt -ne $r.dt){continue}
+                $candidate=Body-WQ $p $b.catalog
+                if($candidate -and $candidate.networkId -eq $b.networkId){$from=$p;$fromBody=$candidate;break}
+            }
+            $velocityError=$null
+            if($from){
+                $start=PoseAt-WQ $index $from.epoch $from.dt $from.remoteRenderTime $b.catalog $b.networkId
+                if($start){
+                    $authority=WindowVelocity-WQ $start $position $span
+                    $proxy=WindowVelocity-WQ $fromBody.position $b.position $span
+                    $velocityError=Distance-WQ $authority $proxy
+                }
+            }
+            [pscustomobject]@{tick=$r.tick;catalog=$b.catalog;pose=$poseError;velocity=$velocityError;span=$span}
+        }
+        # Una discontinuidad del reloj/época no puede derivarse como velocidad.
+        $history.Add($r)
+        while($history.Count -gt 0 -and $r.remoteRenderTime-$history[0].remoteRenderTime -gt .25){$history.RemoveAt(0)}
+    }
 }
 function Compare-SnapshotsWQ([string]$Case,[string]$Folder) {
     $h=@(Rows-WQ $Folder Host | Where-Object eventName -eq 'tick')
@@ -145,23 +254,13 @@ function Compare-SnapshotsWQ([string]$Case,[string]$Folder) {
     # Velocidad del proxy se estima de su pose; nunca tratar rb.linearVelocity cinemática como réplica.
     $speedSamples=@($c | Where-Object {@($_.currents).Count -and @($_.bodies | Where-Object poseVelocityValid).Count})
     Check-WQ $Case 'velocidad-observador' ($speedSamples.Count -ge 4) ($speedSamples.Count -ge 4) "$Folder/Cliente.jsonl; poseVelocity estimada disponible; la comparación temporal está en velocidad-alineada"
-    $byTick=@{};foreach($row in $h){$byTick[[int]$row.tick]=$row}
-    $n=0;$velocityBad=0;$poseBad=0
-    foreach($row in $speedSamples){
-        $at=$row.remoteRenderTime/$row.dt;$low=[int][math]::Floor($at);$high=$low+1
-        if(!$byTick.ContainsKey($low) -or !$byTick.ContainsKey($high)){continue}
-        foreach($b in @($row.bodies | Where-Object poseVelocityValid)){
-            if(!@($row.currents | Where-Object catalog -eq $b.catalog).Count){continue}
-            $a=Body-WQ $byTick[$low] $b.catalog;$z=Body-WQ $byTick[$high] $b.catalog
-            $t=$at-$low
-            $position=[pscustomobject]@{x=$a.position.x+($z.position.x-$a.position.x)*$t;y=$a.position.y+($z.position.y-$a.position.y)*$t;z=$a.position.z+($z.position.z-$a.position.z)*$t}
-            $velocity=[pscustomobject]@{x=($z.position.x-$a.position.x)/$row.dt;y=($z.position.y-$a.position.y)/$row.dt;z=($z.position.z-$a.position.z)/$row.dt}
-            ++$n
-            if((Distance-WQ $position $b.position) -gt .25){++$poseBad}
-            if((Distance-WQ $velocity $b.poseVelocity) -gt 1.0){++$velocityBad}
-        }
-    }
-    Check-WQ $Case 'velocidad-alineada' ($n -ge 4) ($velocityBad -eq 0 -and $poseBad -eq 0) "$Folder; $n muestras al RemoteRenderTime; pose <=.25m, velocidad estimada <=1m/s; divergencias pose=$poseBad velocidad=$velocityBad; no mide delta-v del cliente"
+    $aligned=@(AlignedMotion-WQ $h $c)
+    $velocities=@($aligned | Where-Object {$null -ne $_.velocity})
+    $poseBad=@($aligned | Where-Object pose -gt .25).Count
+    $velocityBad=@($velocities | Where-Object velocity -gt 1).Count
+    $maxPose=if($aligned.Count){($aligned | Measure-Object pose -Maximum).Maximum}else{'n/a'}
+    $maxVelocity=if($velocities.Count){($velocities | Measure-Object velocity -Maximum).Maximum}else{'n/a'}
+    Check-WQ $Case 'velocidad-alineada' ($velocities.Count -ge 4 -or $poseBad -gt 0 -or $velocityBad -gt 0) ($velocityBad -eq 0 -and $poseBad -eq 0) "$Folder; $($aligned.Count) poses, $($velocities.Count) velocidades al RemoteRenderTime en ventanas iguales de 125..250ms; pose <=.25m, velocidad media <=1m/s; divergencias pose=$poseBad velocidad=$velocityBad; max pose=$maxPose velocidad=$maxVelocity; no mide delta-v ni velocidad instantánea del cliente"
 }
 function Motion-WQ([string]$Case,[string]$Folder) {
     $motions=@(Rows-WQ $Folder Host | Where-Object eventName -eq 'motion')
