@@ -45,3 +45,6 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AH viento b2 parte 2 (Fusion, encargo nuevo con NetAbilities autorizado) | código red | después | xhigh | 184 470 | Completo; 1 prueba existente con supuesto cambiado; riesgo medio de pulso perdido tras tick sin entrada (hallado por Claude, confirmado por Codex) |
 | AI revisión de dd06e4e + fe8f1fd + riesgo de pulso | revisión pequeña | después | medium | 38 208 | Sin bloqueantes; confirma el riesgo y da la corrección mínima |
 | AJ revisión de la corrección del pulso (NetAbilities.cs:222 + prueba) | revisión pequeña | después | medium | 18 887 | Sin hallazgos; confirma que captura/vida/misión siguen rearmando |
+| AK arnés W6–W9 + N2R1-2P + carrera del observador (encargo nuevo con todos los archivos nombrados) | código QA | después | high | 242 207 | Completo sin paradas; en build: 2 defectos de arranque (runner sin arrancar, File.Replace) y trayectos en línea recta bloqueados |
+| AL revisión del guard Retired (Sample/BeforeStep) | revisión pequeña | después | medium | 25 731 | Favorable; nota baja de cobertura |
+| AM revisión de las 3 correcciones del arnés y las apariciones | revisión pequeña | después | medium | 42 284 | Favorable; 2 medias (IOException silenciada, ya corregida; trayecto por la repisa, a la iteración 2) |
