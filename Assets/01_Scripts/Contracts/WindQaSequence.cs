@@ -16,6 +16,12 @@ namespace Fracture.QA
         public bool Fired { get; private set; }
         public float Yaw, Pitch;
         public Vector2 Move;
+        public static bool TrySchedule(int requested, int inputTick, out int start)
+        {
+            // Cero significa orden local sin cita. Las citas explícitas nunca se desplazan.
+            start = requested == 0 && inputTick <= int.MaxValue - 8 ? inputTick + 8 : requested;
+            return inputTick >= 0 && start > (long)inputTick + 2;
+        }
         private string _action;
         private AbilityKind _ability;
         private bool _sampled;
@@ -44,6 +50,29 @@ namespace Fracture.QA
                 magnetismResetPressed: edge && _action == "reset");
             _lastTick = step.Tick; _sampled = true;
             return _last;
+        }
+    }
+
+    /// <summary>Recorrido QA ordenado: solo calcula intención, nunca cambia una pose.</summary>
+    public sealed class WindQaRoute
+    {
+        private readonly Vector2[] _points;
+        public int Index { get; private set; }
+        public bool Complete => Index == _points.Length;
+        public Vector2 Destination => _points[_points.Length - 1];
+        public Vector2 Waypoint => Complete ? Destination : _points[Index];
+        public WindQaRoute(Vector2[] points)
+        {
+            if (points == null || points.Length == 0 || points.Length > 64) throw new ArgumentException("Ruta QA vacía o excesiva.");
+            _points = (Vector2[])points.Clone();
+            foreach (var p in _points)
+                if (!float.IsFinite(p.x) || !float.IsFinite(p.y)) throw new ArgumentException("Waypoint QA no finito.");
+        }
+        public Vector2 Advance(Vector2 position)
+        {
+            if (!float.IsFinite(position.x) || !float.IsFinite(position.y)) throw new ArgumentException("Pose QA no finita.");
+            while (!Complete && (Waypoint - position).sqrMagnitude < .04f) ++Index;
+            return Complete ? Vector2.zero : Vector2.ClampMagnitude((Waypoint - position) * .8f, 1);
         }
     }
 }

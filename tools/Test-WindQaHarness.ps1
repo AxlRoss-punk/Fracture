@@ -69,4 +69,136 @@ try{
     $read=@(Rows-WQ $folder Host)
     Assert-PureWQ ($read.Count -eq 1 -and $read[0].eventName -eq 'synthetic_complete') 'Lectura compartida de escritor vivo y última línea parcial'
 }finally{$writer.Dispose()}
+
+# Estados de arranque/retiro, null y reemplazo compartido no equivalen a un catálogo listo.
+Assert-PureWQ ($null -eq (Body-WQ $null 4)) 'Estado null tolerado'
+Assert-PureWQ ($null -eq (Body-WQ ([pscustomobject]@{ready=$false}) 4)) 'Estado sin bodies tolerado'
+foreach($bodyField in '',',"bodies":null',',"bodies":[]'){
+    ('{"id":3,"done":true,"errors":0,"failure":"","ready":true'+$bodyField+'}') |
+        Set-Content -LiteralPath (Join-Path $folder 'Host.state.json') -Encoding UTF8
+    $state=Read-WQ $folder Host
+    Assert-PureWQ ($state.ready -and @($state.bodies).Count -eq 0 -and $null -eq (Body-WQ $state 4)) 'Catálogo ausente nunca listo ni excepción'
+}
+'{"tick":940,"inputTick":944,"ready":true,"bodies":[{"catalog":4}]}' |
+    Set-Content -LiteralPath (Join-Path $folder 'Host.state.json') -Encoding UTF8
+Assert-PureWQ ((Body-WQ (Read-WQ $folder Host) 4).catalog -eq 4) 'Recuperar catálogo tras estado parcial'
+'{' | Set-Content -LiteralPath (Join-Path $folder 'Host.state.json') -Encoding UTF8
+$null=Send-WQ $folder Host @{action='move'} -NoWait
+$command=Get-Content -LiteralPath (Join-Path $folder 'Host.command.json') -Raw | ConvertFrom-Json
+Assert-PureWQ ($command.tick -eq 0) 'Lectura concurrente fallida deja programación local explícita, sin cita obsoleta'
+# Comprobar serialización sin esperar un Player, sustituyendo solo el transporte.
+$originalSend=${function:Send-WQ}
+function Send-WQ([string]$Folder,[string]$Role,[hashtable]$Command){$script:lastRoute=$Command}
+try {
+    Route-WQ $folder Host Suma-Cliente
+    Assert-PureWQ ($script:lastRoute.waypoints.Count -eq 1 -and $script:lastRoute.waypoints[0].x -eq 5.25 -and $script:lastRoute.waypoints[0].z -eq -8) 'Ruta de un punto conserva array Vector3'
+    Route-WQ $folder Host N2R1-4
+    Assert-PureWQ ($script:lastRoute.waypoints.Count -eq 8 -and $script:lastRoute.route -eq 'N2R1-4') 'Ruta completa en una orden, identidad diagnóstica'
+}finally{Set-Item Function:Send-WQ $originalSend}
+$null=Send-WQ $folder Host $script:lastRoute -NoWait
+$serializedRoute=Get-Content -LiteralPath (Join-Path $folder 'Host.command.json') -Raw | ConvertFrom-Json
+Assert-PureWQ ($serializedRoute.waypoints.Count -eq 8 -and $serializedRoute.waypoints[2].z -eq 20 -and $serializedRoute.waypoints[7].x -eq 0) 'JSON mantiene coordenadas de toda la ruta sin truncar profundidad'
+
+# Geometría XZ leída de YAML; aproximación conservadora de cápsula (.5), skin (.08) y llegada (.2).
+# No reemplaza PhysX. Estos checks detectan cruces de los obstáculos concretos que bloquearon r4.
+$sandbox=@(@(0,-13,4,1.5),@(10,-9,3.5,3.5),@(-10,-9,3.5,3.5),@(0,-10.3,.7,.2),@(0,-3,3,.3),
+    @(-4.6,-5,.5,.5),@(4.5,-1.7,.5,.5),@(6.5,-2,.75,.75),@(10,6,1,1),@(0,6,3,3))
+$n2=@(@(2,10,.5,.5),@(-2,10,.5,.5),@(-1,25,.5,.5),@(0,33,.75,.75),@(3,34.5,1,1),
+    @(-11.5,18,.5,.3),@(7,18,5,.3),@(2,22,3,.3),@(-7,26.75,.3,6.25),@(-4,30.7,2,.3),@(8,30,2,3))
+function Assert-RouteWQ([string]$Name,[double[]]$Start,$Obstacles,[double[]]$Peer){
+    $from=$Start;$clear=$true
+    foreach($point in $script:WindRoutes[$Name]){
+        $steps=[int][math]::Ceiling([math]::Sqrt([math]::Pow($point[0]-$from[0],2)+[math]::Pow($point[1]-$from[1],2))/.05)+1
+        for($k=0;$k -le $steps;$k++){
+            $x=$from[0]+($point[0]-$from[0])*$k/$steps;$z=$from[1]+($point[1]-$from[1])*$k/$steps
+            foreach($box in $Obstacles){if([math]::Abs($x-$box[0]) -lt $box[2]+.78 -and [math]::Abs($z-$box[1]) -lt $box[3]+.78){$clear=$false}}
+            if($Peer -and [math]::Sqrt([math]::Pow($x-$Peer[0],2)+[math]::Pow($z-$Peer[1],2)) -lt 1.4){$clear=$false}
+        }
+        $from=$point
+    }
+    Assert-PureWQ $clear "Ruta $Name cruza obstáculo o compañero (geometría estática aproximada)"
+}
+Assert-RouteWQ Suma-Cliente-stage @(5,-14) $sandbox @(7,-14)
+Assert-RouteWQ Suma-Host-spawn @(7,-14) $sandbox @(5.25,-6)
+Assert-RouteWQ Suma-Host-spawn @(9,-14) $sandbox @(5.25,-6)
+Assert-RouteWQ Suma-Cliente @(5.25,-6) $sandbox @(3,-8)
+Assert-RouteWQ Oposicion-Cliente @(5.25,-8) $sandbox @(3,-8)
+Assert-RouteWQ Oposicion-Host @(3,-8) $sandbox @(6.5,1)
+Assert-RouteWQ Suma-Host-return @(6.5,-4.25) $sandbox @(5,-14)
+Assert-RouteWQ Suma-Cliente @(5,-14) $sandbox @(3,-8)
+Assert-RouteWQ W7-reentrada @(5,-14) $sandbox @(6.5,-4.25)
+Assert-RouteWQ W7-reentrada @(7,-14) $sandbox @(6.5,-4.25)
+Assert-RouteWQ W7-reentrada @(9,-14) $sandbox @(6.5,-4.25)
+Assert-RouteWQ Suma-Cliente-spawn @(7,-14) $sandbox @(3,-8)
+Assert-RouteWQ W9-park-Cliente @(5,-14) $sandbox @(7,-14)
+foreach($peer in @(@(3,-6),@(7,-14))){
+    Assert-RouteWQ W9-2 @(5.25,-14) $sandbox $peer
+    Assert-RouteWQ W9-4-desde2 @(-4.6,-10) $sandbox $peer
+    Assert-RouteWQ W9-5 @(6.5,-4.25) $sandbox $peer
+    Assert-RouteWQ W9-4-desde5 @(10,1) $sandbox $peer
+}
+Assert-RouteWQ N2R1-4 @(-2,3) $n2 @(2,3)
+Assert-RouteWQ N2R1-4 @(2,3) $n2 @(-2,3)
+
+$originalReady=${function:Ready-WQ};$originalRoute=${function:Route-WQ}
+function Ready-WQ([string]$Folder,[string]$Role){$script:poses[$Role]}
+function Route-WQ([string]$Folder,[string]$Role,[string]$Name){
+    $peer=if($Role -eq 'Host'){'Cliente'}else{'Host'}
+    $p=$script:poses[$Role].feet;$q=$script:poses[$peer].feet
+    Assert-RouteWQ $Name @($p.x,$p.z) $sandbox @($q.x,$q.z)
+    $last=$script:WindRoutes[$Name][-1];$p.x=$last[0];$p.z=$last[1]
+}
+try {
+    foreach($scenario in @(@(7,-14,5,-14),@(5,-14,9,-14),@(6.5,-4.25,7,-14),@(3,-8,5.25,-8))){
+        $script:poses=@{Host=[pscustomobject]@{feet=[pscustomobject]@{x=$scenario[0];y=0;z=$scenario[1]}};
+            Cliente=[pscustomobject]@{feet=[pscustomobject]@{x=$scenario[2];y=0;z=$scenario[3]}}}
+        Suma-WQ $folder
+        Assert-PureWQ ($script:poses.Host.feet.x -eq 3 -and $script:poses.Host.feet.z -eq -8 -and $script:poses.Cliente.feet.x -eq 5.25 -and $script:poses.Cliente.feet.z -eq -8) 'Suma prepara ambos roles tras spawn, R con B/C intercambiados o reentrada'
+    }
+}finally{Set-Item Function:Ready-WQ $originalReady;Set-Item Function:Route-WQ $originalRoute}
+
+function Synthetic-MotionWQ([double]$Rate=0,[double]$Offset=0,[double]$Jitter=0){
+    $hostData=@();$clientData=@()
+    for($i=0;$i -le 80;$i++){
+        $time=$i*.02
+        $body=@{catalog=4;networkId=33;position=@{x=0;y=0;z=2*$time};poseVelocityValid=$true;poseVelocity=@{x=0;y=0;z=2}}
+        $r=@{eventName='tick';epoch=1;tick=$i;snapshotTick=$i;dt=.02;remoteRenderTime=$time;
+            currents=@(@{catalog=4;start=0;end=100});cooldowns=@();bodies=@($body)}
+        $hostData+=($r | ConvertTo-Json -Depth 8 -Compress | ConvertFrom-Json)
+        if($i -le 64 -and $i%2 -eq 0){
+            $r.eventName='snapshot';$body.position.z+=($Offset+$Rate*$time+$(if($i%4 -eq 0){$Jitter}else{-$Jitter}))
+            $clientData+=($r | ConvertTo-Json -Depth 8 -Compress | ConvertFrom-Json)
+        }
+    }
+    @{Host=$hostData;Client=$clientData}
+}
+$data=Synthetic-MotionWQ -Jitter .04
+$metrics=@(AlignedMotion-WQ $data.Host $data.Client)
+Assert-PureWQ (@($metrics | Where-Object {$null -ne $_.velocity}).Count -ge 4 -and !@($metrics | Where-Object {$_.pose -gt .25 -or $_.velocity -gt 1}).Count) 'Ruido de pose de 4cm no se convierte en fallo de velocidad media'
+$data=Synthetic-MotionWQ -Rate 1.5
+$metrics=@(AlignedMotion-WQ $data.Host $data.Client)
+Assert-PureWQ (@($metrics | Where-Object velocity -gt 1).Count -ge 4) 'Deriva real de velocidad no queda oculta por la ventana'
+$data.Host | ForEach-Object {$_ | ConvertTo-Json -Depth 9 -Compress} | Set-Content -LiteralPath (Join-Path $folder 'Host.jsonl') -Encoding UTF8
+$data.Client | ForEach-Object {$_ | ConvertTo-Json -Depth 9 -Compress} | Set-Content -LiteralPath (Join-Path $folder 'Cliente.jsonl') -Encoding UTF8
+$script:WindVerdicts.Clear();Compare-SnapshotsWQ Drift $folder
+Assert-PureWQ ($script:WindVerdicts[-1].resultado -eq 'FALLA') 'Clasificador falla ante deriva sostenida'
+$data=Synthetic-MotionWQ -Offset .3
+$data.Host | ForEach-Object {$_ | ConvertTo-Json -Depth 9 -Compress} | Set-Content -LiteralPath (Join-Path $folder 'Host.jsonl') -Encoding UTF8
+$data.Client | ForEach-Object {$_ | ConvertTo-Json -Depth 9 -Compress} | Set-Content -LiteralPath (Join-Path $folder 'Cliente.jsonl') -Encoding UTF8
+$script:WindVerdicts.Clear();Compare-SnapshotsWQ Offset $folder
+Assert-PureWQ ($script:WindVerdicts[-1].resultado -eq 'FALLA') 'Velocidades iguales no encubren separación persistente de pose'
+$data=Synthetic-MotionWQ
+foreach($r in $data.Client){$r.bodies[0].networkId=999}
+Assert-PureWQ (@(AlignedMotion-WQ $data.Host $data.Client).Count -eq 0) 'CatalogId reciclado no mezcla otra identidad'
+$data=Synthetic-MotionWQ
+foreach($r in $data.Client){$r.epoch=2}
+Assert-PureWQ (@(AlignedMotion-WQ $data.Host $data.Client).Count -eq 0) 'Épocas distintas no se alinean por tick'
+$data=Synthetic-MotionWQ
+Assert-PureWQ (@(AlignedMotion-WQ $data.Host @($data.Client[0])).Where({$null -ne $_.velocity}).Count -eq 0) 'Una sola pose no aporta velocidad'
+$sparse=@($data.Client[0],$data.Client[10],$data.Client[20])
+Assert-PureWQ (@(AlignedMotion-WQ $data.Host $sparse).Where({$null -ne $_.velocity}).Count -eq 0) 'Huecos mayores de 250ms no aportan velocidad'
+
+$parseErrors=$null;$tokens=$null
+$null=[Management.Automation.Language.Parser]::ParseFile((Join-Path $qaTools 'Run-WindQa.ps1'),[ref]$tokens,[ref]$parseErrors)
+Assert-PureWQ ($parseErrors.Count -eq 0) 'Sintaxis del lanzador'
 "PASA $script:passed comprobaciones puras PowerShell; entradas SINTETICAS, sin Player."
