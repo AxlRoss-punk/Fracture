@@ -133,6 +133,35 @@ function Body-WQ($State,[int]$Catalog) {
     if($null -eq $State -or !$State.PSObject.Properties['bodies']){return $null}
     $State.bodies | Where-Object catalog -eq $Catalog | Select-Object -First 1
 }
+function Find-GravityCaptureWQ($Rows,[int]$AfterTick,[int]$Player,[uint32]$NetworkId) {
+    # Solo muestras autoritativas listas, posteriores al tiro; nunca mezclar identidades del catálogo.
+    $samples=@($Rows | Where-Object {$_.ready -and $_.tick -gt $AfterTick -and $_.eventName -in 'tick','snapshot'} | Sort-Object tick)
+    $result=[pscustomobject]@{Observed=($samples.Count -gt 0);Passed=$false;Capture=$null;GravitySample=$null;GapSeconds=$null;ConsumedTick=$null}
+    $sameBody=@($samples | Where-Object {$body=Body-WQ $_ 4;$body -and $body.networkId -eq $NetworkId})
+    $result.Capture=$sameBody | Where-Object {$_.latched -eq $NetworkId -and (Body-WQ $_ 4).attached} | Select-Object -First 1
+    if(!$result.Capture){return $result}
+    $t=$result.Capture.tick
+    $result.GravitySample=$sameBody | Where-Object tick -lt $t | Select-Object -Last 1
+    # Compatibilidad con trazas que aún observan gravedad en la propia fila de captura.
+    $body=Body-WQ $result.Capture 4
+    if($body.gravity -eq $true -and $body.polarity -eq -1){$result.GravitySample=$result.Capture}
+    $consumed=@($Rows | Where-Object {$_.ready -and $_.tick -gt $AfterTick -and $_.tick -le $t -and
+        $_.eventName -eq 'consumed' -and $_.detail -match '(^|;)selection=Gravity(;|$)' -and
+        $_.detail -match "(^|;)player=$Player(;|$)"} | ForEach-Object {$_.tick})
+    # resultTick permite verificar el mismo consumo cuando no se exportó el evento.
+    $consumed+=@($samples | Where-Object tick -le $t | ForEach-Object {
+        $rowTick=$_.tick
+        $_.actors | Where-Object {$_.player -eq $Player -and $_.resultTick -gt $AfterTick -and $_.resultTick -le $rowTick} |
+            ForEach-Object {$_.resultTick}
+    })
+    $result.ConsumedTick=$consumed | Sort-Object | Select-Object -First 1
+    if(!$result.GravitySample){return $result}
+    $result.GapSeconds=($t-$result.GravitySample.tick)*$result.Capture.dt
+    $body=Body-WQ $result.GravitySample 4
+    $result.Passed=$NetworkId -ne 0 -and $body.gravity -eq $true -and $body.polarity -eq -1 -and
+        $result.Capture.dt -gt 0 -and $result.GapSeconds -ge 0 -and $result.GapSeconds -le .25 -and $null -ne $result.ConsumedTick
+    $result
+}
 function AbilitySignature-WQ($State) {
     @($State.actors | Sort-Object player | Select-Object player,life,pushReady,gravityReady,resultTick,windVersion,magneticVersion) |
         ConvertTo-Json -Depth 4 -Compress
