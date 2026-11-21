@@ -1800,7 +1800,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.FusionSessionGateway
   _playerPrefab: {fileID: 7748840608935328592, guid: 8771cfaad9f9abb4aa614a8734968f35, type: 3}
-  _boxPrefab: {fileID: 7083011215213533883, guid: 1df7be8f5a592304489d684ae708771f, type: 3}
+  _boxPrefab: {fileID: 6903433905264132101, guid: 251a8fc0449c9f34dba47e0edd192121, type: 3}
   _boxPositions:
   - {x: 1.5, y: 0.5, z: 4}
   - {x: -1.5, y: 0.5, z: 4}
@@ -1811,6 +1811,7 @@ MonoBehaviour:
   _spawnOrigin: {x: 0, y: 0.5, z: 0}
   _layout: {fileID: 2121139492}
   _input: {fileID: 1747477473}
+  _windWorldPrefab: {fileID: 6230553313468263414, guid: a5f8aa3699362db4399b86a198084eb8, type: 3}
 --- !u!1 &357100608
 GameObject:
   m_ObjectHideFlags: 0
@@ -6659,6 +6660,7 @@ MonoBehaviour:
   _data: {fileID: 11400000, guid: cc7d0e6aa223441429ef3186f61bea2a, type: 2}
   _anchor: {fileID: 193778984}
   _mechanism: {fileID: 1068987548}
+  _captureRequiresAlteredGravity: 0
   _offlineBodies:
   - {fileID: 523707488}
   - {fileID: 538703525}
@@ -7788,6 +7790,7 @@ Transform:
   - {fileID: 661049237}
   - {fileID: 1358285685}
   - {fileID: 1241631551}
+  - {fileID: 1569598795}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1145558529
@@ -10354,6 +10357,52 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 90}
   m_SizeDelta: {x: 440, y: 120}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &1569598794
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1569598795}
+  - component: {fileID: 1569598796}
+  m_Layer: 0
+  m_Name: Presentacion_Viento
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1569598795
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1569598794}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1144190061}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1569598796
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1569598794}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a608a053079a44e8b680bf41e1fcd426, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetWindPresentation
+  _input: {fileID: 1747477473}
+  _hud: {fileID: 1351922112}
 --- !u!1 &1587833715
 GameObject:
   m_ObjectHideFlags: 0
