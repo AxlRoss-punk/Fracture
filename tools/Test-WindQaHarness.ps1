@@ -198,6 +198,57 @@ Assert-PureWQ (@(AlignedMotion-WQ $data.Host @($data.Client[0])).Where({$null -n
 $sparse=@($data.Client[0],$data.Client[10],$data.Client[20])
 Assert-PureWQ (@(AlignedMotion-WQ $data.Host $sparse).Where({$null -ne $_.velocity}).Count -eq 0) 'Huecos mayores de 250ms no aportan velocidad'
 
+# Captura N2R1: la gravedad puede retirarse entre T-1 y T sin invalidar el acople.
+function Synthetic-GravitySampleWQ([int]$Tick,[bool]$Gravity,[bool]$Attached=$false,[uint32]$NetworkId=33,[int]$ResultTick=101) {
+    [pscustomobject]@{eventName='tick';ready=$true;tick=$Tick;dt=.02;latched=$(if($Attached){$NetworkId}else{0});
+        bodies=@([pscustomobject]@{catalog=4;networkId=$NetworkId;gravity=$Gravity;polarity=-1;attached=$Attached});
+        actors=@([pscustomobject]@{player=1;resultTick=$ResultTick})}
+}
+$before=Synthetic-GravitySampleWQ 109 $true
+$at=Synthetic-GravitySampleWQ 110 $false $true
+$cases=@(
+    @{Name='Gravedad en T-1 y captura en T';Rows=@($before,$at);Expected='PASA'},
+    @{Name='Sin gravedad antes de T';Rows=@((Synthetic-GravitySampleWQ 109 $false),$at);Expected='FALLA'},
+    @{Name='Gravedad anterior a 250ms';Rows=@((Synthetic-GravitySampleWQ 101 $true),(Synthetic-GravitySampleWQ 120 $false $true));Expected='FALLA'},
+    @{Name='Captura de otra identidad';Rows=@($before,(Synthetic-GravitySampleWQ 110 $false $true 999));Expected='FALLA'},
+    @{Name='Gravedad y captura en la misma fila';Rows=@((Synthetic-GravitySampleWQ 110 $true $true));Expected='PASA'},
+    @{Name='La última muestra previa manda';Rows=@((Synthetic-GravitySampleWQ 108 $true),(Synthetic-GravitySampleWQ 109 $false),$at);Expected='FALLA'},
+    @{Name='Sin consumo de gravedad';Rows=@((Synthetic-GravitySampleWQ 109 $true -ResultTick 0),(Synthetic-GravitySampleWQ 110 $false $true -ResultTick 0));Expected='FALLA'},
+    @{Name='Consumo posterior a T';Rows=@((Synthetic-GravitySampleWQ 109 $true -ResultTick 111),(Synthetic-GravitySampleWQ 110 $false $true -ResultTick 111));Expected='FALLA'},
+    @{Name='Consumo anterior al tiro actual';Rows=@((Synthetic-GravitySampleWQ 109 $true -ResultTick 99),(Synthetic-GravitySampleWQ 110 $false $true -ResultTick 99));Expected='FALLA'},
+    @{Name='Captura anterior al tiro actual';Rows=@((Synthetic-GravitySampleWQ 99 $true $true));Expected='SIN EVIDENCIA'},
+    @{Name='Sin muestras';Rows=@();Expected='SIN EVIDENCIA'}
+)
+foreach($case in $cases){
+    $capture=Find-GravityCaptureWQ $case.Rows 100 1 33
+    Check-WQ Synthetic $case.Name $capture.Observed $capture.Passed 'sintético N2R1'
+    Assert-PureWQ ($script:WindVerdicts[-1].resultado -eq $case.Expected) $case.Name
+}
+$capture=Find-GravityCaptureWQ @($at,$before) 100 1 33
+Assert-PureWQ ($capture.Passed -and $capture.Capture.tick -eq 110 -and $capture.GravitySample.tick -eq 109 -and $capture.ConsumedTick -eq 101 -and $capture.GapSeconds -eq .02) 'Seleccionar T y última gravedad por tick, no por orden del archivo'
+$boundary=Synthetic-GravitySampleWQ 110 $false $true;$boundary.dt=.025
+Assert-PureWQ ((Find-GravityCaptureWQ @((Synthetic-GravitySampleWQ 100 $true),$boundary) 99 1 33).Passed) 'Aceptar límite exacto de 250ms'
+$early=Synthetic-GravitySampleWQ 109 $false $true
+Assert-PureWQ (!(Find-GravityCaptureWQ @($early,(Synthetic-GravitySampleWQ 110 $true $true)) 100 1 33).Passed) 'Una captura posterior no oculta la primera captura sin gravedad'
+$event=[pscustomobject]@{eventName='consumed';ready=$true;tick=109;detail='player=1;tick=109;selection=Gravity'}
+$unrecorded=@((Synthetic-GravitySampleWQ 109 $true -ResultTick 0),(Synthetic-GravitySampleWQ 110 $false $true -ResultTick 0))
+Assert-PureWQ ((Find-GravityCaptureWQ ($unrecorded+@($event)) 100 1 33).Passed) 'Consumo Gravity sustituye resultTick ausente'
+foreach($detail in 'player=2;selection=Gravity','player=1;selection=Wind','player=1;selection=GravityExtra'){
+    $event.detail=$detail
+    Assert-PureWQ (!(Find-GravityCaptureWQ ($unrecorded+@($event)) 100 1 33).Passed) 'No aceptar consumo de otro actor o habilidad'
+}
+Assert-PureWQ (!(Find-GravityCaptureWQ @($before,$at) 100 2 33).Passed) 'resultTick pertenece al actor del tiro'
+$notReady=Synthetic-GravitySampleWQ 109 $true;$notReady.ready=$false
+Assert-PureWQ (!(Find-GravityCaptureWQ @($notReady,$at) 100 1 33).Passed) 'Muestra sin ready no acredita gravedad'
+$notSample=Synthetic-GravitySampleWQ 109 $true;$notSample.eventName='input'
+Assert-PureWQ (!(Find-GravityCaptureWQ @($notSample,$at) 100 1 33).Passed) 'Input no sustituye tick/snapshot de gravedad'
+$snapshot=Synthetic-GravitySampleWQ 109 $true;$snapshot.eventName='snapshot'
+Assert-PureWQ ((Find-GravityCaptureWQ @($snapshot,$at) 100 1 33).Passed) 'Snapshot listo también acredita gravedad'
+$wrongPolarity=Synthetic-GravitySampleWQ 109 $true;$wrongPolarity.bodies[0].polarity=1
+Assert-PureWQ (!(Find-GravityCaptureWQ @($wrongPolarity,$at) 100 1 33).Passed) 'La última gravedad exige polaridad negativa'
+$wrongLatch=Synthetic-GravitySampleWQ 110 $false $true;$wrongLatch.latched=999
+Assert-PureWQ (!(Find-GravityCaptureWQ @($before,$wrongLatch) 100 1 33).Passed) 'Attached sin latched de la misma pieza no acredita captura'
+
 $parseErrors=$null;$tokens=$null
 $null=[Management.Automation.Language.Parser]::ParseFile((Join-Path $qaTools 'Run-WindQa.ps1'),[ref]$tokens,[ref]$parseErrors)
 Assert-PureWQ ($parseErrors.Count -eq 0) 'Sintaxis del lanzador'

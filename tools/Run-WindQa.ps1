@@ -251,12 +251,20 @@ function Test-N2R1 {
                 for($i=1;$i -lt $charged.Count;$i++){if(($charged[$i].tick-$charged[$i-1].tick)*$charged[$i].dt -gt .25){$continuous=$false}}
                 Check-WQ N2R1 "$actor-sin-gravedad-$role" ($span -ge 25 -and $continuous) (!$bad.Count) "$d/$role.jsonl: carga opuesta y gravedad inactiva durante $span s (mínimo25, huecos<=.25s), sin captura ni compuerta"
             }
+            $gravityStart=Read-WQ $d $actor
             $null=Shot-WQ $d $actor 4 -Ability Gravity
             $h=Wait-WQ $d Host {param($s) $s.latched -ne 0 -and $s.gate} -Timeout 12
             $c=Wait-WQ $d Cliente {param($s) $s.latched -eq $h.latched -and $s.gate} -Timeout 12
-            $history=@(Rows-WQ $d Host | Where-Object {@($_.bodies | Where-Object {$_.catalog -eq 4 -and $_.gravity -and $_.attached}).Count})
+            $hostRows=@(Rows-WQ $d Host)
+            $capture=Find-GravityCaptureWQ $hostRows $gravityStart.tick $gravityStart.localPlayer $box.networkId
             $target=Body-WQ $h 4
-            Check-WQ N2R1 "$actor-captura-misma-pieza" ($history.Count -gt 0) ($h.latched -eq $target.networkId -and $c.latched -eq $target.networkId -and $h.gate -and $c.gate) "${d}: gravedad vigente al capturar CatalogId=4, misma identidad en ambos, compuerta abierta"
+            $lastGravity=if($capture.GravitySample){"tick=$($capture.GravitySample.tick), gravity=$((Body-WQ $capture.GravitySample 4).gravity), polarity=$((Body-WQ $capture.GravitySample 4).polarity)"}else{'ausente'}
+            $detail="${d}: CatalogId=4, T=$($capture.Capture.tick); última muestra con gravedad requerida: $lastGravity; distancia=$($capture.GapSeconds)s (<=.25s); consumo=$($capture.ConsumedTick) (<=T)"
+            Check-WQ N2R1 "$actor-captura-misma-pieza" $capture.Observed ($capture.Passed -and $h.latched -eq $target.networkId -and $c.latched -eq $target.networkId -and $h.gate -and $c.gate) "$detail; misma identidad en ambos, compuerta abierta"
+            $attached=@($hostRows | Where-Object {$capture.Capture -and $_.ready -and $_.eventName -in 'tick','snapshot' -and $_.tick -ge $capture.Capture.tick -and
+                @($_.bodies | Where-Object {$_.catalog -eq 4 -and $_.networkId -eq $box.networkId -and $_.attached}).Count})
+            $gravityRemaining=@($attached | Where-Object {(Body-WQ $_ 4).gravity -ne $false})
+            Check-WQ N2R1 "$actor-gravedad-retirada-al-capturar" ($attached.Count -gt 0) (!$gravityRemaining.Count) "$detail; informativa D-041: gravity=false al estar attached desde T; muestras=$($attached.Count), sin retirada=$($gravityRemaining.Count)"
         }catch{Fault-WQ N2R1 $actor $_.Exception.Message}finally{Stop-WQ}
     }
 }
