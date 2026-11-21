@@ -25,7 +25,7 @@ namespace Fracture.AI
         private Quaternion _initialRotation;
         private Quaternion _navigationRotation;
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
-        private bool _adhered, _hasAdhesionRelease;
+        private bool _adhered, _hasAdhesionRelease, _adhesionFromNavigation;
         private ulong _adhesionReleaseTick;
         private Vector3 _adhesionPosition;
         private Quaternion _adhesionRotation;
@@ -119,6 +119,8 @@ namespace Fracture.AI
                 {
                     SynchronizeNavigationPose();
                     SentinelState previous = State;
+                    // Pose fijada sobre el NavMesh: al vencer puede reanudar sin pasar por la recuperación física.
+                    _adhesionFromNavigation = !_manipulated && _agent.enabled && _agent.isOnNavMesh;
                     _agent.enabled = false;
                     if (!_body.isKinematic) _body.linearVelocity = _body.angularVelocity = Vector3.zero;
                     _manipulable?.RestoreGravity(); // El cuerpo cinemático también cancela este efecto en el mundo físico.
@@ -144,8 +146,11 @@ namespace Fracture.AI
             _body.constraints = RigidbodyConstraints.FreezeRotation;
             _body.WakeUp();
             _settledTime = _strandedTime = 0d;
-            // Normalmente conserva el soporte y la pose exacta. Sin soporte/NavMesh, vuelve a recuperación física.
-            if (HasSupport() && NavMesh.SamplePosition(_body.position, out var hit, _data.NavMeshSnapDistance, NavMesh.AllAreas))
+            // D-045: si se adhirió navegando, la pose no cambió y reanuda Search en el sitio en este tick
+            // (HasSupport solo mira 5 cm bajo el collider y la pose de navegación queda ~8 cm sobre el suelo).
+            // Si se adhirió bajo física, exige soporte; sin soporte/NavMesh, vuelve a recuperación física.
+            bool fromNavigation = _adhesionFromNavigation; _adhesionFromNavigation = false;
+            if ((fromNavigation || HasSupport()) && NavMesh.SamplePosition(_body.position, out var hit, _data.NavMeshSnapDistance, NavMesh.AllAreas))
                 ResumeNavigation(hit.position, _body.rotation, step);
             _hasAdhesionRelease = true; _adhesionReleaseTick = step.Tick;
         }
