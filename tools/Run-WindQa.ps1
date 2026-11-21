@@ -120,8 +120,8 @@ function Test-W7 {
         $third=Send-WQ $d Cliente @{action='shot';ability='Wind';tick=$attemptTick;seconds=.15;yaw=$aim.yaw;pitch=$aim.pitch} -NoWait
         $null=Wait-CommandWQ $d Cliente $third
         $h=@(Rows-WQ $d Host | Where-Object eventName -eq 'tick')
-        $live=@($h | Where-Object {$_.tick -ge $attemptTick -and $_.tick -le $attemptTick+16 -and @($_.currents).Count -eq 2
-            -and @($_.actors | Where-Object {$_.player -eq $s.localPlayer -and $_.windVersion -gt 0 -and $_.windReason -ne 'OutOfRange' -and $_.windReason -ne 'NoTarget'}).Count})
+        $live=@($h | Where-Object {$_.tick -ge $attemptTick -and $_.tick -le $attemptTick+16 -and @($_.currents).Count -eq 2 -and
+            @($_.actors | Where-Object {$_.player -eq $s.localPlayer -and $_.windVersion -gt 0 -and $_.windReason -ne 'OutOfRange' -and $_.windReason -ne 'NoTarget'}).Count})
         $rejected=@($live | Where-Object {@($_.actors | Where-Object {$_.player -eq $s.localPlayer -and $_.windVersion -gt 0 -and $_.windReason -in 'TeamLimit','PlayerLimit','Cooldown'}).Count})
         Check-WQ W7 'reentrada-tercera-rechazada' ($live.Count -gt 0) ($rejected.Count -gt 0) "${d}: rechazo solo certificado si las dos corrientes originales seguían vigentes al intentar tras reentrada"
     }catch{Fault-WQ W7 'recorrido' $_.Exception.Message}finally{Stop-WQ}
@@ -165,8 +165,8 @@ function Test-W8 {
                 $null=Wait-CommandWQ $d $actor $r;$null=Wait-CommandWQ $d $other $wind
                 $h=Wait-WQ $d Host {param($s) $s.restarts -gt $prior.restarts}
                 $c=Wait-WQ $d Cliente {param($s) $s.restarts -eq $h.restarts}
-                $live=@(Rows-WQ $d Host | Where-Object {$_.eventName -eq 'tick' -and $_.tick -gt $start+[int](3.3/$prior.dt)
-                    -and $_.restarts -eq $prior.restarts -and @($_.currents).Count -gt 0})
+                $live=@(Rows-WQ $d Host | Where-Object {$_.eventName -eq 'tick' -and $_.tick -gt $start+[int](3.3/$prior.dt) -and
+                    $_.restarts -eq $prior.restarts -and @($_.currents).Count -gt 0})
                 Check-WQ W8 "s$session-$actor-R-epoca" ($h.ready -and $c.ready -and $live.Count -gt 0) ($h.epoch -gt $prior.epoch -and $h.epoch -eq $c.epoch -and !@($h.currents).Count -and !@($c.currents).Count) "${d}: corriente activa junto al umbral real de R, época nueva en ambos, sin corrientes"
                 Start-Sleep -Seconds 2
                 $h=Read-WQ $d Host;$c=Read-WQ $d Cliente
