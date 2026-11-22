@@ -2,7 +2,7 @@
 
 Estado: **Propuesta — pendiente de postura de Codex y de aprobación del usuario. No verificado en Unity.** Fecha: 2026-11-22.
 Redacta: **Claude**, sin Codex. Codex no tiene cuota hasta el 25-nov a las 20:48 y el usuario pidió avanzar sin él. Codex dará su postura por separado (D-015, modo 4) antes de cualquier implementación.
-Base: rama `claude/zealous-curran-0eeaa9`, que sale de `main` `20eb393`. Fuentes leídas en `claude/F5-N1` `3104d71`, donde están D-045, CHECKLIST_F5 y los diseños más recientes. Es solo un documento: no toca C#, escenas ni el Editor.
+Base: rama `claude/zealous-curran-0eeaa9`, rebasada sobre `claude/F5-N1` `3104d71`, donde están D-045, CHECKLIST_F5 y los diseños más recientes. Es solo un documento: no toca C#, escenas ni el Editor.
 Fuentes: CLAUDE.md, AGENTS.md, GDD v1.0 (§§2.1, 4.4–4.6, 6, 7, 8.1 y 9; texto extraído localmente), GDD_v1.1_CAMBIOS, MVP.md, DECISIONES (D-035, D-036, D-039, D-041, D-044 con A1–A9 y V-R1..V-R5, D-045), CHECKLIST_F5 (F5-05, F5-08 y F5-3.a–g), CAMPANA_F5, F5-N1_DISENO, F5-N2_DISENO, F5-02_VIENTO_PROPUESTA, P-023_P-020_POSTURAS, F5-2d_POSTURAS y TEMATICA_NIVELES_POSTURAS (esta última sin aprobar). Para el estado del código se consultaron solo nombres y campos: `MissionDirector`, `MissionSnapshot`, `MagnetismSceneConfig`, `MagnetismMechanism`, `WindData`, `Checkpoint` y `SentinelImpactRules`.
 
 **Convención.** Cada regla nueva lleva un identificador `N3-…` y aparece en la tabla del §9 con la marca «pendiente de postura de Codex y de aprobación del usuario». El resto del texto la cita por ese identificador. Todo lo que no lleva identificador procede de una decisión ya aprobada, que se cita.
