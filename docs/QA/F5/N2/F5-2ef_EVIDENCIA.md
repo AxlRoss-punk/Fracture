@@ -33,3 +33,21 @@ Build `F5-2ef-e` (`QA_Salida/F5-2ef/k_*`): **F4 restante, F2 desconexión y F3 e
 - Causa de los disparos sin comando hacia M1 y M3 en Z1. Después, repetir E2–E5, E7 impacto, E8 borde, F1 y F5.
 - Revisión de Codex del arnés y de la corrección de la escena, desde el 25-nov.
 - Pruebas con el arma real: `GUION_PRUEBA_USUARIO_N2.md` (F5-2.g).
+
+## 2026-11-22: defecto de 1P corregido y nueva corrida (build `F5-2ef-f`, `QA_Salida/F5-2ef/o_*`)
+**Causa del «disparo sin comando»: es un defecto de juego en 1P, no del arnés.** `OfflineMagnetismComposition.Initialize` registraba cada caja solo si `isActiveAndEnabled` era verdadero. Esa propiedad sigue en falso hasta el `OnEnable` de cada componente, y el driver la consulta desde su `Awake`/`OnEnable`. Según el orden de inicialización, en N2 solo entraban 3 de 5 cajas, y `Caja_01` quedaba fuera (diagnóstico temporal: `TryQuery=NotMetal`, `registrado=False n=3`). Corrección: comprobar el estado serializado (`enabled && activeInHierarchy`), también para los Centinelas. EditMode 1942/1942.
+
+| Caso 1P | Resultado |
+|---|---|
+| E1 (M4 y M5), E3 (los dos signos, cajas y Centinela), E4 (los dos signos), E5, E6, E7 inmunidad + gravedad, E8 aire | **PASA** |
+| E2 | FALLA del arnés: el par −,− empieza a 8,6 m, fuera del radio magnético de 8 m, porque las cajas venían separadas del par anterior; con +,− y +,+ se cumple |
+| E7 empuje | SIN EVIDENCIA: colisión de archivo de salida en el arnés (con `F5-2ef-e` PASA) |
+| E7 impacto, E8 borde-Chase | SIN EVIDENCIA: el empuje de M3 o la carga tras `edge` no llegan; causa abierta |
+| E8 sin soporte | FALLA en un caso artificial (sin cambios) |
+
+| Casos 2P | Resultado |
+|---|---|
+| F1–F5 | Casi todo **SIN EVIDENCIA** porque `Converge-N2` no demuestra la convergencia en tres snapshots; F3 sigue sin arrancar el cliente diferido |
+| F1 Centinela | FALLA de la expectativa: el arnés pide 2 plazas, y D-045 (p. 6) dice que readherir al mismo Centinela no consume otra plaza ni prolonga la adhesión; el juego da 1, que es lo correcto |
+| F5 Host-empuje | FALLA `readherir-no-prolonga` (`venceSegundo=0`): por analizar, posible orden empuje/carga en el arnés |
+No hay ningún FALLA de juego demostrado en 2P. El arnés 2P necesita depurar `Converge-N2`, que es el siguiente paso.

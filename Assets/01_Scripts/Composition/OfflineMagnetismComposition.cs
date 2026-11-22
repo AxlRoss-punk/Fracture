@@ -37,13 +37,15 @@ namespace Fracture.Offline
             _clock = GetComponent<OfflineSimulationDriver>();
             _simulation = new MagnetismSimulation(config);
             var bodies = config.OfflineBodies;
+            // isActiveAndEnabled sigue en falso hasta el OnEnable de cada caja; desde el Awake/OnEnable del driver
+            // dejaba fuera cajas según el orden de inicialización (F5-2.e: 3 de 5 en N2). Estado serializado (Claude).
             for (int i = 0; i < bodies.Length; ++i)
-                if (bodies[i] && bodies[i].isActiveAndEnabled) _simulation.Register(i + 1, bodies[i]);
+                if (bodies[i] && bodies[i].enabled && bodies[i].gameObject.activeInHierarchy) _simulation.Register(i + 1, bodies[i]);
             if (config.SentinelAdhesionEnabled)
             {
                 int id = bodies.Length;
                 foreach (var sentinel in FindObjectsByType<SentinelController>())
-                    if (sentinel.isActiveAndEnabled && sentinel.gameObject.scene == gameObject.scene)
+                    if (sentinel.enabled && sentinel.gameObject.activeInHierarchy && sentinel.gameObject.scene == gameObject.scene)
                         _simulation.RegisterSentinel(++id, sentinel);
             }
             _simulation.Resolved += OnResult;
