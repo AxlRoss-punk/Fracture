@@ -3328,7 +3328,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.FusionCampaignAdapter
   _campaignData: {fileID: 11400000, guid: 36ba5e21194cbd64ca5bc332740c6c63, type: 2}
-  _levelId: 2
+  _levelId: 3
   _statePrefab: {fileID: 7774020133698414384, guid: 8408d6d15d1b05e4494cb9f8c8289179, type: 3}
   _qaProgressKey: 
 --- !u!1 &349324602
@@ -12429,7 +12429,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineCampaignAdapter
   _campaignData: {fileID: 11400000, guid: 36ba5e21194cbd64ca5bc332740c6c63, type: 2}
-  _levelId: 2
+  _levelId: 3
   _menuScene: Menu_Principal
   _qaProgressKey: 
 --- !u!114 &1088194833

@@ -75,3 +75,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | BL revisión corrección BK y postura D8 (patrulla S2) | revisión pequeña + postura | después | high | 73 379 | APROBADO (doc); D8: postura A (pasillo este, 2 puntos) |
 | BM revisión aplicación D8 (escena y diseño) | revisión mediana | después | high | 79 204 | APROBADO |
 | BN revisión ajustes P2 x 5,5 y placas μ 0,12 | revisión mediana | después | high | 113 067 | CAMBIOS (baja, doc §0.10) → aplicados |
+| BO revisión campaña N2→N3 (catálogo, Build Settings, `_levelId` N3) | revisión pequeña | después | high | sin dato (salida de consola descartada) | APROBADO; queda N2→N3→Final en 2P |

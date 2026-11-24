@@ -16,7 +16,7 @@ MonoBehaviour:
   _victoryCountdownSeconds: 5
   _restartDuringCountdown: 0
   _networkPreparationSeconds: 30
-  _networkContentVersion: F5-08a.2
+  _networkContentVersion: F5-3c.1
   _levels:
   - _levelId: 1
     _name: El Experimento
@@ -32,4 +32,4 @@ MonoBehaviour:
     _name: "Acceso al N\xFAcleo"
     _scenePath: Assets/00_Scenes/Campana/N3_AccesoNucleo.unity
     _final: 1
-    _enabled: 0
+    _enabled: 1
