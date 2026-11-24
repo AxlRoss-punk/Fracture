@@ -80,7 +80,7 @@ Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centi
   - **Espacio del operador:** x -7..-6 junto a P5 y la franja norte z 51,75..53.
   - **Retorno:** el origen de P5 queda libre, y si P5 cae vuelve a él.
 
-  La pieza de 60 kg no se usa desde la pasarela. La salida pasa a (-8;54,8) (nicho en x -10..-6), al norte de la pasarela.
+  La pieza de 60 kg no se usa desde la pasarela. La salida pasa a x=-8, al norte de la pasarela: la raíz `Salida` está en (-8;0;54,5) y el volumen de victoria está centrado en (-8;1,5;54,8), con el nicho en x -10..-6 y z ≥ 53,5. Las barandillas van por fuera del tablero (x -7,1..-7, z 53..53,1 y x -4..-3,9), de modo que no invaden el corredor ni el espacio del operador.
 - **Orden del paso [8; C1].** Comandos → gravedad y recuperación → cancelaciones y vencimientos → viento → magnetismo y captura (N3-R1 antes de cancelar) → **acciones hostiles de NEXUS** (§0.5) → consumo de las muestras de rejillas e impactos producidas en el paso **k-1** → fases e hitos → publicar → **integración física del paso k**, que produce las muestras nuevas en los callbacks de contacto. Es igual en Offline y en Fusion, con reglas compartidas. El R completo tiene prioridad sobre un sub-hito en el mismo tick.
 
 ### 0.5 Acciones hostiles: cuatro familias (N3-N3, sustituye al pulso) [13]
