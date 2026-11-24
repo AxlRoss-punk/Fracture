@@ -94,9 +94,9 @@ namespace Fracture.Tests.EditMode
                 Assert.That(type.GetProperty("RestartCount").GetValue(world), Is.EqualTo(1u));
                 Assert.That(_director.Snapshot.MissionTime, Is.Zero);
                 Assert.That(_director.GetCheckpoint(player), Is.EqualTo(new CheckpointId(1)));
-                type.GetMethod("EndStepOnce").Invoke(world, new object[] { step });
+                type.GetMethod("EndStepOnce").Invoke(world, new object[] { step, false });
                 Assert.That((bool)type.GetProperty("CanAcceptPlayers").GetValue(world), Is.False);
-                type.GetMethod("EndStepOnce").Invoke(world, new object[] { new SimulationStep(101, 0.02f, 105.02) });
+                type.GetMethod("EndStepOnce").Invoke(world, new object[] { new SimulationStep(101, 0.02f, 105.02), false });
                 Assert.That((bool)type.GetProperty("CanAcceptPlayers").GetValue(world), Is.True);
             }
             finally { restartEvent.RemoveEventHandler(null, observer); }
