@@ -205,7 +205,8 @@ namespace Fracture.Networking.FusionAdapter
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority || _service == null || !Runner.IsForward) return;
-            NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
+            if (!NetNexusWorld.ForRunner(Runner))
+                NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             bool hasInput = GetInput(out NetPlayerInput input);
             // Consumir también entradas bloqueadas: ningún botón en vuelo reaparece al volver a jugar.
             var previous = PreviousButtons;

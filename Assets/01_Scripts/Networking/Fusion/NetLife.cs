@@ -23,6 +23,9 @@ namespace Fracture.Networking.FusionAdapter
         private PlayerId _id;
         private bool _retryLocked; // tras un reinicio común, R debe soltarse antes de volver a contar
         private bool _report;
+        private bool _hasNexusRetry;
+        private ulong _nexusRetryTick;
+        private RetryAction _nexusRetry;
         private readonly PoseWorld _poseWorld = new PoseWorld();
 
         /// <summary>Avatares con vida en esta instancia (el host reinicia a todos a la vez).</summary>
@@ -83,32 +86,55 @@ namespace Fracture.Networking.FusionAdapter
             if (mission.IsRestarting) return; // F3-08d: el otro avatar no procesa R ni derribos en el tick restaurado.
             bool completed = mission.Director.Snapshot.IsCompleted;
             if (!_player.CampaignReady) return;
-            bool currentInput = GetInput(out NetPlayerInput input) && input.MatchesContext(LifeGeneration, _player.CampaignEpoch);
-            bool retryHeld = currentInput && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
-            if (_retryLocked)
-            {
-                if (currentInput && !retryHeld) _retryLocked = false;
-                retryHeld = false;
-            }
-
+            bool prepared = _hasNexusRetry && _nexusRetryTick == step.Tick;
+            // Conservar la validación de la entrada contra la generación ANTERIOR a una reaparición.
+            bool held = !prepared && ReadRetryHeld();
             if (!completed)
             {
                 ResolveDowning(step);
                 TryRespawn(step, mission);
             }
-            RetryAction action = _retry.Advance(retryHeld, step, completed);
-            RetryHeldSeconds = (float)_retry.Snapshot.HeldSeconds;
+            RetryAction action = prepared ? _nexusRetry : AdvanceRetryHeld(held, step, completed);
             if (action == RetryAction.Checkpoint && !completed)
             {
                 _life.RequestCheckpoint(step);
                 TryRespawn(step, mission);
             }
             else if (action == RetryAction.RestartMission)
-            {
-                if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " reinicia la misión (D-028)");
-                var campaign = FusionCampaignAdapter.ForRunner(Runner);
-                if (campaign == null || !campaign.RequestRestart(step)) mission.RestartMission(step);
-            }
+                RequestFullRestart(step, mission);
+        }
+
+        // Solo el conductor N3 llama antes de sus acciones; ResolveAfterTick conserva el orden de vida/checkpoint.
+        internal void PrepareNexusRetry(in SimulationStep step)
+        {
+            var mission = NetMissionWorld.Instance;
+            if (!HasStateAuthority || _life == null || !_player.CampaignReady || !mission || !mission.IsHostReady
+                || mission.IsRestarting || (_hasNexusRetry && _nexusRetryTick == step.Tick)) return;
+            _hasNexusRetry = true; _nexusRetryTick = step.Tick;
+            _nexusRetry = AdvanceRetryInput(step, mission.Director.Snapshot.IsCompleted);
+            if (_nexusRetry != RetryAction.RestartMission) return;
+            _nexusRetry = RetryAction.None; RequestFullRestart(step, mission);
+        }
+        private RetryAction AdvanceRetryInput(in SimulationStep step, bool completed)
+            => AdvanceRetryHeld(ReadRetryHeld(), step, completed);
+        private bool ReadRetryHeld()
+        {
+            bool current = GetInput(out NetPlayerInput input) && input.MatchesContext(LifeGeneration, _player.CampaignEpoch);
+            bool held = current && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
+            if (_retryLocked)
+            { if (current && !held) _retryLocked = false; held = false; }
+            return held;
+        }
+        private RetryAction AdvanceRetryHeld(bool held, in SimulationStep step, bool completed)
+        {
+            RetryAction action = _retry.Advance(held, step, completed);
+            RetryHeldSeconds = (float)_retry.Snapshot.HeldSeconds; return action;
+        }
+        private void RequestFullRestart(in SimulationStep step, NetMissionWorld mission)
+        {
+            if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " reinicia la misión (D-028)");
+            var campaign = FusionCampaignAdapter.ForRunner(Runner);
+            if (campaign == null || !campaign.RequestRestart(step)) mission.RestartMission(step);
         }
 
         /// <summary>Reinicio común: vuelve al checkpoint inicial de la misión nueva, con gracia como una reaparición.</summary>
