@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31aad5f4959c16345b1ddb21bca72e5b, type: 3}
+  m_Name: NexusData_N3
+  m_EditorClassIdentifier: Fracture.Missions::Fracture.Missions.NexusData
+  _settings:
+    MinimumMass: 25
+    MaximumBaseGap: 0.1
+    MaximumHorizontalSpeed: 0.5
+    SealSeconds: 1
+    GrateVolume: {x: 2, y: 2.5, z: 2}
+    ShutterOpenSeconds: 5
+    ShutterClosedSeconds: 3
+    WarningSeconds: 2
+    TransitionSeconds: 2
+    BandMinimum: 2.3
+    BandMaximum: 4
+    MinimumImpactSpeed: 3
+    StunSeconds: 3
+    RequiredImpacts: 2
+    ActionPeriod: 15
+    LiftSeconds: 3
+    RailSpeed: 2
+    ScreenWaitSeconds: 2
+    ScreenRiseSeconds: 1
+    ScreenHeight: 2.5
+    CounterweightMass: 40
+    CounterweightSize: 1.2
+    MaximumLift: 1
+    CounterweightRest: {x: -1.8, y: 0.6, z: 44.5}
+    RailEnd: {x: 1.8, y: 0.6, z: 44.5}
+    CounterweightSweepCenter: {x: 0, y: 1.1, z: 44.5}
+    CounterweightSweepSize: {x: 4.8, y: 2.2, z: 1.2}
+    GravityFactor: -0.15
+    MaximumRiseSpeed: 0.5
+    AdditionalDamping: 2
+    ReferenceMass: 25
+    MinimumRiseScale: 0.25
+    RejectionSeconds: 2
+    S2CatalogId: 2
+  _source:
+    _value: 2
+  _access:
+    _value: 1
+  _cooling:
+    _value: 2
+  _stopped:
+    _value: 3
