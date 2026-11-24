@@ -34,6 +34,7 @@ Las filas en las que coincidían las dos posturas se incluyen en D-046 tal como 
   4. Al vencer la gravedad, la pieza baja dentro de la ventana mientras la corriente sigue vigente (3 s) y se captura.
 
   Hay que medir la secuencia completa (salida del apoyo, fin de la gravedad y descenso) con un operador en las dos composiciones. Si no cabe, la vía B es la primera que se recorta (§0.8).
+- **VA [H2].** Sale de (-3;0,75;22) en lugar de (-5;0,75;22): desde x=-5, la línea recta hasta H cruzaba la `Pantalla_Puesto` (x -6..-2, z 30,4..31), heredada de N2. Desde x=-3 la caja pasa a ≥ 0,2 m de la pantalla y a ≥ 0,75 m del `Muro_Cobertura`, y sigue a 13,3 m de H (> 8 m).
 - **N3-R2.** La apertura de G es el hito «Acceso habilitado» (§0.6), con un único escritor y con origen en la captura válida de N3-R1. El estado visual `IsOpen` no acredita el hito. G sigue abierta hasta el R completo.
 
 ### 0.2 Recuperación y orígenes (N3-M1) [10]
