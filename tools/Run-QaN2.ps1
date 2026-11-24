@@ -4,7 +4,7 @@ param([string]$Build='',
     [ValidateSet('All','E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')][string]$Case='All',
     [string]$OutputDirectory='',
     # Región Photon fija para Host y Cliente (-fracture-region); vacía = mejor región por ping, como en el juego (Claude, 23-nov).
-    [ValidatePattern('^([a-z]{2,6})?$')][string]$Region='sa')
+    [ValidateScript({$_ -cmatch '^([a-z]{2,6})?$'})][string]$Region='sa')
 $ErrorActionPreference='Stop'
 $Case=$Case.ToUpperInvariant()
 if(!$Build -or !$OutputDirectory){throw 'Uso: Run-QaN2.ps1 -Build <Fracture.exe> -OutputDirectory <QA_Salida/... NUEVA> [-Case E1|...|F5|All]. No se solicita entrada interactiva.'}
