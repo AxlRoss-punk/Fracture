@@ -45,11 +45,11 @@ Assert-N2Pure ($command.id -eq 1 -and $command.tick -eq 700 -and $command.sign -
 $originalSend=${function:Send-N2}
 function Send-N2($Context,[string]$Role,[hashtable]$Command){$script:N2Route=$Command}
 try {Move-N2 $ctx Host (,@(0,6));Assert-N2Pure ($script:N2Route.waypoints.Count -eq 1 -and $script:N2Route.waypoints[0].z -eq 6) 'Ruta de un punto mantiene array'
-    To-C1N2 $ctx Host;Assert-N2Pure ($script:N2Route.waypoints.Count -eq 8 -and $script:N2Route.waypoints[7].z -eq 29) 'C1 conserva sus ocho waypoints'}
+    To-C1N2 $ctx Host;Assert-N2Pure ($script:N2Route.waypoints.Count -eq 9 -and $script:N2Route.waypoints[8].z -eq 32.5) 'C1 conserva sus nueve waypoints (puesto seguro, bfaf483)'}
 finally {Set-Item Function:Send-N2 $originalSend}
 $null=Send-N2 $ctx Host $script:N2Route -NoWait
 $command=Get-Content -LiteralPath (Join-Path $out 'Host/command.json') -Raw | ConvertFrom-Json
-Assert-N2Pure ($command.id -eq 2 -and $command.waypoints.Count -eq 8) 'JSON serializa rutas completas y secuencia creciente'
+Assert-N2Pure ($command.id -eq 2 -and $command.waypoints.Count -eq 9) 'JSON serializa rutas completas y secuencia creciente'
 $world=[pscustomobject]@{positive=1;negative=1;capacity=2;latched=4;gate=$true;gatePending=$false;recoveryPending=$false;dt=.02;renderTime=2.01;
     bodies=@();sentinels=@()}
 foreach($i in 1..7){

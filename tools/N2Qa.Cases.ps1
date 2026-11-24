@@ -3,7 +3,7 @@ function Authority-N2($Context) {if($Context.processes.ContainsKey('Host')){'Hos
 function Captured-N2($Context,[string]$Role,[string]$Target='M4',[uint64]$After=0) {
     $a=Authority-N2 $Context
     $s=Wait-N2 $Context $a {param($s) $b=Body-N2 $s $Target;$b.latched -and $s.latched -eq $b.id -and $s.gate} 9
-    $rows=@(Rows-N2 $Context $a | Where-Object {$_.ready -and $_.eventName -eq 'tick'})
+    $rows=@(Rows-N2 $Context $a tick | Where-Object {$_.ready -and $_.eventName -eq 'tick'})
     $capture=@($rows | Where-Object {$b=Body-N2 $_ $Target;$_.tick -ge $After -and $b.latched -and $_.latched -eq $b.id}) | Select-Object -First 1
     $before=@($rows | Where-Object tick -lt $capture.tick) | Select-Object -Last 1
     $b=Body-N2 $before $Target;$cb=Body-N2 $capture $Target
@@ -23,7 +23,7 @@ function Test-E1N2($Context,[string]$Role,[switch]$Lateral) {
     if($Lateral){Prepare-N2 $Context body M4 @(-3,1.15,33);$null=Solve-C1N2 $Context $Role M5;return}
     $charged=Charge-N2 $Context $Role M4 -1
     $null=Pause-N2 $Context $Role 8
-    $rows=@(Rows-N2 $Context (Authority-N2 $Context) | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $charged.start})
+    $rows=@(Rows-N2 $Context (Authority-N2 $Context) tick | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $charged.start})
     $bad=@($rows | Where-Object {$_.latched -ne 0 -or $_.gate -or (Body-N2 $_ M4).gravity})
     Check-N2 $Context 'N2-R1-solo-negativa' ($rows.Count -gt 0 -and ($rows[-1].time-$rows[0].time) -ge 8) (!$bad.Count) "muestras=$($rows.Count);duracion=$($rows[-1].time-$rows[0].time);capturas/aberturas/gravedad=$($bad.Count)"
     $null=Remove-N2 $Context $Role M4
@@ -31,8 +31,12 @@ function Test-E1N2($Context,[string]$Role,[switch]$Lateral) {
 }
 function Test-E2N2($Context,[string]$Role) {
     Move-N2 $Context $Role (,@(0,6))
+    # Cada par empieza en las poses iniciales de M1/M2 (preparación registrada): tras el par +,+ las cajas quedaban a
+    # 8,6 m, fuera del radio magnético de 8 m, y el par -,- no podía medirse (o_E2) (Claude, 23-nov).
+    $initial=Read-N2 $Context $Role;$p1=(Body-N2 $initial M1).position;$p2=(Body-N2 $initial M2).position
     foreach($pair in @(@(1,-1),@(1,1),@(-1,-1))){
         Reset-N2 $Context $Role
+        Prepare-N2 $Context body M1 @($p1.x,$p1.y,$p1.z);Prepare-N2 $Context body M2 @($p2.x,$p2.y,$p2.z)
         $null=Charge-N2 $Context $Role M1 $pair[0]
         $s=Charge-N2 $Context $Role M2 $pair[1]
         $d0=Distance-N2 (Body-N2 $s M1).position (Body-N2 $s M2).position
@@ -81,7 +85,7 @@ function Test-E5N2($Context,[string]$Role) {
     $charged=Charge-N2 $Context $Role M2 -1
     $g=Shot-N2 $Context $Role M3 Gravity
     $null=Pause-N2 $Context $Role 31
-    $rows=@(Rows-N2 $Context $Role | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $charged.end})
+    $rows=@(Rows-N2 $Context $Role tick | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $charged.end})
     $bad=@($rows | Where-Object {(Body-N2 $_ M1).sign -ne 1 -or (Body-N2 $_ M2).sign -ne -1 -or (Body-N2 $_ M1).expires -ne 0 -or (Body-N2 $_ M2).expires -ne 0})
     Check-N2 $Context 'persistencia-30s-ExpiresTick0' ($rows.Count -gt 0 -and ($rows[-1].time-$rows[0].time) -ge 30) (!$bad.Count) "ticks=$($rows[0].tick)..$($rows[-1].tick);segundos=$($rows[-1].time-$rows[0].time);muestrasInvalidas=$($bad.Count)"
     $active=@($rows | Where-Object {(Body-N2 $_ M3).gravity})
@@ -93,7 +97,7 @@ function Test-E5N2($Context,[string]$Role) {
     $adhered=Charge-N2 $Context $Role S1 1
     $end=(Body-N2 $adhered S1).expires
     $null=Pause-N2 $Context $Role 4.3
-    $rows=@(Rows-N2 $Context $Role | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $adhered.start})
+    $rows=@(Rows-N2 $Context $Role tick | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $adhered.start})
     $on=$rows | Where-Object {(Body-N2 $_ S1).adhered} | Select-Object -First 1
     $off=$rows | Where-Object {$_.tick -ge $end -and !(Body-N2 $_ S1).adhered} | Select-Object -First 1
     $drift=0.0;foreach($r in @($rows | Where-Object {(Body-N2 $_ S1).adhered})){$drift=[math]::Max($drift,(Distance-N2 (Body-N2 $r S1).position (Body-N2 $on S1).position))}
@@ -107,7 +111,7 @@ function Test-E6N2($Context,[string]$Role) {
     Prepare-N2 $Context body M1 @(20,.5,10)
     $null=Pause-N2 $Context $Role ($original.recoveryDelay+2)
     $s=Read-N2 $Context $Role
-    $events=@(Rows-N2 $Context $Role | Where-Object {$_.eventName -eq 'recovered' -and $_.detail -match "body=$($original.entity);"})
+    $events=@(Rows-N2 $Context $Role recovered | Where-Object {$_.eventName -eq 'recovered' -and $_.detail -match "body=$($original.entity);"})
     Check-N2 $Context 'BodyRecovery-fuera-limites' ($events.Count -gt 0) ((Distance-N2 (Body-N2 $s M1).position $original.position) -lt .15) "retornos=$($events.Count);pose=$((Body-N2 $s M1).position | ConvertTo-Json -Compress)"
     $null=Solve-C1N2 $Context $Role
 }
@@ -118,11 +122,16 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     Prepare-N2 $Context sentinel S1 @(0,0,15)
     $first=Charge-N2 $Context $Role S1 1
     $again=Charge-N2 $Context $Role S1 1 AlreadyCharged
-    Check-N2 $Context 'readherir-no-prolonga' $true ((Body-N2 $again S1).expires -eq (Body-N2 $first S1).expires) "venceInicial=$((Body-N2 $first S1).expires);venceSegundo=$((Body-N2 $again S1).expires)"
-    Converge-N2 $Context $again.start {param($c) (Body-N2 $c S1).adhered}
+    # Empuje inmediato tras la segunda carga; las comprobaciones se hacen después sobre las filas por tick. Antes, las
+    # lecturas del lanzador en 2P hacían llegar el empuje tras el vencimiento (q_F5 Host-empuje: tick=1017, vence=968) (Claude, 23-nov).
     $p=Shot-N2 $Context $Role S1 Push
-    $s=Read-N2 $Context $a
-    Check-N2 $Context 'empuje-interrumpe-y-libera' $true (!(Body-N2 $s S1).adhered -and $s.positive -eq 0 -and $s.tick -lt (Body-N2 $first S1).expires) "tick=$($s.tick);vence=$((Body-N2 $first S1).expires);IA=$((Body-N2 $s S1).ai);plazas=$($s.positive)"
+    # Vencimientos medidos en el tick de cada cita, no en lecturas tardías del lanzador (venceSegundo=0 en o_F5: la
+    # adhesión ya había vencido cuando se leyó) (Claude, 23-nov).
+    $e1=Body-N2 (TickRow-N2 $Context $a $first.end) S1;$e2=Body-N2 (TickRow-N2 $Context $a $again.end) S1
+    Check-N2 $Context 'readherir-no-prolonga' ($e1.adhered -and $e2.adhered -and $again.end -lt $e1.expires) ($e2.expires -eq $e1.expires) "venceInicial=$($e1.expires);venceSegundo=$($e2.expires);citaSegunda=$($again.start)..$($again.end)"
+    Converge-N2 $Context $again.start {param($c) (Body-N2 $c S1).adhered}
+    $s=TickRow-N2 $Context $a ($p.end+1)
+    Check-N2 $Context 'empuje-interrumpe-y-libera' ($null -ne $s -and $p.start -lt $e1.expires) (!(Body-N2 $s S1).adhered -and $s.positive -eq 0) "tick=$($s.tick);citaEmpuje=$($p.start);vence=$($e1.expires);IA=$((Body-N2 $s S1).ai);plazas=$($s.positive)"
     Converge-N2 $Context $p.start {param($c) !(Body-N2 $c S1).adhered}
     }
     if($Part -eq 'inmunidad-gravedad'){
@@ -144,11 +153,12 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     if($Part -eq 'impacto'){
     # S2 fresco: no se revive al S1 ni se llaman métodos de neutralización.
     Prepare-N2 $Context sentinel S2 @(0,0,14)
-    Prepare-N2 $Context body M3 @(0,.5,10)
+    # M3 a 2 m de S2: desde z=10 el rozamiento y el vuelco la frenaban a ~3,6 m/s (momento 36 < 40, o_E7); el impacto se mide, no se fuerza (Claude, 23-nov).
+    Prepare-N2 $Context body M3 @(0,.5,12)
     $adhered=Charge-N2 $Context $Role S2 1
     $p=Shot-N2 $Context $Role M3 Push
     $null=Wait-N2 $Context $a {param($s) (Body-N2 $s S2).ai -eq 'Neutralized'} 5
-    $rows=@(Rows-N2 $Context $a)
+    $rows=@(Rows-N2 $Context $a neutralized)
     $entity=(Body-N2 $adhered S2).entity
     $cause=@($rows | Where-Object {$_.eventName -eq 'neutralized' -and $_.tick -gt $adhered.start -and $_.tick -lt (Body-N2 $adhered S2).expires -and $_.detail -match 'cause=Impact;' -and $_.detail -match "sentinel=$entity`$"})
     $s=Read-N2 $Context $a
@@ -158,7 +168,9 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
 }
 function Test-E8N2($Context,[string]$Variant) {
     $role='Offline'
-    Move-N2 $Context $role (,@(0,6))
+    # Borde: desde z=6 el borde más cercano a S1 quedaba a 11,06 m, fuera del alcance magnético de 10 m (o_E8: sin
+    # comando, rechazo correcto del juego); desde z=9 queda dentro (Claude, 23-nov).
+    Move-N2 $Context $role (,@(0,$(if($Variant -eq 'borde-Chase'){9}else{6})))
     Prepare-N2 $Context sentinel S1 @(0,0,15)
     if($Variant -eq 'borde-Chase'){
         $null=Wait-N2 $Context $role {param($s) (Body-N2 $s S1).ai -eq 'Chase'} 8
@@ -180,7 +192,7 @@ function Test-E8N2($Context,[string]$Variant) {
     }
     $end=(Body-N2 $adhered S1).expires
     $null=Pause-N2 $Context $role ([math]::Max(8,(Body-N2 $adhered S1).recoveryTimeout+6))
-    $rows=@(Rows-N2 $Context $role | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $adhered.start})
+    $rows=@(Rows-N2 $Context $role tick | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and $_.tick -ge $adhered.start})
     $fixed=@($rows | Where-Object {(Body-N2 $_ S1).adhered})
     $drift=0.0;foreach($row in $fixed){$drift=[math]::Max($drift,(Distance-N2 (Body-N2 $row S1).position (Body-N2 $adhered S1).position))}
     $s=$rows[-1];$sentinel=Body-N2 $s S1
@@ -200,9 +212,10 @@ function Test-F1N2($Context,[int]$Sign,[switch]$Sentinel) {
     Move-N2 $Context Host (,@(-2,6));Move-N2 $Context Cliente (,@(2,6))
     Prepare-N2 $Context body M3 @(0,.5,12)
     $null=Charge-N2 $Context Host M3 $Sign
-    if($Sentinel){Prepare-N2 $Context sentinel S1 @(0,0,14)}
+    # S1 a z=10,5 (entre M1/M2 y M3) y cita a +48 ticks: a z=14 con +96 se alejaba patrullando hasta 11,11 m, fuera del alcance de 10 m (p_F1) (Claude, 23-nov).
+    if($Sentinel){Prepare-N2 $Context sentinel S1 @(0,0,10.5)}
     $h=Read-N2 $Context Host;$c=Read-N2 $Context Cliente
-    $tick=[uint64](@($h.tick,$c.tick,$h.inputTick,$c.inputTick) | Measure-Object -Maximum).Maximum+96
+    $tick=[uint64](@($h.tick,$c.tick,$h.inputTick,$c.inputTick) | Measure-Object -Maximum).Maximum+48
     $ht=if($Sentinel){'S1'}else{'M1'};$ct=if($Sentinel){'S1'}else{'M2'}
     $hi=Shot-N2 $Context Host $ht Magnetism $Sign $tick -NoWait
     $ci=Shot-N2 $Context Cliente $ct Magnetism $Sign $tick -NoWait
@@ -217,8 +230,10 @@ function Test-F1N2($Context,[int]$Sign,[switch]$Sentinel) {
     $detail=@($rows | ForEach-Object {$_.detail}) -join '|'
     Check-N2 $Context 'misma-cita-resuelta-host' $same ($accepted.Count -eq 1 -and $rejected.Count -eq 1) "cita=$tick;resoluciones=$detail;rechazoEsperado=$expected"
     if(!$Sentinel){$loser=if($cr[0].detail -match 'reason=ChargeLimit$'){'Cliente'}else{'Host'};$null=Wait-N2 $Context $loser {param($s) $s.hudLimit} 3}
-    $s=Read-N2 $Context Host
-    Check-N2 $Context 'cupo-final-dos' $true ($(if($Sign -gt 0){$s.positive}else{$s.negative}) -eq 2) "plazas=$($s.positive)/$($s.negative);signo=$Sign"
+    # Plazas en el tick siguiente a la cita: M3 + la carga aceptada = 2. Con el Centinela, una lectura tardía encontraba
+    # la adhesión de 4 s ya vencida (1/0 en o_F1, con 2/0 en la resolución del tick 1155); no es un defecto (Claude, 23-nov).
+    $s=TickRow-N2 $Context Host ($tick+1)
+    Check-N2 $Context 'cupo-final-dos' ($null -ne $s) ($(if($Sign -gt 0){$s.positive}else{$s.negative}) -eq 2) "tick=$($s.tick);plazas=$($s.positive)/$($s.negative);signo=$Sign"
     Converge-N2 $Context $tick
 }
 function Test-F2N2($Context,[switch]$FinishC1) {
@@ -244,18 +259,26 @@ function Test-F2N2($Context,[switch]$FinishC1) {
     }
 }
 function Test-F3N2($Context) {
-    To-C1N2 $Context Host
-    $null=Solve-C1N2 $Context Host
     # Precargar la composición de cliente con el retraso CLI de sesión ya existente. Se libera por RequestJoin.
+    # Antes de C1 (Claude, 23-nov): con G abierta, S1 volvía desde Z3 durante la carga del cliente y derribaba al host
+    # (generación 3 en p_F3), y la carga de S1 no se consumía.
     Start-N2 $Context Cliente -Deferred
     $null=Wait-N2 $Context Cliente {param($s) $s.joinReady} 90
+    To-C1N2 $Context Host
+    $null=Solve-C1N2 $Context Host
+    # Orden de entrada primero y carga de S1 a los 2,5 s (Claude, 23-nov): el cliente tarda ~5,6 s en cargar desde RequestJoin
+    # y la adhesión dura 4 s; cargando antes de la entrada, llegaba vencida (r_F3: carga en 1278, segundo jugador en 1692).
+    # Así la carga sigue siendo anterior a la entrada (se comprueba por tick) y vigente en el primer snapshot del cliente.
+    Prepare-N2 $Context sentinel S1 @(-4,0,46)  # de vuelta a Z3 durante la espera: con G abierta volvía hacia el host
+    $null=Send-N2 $Context Cliente @{action='join';room=$Context.room}
+    $null=Pause-N2 $Context Host 2.5
     # Un Centinela navegando al alcance del puesto; no se toca el proxy ni se prolonga la adhesión.
     Prepare-N2 $Context sentinel S1 @(0,0,36)
     $adh=Charge-N2 $Context Host S1 1
-    $null=Send-N2 $Context Cliente @{action='join';room=$Context.room}
     $c=Ready-N2 $Context Cliente
     $first=@(Rows-N2 $Context Cliente | Where-Object {$_.ready}) | Select-Object -First 1
-    $within=(Body-N2 $first S1).tick -ge $adh.start -and (Body-N2 $first S1).tick -lt (Body-N2 $adh S1).expires
-    Check-N2 $Context 'entrada-tardia-estado-inicial' $within ($first.gate -and (Body-N2 $first M4).latched -and (Body-N2 $first S1).adhered -and (Body-N2 $first S1).expires -eq (Body-N2 $adh S1).expires -and $first.positive -eq 1 -and $first.negative -eq 1) "primerTickS=$((Body-N2 $first S1).tick);vence=$((Body-N2 $first S1).expires);latched=$($first.latched);gate=$($first.gate);si-arriba-despues-del-vencimiento-repetir"
+    $entered=@(Rows-N2 $Context Host tick | Where-Object {$_.ready -and $_.players -eq 2}) | Select-Object -First 1
+    $within=$null -ne $entered -and $adh.end -lt $entered.tick -and (Body-N2 $first S1).tick -ge $adh.start -and (Body-N2 $first S1).tick -lt (Body-N2 $adh S1).expires
+    Check-N2 $Context 'entrada-tardia-estado-inicial' $within ($first.gate -and (Body-N2 $first M4).latched -and (Body-N2 $first S1).adhered -and (Body-N2 $first S1).expires -eq (Body-N2 $adh S1).expires -and $first.positive -eq 1 -and $first.negative -eq 1) "cargaHost=$($adh.start)..$($adh.end);entradaHost=$($entered.tick);primerTickS=$((Body-N2 $first S1).tick);vence=$((Body-N2 $first S1).expires);latched=$($first.latched);gate=$($first.gate);si-arriba-despues-del-vencimiento-repetir"
     Converge-N2 $Context $adh.start {param($s) (Body-N2 $s S1).adhered -and $s.gate -and (Body-N2 $s M4).latched}
 }

@@ -78,7 +78,12 @@ function Send-N2($Context,[string]$Role,[hashtable]$Command,[switch]$NoWait) {
     $Command.id=++$Context.ids[$Role]
     $path=Join-Path (Join-Path $Context.folder $Role) 'command.json'
     $Command | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$path.tmp" -Encoding UTF8
-    Move-Item -LiteralPath "$path.tmp" -Destination $path -Force
+    # El Player lee command.json cada 25 ms; si lo tiene abierto, reemplazarlo falla con «No se puede crear un archivo
+    # que ya existe» (E7 empuje, o_E7). Se reintenta durante 1 s (Claude, 23-nov).
+    for($try=0;;$try++){
+        try {Move-Item -LiteralPath "$path.tmp" -Destination $path -Force -ErrorAction Stop;break}
+        catch {if($try -ge 50){throw};Start-Sleep -Milliseconds 20}
+    }
     if($NoWait){return $Command.id}
     Done-N2 $Context $Role $Command.id
 }
@@ -105,7 +110,8 @@ function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnet
     $state=Authority-StateN2 $Context $s
     if($Ability -ne 'Magnetism'){
         $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
-        $applied=@(Rows-N2 $Context $a | Where-Object {$_.eventName -eq 'ability-applied' -and $_.tick -ge $s.start -and $_.tick -le $s.end -and $_.detail -eq "target=$Target;kind=$Ability"})
+        $applied=@(Rows-N2 $Context $a ability-applied | Where-Object {$_.eventName -eq 'ability-applied' -and $_.tick+1 -ge $s.start -and $_.tick -le $s.end -and $_.detail -eq "target=$Target;kind=$Ability"})
+        # En Host, ability-applied se registra con el tick previo (_step de NetworkBefore aún no avanzado: 731 para la cita 732 en o_F3) (Claude, 23-nov).
         Check-N2 $Context "entrada-aceptada-$Target-$Ability" ($applied.Count -eq 1) ($applied.Count -eq 1) "cita=$($s.start);eventos=$($applied.Count)"
     }
     $state
@@ -137,15 +143,22 @@ function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0)
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
     $null=Send-N2 $Context $authority @{action='prepare';fixture=$Fixture;target=$Target;
         position=@{x=$Position[0];y=$Position[1];z=$Position[2]}}
+    # En red, el cliente apunta a su copia: esperar a que vea la pose preparada antes de cualquier disparo suyo
+    # (rayo=nada en q_F5 Cliente-cupo1: el proxy de S1 aún no había saltado) (Claude, 23-nov).
+    $cs=if($Context.processes.ContainsKey('Cliente')){Read-N2 $Context Cliente}else{$null}
+    if($authority -eq 'Host' -and $Context.processes.ContainsKey('Cliente') -and !($Context.PSObject.Properties['peerLeft'] -and $Context.peerLeft) -and $Fixture -in 'body','sentinel' -and $cs -and $cs.ready){
+        $want=[pscustomobject]@{x=$Position[0];y=$Position[1];z=$Position[2]}
+        $null=Wait-N2 $Context Cliente {param($s) $b=Body-N2 $s $Target;$b -and [math]::Sqrt([math]::Pow($b.position.x-$want.x,2)+[math]::Pow($b.position.z-$want.z,2)) -lt 1.5} 5
+    }
 }
 function Resolutions-N2($Context,[string]$Role,[int]$Id) {
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
     # En red, id pertenece al operador; identificar por el PlayerId del avatar y por la cita, nunca por id local del host.
-    $command=@(Rows-N2 $Context $Role | Where-Object {$_.id -eq $Id -and $_.eventName -eq 'armed'}) | Select-Object -Last 1
+    $command=@(Rows-N2 $Context $Role armed | Where-Object {$_.id -eq $Id -and $_.eventName -eq 'armed'}) | Select-Object -Last 1
     if(!$command){throw 'SIN EVIDENCIA: falta cita armada'}
-    $rows=@(Rows-N2 $Context $authority | Where-Object {$_.eventName -eq 'resolved' -and $_.tick -ge $command.start -and $_.tick -le $command.end})
+    $rows=@(Rows-N2 $Context $authority resolved | Where-Object {$_.eventName -eq 'resolved' -and $_.tick -ge $command.start -and $_.tick -le $command.end})
     if($Role -ne 'Offline'){
-        $sample=@(Rows-N2 $Context $Role | Where-Object {$_.eventName -eq 'input' -and $_.id -eq $Id}) | Select-Object -Last 1
+        $sample=@(Rows-N2 $Context $Role input | Where-Object {$_.eventName -eq 'input' -and $_.id -eq $Id}) | Select-Object -Last 1
         if($sample){$rows=@($rows | Where-Object player -eq $sample.player)}else{$rows=@()}
     }
     $rows
@@ -192,22 +205,57 @@ function Compare-PairN2($HostRow,$ClientRow,$History) {
     }
     $true
 }
-function Converge-N2($Context,[uint64]$After=0,[scriptblock]$Predicate={param($s) $true}) {
+# Lectura incremental del JSONL (Claude, 23-nov): releer y parsear el archivo entero en cada vuelta costaba ~1,6 s
+# con 4,6 MB, y Converge-N2 solo daba dos vueltas en su plazo; con los mismos datos de o_F2, 632/634 pares coinciden.
+$script:N2Tail=@{}
+function Tail-N2($Context,[string]$Role,[string]$Event) {
+    $path=Join-Path (Join-Path $Context.folder $Role) 'events.jsonl'
+    if(!(Test-Path -LiteralPath $path)){return}
+    $key="$path|$Event";$offset=if($script:N2Tail.ContainsKey($key)){[long]$script:N2Tail[$key]}else{[long]0}
+    $stream=[IO.File]::Open($path,'Open','Read',[IO.FileShare]::ReadWrite)
+    try {
+        if($stream.Length -le $offset){return}
+        $null=$stream.Seek($offset,'Begin');$bytes=New-Object byte[] ($stream.Length-$offset)
+        $read=0;while($read -lt $bytes.Length){$n=$stream.Read($bytes,$read,$bytes.Length-$read);if($n -le 0){break};$read+=$n}
+    } finally {$stream.Dispose()}
+    $end=[Array]::LastIndexOf($bytes,[byte]10,$read-1);if($end -lt 0){return}
+    $script:N2Tail[$key]=$offset+$end+1
+    $needle='"eventName":"'+$Event+'"'
+    foreach($line in ([Text.Encoding]::UTF8.GetString($bytes,0,$end) -split '\r?\n')){
+        if(!$line.Trim() -or $line.IndexOf($needle) -lt 0){continue}
+        try {$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
+    }
+}
+function Converge-N2($Context,[uint64]$After=0,[scriptblock]$Predicate={param($s) $true},[int]$Seconds=12) {
     if(!$Context.processes.ContainsKey('Cliente')){return}
     if($Context.PSObject.Properties['peerLeft'] -and $Context.peerLeft){return}
-    $deadline=[DateTime]::UtcNow.AddSeconds(4);$matched=0;$last=0;$history=@{}
+    # Cliente diferido de F3 aún fuera de la sesión: no hay par que comparar (Claude, 23-nov).
+    $joined=Read-N2 $Context Cliente;if(!$joined -or !$joined.ready){return}
+    # Cada snapshot del cliente (fila tick de su JSONL, StateTick distinto) se compara con la historia del host en ese
+    # tick; las filas del cliente esperan hasta que el host haya escrito los ticks que necesitan (Claude, 23-nov).
+    $deadline=[DateTime]::UtcNow.AddSeconds($Seconds);$matched=0;$last=[uint64]0;$history=@{};$pending=New-Object 'Collections.Generic.List[object]'
+    $seen=0;$failed=0
     do {
-        foreach($h in @(Rows-N2 $Context Host | Where-Object {$_.ready -and $_.eventName -eq 'tick'})){$history["$($h.tick)"]=$h}
-        $c=Read-N2 $Context Cliente
-        if($c -and $c.ready -and $c.sentinels.Count -eq 2){
+        foreach($h in @(Tail-N2 $Context Host tick)){if($h.ready){$history["$($h.tick)"]=$h}}
+        foreach($c in @(Tail-N2 $Context Cliente tick)){if($c.ready -and @($c.sentinels).Count -eq 2){$pending.Add($c)}}
+        $keep=New-Object 'Collections.Generic.List[object]'
+        foreach($c in $pending){
             $tick=[uint64]$c.sentinels[0].tick
-            if($tick -gt $After -and $tick -ne $last -and $history.ContainsKey("$tick") -and (&$Predicate $c)){
-                $last=$tick
-                if(Compare-PairN2 $history["$tick"] $c $history){$matched++}else{$matched=0}
-                if($matched -ge 3){Check-N2 $Context 'convergencia' $true $true "3 snapshots;StateTick=$tick;poses a RemoteRenderTime;<=.25m/10grados";return}
-            }
+            if($tick -le $After -or $tick -eq $last){continue}
+            $at=[uint64][math]::Floor($c.renderTime/$c.dt)
+            if(!$history.ContainsKey("$tick") -or !$history.ContainsKey("$($at+1)")){$keep.Add($c);continue}
+            if(!(&$Predicate $c)){continue}
+            $last=$tick;$seen++
+            if(Compare-PairN2 $history["$tick"] $c $history){$matched++}else{$matched=0;$failed++}
+            if($matched -ge 3){Check-N2 $Context 'convergencia' $true $true "3 snapshots;StateTick=$tick;poses a RemoteRenderTime;<=.25m/10grados;comparados=$seen;distintos=$failed";return}
         }
+        $pending=$keep
         Start-Sleep -Milliseconds 70
     }while([DateTime]::UtcNow -lt $deadline)
-    throw 'SIN EVIDENCIA: convergencia no demostrada en tres snapshots con ticks/poses alineados'
+    throw "SIN EVIDENCIA: convergencia no demostrada en tres snapshots con ticks/poses alineados (comparados=$seen;distintos=$failed;pendientes=$($pending.Count))"
+}
+# Primera muestra lista del rol en el tick dado o después: mide el estado autoritativo de ese tick aunque el lanzador
+# lo lea más tarde (la adhesión dura 256 ticks y una lectura tardía la encuentra vencida) (Claude, 23-nov).
+function TickRow-N2($Context,[string]$Role,[uint64]$Tick) {
+    @(Rows-N2 $Context $Role tick | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and [uint64]$_.tick -ge $Tick}) | Select-Object -First 1
 }

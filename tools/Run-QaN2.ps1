@@ -31,7 +31,23 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
         if($Operator -eq 'Offline'){Start-N2 $ctx Offline;$null=Ready-N2 $ctx Offline}
         else {
             Start-N2 $ctx Host;$null=Ready-N2 $ctx Host
-            if(!$Late){Start-N2 $ctx Cliente;$null=Ready-N2 $ctx Cliente;$null=Wait-N2 $ctx Host {param($s) $s.players -eq 2} 30}
+            if(!$Late){
+                # Photon puede responder GameNotFound (32758) si el cliente busca la sala antes de que la nube la publique
+                # (3 de 18 variantes en q_F1/q_F5). Espera de 3 s y un único reintento; el intento fallido se conserva
+                # como evidencia en Cliente-GameNotFound (Claude, 23-nov).
+                Start-Sleep -Seconds 3
+                Start-N2 $ctx Cliente
+                try {$null=Ready-N2 $ctx Cliente}
+                catch {
+                    $log=Join-Path (Join-Path $ctx.folder Cliente) 'Player.log'
+                    if(!(Test-Path -LiteralPath $log) -or !(Select-String -LiteralPath $log -Pattern 'Game does not exist' -Quiet)){throw}
+                    $p=$ctx.processes['Cliente'];if(!$p.HasExited){$p.Kill();$null=$p.WaitForExit(5000)};$p.Dispose();$null=$ctx.processes.Remove('Cliente')
+                    Move-Item -LiteralPath (Join-Path $ctx.folder Cliente) -Destination (Join-Path $ctx.folder 'Cliente-GameNotFound')
+                    Start-Sleep -Seconds 3
+                    Start-N2 $ctx Cliente;$null=Ready-N2 $ctx Cliente
+                }
+                $null=Wait-N2 $ctx Host {param($s) $s.players -eq 2} 30
+            }
         }
         $a=if($Operator -eq 'Offline'){'Offline'}else{'Host'}
         $s=Read-N2 $ctx $a
