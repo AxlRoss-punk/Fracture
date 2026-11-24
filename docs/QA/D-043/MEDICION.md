@@ -63,3 +63,6 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AZ revisión E (CODEX_RESUME de D) | revisión pequeña | después | medium | 48 608 | APROBADO |
 | BA revisión F, geometría N3 frente al §0 | revisión pequeña | después | medium | 29 620 | CAMBIOS, 2 hallazgos |
 | BB revisión G (CODEX_RESUME de F) | revisión pequeña | después | medium | 30 108 | APROBADO |
+| BC F5-3 bloque 1: colección A8, N3-R1, N3-R2 (escritura) | código red/arquitectura | después | xhigh | 203 062 | 25 archivos, 55 pruebas; integrado tras EditMode 2006/2006 y regresión N1/N2 |
+| BD revisión H: piezas y viento de N3 | revisión pequeña | después | medium | 67 247 | CAMBIOS: faltaba MagnetismBody (alto) |
+| BE revisión I (CODEX_RESUME de H) | revisión pequeña | después | medium | 68 977 | APROBADO |
