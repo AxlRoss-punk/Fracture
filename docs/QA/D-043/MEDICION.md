@@ -69,3 +69,9 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | BF F5-3 bloque 2: NEXUS (escritura) | código red/arquitectura | después | xhigh | 261 779 | 92 pruebas; integrado en claude/F5-N1 (`877a0e5`), EditMode 2102/2102 |
 | BG revisión I: cableado NEXUS N3 y orden de arranque | revisión mediana | después | high | 22 275 | CAMBIOS: readquisición en OnEnable (medio) |
 | BH revisión I2 (CODEX_RESUME de BG) | revisión pequeña | después | medium | 44 825 | APROBADO |
+| BI revisión y postura F5-3c: registro de piezas, VC, suelo μ 0,12 y §3.2 | revisión mediana | después | high | 45 168 | CAMBIOS (media): suelo en superficies locales; §3.2 con Retroceso |
+| BJ revisión CP2 y postura D2–D7 (CODEX_RESUME de BI) | revisión mediana + postura | después | high | 97 000 | CP2 APROBADO; posturas por defecto con coordenadas |
+| BK revisión del paquete D2–D7, carriles y §3.2 | revisión grande | después | high | 153 320 | CAMBIOS (media): §4.2 sin aturdimiento/pulso; D3 pendiente de validar; coordenadas C3 |
+| BL revisión corrección BK y postura D8 (patrulla S2) | revisión pequeña + postura | después | high | 73 379 | APROBADO (doc); D8: postura A (pasillo este, 2 puntos) |
+| BM revisión aplicación D8 (escena y diseño) | revisión mediana | después | high | 79 204 | APROBADO |
+| BN revisión ajustes P2 x 5,5 y placas μ 0,12 | revisión mediana | después | high | 113 067 | CAMBIOS (baja, doc §0.10) → aplicados |

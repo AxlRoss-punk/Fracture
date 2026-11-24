@@ -39,10 +39,10 @@ Las filas en las que coincidían las dos posturas se incluyen en D-046 tal como 
 
 ### 0.2 Recuperación y orígenes (N3-M1) [10]
 
-La patrulla de S2 pasa a una línea por el este del escudo: P0 (4,5;44) → P1 (5,5;44) → P2 (5,5;51) → P3 (4,5;51), con inicio en (5;0;44). Las coordenadas son de los **centros**; el radio del agente es r = 0,45 m, así que el volumen de S2 empieza en z = 43,55 y x = 4,05. Los orígenes de Z3 dejan **≥ 2,5 m** frente a ese volumen, contando el volumen completo de cada pieza [C4]:
+La patrulla de S2 va por el **pasillo este**, detrás de la bahía RE (D8, §0.10): P0 (10,75;40) → P1 (10,75;51), con inicio en (10,75;0;40). Las coordenadas son de los **centros**; el radio del agente es r = 0,45 m, así que el volumen de S2 ocupa x 10,3..11,2 y z 39,55..51,45, a 3,3 m del carril de RE (x ≤ 7). Los orígenes de Z3 dejan **≥ 2,5 m** frente a ese volumen, contando el volumen completo de cada pieza [C4]:
 - P1, de 25 kg, en (-4;0,75;40,5).
-- P2, de 25 kg, en (6;0,75;40); su cara norte queda en 40,75, a 2,8 m.
-- P3, de 60 kg, en (1,5;1;40,5): su esquina (2,5;41,5) queda a 3,2 m del centro de S2 (4,5;44), es decir, a 2,75 m de su volumen [D2].
+- P2, de 25 kg, en (5,5;0,75;40); su cara este queda en x 6,25, a 4,05 m del volumen de S2 y a 0,25 m de la esquina de la bahía RE (x 6,5), de modo que un empuje recto al norte no choca con ella (§0.10).
+- P3, de 60 kg, en (1,5;1;40,5): su esquina este (2,5) queda a 7,8 m del volumen de S2 [D2].
 - P4, de 10 kg, en (-2,5;0,5;42).
 
 Entre P4 y P3 queda un paso de 2,5 m (x -2..0,5) desde G.
@@ -93,7 +93,7 @@ Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centi
 | Altera la gravedad | En **F1**, cada 15 s, NEXUS eleva 3 s el **contrapeso K** y lo deja caer en su franja. K es una caja de 1,2 m y 40 kg, con la pose de reposo en (-1,8;0,6;44,5). Su raíl va en x -2,6..2,6, z 44,2..44,8 [C5]. **Volumen barrido** completo: x -2,4..2,4, z 43,9..45,1, y 0..2,2 (ascenso de ≤ 1 m) | Franja marcada fuera de las bahías, la pasarela y las rutas de las piezas. K no es una pieza: no lo afecta ninguna habilidad, no sella, no impacta y no cuenta para ningún hito. No hay daño por contacto (D-016) |
 | Desplaza objetos | En **F2**, cada 15 s, empuja K a lo largo de su raíl entre x -1,8 y x 1,8 (≤ 2 m/s), lo que cambia la cobertura frente a S2 | Si hay un jugador o una pieza dentro del volumen barrido, **K no se mueve** y la acción se salta ese ciclo. Pasos alternativos: x -12..-2,4 y x 2,4..12, los dos de ≥ 2,5 m. Distancias de K a los orígenes: P1 a 2,6 m, P3 a 2,4 m y P4 a 1,4 m |
 | Levanta barreras | Las **persianas** de F1 (§0.3) y, en la transición F1→F2, una **pantalla interior** de 0,3×2,5×2,5 m en x 2,85..3,15, z 53,5..56, que sube desde el suelo en 1 s y corta el pasillo norte del núcleo [C6] | La pantalla no intercepta ninguna ruta necesaria: la solución principal de F2 se hace desde el sur y el oeste, también sin pasarela. Si su volumen está ocupado, espera **como mucho 2 s** y después se queda abajo («cancelada»). **Durante la subida** se comprueba en cada paso el volumen que falta por barrer. Si entra un jugador o una pieza, la pantalla se detiene en el acto, sin empujar, vuelve abajo y queda «cancelada» [D3]. **Nunca retiene la fase ni el desenlace.** Estados replicados: abajo, aviso, subiendo, arriba, cancelada. El R completo la baja |
-| Activa defensas | Cuando la autoridad registra el **primer cruce de G**, empieza un aviso de 2 s y después NEXUS **activa a S2**, que hasta entonces está inactivo en su inicio (5;0;44). Solo lo hace una vez [C7] | Con una señal visible. Si S2 ya está neutralizado, la activación no hace nada (D-018). Un R completo durante el aviso lo cancela. Sin oleadas ni resurrección |
+| Activa defensas | Cuando la autoridad registra el **primer cruce de G**, empieza un aviso de 2 s y después NEXUS **activa a S2**, que hasta entonces está inactivo en su inicio (10,75;0;40). Solo lo hace una vez [C7] | Con una señal visible. Si S2 ya está neutralizado, la activación no hace nada (D-018). Un R completo durante el aviso lo cancela. Sin oleadas ni resurrección |
 
 Eliminar una familia entera requiere la aprobación del usuario. Se pueden recortar las repeticiones (§0.8). El R completo devuelve K a su raíl, baja la pantalla y vuelve a dejar inactivo a S2.
 
@@ -152,6 +152,28 @@ Base: rama `claude/zealous-curran-0eeaa9`, rebasada sobre `claude/F5-N1` `3104d7
 Fuentes: CLAUDE.md, AGENTS.md, GDD v1.0 (§§2.1, 4.4–4.6, 6, 7, 8.1 y 9; texto extraído localmente), GDD_v1.1_CAMBIOS, MVP.md, DECISIONES (D-035, D-036, D-039, D-041, D-044 con A1–A9 y V-R1..V-R5, D-045), CHECKLIST_F5 (F5-05, F5-08 y F5-3.a–g), CAMPANA_F5, F5-N1_DISENO, F5-N2_DISENO, F5-02_VIENTO_PROPUESTA, P-023_P-020_POSTURAS, F5-2d_POSTURAS y TEMATICA_NIVELES_POSTURAS (esta última sin aprobar). Para el estado del código se consultaron solo nombres y campos: `MissionDirector`, `MissionSnapshot`, `MagnetismSceneConfig`, `MagnetismMechanism`, `WindData`, `Checkpoint` y `SentinelImpactRules`.
 
 **Convención.** Cada regla nueva lleva un identificador `N3-…` y aparece en la tabla del §9 con la marca «pendiente de postura de Codex y de aprobación del usuario». El resto del texto la cita por ese identificador. Todo lo que no lleva identificador procede de una decisión ya aprobada, que se cita.
+
+### 0.10 Correcciones tras el recorrido 1P (2026-11-24, aprobadas por el usuario)
+
+Recorrido en `QA_Salida/F5-3c/recorrido_1P_parcial.md`. Postura de Codex: encargos BI y BJ. Solo hay cambios de escena y datos; no hay reglas nuevas.
+
+- **CP2** (`Checkpoint_Z3`, ID 3): las poses están en (-11;1;40,5), (-9,5;1;40,5) y (-8;1;40,5), sobre `Refugio_CP1`. El volumen está en G (0;1,5;39,6), de 3,2×3×2,4.
+- **D2. Abertura de RO al sur.** La bahía RO gira 90° alrededor de (-8;0;48), con su persiana y su barrido. La abertura queda en x -9,1..-6,9, z 46,5..46,7, con la persiana en (-8;0,6;46,6). La rampa ya no tapa la entrada; la pieza llega desde el sur (z 42..46,5).
+- **D3. Placas casi enrasadas.** La cara superior queda a y=0,002, y la de los carriles también. Así desaparece el escalón de 2 cm. **Pendiente de validar en juego** (BK): la placa queda 2 mm sobre el suelo continuo y el sello necesita callbacks de contacto de la placa; con `contactOffset` 0,01 no se puede dar por hecho el apoyo exclusivo sobre ella. Se prueban aproximaciones lentas y el sellado continuo de las dos placas; si falla, se recorta el suelo bajo la placa. **Validado en juego el 2026-11-24:** RE se selló 5 veces y RO 3, con entradas lentas (≈1 m/s) y rápidas (≈5 m/s); no hace falta recortar.
+- **D4. Acceso al tablero.** P5 pasa a (-5,25;2,75;52), con 1,25 m libres al final de la rampa. `Barandilla_Este_Norte` se acorta a z 52,8..53,1 para que el lanzamiento en diagonal hacia (0;50) quede libre.
+- **D5. Solución (b) de F2.** Es gravedad y luego viento, con el rozamiento normal del tablero (§4.2).
+- **D6. Piezas en F2.** No se añaden cajas. Las 10 piezas son magnéticas: tras sellar en F1, Retroceso devuelve P1, P2, P3 y P5 a sus orígenes, y los sellos, G y el progreso se conservan. P4 (10 kg) no cuenta como impacto.
+- **D7. Foso NE real.** Hueco en x 5..11, z 52..55, con fondo a y -9..-8, paredes y bordes naranjas al sur y al oeste. `Zona_Caida_NE` (6×5×3 en (8;-5;53,5)) está en las zonas de neutralización de S2 y de `NetWorldLayout`. El NavMesh se rehace.
+- **Rozamiento local (sustituye al μ 0,12 en los seis suelos).** Los suelos vuelven al material por defecto. Solo los carriles visibles de `Carriles_Deslizantes` (color cian, material `Suelo_N3_Deslizante`, μ 0,12, Minimum) y las dos placas son deslizantes:
+  - ensayo de Z1 (x -11..11, z 7,5..10,5);
+  - VA→H (2,4 m de ancho, de ≈(-3,25;20,90) a ≈(0,09;35,42));
+  - RO: origen de P1, carril oeste en z 42,6..44,4 y entrada en x -9,1..-6,9;
+  - RE: x 4,2..7, z 39,2..49,1;
+  - las placas de RE y RO (`Placa_Rejilla`): también usan `Suelo_N3_Deslizante` (fricción estática y dinámica 0,12; Minimum); la pieza llega al fondo y sella con margen. Con el material por defecto se inclinaba en el borde y quedaba con el centro en x 7,0 (recorrido 1P, Codex BN).
+- **D8. Patrulla de S2 fuera del carril de RE** (postura de Codex BL: A). La patrulla anterior (x 4,05..5,95, z 43,55..51,45) cubría el carril obligatorio de RE, contra §0.2. Pasa al pasillo este (§0.2): dos puntos, (10,75;40) y (10,75;51). S2 sigue detectando el carril (≈ 5 m) y puede perseguir; su extremo norte queda a 0,55 m (desde su volumen) del foso NE. Pruebas: patrulla y retorno sin atasco, tres sellados de RE seguidos con S2 activo, caída al foso NE con habilidades y bloqueo con S2 neutralizado. En Fusion, la plantilla de `Centinela_Z3` toma la pose y la patrulla de la escena.
+- **P2 a x 5,5** (antes 6). Desde x 6, P2 ocupa hasta x 6,75 y, empujada al norte, choca con la esquina sur de la bahía RE (x 6,5..6,7, z 46,5) y se para. Con x 5,5 pasa con 0,25 m de holgura y gana 0,5 m de carrerilla para el viento hacia la placa.
+
+  La rampa, el tablero, el refugio y la franja de K conservan el rozamiento normal. N1 y N2 no cambian. Motivo: con el material por defecto, PhysX frena unos 25 m/s², y el viento (8 m/s²) no mueve una pieza apoyada.
 
 ## 1. Base y relación con N1/N2
 
@@ -235,12 +257,12 @@ En N3 hacen falta además dos exclusiones, que se configuran como datos: **el n�
 
 **Limitación (igual que en N2).** El receptor de magnetismo captura cualquier pieza con la carga opuesta, aunque no tenga viento. Por eso la combinación se garantiza con **N3-R1**: el receptor de N3 solo inicia la captura si **la misma pieza** tiene la carga opuesta y una **corriente de viento vigente en ese paso**, además de cumplir la distancia (≤ 0,65 m), la velocidad (≤ 6 m/s) y la pose libre. El criterio se consulta antes de que la captura cancele la corriente: la vigencia incluye el paso de aceptación y excluye el de fin (F5-02 §3). Es una opción del `MagnetismSceneConfig` análoga a `_captureRequiresAlteredGravity`, apagada en N2 y en los bancos. Sin viento, el receptor avisa «Impulsa la pieza con Viento». Ninguna regla cuenta qué teclas se han usado.
 
-Las piezas empiezan a más de 8 m de H, fuera del radio magnético, así que el viento también sirve para acercarlas. Si una corriente se agota antes de llegar, la atracción puede acercar la pieza sin capturarla. La pieza se queda en la bandeja o cerca de ella, y basta otra corriente tras la recarga para capturarla. No hay bloqueo.
+Las piezas empiezan a más de 8 m de H, fuera del radio magnético, así que el viento también sirve para acercarlas. Si una corriente se agota antes de llegar, la atracción puede acercar la pieza sin capturarla. Si la pieza sigue aproximándose, otra corriente tras la recarga puede completar la captura, siempre que cumpla N3-R1. Si queda posada junto al anclaje sin aproximación suficiente, Retroceso con magnetismo devuelve las piezas magnéticas a sus orígenes y vacía las cargas; después se repite la secuencia. Se conservan los hitos y G sigue abierta si ya se abrió (corrección del 2026-11-24, §0.10).
 
 | Obstáculo | Solución 1P principal | Otra solución 1P / cooperación opcional |
 |---|---|---|
 | Aprender el viento en Z1 | 5 + clic sobre W1 y luego sobre W2: misma corriente, recorridos distintos por el rozamiento | Gravedad sobre W2 y luego viento: supera la repisa baja. Sin recompensa ni bloqueo |
-| **C3, vía A (suelo)** | 4 + clic: carga − en VA. Después, desde detrás de VA y alineado con H, 5 + clic sobre VA (la dirección es la del apuntado): la pieza recorre el carril, entra en el radio y se captura mientras dura la corriente | Si se queda corta: esperar la recarga y lanzar otra corriente. También vale empujar (1) para acercarla y terminar con viento |
+| **C3, vía A (suelo)** | 4 + clic: carga − en VA. Después, desde detrás de VA y alineado con H, 5 + clic sobre VA (la dirección es la del apuntado): la pieza recorre el carril, entra en el radio y se captura mientras dura la corriente | Si se queda corta y sigue acercándose: otra corriente tras la recarga. Si queda posada junto a H: Retroceso y repetir. También vale empujar (1) para acercarla y terminar con viento |
 | **C3, vía B (repisa)** | 2 + clic: gravedad en VB para superar el reborde. Carga − y viento hacia H, dentro de los 5 s de gravedad | Usa las cuatro habilidades en secuencia, por un solo operador. Si la gravedad vence, se repite; VB cae a la rampa o al suelo, que son firmes |
 | C3 en 2P | Uno carga y el otro lanza el viento; con dos corrientes sobre VB la suma es ≤ 16 m/s² | Los papeles se intercambian y no hace falta sincronía exacta. VC es una reserva para cualquiera de las dos vías |
 | Centinela S1 | Evasión con coberturas y puesto seguro | Lanzar VC o VA contra S1, o llevarlo al foso de Z2; adherirlo si se aprueba N3-E2 |
@@ -270,9 +292,9 @@ El núcleo nunca recibe daño directo: ninguna habilidad lo acepta como objetivo
 
 ### 4.2 Fase 2 «Sobrecargar el núcleo» — NEXUS altera la gravedad (N3-N2, N3-N3)
 
-- **Sub-hito de impacto:** una pieza registrada de **≥ 25 kg** golpea la **banda vulnerable** del núcleo (y = 2,3–4 m) con una velocidad normal relativa de **≥ 3 m/s**. Tras un impacto válido, el núcleo queda **aturdido 3 s** y no cuenta más impactos, para no contar dos veces un mismo choque con varios contactos. Un impacto en el blindaje inferior no cuenta y avisa «Blindaje: golpea la banda superior». Rótulo: «Fase 2: sobrecarga el núcleo (0/2)». Los valores son iniciales y se miden en el banco.
-- **Soluciones:** (a) gravedad sobre la pieza; cuando supera los 2,3 m, viento o empuje horizontal hacia el núcleo; (b) desde la pasarela a y=2, empujar o lanzar viento sobre la pieza hacia el núcleo, a 2,5 m (no necesita gravedad); (c) en 2P, uno eleva y el otro impulsa. Las piezas que rebotan caen al suelo firme o al foso NE, de donde se recuperan.
-- **Pulso de anulación (N3-N3):** cada 12 s, con aviso de 2 s (núcleo en rojo y rótulo «Pulso gravitatorio en 2 s»), NEXUS **termina la gravedad alterada** de las piezas de Z3. No toca a los jugadores, las cargas, las corrientes ni los sub-hitos. Obliga a elevar justo después de un pulso; la vía de la pasarela no le afecta. Es la acción hostil de F2. Es recortable: si se recorta, F2 sigue siendo ambiental.
+- **Sub-hito de impacto:** una pieza registrada de **≥ 25 kg** golpea la **banda vulnerable** del núcleo (y = 2,3–4 m) con una velocidad normal relativa de **≥ 3 m/s**. Cada **encuentro de contacto** (pieza, núcleo) cuenta como mucho una vez hasta que haya separación (§0.4); el aturdimiento de 3 s es solo presentación y ritmo, no deduplica. Un impacto en el blindaje inferior no cuenta y avisa «Blindaje: golpea la banda superior». Rótulo: «Fase 2: sobrecarga el núcleo (0/2)». Los valores son iniciales y se miden en el banco.
+- **Soluciones:** (a) gravedad sobre la pieza; cuando supera los 2,3 m, viento o empuje horizontal hacia el núcleo; (b) desde la pasarela a y=2: gravedad sobre P5 y, cuando su base llega a ≈ 2,6 m, viento hacia el centro del núcleo antes de que venza la gravedad (corrección del 2026-11-24, §0.10); (c) en 2P, uno eleva y el otro impulsa. Las piezas que rebotan caen al suelo firme o al foso NE, de donde se recuperan.
+- **Acciones hostiles (N3-N3):** el pulso de anulación **queda retirado** (§0, punto 2). En F2 rigen las acciones de §0.5.
 - **Fin de F2:** con dos impactos, NEXUS queda neutralizado: el núcleo se apaga, aparece el texto del desenlace y se abre la salida de evacuación (N3-V1).
 
 ### 4.3 Desenlace, victoria y fin de campaña
