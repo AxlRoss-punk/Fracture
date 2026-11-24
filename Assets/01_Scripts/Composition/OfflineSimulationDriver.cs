@@ -38,6 +38,7 @@ namespace Fracture.Offline
         private OfflineWindComposition _wind;
         private OfflineNexusComposition _nexus;
         private bool _started;
+        private bool _nexusPending;
         private FpsMotor _fpsMotor;
         private CharacterController _capsule;
         private RetryHold _retry;
@@ -127,6 +128,7 @@ namespace Fracture.Offline
         {
             if (Abilities == null || !_targets || !_targets.IsReady)
                 return;
+            if (!AcquireNexus()) return;
             var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
             SimulationInstrumentation.Observer?.BeforeStep(step);
             bool completed = _mission && _mission.Snapshot.IsCompleted;
@@ -307,13 +309,23 @@ namespace Fracture.Offline
         private void Start()
         {
             _started = true;
-            if (_nexus && Abilities != null && !_nexus.Initialize(_mission))
-            { Debug.LogError("Composición NEXUS N3 incompleta o con otro escritor.", this); enabled = false; }
+            _nexusPending = _nexus && Abilities != null;
+        }
+
+        // Adquisición diferida: cuando corre el primer FixedUpdate ya se ejecutaron los OnEnable de la misma activación.
+        private bool AcquireNexus()
+        {
+            if (!_nexusPending) return true;
+            _nexusPending = false;
+            if (_nexus.Initialize(_mission)) return true;
+            Debug.LogError("Composición NEXUS N3 incompleta o con otro escritor.", this);
+            enabled = false;
+            return false;
         }
 
         private void OnEnable()
         {
-            if (_started && _nexus && Abilities != null && !_nexus.Initialize(_mission)) { enabled = false; return; }
+            if (_started && _nexus && Abilities != null) _nexusPending = true;
             if (_wind && Abilities != null) _wind.Initialize(_input, checked((int)_playerId));
             if (_magnetism && Abilities != null) _magnetism.Initialize(_input, checked((int)_playerId));
             SetPlayerActive(Life == null || Life.State == PlayerLifeState.Active);
