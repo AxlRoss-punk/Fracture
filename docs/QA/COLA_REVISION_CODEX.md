@@ -25,4 +25,4 @@ El usuario autorizó el 2026-11-22 seguir avanzando sin Codex hasta que recupere
 | `434af83` (23-nov) | `tools/Run-QaN2.ps1` | `-Region` sensible a mayúsculas (cambio pedido por la revisión 4) | Bajo: solo QA | Trivial; se revisa en lote con los registros |
 | `5ddf1b7` (23-nov) | `tools/N2Qa.Cases.ps1` (F3) y registros de cierre | Carga de S1 justo tras `RequestJoin`; F5-2.e/f Completado | Bajo: QA y registros | **APROBADO** (revisión 5, medium, 61.218 tokens; recuerda que E8 sin soporte sigue FALLA, pendiente de la prueba manual) |
 
-**Estado de la cola (2026-11-23):** todo revisado por Codex. Para integrar `claude/F5-N1` en `main` falta la aprobación del usuario (y F5-2.g, si se quiere cerrar N2 antes).
+**Estado de la cola (2026-11-23):** todo revisado por Codex y **integrado en `main`** por avance rápido (`20eb393..82a7a9d`) con la aprobación del usuario; sin subir. F5-2.g (prueba manual) sigue pendiente.
