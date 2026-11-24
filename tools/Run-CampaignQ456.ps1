@@ -26,6 +26,8 @@ param(
     [switch]$ValidateOnly,
     [switch]$IncludeQ3,
     [ValidateRange(2,24)][int]$Q3MarginTicks=8,
+    # Región Photon fija para Host y Cliente (-fracture-region, solo QA); vacía = mejor región por ping (Claude, 24-nov).
+    [ValidateScript({$_ -cmatch '^([a-z]{2,6})?$'})][string]$Region='sa',
     [switch]$Visible
 )
 $ErrorActionPreference='Stop'
@@ -111,6 +113,7 @@ function Start-Peer([string]$Role,[string]$Stage,[string]$Action,[string]$Plan,[
     if ($script:pass.name -like 'Q3-*') { $room+='-'+$Stage }
     $arguments=@('-fracture-qa-campaign',$Action,$room,'-fracture-qa-progress-key',$key,
         '-fracture-qa-control',(Join-Path $script:dir ($Role.ToLowerInvariant() + '.control')),'-logFile',$log)
+    if ($Region) { $arguments+=@('-fracture-region',$Region) }
     if ($Defer) { $arguments+='-fracture-qa-defer' }
     if ($Solo) { $arguments+='-fracture-qa-solo' }
     if ($Solo -and $script:pass.name -like 'Q4a-*') {

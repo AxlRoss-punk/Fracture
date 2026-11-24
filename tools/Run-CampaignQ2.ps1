@@ -18,6 +18,8 @@ param(
     [string]$ClientProgressKey,
     [ValidateRange(60,600)][int]$TimeoutSeconds=300,
     [switch]$ValidateOnly,
+    # Región Photon fija para Host y Cliente (-fracture-region, solo QA); vacía = mejor región por ping (Claude, 24-nov).
+    [ValidateScript({$_ -cmatch '^([a-z]{2,6})?$'})][string]$Region='sa',
     [switch]$Visible
 )
 $ErrorActionPreference='Stop'
@@ -143,6 +145,7 @@ if ($ValidateOnly) {
             $hostLog=Join-Path $dir 'host.log'; $clientLog=Join-Path $dir 'client.log'
             $hostArgs=@('-fracture-qa-campaign',$Campaign,$pass.room,'-fracture-qa-progress-key',$pass.hostKey,'-logFile',$hostLog)
             $clientArgs=@('-fracture-qa-campaign','join',$pass.room,'-fracture-qa-progress-key',$pass.clientKey,'-logFile',$clientLog)
+            if ($Region) { $hostArgs+=@('-fracture-region',$Region); $clientArgs+=@('-fracture-region',$Region) }
             if ($Campaign -eq 'new') {
                 $hostPlan=if ($pass.exitRole -eq 'Host') { 'T1' } else { 'Quieto' }
                 $clientPlan=if ($pass.exitRole -eq 'Client') { 'T1' } else { 'Quieto' }
