@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param([string]$Build='',
     [ValidateSet('All','E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')][string]$Case='All',
-    [string]$OutputDirectory='')
+    [string]$OutputDirectory='',
+    # Región Photon fija para Host y Cliente (-fracture-region); vacía = mejor región por ping, como en el juego (Claude, 23-nov).
+    [ValidatePattern('^([a-z]{2,6})?$')][string]$Region='sa')
 $ErrorActionPreference='Stop'
 $Case=$Case.ToUpperInvariant()
 if(!$Build -or !$OutputDirectory){throw 'Uso: Run-QaN2.ps1 -Build <Fracture.exe> -OutputDirectory <QA_Salida/... NUEVA> [-Case E1|...|F5|All]. No se solicita entrada interactiva.'}
@@ -18,13 +20,13 @@ if(!$n2ToolRoot){$n2ToolRoot=Join-Path (Get-Location).Path 'tools'}
 $null=New-Item -ItemType Directory -Path $out
 $cases=if($Case -eq 'All'){@('E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')}else{@($Case)}
 @{schema='qa-n2-v1';base='0cb30ef';build=$exe;sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
-    cases=$cases;utc=[DateTime]::UtcNow.ToString('o');
+    cases=$cases;region=$Region;utc=[DateTime]::UtcNow.ToString('o');
     note='Preparaciones artificiales identificadas; disparos por PlayerInputReader. Host Mode sin migracion. Dos procesos locales no sustituyen dos laptops ni arma humana.'} |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $out 'manifest.json') -Encoding UTF8
 
 function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptblock]$Test,[switch]$Late) {
     $ctx=[pscustomobject]@{case=$Name;variant=$Variant;folder=(Join-Path $out "$Name-$Variant");exe=$exe;
-        room=('n2-'+[guid]::NewGuid().ToString('N').Substring(0,16));processes=@{};ids=@{};peerLeft=$false}
+        room=('n2-'+[guid]::NewGuid().ToString('N').Substring(0,16));processes=@{};ids=@{};peerLeft=$false;region=$Region}
     $null=New-Item -ItemType Directory -Path $ctx.folder
     $first=$script:N2Checks.Count;$verdict='PASA';$reason='comprobaciones observadas'
     try {

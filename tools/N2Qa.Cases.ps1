@@ -63,7 +63,10 @@ function Test-E3N2($Context,[string]$Role,[int]$Sign) {
     $null=Charge-N2 $Context $Role S1 $Sign
     $null=Charge-N2 $Context $Role M1 $Sign
     $s=Charge-N2 $Context $Role M2 $Sign ChargeLimit
-    Check-N2 $Context 'Centinela-ocupa-plaza' $true ((Body-N2 $s S1).adhered -and (Body-N2 $s M2).sign -eq 0) "signo=$Sign;plazas=$($s.positive)/$($s.negative);vence=$((Body-N2 $s S1).expires)"
+    # Medido en la fila del tick de la resolución de M2, con la adhesión aún vigente (precondición observada); una lectura
+    # tardía la encontraba vencida bajo carga (u_All: vence=0) (Claude, 23-nov).
+    $adh=Body-N2 (TickRow-N2 $Context (Authority-N2 $Context) $s.start) S1;$m=TickRow-N2 $Context (Authority-N2 $Context) ($s.end+1)
+    Check-N2 $Context 'Centinela-ocupa-plaza' ($adh.adhered -and $s.end -lt $adh.expires) ((Body-N2 $m S1).adhered -and (Body-N2 $m M2).sign -eq 0 -and $(if($Sign -gt 0){$m.positive}else{$m.negative}) -eq 2) "signo=$Sign;tick=$($m.tick);plazas=$($m.positive)/$($m.negative);vence=$($adh.expires)"
     Converge-N2 $Context $s.start {param($c) (Body-N2 $c S1).adhered}
 }
 function Test-E4N2($Context,[string]$Role,[int]$Sign) {
@@ -73,9 +76,13 @@ function Test-E4N2($Context,[string]$Role,[int]$Sign) {
     Check-N2 $Context 'retirada-caja-libera' $true ($s.positive -eq 0 -and $s.negative -eq 0 -and (Body-N2 $s M1).sign -eq 0) "tick=$($s.tick);plazas=$($s.positive)/$($s.negative)"
     Prepare-N2 $Context sentinel S1 @(0,0,15)
     $before=Charge-N2 $Context $Role S1 $Sign
-    Converge-N2 $Context $before.start {param($c) (Body-N2 $c S1).adhered}
     $s=Remove-N2 $Context $Role S1
-    Check-N2 $Context 'retirada-Centinela-libera-antes' $true (!(Body-N2 $s S1).adhered -and (Body-N2 $s S1).expires -eq 0 -and $s.tick -lt (Body-N2 $before S1).expires -and $s.positive -eq 0 -and $s.negative -eq 0) "tick=$($s.tick);venceAnterior=$((Body-N2 $before S1).expires);plazas=$($s.positive)/$($s.negative)"
+    # Liberación por la retirada: primera muestra sin adhesión desde la cita, anterior al vencimiento original. La convergencia
+    # de la adhesión se comprueba después sobre las filas ya registradas: antes retrasaba la retirada hasta el vencimiento
+    # (u_All: tick=1390, vence=1377) (Claude, 23-nov).
+    $off=@(Rows-N2 $Context (Authority-N2 $Context) tick | Where-Object {$_.ready -and [uint64]$_.tick -ge $s.start -and !(Body-N2 $_ S1).adhered}) | Select-Object -First 1
+    Check-N2 $Context 'retirada-Centinela-libera-antes' ($null -ne $off -and $s.start -lt (Body-N2 $before S1).expires) ((Body-N2 $off S1).expires -eq 0 -and [uint64]$off.tick -lt (Body-N2 $before S1).expires -and $off.positive -eq 0 -and $off.negative -eq 0) "tick=$($off.tick);cita=$($s.start);venceAnterior=$((Body-N2 $before S1).expires);plazas=$($off.positive)/$($off.negative)"
+    Converge-N2 $Context $before.start {param($c) (Body-N2 $c S1).adhered}
     Converge-N2 $Context $s.start {param($c) !(Body-N2 $c S1).adhered}
 }
 function Test-E5N2($Context,[string]$Role) {
@@ -146,10 +153,11 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     # Cita en el límite autoritativo +2 ticks: no añade una espera de 2 s después del rechazo temprano.
     $late=Charge-N2 $Context $Role S1 -1 -Tick ($immune+2)
     Check-N2 $Context 'inmunidad-despues-2s' $true ($late.start -ge $immune -and (Body-N2 $late S1).adhered) "intento=$($late.start);immuneUntil=$immune;vence=$((Body-N2 $late S1).expires)"
-    Converge-N2 $Context $late.start {param($c) (Body-N2 $c S1).adhered}
     $g=Shot-N2 $Context $Role S1 Gravity
-    $s=Read-N2 $Context $a
-    Check-N2 $Context 'gravedad-interrumpe-y-libera' $true (!(Body-N2 $s S1).adhered -and $s.negative -eq 0 -and $s.tick -lt (Body-N2 $late S1).expires) "tick=$($s.tick);IA=$((Body-N2 $s S1).ai);plazas=$($s.negative)"
+    # Igual que el empuje: liberación antes del vencimiento original, medida por tick; convergencia después (Claude, 23-nov).
+    $s=@(Rows-N2 $Context $a tick | Where-Object {$_.ready -and [uint64]$_.tick -ge $g.start -and !(Body-N2 $_ S1).adhered}) | Select-Object -First 1
+    Check-N2 $Context 'gravedad-interrumpe-y-libera' ($null -ne $s -and $g.start -lt (Body-N2 $late S1).expires) ([uint64]$s.tick -lt (Body-N2 $late S1).expires -and $s.negative -eq 0) "tick=$($s.tick);cita=$($g.start);vence=$((Body-N2 $late S1).expires);IA=$((Body-N2 $s S1).ai);plazas=$($s.negative)"
+    Converge-N2 $Context $late.start {param($c) (Body-N2 $c S1).adhered}
     Converge-N2 $Context $g.start {param($c) !(Body-N2 $c S1).adhered}
     }
     if($Part -eq 'impacto'){

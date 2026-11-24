@@ -60,6 +60,8 @@ function Start-N2($Context,[string]$Role,[switch]$Deferred) {
     if($Role -eq 'Offline'){$launch+='-fracture-individual'}
     elseif($Role -eq 'Host'){$launch+=@('-fracture-host',$Context.room)}
     else {$launch+=@('-fracture-join',$Context.room);if($Deferred){$launch+=@('-fracture-join-delay','999')}}
+    # Región fija en 2P: por ping, host y cliente podían elegir «cae» y «sa» y el cliente recibía GameNotFound (u_All) (Claude, 23-nov).
+    if($Role -ne 'Offline' -and $Context.PSObject.Properties['region'] -and $Context.region){$launch+=@('-fracture-region',$Context.region)}
     $p=Start-Process -FilePath $Context.exe -WorkingDirectory (Split-Path -Parent $Context.exe) -WindowStyle Hidden -PassThru `
         -ArgumentList (($launch | ForEach-Object {Quote-N2 $_}) -join ' ') -RedirectStandardInput $stdin `
         -RedirectStandardOutput (Join-Path $folder 'stdout.log') -RedirectStandardError (Join-Path $folder 'stderr.log')

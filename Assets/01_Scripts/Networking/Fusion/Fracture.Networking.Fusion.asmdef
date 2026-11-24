@@ -11,6 +11,7 @@
         "Unity.TextMeshPro",
         "UnityEngine.UI",
         "Fusion.Unity",
+        "Photon.Realtime",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

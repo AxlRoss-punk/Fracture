@@ -152,6 +152,16 @@ namespace Fracture.Networking.FusionAdapter
                 SceneManager = _runnerObject.AddComponent<NetworkSceneManagerDefault>(),
                 ConnectionToken = _connectionToken
             };
+            // Solo QA (-fracture-region <código>): host y cliente lanzados por separado podían elegir regiones distintas
+            // por ping («cae»/«sa»), y el cliente recibía GameNotFound. Copia de los ajustes globales con región fija;
+            // sin el argumento, el comportamiento no cambia y el asset (App ID) no se toca (Claude, 23-nov).
+            if (TryQaRegion(out string qaRegion))
+            {
+                var settings = new Fusion.Photon.Realtime.FusionAppSettings();
+                Fusion.Photon.Realtime.PhotonAppSettings.Global.AppSettings.CopyTo(settings);
+                settings.FixedRegion = qaRegion;
+                args.CustomPhotonAppSettings = settings;
+            }
             if (campaign)
             {
                 ((NetworkSceneManagerDefault)args.SceneManager).IsSceneTakeOverEnabled = true;
@@ -483,5 +493,20 @@ namespace Fracture.Networking.FusionAdapter
         }
         public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
         public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
+
+        /// <summary>Región fija de QA: 2–6 letras minúsculas tras -fracture-region; cualquier otro valor se ignora.</summary>
+        internal static bool TryQaRegion(out string region) => TryQaRegion(Environment.GetCommandLineArgs(), out region);
+
+        internal static bool TryQaRegion(string[] args, out string region)
+        {
+            region = null;
+            int i = args == null ? -1 : Array.IndexOf(args, "-fracture-region");
+            if (i < 0 || i + 1 >= args.Length) return false;
+            string value = args[i + 1];
+            if (value == null || value.Length < 2 || value.Length > 6) return false;
+            foreach (char c in value) if (c < 'a' || c > 'z') return false;
+            region = value;
+            return true;
+        }
     }
 }
