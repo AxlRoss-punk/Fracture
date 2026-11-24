@@ -27,15 +27,21 @@ Las filas en las que coincidían las dos posturas se incluyen en D-046 tal como 
 
   Las corrientes canceladas o contrarias no valen. Los dos umbrales son valores iniciales que se miden en el banco. El criterio se consulta **antes** de que la captura cancele la corriente.
 - **H y bandeja [2].** La bandeja queda **enrasada con el suelo** (y=0, zona pintada de 3×3 m) y H baja a (0;1,05;35), que es la pose de captura de la pieza de 60 kg, con 5 cm de holgura sobre el suelo. Las de 25 y 10 kg quedan suspendidas por encima. Desde el carril se llega sin escalón.
-- **Vía B [3].** La repisa se sustituye por un **apoyo lateral alineado** con H: (4;0;30), cara superior a y=0,8 y reborde de 0,25 m, a ≈ 6,4 m de H. Superar el reborde cuesta ≈ 1,2 s de los 5 s de gravedad. Hay que medir la secuencia completa con un operador en las dos composiciones. Es la primera vía que se recorta (§0.8).
+- **Vía B [3; C2].** La repisa se sustituye por un **apoyo lateral** de 2,4×3 m en x 2,8..5,2, z 28,5..31,5, con la cara superior a **y=0,4** y un reborde norte de 0,25 m (hasta y=0,65), a ≈ 6,4 m de H. La caja de 60 kg empieza con el centro en y=1,4: **0,35 m por encima de H**, dentro del radio de captura de 0,65 m. La ventana vertical de captura es un centro entre y=0,4 y y=1,7. Secuencia:
+  1. Gravedad 2 + clic: la pieza supera el reborde en ≈ 1,2 s.
+  2. Carga − (4).
+  3. Viento 5 hacia H **cerca del final de los 5 s de gravedad**.
+  4. Al vencer la gravedad, la pieza baja dentro de la ventana mientras la corriente sigue vigente (3 s) y se captura.
+
+  Hay que medir la secuencia completa (salida del apoyo, fin de la gravedad y descenso) con un operador en las dos composiciones. Si no cabe, la vía B es la primera que se recorta (§0.8).
 - **N3-R2.** La apertura de G es el hito «Acceso habilitado» (§0.6), con un único escritor y con origen en la captura válida de N3-R1. El estado visual `IsOpen` no acredita el hito. G sigue abierta hasta el R completo.
 
 ### 0.2 Recuperación y orígenes (N3-M1) [10]
 
-Se mueven los orígenes de Z3 para dejar **≥ 2,5 m** libres frente a la patrulla de S2 (x 2..6, z 44..47), contando el volumen completo de cada pieza:
+La patrulla de S2 pasa a una línea por el este del escudo: P0 (4,5;44) → P1 (5,5;44) → P2 (5,5;51) → P3 (4,5;51), con inicio en (5;0;44). Las coordenadas son de los **centros**; el radio del agente es r = 0,45 m, así que el volumen de S2 empieza en z = 43,55 y x = 4,05. Los orígenes de Z3 dejan **≥ 2,5 m** frente a ese volumen, contando el volumen completo de cada pieza [C4]:
 - P1, de 25 kg, en (-4;0,75;40,5).
-- P2, de 25 kg, en (5;0,75;40,5).
-- P3, de 60 kg, en (-2;1;44,5).
+- P2, de 25 kg, en (6;0,75;40); su cara norte queda en 40,75, a 2,8 m.
+- P3, de 60 kg, en (2;1;41).
 - P4, de 10 kg, en (-1;0,5;41).
 
 Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centinelas, también de los neutralizados, que conservan su colisión (D-025). Hay una reserva **P5 de 25 kg** en la pasarela (§0.4). Se prueba un bloqueo por cada Centinela neutralizado (E8/F6).
@@ -48,7 +54,15 @@ Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centi
   - su velocidad horizontal es de ≤ 0,5 m/s.
 
   El temporizador se **reinicia** si se pierde cualquier condición o si cambia la pieza: sustituirla no conserva el tiempo acumulado. Con 10 kg aparece el aviso «Demasiado ligera para sellar».
-- **Persianas.** Se mantienen como en el §4.1: 5 s abiertas y 3 s cerradas, aviso de 1,5 s, desfasadas medio ciclo y con cierre pendiente, de modo que nunca se cierran sobre una pieza o un jugador. Son la realización de la familia «levanta barreras» en F1 (§0.5).
+- **Persianas.** Se mantienen como en el §4.1: 5 s abiertas y 3 s cerradas, desfasadas medio ciclo y con cierre pendiente, de modo que nunca se cierran sobre una pieza o un jugador. El aviso pasa de 1,5 s a **2 s** antes de cada cierre, para usar la misma cronología que las demás acciones hostiles [C7]. Son la realización de la familia «levanta barreras» en F1 (§0.5).
+- **Geometría montada.** Bahías de 3×3 m:
+  - RO, en x -9,5..-6,5.
+  - RE, en x 6,5..9,5.
+
+  Las dos van en z 46,5..49,5 y tienen:
+  - un muro de 1,2 m;
+  - una abertura de 2,2 m hacia el centro (z 46,9..49,1) con la persiana;
+  - una placa de 2×2 m y 2 cm.
 - **Por encima del muro [4].** Esta solución vale **solo para piezas de 25 kg**: P1 y P2. La pieza de 60 kg sube ≈ 1,05 m en 5 s, y no supera el muro de 1,2 m. Para 25 kg, el máximo teórico de 2,5 m tiene que dejar tiempo para cruzar, así que hay que medirlo. Ya no se presenta como una alternativa válida para cualquier pieza.
 
 ### 0.4 Fase 2: dos impactos en la banda alta (N3-N2) [5, 7, 8]
@@ -58,20 +72,25 @@ Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centi
   - la **velocidad relativa normal** de aproximación es de ≥ 3 m/s, medida en el paso **anterior** a la resolución del choque;
   - es el primero de su **encuentro de contacto** (pieza, núcleo) mientras no haya separación: los contactos persistentes y los demás colliders de ese mismo encuentro no cuentan.
 
-  Cada muestra lleva época, generación, paso y fase, y se descartan las anteriores a F2. El aturdimiento de 3 s queda **solo como presentación y ritmo**; no deduplica. Pruebas mínimas: contacto mantenido más de 3 s, separación y nuevo impacto, roce tangencial, varios colliders y transición F1→F2.
-- **Pasarela [5].** Pasa a medir 3 m de ancho (x -7..-4, z 49..52), con la cara superior a y=2,0. Tiene una rampa fija de 1,5 m de ancho al sur, con pendiente de ≤ 20°. La **reserva P5 de 25 kg** empieza en (-5,5;2,75;50,5), así que no hay que subir piezas. El lado del núcleo tiene una abertura de 2 m sin barandilla, y la barandilla del jugador queda retranqueada 0,5 m. Si P5 cae, vuelve a su origen en la pasarela. La pieza de 60 kg no se usa desde la pasarela.
-- **Orden del paso [8].** Comandos → gravedad y recuperación → cancelaciones y vencimientos → viento → magnetismo y captura (N3-R1 antes de cancelar) → **acciones hostiles de NEXUS** (§0.5; se aplican antes de integrar la física de ese paso) → muestreo de rejillas e impactos del paso **anterior** → fases e hitos → publicar. Es igual en Offline y en Fusion, con reglas compartidas. El R completo tiene prioridad sobre un sub-hito en el mismo tick.
+  **Frontera temporal [C1]:** la muestra se **produce en el paso físico k**, en el callback de contacto de ese paso. Su velocidad normal es la velocidad relativa que entrega el motor con ese contacto (`Collision.relativeVelocity` proyectada sobre la normal), previa a resolver ese mismo choque. No se reconstruye a partir del estado del paso anterior. La muestra se guarda con su contacto, época, generación, fase y paso, y se consume en la etapa NEXUS del paso k+1. Se descartan las anteriores a F2. Offline y Fusion usan la misma frontera. El aturdimiento de 3 s queda **solo como presentación y ritmo**; no deduplica. Pruebas mínimas: contacto mantenido más de 3 s, separación y nuevo impacto, roce tangencial, varios colliders y transición F1→F2.
+- **Pasarela [5; C3].** Tablero de 3×3 m en x -7..-4, z 50..53, con la cara superior a y=2,0. La rampa fija mide 1,5 m de ancho (x -5,5..-4), va de z 44,5 a z 50 y tiene una pendiente de 20°. La **reserva P5 de 25 kg** empieza en (-5,25;2,75;51) (x -6..-4,5, z 50,25..51,75), así que no hay que subir piezas.
+  - **Corredor de lanzamiento:** hacia +x, por z 50,25..51,75, **sin ningún collider** hasta x=-4. La única barandilla del lado del núcleo empieza en z 52,2 (x -4,1..-4) y queda fuera del volumen que barre P5.
+  - **Espacio del operador:** x -7..-6 junto a P5 y la franja norte z 51,75..53.
+  - **Retorno:** el origen de P5 queda libre, y si P5 cae vuelve a él.
+
+  La pieza de 60 kg no se usa desde la pasarela. La salida pasa a (-8;54,8) (nicho en x -10..-6), al norte de la pasarela.
+- **Orden del paso [8; C1].** Comandos → gravedad y recuperación → cancelaciones y vencimientos → viento → magnetismo y captura (N3-R1 antes de cancelar) → **acciones hostiles de NEXUS** (§0.5) → consumo de las muestras de rejillas e impactos producidas en el paso **k-1** → fases e hitos → publicar → **integración física del paso k**, que produce las muestras nuevas en los callbacks de contacto. Es igual en Offline y en Fusion, con reglas compartidas. El R completo tiene prioridad sobre un sub-hito en el mismo tick.
 
 ### 0.5 Acciones hostiles: cuatro familias (N3-N3, sustituye al pulso) [13]
 
-Todas se anuncian con **2 s** de aviso (icono, rótulo y franja marcada; no dependen solo del color ni del audio). Nunca afectan a los jugadores, las cargas, las corrientes ni los hitos, y nunca cierran el acceso ganado. Las decide un secuenciador puro compartido (aviso → ejecución → reposo), y las aplica la autoridad (Offline o el host) a través del conductor existente, sin otro `FixedUpdate`.
+**Cronología única [C7]:** cada acción tiene un **aviso de 2 s** (icono, rótulo y franja marcada; no depende solo del color ni del audio), después la ejecución y después el reposo. Un R completo durante el aviso lo cancela. Nunca afectan a los jugadores, las cargas, las corrientes ni los hitos, y nunca cierran el acceso ganado. Las decide un secuenciador puro compartido (aviso → ejecución → reposo), y las aplica la autoridad (Offline o el host) a través del conductor existente, sin otro `FixedUpdate`.
 
 | Familia | Realización mínima | Protección |
 |---|---|---|
-| Altera la gravedad | En **F1**, cada 15 s, NEXUS eleva 3 s el **contrapeso K** (40 kg, raíl corto en x -2..2, z 46, entre las bahías) y lo deja caer en su franja | Franja marcada fuera de las bahías, la pasarela y las rutas de las piezas. K no es una pieza: no lo afecta ninguna habilidad, no sella, no impacta y no cuenta para ningún hito. No hay daño por contacto (D-016) |
-| Desplaza objetos | En **F2**, cada 15 s, empuja K a lo largo de su raíl (≤ 2 m/s), lo que cambia la cobertura frente a S2 | Siempre queda libre un paso alternativo de ≥ 2,5 m. K nunca entra en el foso ni en la pasarela |
-| Levanta barreras | Las **persianas** de F1 (§0.3) y, en la transición F1→F2, una **pantalla interior** que sube entre el escudo y el foso NE y cambia el itinerario | La pantalla comprueba que su volumen y su destino estén libres; si están ocupados, espera |
-| Activa defensas | Al cruzar G, NEXUS **activa a S2**, que hasta entonces está inactivo en su inicio. Solo lo hace una vez | Con una señal visible. Sin oleadas ni resurrección: un S2 neutralizado sigue neutralizado (D-018) |
+| Altera la gravedad | En **F1**, cada 15 s, NEXUS eleva 3 s el **contrapeso K** y lo deja caer en su franja. K es una caja de 1,2 m y 40 kg, con la pose de reposo en (-1,8;0,6;44,5). Su raíl va en x -2,6..2,6, z 44,2..44,8 [C5]. **Volumen barrido** completo: x -2,4..2,4, z 43,9..45,1, y 0..2,2 (ascenso de ≤ 1 m) | Franja marcada fuera de las bahías, la pasarela y las rutas de las piezas. K no es una pieza: no lo afecta ninguna habilidad, no sella, no impacta y no cuenta para ningún hito. No hay daño por contacto (D-016) |
+| Desplaza objetos | En **F2**, cada 15 s, empuja K a lo largo de su raíl entre x -1,8 y x 1,8 (≤ 2 m/s), lo que cambia la cobertura frente a S2 | Si hay un jugador o una pieza dentro del volumen barrido, **K no se mueve** y la acción se salta ese ciclo. Pasos alternativos: x -12..-2,4 y x 2,4..12, los dos de ≥ 2,5 m. Distancias de K a los orígenes: P1 a 2,4 m, P3 a 1,9 m y P4 a 2,4 m |
+| Levanta barreras | Las **persianas** de F1 (§0.3) y, en la transición F1→F2, una **pantalla interior** de 0,3×2,5×2,5 m en x 2,85..3,15, z 53,5..56, que sube desde el suelo en 1 s y corta el pasillo norte del núcleo [C6] | La pantalla no intercepta ninguna ruta necesaria: la solución principal de F2 se hace desde el sur y el oeste, también sin pasarela. Si su volumen está ocupado, espera **como mucho 2 s** y después se queda abajo («cancelada»). **Nunca retiene la fase ni el desenlace.** Estados replicados: abajo, aviso, subiendo, arriba, cancelada. El R completo la baja |
+| Activa defensas | Cuando la autoridad registra el **primer cruce de G**, empieza un aviso de 2 s y después NEXUS **activa a S2**, que hasta entonces está inactivo en su inicio (5;0;44). Solo lo hace una vez [C7] | Con una señal visible. Si S2 ya está neutralizado, la activación no hace nada (D-018). Un R completo durante el aviso lo cancela. Sin oleadas ni resurrección |
 
 Eliminar una familia entera requiere la aprobación del usuario. Se pueden recortar las repeticiones (§0.8). El R completo devuelve K a su raíl, baja la pantalla y vuelve a dejar inactivo a S2.
 
@@ -98,13 +117,13 @@ Orden de recorte si falla el control del 27-nov (o si el calendario no da) (D-03
 2. Ensayo de Z1 y reserva VC.
 3. Guardián, Anulador y Recolector, con la aprobación del usuario (N3-E3).
 4. **Vías alternativas:** vía B, la solución por encima del muro y la pasarela con P5. Cada fase se queda con una solución principal demostrada y la cooperación como ayuda.
-5. Repeticiones: segunda rejilla, segundo impacto y repetición de las acciones hostiles. Cada familia queda en **una sola ejecución**, y la pantalla de transición se recorta antes que las persianas.
-6. Mecanismos: las persianas, en último lugar.
+5. Repeticiones: segunda rejilla (con su persiana), segundo impacto y repetición de las acciones hostiles. Cada familia queda en **una sola ejecución**, y la pantalla de transición se recorta antes que la persiana que queda.
+6. Mecanismos: nada más sin aprobación [C8]. La **última barrera** (la persiana de la rejilla que se mantiene) solo se puede recortar con la aprobación del usuario, porque eliminaría la familia «levanta barreras».
 
 **N3-MIN** se queda en el paso 4 o el 5: C3 solo por la vía A, F1 con una rejilla con persiana y F2 con un impacto, las cuatro familias una vez, S1 y S2, la colección con tres hitos, G enclavada, CP2, la salida y todas las pruebas. **Nunca se recortan** las dos fases, el desenlace, C3 con viento, la recuperación, las pruebas ni 1P/2P.
 
 Coste estimado de Codex (B, punto 17): versión completa corregida con colección, 6,5–9 jornadas de Codex y 5,5–7,5 de Claude; mínimo, 4–5,5 y 4,5–6. **Riesgo alto** frente a la congelación del 3-dic. Mitigaciones:
-- Claude adelanta desde ya la geometría base (bandeja enrasada, apoyo lateral, bahías, pasarela y raíl de K), que no depende del código nuevo.
+- Claude ya adelantó la geometría base en `Assets/00_Scenes/Campana/N3_AccesoNucleo.unity`, copia de N2 con GUID propio: bandeja enrasada, H en y=1,05, apoyo de la vía B, núcleo con sus tres tramos, escudo, bahías, persianas y pantalla (inactivas), pasarela, K, salida, borde del foso NE y patrulla de S2. Todavía faltan: recolocar las piezas en el catálogo de `NetWorldLayout`, el NavMesh propio y el cableado de la misión.
 - Codex empieza por la colección (P-020) y N3-R1/R2.
 - Si el primer recorrido completo no está el 1-dic, se aplica N3-MIN.
 
