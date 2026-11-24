@@ -1,8 +1,8 @@
 # F5-2.g — Prueba manual del usuario: N2 «Campo Magnético» (guion corto)
 
-Estado: **preparado, sin ejecutar**. Se hace al cierre de N2 (F5-2.g), después de las corridas automáticas de F5-2.e/f. Cubre lo que solo puede comprobarse con el arma real, el teclado y el ratón. Sin guía previa en la Parte 1.
+Estado: **listo para el usuario (F5-2.g), sin ejecutar**. Se hace al cierre de N2 (F5-2.g), después de las corridas automáticas de F5-2.e/f. Cubre lo que solo puede comprobarse con el arma real, el teclado y el ratón. Sin guía previa en la Parte 1.
 
-**Paquete:** la build que indique PROGRESO al cerrar F5-2.f. El respaldo del MVP no se toca.
+**Paquete:** `Builds/F5-2ef-g/Fracture.exe` (F5-2.e/f cerrados en automático el 2026-11-23; `docs/QA/F5/N2/F5-2ef_EVIDENCIA.md`). El respaldo del MVP no se toca.
 **Teclas:** 1 empuje · 2 gravedad · 3 magnetismo + · 4 magnetismo − · clic izquierdo aplica · clic derecho retira la carga apuntada · Backspace reinicia el magnetismo (con 3/4 seleccionado) · R reinicio individual.
 
 ## Parte 1 — Individual, sin ayuda (≈10–15 min)
@@ -28,6 +28,8 @@ Menú → Individual → Continuar o Nueva partida hasta N2. Jugar hasta la sali
 | M12 | Con el Centinela adherido, lánzale una caja o hazlo caer al foso: queda neutralizado | |
 | M13 | Empuja al Centinela y cárgalo en el aire: ¿cómo queda y qué pasa al soltarse? (describir) | |
 | M14 | Las dos vías de la compuerta: caja baja (M4) y caja alta lateral (M5) | |
+| M14b | Con la compuerta G abierta, ¿el Centinela de Z3 pasa por ella? Después de cerrarla (Backspace), ¿deja de pasar? | |
+| M14c | Con el Centinela adherido, quítale el suelo de debajo si encuentras cómo (caída al foso o borde): ¿cae o queda colgado al soltarse? (describir) | |
 
 ## Parte 3 — Cooperativo en dos laptops (≈10–15 min)
 Laptop A: Cooperativo → Crear. Laptop B: Cooperativo → Unirse.

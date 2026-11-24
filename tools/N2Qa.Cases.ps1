@@ -277,14 +277,12 @@ function Test-F3N2($Context) {
     $null=Wait-N2 $Context Cliente {param($s) $s.joinReady} 90
     To-C1N2 $Context Host
     $null=Solve-C1N2 $Context Host
-    # Orden de entrada primero y carga de S1 a los 2,5 s (Claude, 23-nov): el cliente tarda ~5,6 s en cargar desde RequestJoin
-    # y la adhesión dura 4 s; cargando antes de la entrada, llegaba vencida (r_F3: carga en 1278, segundo jugador en 1692).
+    # Orden de entrada y, enseguida, carga de S1 (Claude, 23-nov): la adhesión dura 4 s y el cliente tardaba ~5,6 s en cargar
+    # sin región fija (r_F3: carga en 1278, entrada en 1692); con región fija entra antes de 2,5 s (v_All: entrada 1401, carga 1450).
     # Así la carga sigue siendo anterior a la entrada (se comprueba por tick) y vigente en el primer snapshot del cliente.
-    Prepare-N2 $Context sentinel S1 @(-4,0,46)  # de vuelta a Z3 durante la espera: con G abierta volvía hacia el host
-    $null=Send-N2 $Context Cliente @{action='join';room=$Context.room}
-    $null=Pause-N2 $Context Host 2.5
     # Un Centinela navegando al alcance del puesto; no se toca el proxy ni se prolonga la adhesión.
     Prepare-N2 $Context sentinel S1 @(0,0,36)
+    $null=Send-N2 $Context Cliente @{action='join';room=$Context.room}
     $adh=Charge-N2 $Context Host S1 1
     $c=Ready-N2 $Context Cliente
     $Context.deferredClient=$false

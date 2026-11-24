@@ -51,3 +51,24 @@ Build `F5-2ef-e` (`QA_Salida/F5-2ef/k_*`): **F4 restante, F2 desconexión y F3 e
 | F1 Centinela | FALLA de la expectativa: el arnés pide 2 plazas, y D-045 (p. 6) dice que readherir al mismo Centinela no consume otra plaza ni prolonga la adhesión; el juego da 1, que es lo correcto |
 | F5 Host-empuje | FALLA `readherir-no-prolonga` (`venceSegundo=0`): por analizar, posible orden empuje/carga en el arnés |
 No hay ningún FALLA de juego demostrado en 2P. El arnés 2P necesita depurar `Converge-N2`, que es el siguiente paso.
+
+## 2026-11-23: arnés 2P depurado y cierre automático (builds `F5-2ef-f`/`-g`, `QA_Salida/F5-2ef/p_*`…`w*_F3`, `v_All`)
+Ningún defecto de juego nuevo. Las causas eran del arnés o de la infraestructura:
+1. **`Converge-N2` nunca juntaba 3 snapshots:** releía y parseaba todo el JSONL del host en cada vuelta (~1,6 s con 4,6 MB) y tenía un plazo de 4 s. Con los mismos datos de `o_F2`, sin conexión, coinciden 632 de 634 pares. Ahora la lectura es incremental, con un plazo de 12 s y la historia conservada por variante (`897e0d4`, `27a33e3`).
+2. **Lecturas tardías:** el lanzador leía el estado después de que venciera la adhesión de 4 s. Pasaba en F1 Centinela (1/0 con 2/0 en la resolución; **la expectativa correcta sigue siendo 2 plazas**: M3 más la carga aceptada), en F5 `readherir-no-prolonga` (`venceSegundo=0`) y en E3/E4/E7 2P. Ahora se mide la fila del tick, y la retirada, el empuje y la gravedad deben liberar **antes** del vencimiento original.
+3. **F3:** el cliente diferido sí arrancaba. Fallaban tres cosas: la tolerancia de `ability-applied` (en Host se registra con el tick previo a la cita); S1, que volvía por G abierta y derribaba al host; y la adhesión, que vencía antes de que el cliente cargara. Ahora el cliente se precarga antes de C1 y S1 se carga justo tras `RequestJoin`, y se exige que la carga sea anterior a la entrada y siga vigente en el primer snapshot del cliente.
+4. **`GameNotFound` de Photon (32758):** host y cliente elegían regiones distintas por ping (`cae`/`sa`). Se añadió `-fracture-region`, solo para QA (`861985b`; sin el argumento, el juego no cambia), y el arnés usa `sa` por defecto: 42/42 procesos en `sa` en `v_All`, 0 GameNotFound.
+5. **Montajes 1P:** E2 devuelve M1/M2 a su pose inicial antes de cada par. En E7 impacto, M3 se coloca a 2 m de S2: desde 4 m, el rozamiento y el vuelco la frenaban a ~3,6 m/s (momento 36 < 40 del umbral). En E8 borde, el jugador se coloca en z=9: desde z=6, el borde quedaba a 11,06 m, fuera del alcance magnético de 10 m (rechazo correcto del juego). En E7 empuje, se reintenta el reemplazo de `command.json`.
+
+Revisión de Codex: c7f3876 y bfaf483 APROBADO (revisión 1); arnés NO APROBADO → corregido → APROBADO (revisiones 2 y 3); `-fracture-region` APROBADO CON CAMBIOS, cambio aplicado en `434af83` (revisión 4). Detalle en `docs/QA/COLA_REVISION_CODEX.md`.
+
+| Corrida `v_All` (build `F5-2ef-g`, 319 comprobaciones PASA) | Resultado |
+|---|---|
+| E1–E7 (1P) | **PASA** (E2 3 pares; E7 empuje, inmunidad + gravedad e impacto) |
+| E8 borde-Chase, aire tras empuje | **PASA** |
+| E8 sin soporte | FALLA en un caso artificial (sin cambios: con el collider de `Suelo_Z1` desactivado por la QA, el `NavMeshAgent` sigue navegando; en N2 ningún suelo desaparece). Codex: no basta para atribuirlo al juego ni para excluirlo; queda para el guion manual (M12/M13) |
+| F1 (cajas y Centinela, ambos signos), F2, F4, F5 (14 variantes, Host y Cliente operadores) | **PASA**, con convergencia en tres snapshots |
+| F3 entrada tardía | `v_All`: SIN EVIDENCIA (el cliente ya entraba antes de la carga, a los 2,5 s); con la carga inmediata: ver `w*_F3` abajo |
+| F3 entrada tardía, carga inmediata tras `RequestJoin` (`w1_F3`, `w2_F3`, `w3_F3`) | **PASA 3/3** (carga 1273–1293 < entrada 1413–1456 < vencimiento 1529–1541; gate, M4 adherida y S1 adherido en el primer snapshot del cliente; convergencia) |
+
+**Cierre de F5-2.e/f (automático):** todos los casos 1P y 2P PASA, salvo E8 sin soporte (caso artificial, causa documentada arriba). EditMode 1951/1951. Lo que solo puede comprobar una persona (arma real, teclado, dos laptops, el tránsito de S1 por G abierta y su bloqueo al cerrarla) pasa a F5-2.g: `GUION_PRUEBA_USUARIO_N2.md` con la build `Builds/F5-2ef-g`.
