@@ -169,6 +169,9 @@ namespace Fracture.Networking.FusionAdapter
         public void AfterTick()
         {
             if (!HasStateAuthority || _closed || !Runner.IsForward) return;
+            // N3 cierra comandos antes de gravedad/recuperación y antes del viento (C1).
+            if (NetNexusWorld.ForRunner(Runner))
+                NetPhysicsWorld.Instance?.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
             if (!IsReady || !_simulation.IsAvailable) { CloseWorld(); return; }
             ulong tick = checked((ulong)Runner.Tick.Raw);
             if (_hasStepped && tick <= _lastStep) { _pending.Clear(); return; }

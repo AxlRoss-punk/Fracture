@@ -36,6 +36,7 @@ namespace Fracture.Offline
         private IPlayerMotor _motor;
         private OfflineMagnetismComposition _magnetism;
         private OfflineWindComposition _wind;
+        private OfflineNexusComposition _nexus;
         private FpsMotor _fpsMotor;
         private CharacterController _capsule;
         private RetryHold _retry;
@@ -84,6 +85,9 @@ namespace Fracture.Offline
             if (_magnetism) _magnetism.Initialize(_input, checked((int)_playerId));
             _wind = GetComponent<OfflineWindComposition>();
             if (_wind) _wind.Initialize(_input, checked((int)_playerId));
+            _nexus = GetComponent<OfflineNexusComposition>();
+            if (_nexus && !_nexus.Initialize(_mission))
+            { Debug.LogError("Composición NEXUS N3 incompleta o con otro escritor.", this); enabled = false; return; }
             if (!hasMission) return;
             try { _mission.Initialize(); _mission.RegisterPlayer(new PlayerId(_playerId)); }
             catch (System.Exception error) when (error is System.InvalidOperationException || error is System.ArgumentException)
@@ -134,6 +138,8 @@ namespace Fracture.Offline
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
             PlayerInputFrame input = _input ? _input.ConsumeFrame(step) : default;
             SimulationInstrumentation.Observer?.InputConsumed(input, step, _playerId);
+            // Solo N3 arbitra R antes de sus acciones hostiles. N1/N2 conservan el orden existente.
+            RetryAction nexusRetry = _nexus && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
             if (canAct)
             {
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
@@ -155,7 +161,7 @@ namespace Fracture.Offline
             // La gracia vence sin emitir SnapshotChanged: revisar antes de la percepción.
             RefreshTargetAvailability(step.Time);
             // Neutralización antes de alcance. El mundo sigue durante derribo y victoria.
-            AdvanceWorld(step);
+            AdvanceWorld(step, nexusRetry == RetryAction.RestartMission);
             if (Life != null && !completed && Available(_mission))
             {
                 ResolveDowning(step);
@@ -167,9 +173,7 @@ namespace Fracture.Offline
             bool restartRequested = false;
             if (_retry != null)
             {
-                bool retryHeld = Campaign && Campaign.IsCampaign ? Campaign.FilterRetryHeld(input.RetryHeld) : input.RetryHeld;
-                RetryAction action = _retry.Advance(retryHeld, step, _mission.Snapshot.IsCompleted);
-                RetryChanged?.Invoke(Retry);
+                RetryAction action = _nexus ? nexusRetry : AdvanceRetry(input, step);
                 if (action == RetryAction.RestartMission) restartRequested = true;
                 else if (action == RetryAction.Checkpoint && !_mission.Snapshot.IsCompleted)
                 {
@@ -187,6 +191,7 @@ namespace Fracture.Offline
             if (Campaign && Campaign.IsCampaign)
                 Campaign.EndStep(step, _mission.Snapshot.IsCompleted, restartRequested);
             else if (restartRequested) RestartMission();
+            _nexus?.Integrate(step, restartRequested);
             SimulationInstrumentation.Observer?.AfterStep(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
@@ -257,11 +262,20 @@ namespace Fracture.Offline
             SceneManager.LoadScene(SceneManager.GetActiveScene().path);
         }
 
-        private void AdvanceWorld(SimulationStep step)
+        private RetryAction AdvanceRetry(in PlayerInputFrame input, in SimulationStep step)
+        {
+            bool held = Campaign && Campaign.IsCampaign ? Campaign.FilterRetryHeld(input.RetryHeld) : input.RetryHeld;
+            RetryAction action = _retry.Advance(held, step, _mission.Snapshot.IsCompleted);
+            RetryChanged?.Invoke(Retry); return action;
+        }
+
+        private void AdvanceWorld(SimulationStep step, bool restarting = false)
         {
             if (_targets.World) _targets.World.Simulate(step);
             if (_wind) _wind.Step(step.Tick, step.DeltaTime);
             if (_magnetism) _magnetism.Step(step.Tick, step.DeltaTime);
+            if (_nexus) _nexus.Step(step, Life == null || Life.State == PlayerLifeState.Active,
+                _capsule ? PlayerCenter : Vector3.zero, restarting);
             if (_sentinels == null) return;
             foreach (SentinelController sentinel in _sentinels)
                 if (sentinel && sentinel.isActiveAndEnabled) sentinel.Simulate(step);
@@ -279,6 +293,7 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            if (_nexus) _nexus.Shutdown();
             if (_wind) _wind.Shutdown();
             if (_magnetism) _magnetism.Shutdown();
             if (_targets && _targets.World)
@@ -291,6 +306,7 @@ namespace Fracture.Offline
 
         private void OnEnable()
         {
+            if (_nexus && Abilities != null && !_nexus.Initialize(_mission)) { enabled = false; return; }
             if (_wind && Abilities != null) _wind.Initialize(_input, checked((int)_playerId));
             if (_magnetism && Abilities != null) _magnetism.Initialize(_input, checked((int)_playerId));
             SetPlayerActive(Life == null || Life.State == PlayerLifeState.Active);

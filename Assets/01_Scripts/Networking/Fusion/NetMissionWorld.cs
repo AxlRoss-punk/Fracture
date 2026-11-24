@@ -70,12 +70,13 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         /// <summary>Una vez por tick, aunque varios avatares lo soliciten.</summary>
-        public void EndStepOnce(in SimulationStep step)
+        public void EndStepOnce(in SimulationStep step, bool restarting = false)
         {
             if (!IsHostReady || (_hasTick && step.Tick <= _lastTick)) return;
             _hasTick = true;
             _lastTick = step.Tick;
-            _director.EndStep(step);
+            if (restarting) _director.CommitMilestones(step, restarting: true);
+            _director.EndStep(step, commitMilestones: !restarting);
             // Relevo A4 (D-029): mantener cerrada toda la época del tick que restauró la misión.
             if (!_restartTick.HasValue || step.Tick > _restartTick.Value) IsRestarting = false;
         }

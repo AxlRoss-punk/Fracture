@@ -84,15 +84,23 @@ namespace Fracture.Networking.FusionAdapter
             NetMissionWorld world = NetMissionWorld.Instance;
             if (!HasStateAuthority || world == null || !world.IsHostReady) return;
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
+            var nexus = NetNexusWorld.EnsureForRunner(Runner);
+            if (nexus && !Runner.IsForward) return;
+            var campaign = FusionCampaignAdapter.ForRunner(Runner);
+            if (nexus && Runner.IsForward)
+                foreach (var life in NetLife.All)
+                    if (life && life.Runner == Runner) life.PrepareNexusRetry(step);
+            bool nexusRestart = world.IsRestarting || (campaign != null && campaign.RestartPending(step.Tick));
+            if (nexus) nexus.PrepareTick(step, nexusRestart);
             // Relevo A1 (D-017): ordenar Centinela, TODAS las vidas y victoria tras habilidades/movimiento.
             foreach (var sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.GetComponent<NetSentinel>()?.ResolveAfterTick(step);
             foreach (NetLife life in NetLife.All)
                 if (life != null) life.ResolveAfterTick(step);
-            world.EndStepOnce(step);
+            world.EndStepOnce(step, restarting: nexus && nexusRestart);
             foreach (NetPlayer player in NetPlayer.All)
             {
-                if (player == null || !player.CampaignReady) continue;
+                if (player == null || !player.CampaignReady || (nexus && nexusRestart)) continue;
                 NetLife life = player.GetComponent<NetLife>();
                 if (life == null) continue;
                 world.EvaluatePlayer(new PlayerId(checked((ulong)player.Object.InputAuthority.PlayerId)),
@@ -100,8 +108,8 @@ namespace Fracture.Networking.FusionAdapter
             }
             Publish(world);
             RestartCount = world.RestartCount;
-            var campaign = FusionCampaignAdapter.ForRunner(Runner);
             if (!Runner.IsResimulation) campaign?.EndMissionTick(step, Completed);
+            if (nexus) nexus.PublishAndIntegrate(step, nexusRestart);
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
             if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != open)

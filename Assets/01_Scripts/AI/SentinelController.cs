@@ -25,6 +25,16 @@ namespace Fracture.AI
         private Quaternion _initialRotation;
         private Quaternion _navigationRotation;
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
+        private bool _encounterInactive;
+        public bool EncounterActive => !_encounterInactive;
+        /// <summary>N3: conserva colisión y neutralización ambiental; nunca resucita al activar S2.</summary>
+        public void SetEncounterActive(bool active)
+        {
+            if (_neutralized || _encounterInactive == !active) return;
+            _encounterInactive = !active;
+            if (_agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = !active;
+            _destinationApplied = false;
+        }
         private bool _adhered, _hasAdhesionRelease, _adhesionFromNavigation;
         private ulong _adhesionReleaseTick;
         private Vector3 _adhesionPosition;
@@ -79,6 +89,7 @@ namespace Fracture.AI
             var points = new Vector3[_patrolPoints.Length];
             for (int i = 0; i < points.Length; ++i) points[i] = _patrolPoints[i].position;
             _brain = new SentinelBrain(_data, points);
+            if (_encounterInactive && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = true;
         }
 
         /// <summary>Cede la pose antes de la habilidad; notifica con el último tick conocido (0 antes del primero).</summary>
@@ -191,6 +202,7 @@ namespace Fracture.AI
             }
             // Velocidad propia antes del próximo contacto; cinemático cuenta como quieto para PhysX.
             _velocityBeforeContact = _body.isKinematic ? Vector3.zero : _body.linearVelocity;
+            if (_encounterInactive) return;
             if (_adhered || (_hasAdhesionRelease && _adhesionReleaseTick == step.Tick)) return;
             if (_manipulated)
             {
@@ -351,7 +363,7 @@ namespace Fracture.AI
         /// <summary>Consulta después de Simulate: una neutralización del mismo tick ya excluye el alcance.</summary>
         public bool CanCatchTarget(Transform target, Vector3 playerCenter)
         {
-            if (!enabled || !gameObject.activeInHierarchy || _brain == null || !target || !target.gameObject.activeInHierarchy)
+            if (_encounterInactive || !enabled || !gameObject.activeInHierarchy || _brain == null || !target || !target.gameObject.activeInHierarchy)
                 return false;
             int index = Array.IndexOf(_targets, target);
             Vector3 center = _body.worldCenterOfMass;

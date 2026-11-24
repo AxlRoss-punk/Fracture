@@ -93,8 +93,8 @@ namespace Fracture.Physics
                 _originalUseGravity = body.useGravity;
                 _originalDamping = body.linearDamping;
                 // El peso ralentiza el ascenso sin recuperar la gravedad ni el apoyo contra el suelo.
-                float riseScale = Mathf.Clamp(manipulation.ReferenceMass / body.mass,
-                    manipulation.MinRiseScale, 1f);
+                float riseScale = GravityMotionRules.RiseScale(manipulation.ReferenceMass, body.mass,
+                    manipulation.MinRiseScale);
                 _gravityFactor = manipulation.GravityFactor * riseScale;
                 _maxRiseSpeed = manipulation.MaxRiseSpeed * riseScale;
                 body.useGravity = false;
@@ -125,8 +125,8 @@ namespace Fracture.Physics
                 return;
             }
             // Integra con el delta del conductor y el factor de ascenso ajustado por masa.
-            _gravityBody.linearVelocity += UnityEngine.Physics.gravity * (_gravityFactor * step.DeltaTime);
-            LimitRiseSpeed(_gravityBody);
+            _gravityBody.linearVelocity = GravityMotionRules.Advance(_gravityBody.linearVelocity,
+                UnityEngine.Physics.gravity, _gravityFactor, _maxRiseSpeed, step.DeltaTime);
             _gravityBody.WakeUp();
         }
 
@@ -141,9 +141,7 @@ namespace Fracture.Physics
 
         private void LimitRiseSpeed(Rigidbody body)
         {
-            Vector3 velocity = body.linearVelocity;
-            velocity.y = Mathf.Min(velocity.y, _maxRiseSpeed);
-            body.linearVelocity = velocity;
+            body.linearVelocity = GravityMotionRules.LimitRise(body.linearVelocity, _maxRiseSpeed);
         }
 
         /// <summary>Cancela el efecto sin rebobinar pose ni impulsos recibidos durante la flotación.</summary>

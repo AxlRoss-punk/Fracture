@@ -145,6 +145,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             state.Publish(_flow.Snapshot, _initial.WritesProgress);
         }
+        internal bool RestartPending(ulong tick) => _restart && _restartTick == tick;
         internal bool RequestRestart(in SimulationStep step)
         {
             if (!IsActive) return false;
