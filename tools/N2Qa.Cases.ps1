@@ -130,8 +130,10 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     $e1=Body-N2 (TickRow-N2 $Context $a $first.end) S1;$e2=Body-N2 (TickRow-N2 $Context $a $again.end) S1
     Check-N2 $Context 'readherir-no-prolonga' ($e1.adhered -and $e2.adhered -and $again.end -lt $e1.expires) ($e2.expires -eq $e1.expires) "venceInicial=$($e1.expires);venceSegundo=$($e2.expires);citaSegunda=$($again.start)..$($again.end)"
     Converge-N2 $Context $again.start {param($c) (Body-N2 $c S1).adhered}
-    $s=TickRow-N2 $Context $a ($p.end+1)
-    Check-N2 $Context 'empuje-interrumpe-y-libera' ($null -ne $s -and $p.start -lt $e1.expires) (!(Body-N2 $s S1).adhered -and $s.positive -eq 0) "tick=$($s.tick);citaEmpuje=$($p.start);vence=$($e1.expires);IA=$((Body-N2 $s S1).ai);plazas=$($s.positive)"
+    # Liberación por el empuje: primera muestra sin adhesión tras la cita, y ANTERIOR al vencimiento original; si llega en el
+    # vencimiento o después, es el vencimiento natural y no cuenta (revisión 2 de Codex) (Claude, 23-nov).
+    $s=@(Rows-N2 $Context $a tick | Where-Object {$_.ready -and [uint64]$_.tick -ge $p.start -and !(Body-N2 $_ S1).adhered}) | Select-Object -First 1
+    Check-N2 $Context 'empuje-interrumpe-y-libera' ($null -ne $s -and $p.start -lt $e1.expires) ([uint64]$s.tick -lt $e1.expires -and $s.positive -eq 0) "tick=$($s.tick);citaEmpuje=$($p.start);vence=$($e1.expires);IA=$((Body-N2 $s S1).ai);plazas=$($s.positive)"
     Converge-N2 $Context $p.start {param($c) !(Body-N2 $c S1).adhered}
     }
     if($Part -eq 'inmunidad-gravedad'){
@@ -262,6 +264,7 @@ function Test-F3N2($Context) {
     # Precargar la composición de cliente con el retraso CLI de sesión ya existente. Se libera por RequestJoin.
     # Antes de C1 (Claude, 23-nov): con G abierta, S1 volvía desde Z3 durante la carga del cliente y derribaba al host
     # (generación 3 en p_F3), y la carga de S1 no se consumía.
+    $Context | Add-Member -NotePropertyName deferredClient -NotePropertyValue $true -Force  # Converge-N2 solo lo omite hasta su RequestJoin
     Start-N2 $Context Cliente -Deferred
     $null=Wait-N2 $Context Cliente {param($s) $s.joinReady} 90
     To-C1N2 $Context Host
@@ -276,6 +279,7 @@ function Test-F3N2($Context) {
     Prepare-N2 $Context sentinel S1 @(0,0,36)
     $adh=Charge-N2 $Context Host S1 1
     $c=Ready-N2 $Context Cliente
+    $Context.deferredClient=$false
     $first=@(Rows-N2 $Context Cliente | Where-Object {$_.ready}) | Select-Object -First 1
     $entered=@(Rows-N2 $Context Host tick | Where-Object {$_.ready -and $_.players -eq 2}) | Select-Object -First 1
     $within=$null -ne $entered -and $adh.end -lt $entered.tick -and (Body-N2 $first S1).tick -ge $adh.start -and (Body-N2 $first S1).tick -lt (Body-N2 $adh S1).expires

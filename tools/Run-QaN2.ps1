@@ -41,6 +41,10 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
                 catch {
                     $log=Join-Path (Join-Path $ctx.folder Cliente) 'Player.log'
                     if(!(Test-Path -LiteralPath $log) -or !(Select-String -LiteralPath $log -Pattern 'Game does not exist' -Quiet)){throw}
+                    # Solo se reintenta si TODAS las líneas de error del intento son el rechazo GameNotFound de Photon;
+                    # cualquier otra excepción se mantiene como FALLA (revisión 2 de Codex) (Claude, 23-nov).
+                    $other=@(Select-String -LiteralPath $log -Pattern '\b\w*Exception\b|^\[Error\]|^\[Assert\]' | Where-Object {$_.Line -notmatch 'Game does not exist'})
+                    if($other.Count){throw "FALLA: excepciones ajenas a GameNotFound en el primer intento del cliente ($($other.Count)): $($other[0].Line)"}
                     $p=$ctx.processes['Cliente'];if(!$p.HasExited){$p.Kill();$null=$p.WaitForExit(5000)};$p.Dispose();$null=$ctx.processes.Remove('Cliente')
                     Move-Item -LiteralPath (Join-Path $ctx.folder Cliente) -Destination (Join-Path $ctx.folder 'Cliente-GameNotFound')
                     Start-Sleep -Seconds 3

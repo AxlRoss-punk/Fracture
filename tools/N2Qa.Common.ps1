@@ -226,33 +226,36 @@ function Tail-N2($Context,[string]$Role,[string]$Event) {
         try {$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
     }
 }
+# Historia del host y snapshots del cliente se conservan por variante entre llamadas: un retorno tras tres
+# coincidencias ya no descarta filas leídas que otra comprobación necesite (revisión 2 de Codex) (Claude, 23-nov).
+$script:N2Conv=@{}
 function Converge-N2($Context,[uint64]$After=0,[scriptblock]$Predicate={param($s) $true},[int]$Seconds=12) {
     if(!$Context.processes.ContainsKey('Cliente')){return}
     if($Context.PSObject.Properties['peerLeft'] -and $Context.peerLeft){return}
-    # Cliente diferido de F3 aún fuera de la sesión: no hay par que comparar (Claude, 23-nov).
-    $joined=Read-N2 $Context Cliente;if(!$joined -or !$joined.ready){return}
+    # Solo el cliente diferido de F3, antes de su RequestJoin, queda fuera; cualquier otro cliente no listo agota el
+    # plazo y da SIN EVIDENCIA (revisión 2 de Codex) (Claude, 23-nov).
+    if($Context.PSObject.Properties['deferredClient'] -and $Context.deferredClient){return}
+    if(!$script:N2Conv.ContainsKey($Context.folder)){$script:N2Conv[$Context.folder]=@{history=@{};rows=(New-Object 'Collections.Generic.List[object]')}}
+    $store=$script:N2Conv[$Context.folder];$history=$store.history;$rows=$store.rows
     # Cada snapshot del cliente (fila tick de su JSONL, StateTick distinto) se compara con la historia del host en ese
-    # tick; las filas del cliente esperan hasta que el host haya escrito los ticks que necesitan (Claude, 23-nov).
-    $deadline=[DateTime]::UtcNow.AddSeconds($Seconds);$matched=0;$last=[uint64]0;$history=@{};$pending=New-Object 'Collections.Generic.List[object]'
-    $seen=0;$failed=0
+    # tick; se espera a que el host haya escrito los ticks que necesita (Claude, 23-nov).
+    $deadline=[DateTime]::UtcNow.AddSeconds($Seconds);$matched=0;$last=[uint64]0;$i=0;$seen=0;$failed=0
     do {
         foreach($h in @(Tail-N2 $Context Host tick)){if($h.ready){$history["$($h.tick)"]=$h}}
-        foreach($c in @(Tail-N2 $Context Cliente tick)){if($c.ready -and @($c.sentinels).Count -eq 2){$pending.Add($c)}}
-        $keep=New-Object 'Collections.Generic.List[object]'
-        foreach($c in $pending){
-            $tick=[uint64]$c.sentinels[0].tick
+        foreach($c in @(Tail-N2 $Context Cliente tick)){if($c.ready -and @($c.sentinels).Count -eq 2){$rows.Add($c)}}
+        for(;$i -lt $rows.Count;$i++){
+            $c=$rows[$i];$tick=[uint64]$c.sentinels[0].tick
             if($tick -le $After -or $tick -eq $last){continue}
             $at=[uint64][math]::Floor($c.renderTime/$c.dt)
-            if(!$history.ContainsKey("$tick") -or !$history.ContainsKey("$($at+1)")){$keep.Add($c);continue}
+            if(!$history.ContainsKey("$tick") -or !$history.ContainsKey("$($at+1)")){break}  # el host aún no escribió esos ticks
             if(!(&$Predicate $c)){continue}
             $last=$tick;$seen++
             if(Compare-PairN2 $history["$tick"] $c $history){$matched++}else{$matched=0;$failed++}
             if($matched -ge 3){Check-N2 $Context 'convergencia' $true $true "3 snapshots;StateTick=$tick;poses a RemoteRenderTime;<=.25m/10grados;comparados=$seen;distintos=$failed";return}
         }
-        $pending=$keep
         Start-Sleep -Milliseconds 70
     }while([DateTime]::UtcNow -lt $deadline)
-    throw "SIN EVIDENCIA: convergencia no demostrada en tres snapshots con ticks/poses alineados (comparados=$seen;distintos=$failed;pendientes=$($pending.Count))"
+    throw "SIN EVIDENCIA: convergencia no demostrada en tres snapshots con ticks/poses alineados (comparados=$seen;distintos=$failed;filas=$($rows.Count);pendientes=$($rows.Count-$i))"
 }
 # Primera muestra lista del rol en el tick dado o después: mide el estado autoritativo de ese tick aunque el lanzador
 # lo lea más tarde (la adhesión dura 256 ticks y una lectura tardía la encuentra vencida) (Claude, 23-nov).
