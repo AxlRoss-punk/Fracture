@@ -76,3 +76,5 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | BM revisión aplicación D8 (escena y diseño) | revisión mediana | después | high | 79 204 | APROBADO |
 | BN revisión ajustes P2 x 5,5 y placas μ 0,12 | revisión mediana | después | high | 113 067 | CAMBIOS (baja, doc §0.10) → aplicados |
 | BO revisión campaña N2→N3 (catálogo, Build Settings, `_levelId` N3) | revisión pequeña | después | high | sin dato (salida de consola descartada) | APROBADO; queda N2→N3→Final en 2P |
+| BP postura P5 x −4,9 (F2 2P en N3) | postura | después | medium | 35 323 | A favor, condicionado a Play 1P/2P y a §0.4 |
+| BQ revisión aplicación P5 (escena y §0.4) | revisión pequeña | después | medium | 13 333 | APROBADO |
