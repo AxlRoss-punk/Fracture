@@ -1,8 +1,8 @@
 # F5-05 — N3 «Acceso al Núcleo»: propuesta de diseño
 
-Estado: **Versión corregida (2026-11-24) con las decisiones del usuario sobre las cinco discrepancias de [F5-N3_POSTURAS.md](F5-N3_POSTURAS.md). Pendiente de la revisión de Codex antes de registrar D-046. No verificado en Unity.** El §0 tiene prioridad: donde contradice a los §1–§11 (la propuesta original del 2026-11-22), manda el §0.
+Estado: **Versión corregida (2026-11-24) con las decisiones del usuario sobre las cinco discrepancias de [F5-N3_POSTURAS.md](F5-N3_POSTURAS.md). D-046 está registrada y la aprobó Codex en las revisiones C–E; la geometría de la escena la aprobó en las revisiones F–G. No verificado en juego.** El §0 tiene prioridad: donde contradice a los §1–§11 (la propuesta original del 2026-11-22), manda el §0.
 
-## 0. Decisión del usuario y correcciones (D-046, pendiente de revisión de Codex)
+## 0. Decisión del usuario y correcciones (D-046)
 
 **Decisiones del usuario (2026-11-24, en el chat: «1. claude 2. codex, q tenga varios tipos de ataque 3. codex 4. claude 5. claude»).**
 

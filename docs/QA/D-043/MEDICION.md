@@ -58,3 +58,8 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | AU postura independiente N3 (encargo A) | diseño | después | high | 181 906 | Completa, 11 preguntas; independiente (sin acceso a la propuesta) |
 | AV revisión de la propuesta N3 (encargo B) | revisión mediana | después | high | 86 007 | 17 hallazgos (6 altos), columna Codex lista |
 | AW revisión de -Region en Run-CampaignQ456/Q2 | revisión pequeña | después | medium | 41 026 | APROBADO sin hallazgos |
+| AX revisión C de N3 corregida (D-046) | revisión mediana | después | high | 55 102 | CAMBIOS, 8 hallazgos |
+| AY revisión D (C1–C8) | revisión pequeña | después | medium | 41 881 | CAMBIOS, 3 hallazgos |
+| AZ revisión E (CODEX_RESUME de D) | revisión pequeña | después | medium | 48 608 | APROBADO |
+| BA revisión F, geometría N3 frente al §0 | revisión pequeña | después | medium | 29 620 | CAMBIOS, 2 hallazgos |
+| BB revisión G (CODEX_RESUME de F) | revisión pequeña | después | medium | 30 108 | APROBADO |
