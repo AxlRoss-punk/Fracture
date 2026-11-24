@@ -23,3 +23,6 @@ El usuario autorizó el 2026-11-22 seguir avanzando sin Codex hasta que recupere
 - Revisión 3 de `27a33e3` (`QA_Salida/F5-2ef/codex_rev3/informe.md`, 36.813 tokens, medium): **APROBADO**, sin hallazgos. Queda repetir las variantes en Players (corrida `u_All`).
 | `861985b` (23-nov) | `FusionSessionGateway.cs`, `Fracture.Networking.Fusion.asmdef`, `QaRegionArgumentTests.cs`, `tools/*QaN2*.ps1` | `-fracture-region` solo QA (copia de los ajustes de Photon con región fija; sin el argumento no cambia nada); E3/E4/E7 gravedad por tick | Medio: código de red, inactivo sin el argumento | **APROBADO CON CAMBIOS** (revisión 4, xhigh, 72.152 tokens); el cambio pedido está en `434af83` |
 | `434af83` (23-nov) | `tools/Run-QaN2.ps1` | `-Region` sensible a mayúsculas (cambio pedido por la revisión 4) | Bajo: solo QA | Trivial; se revisa en lote con los registros |
+| `5ddf1b7` (23-nov) | `tools/N2Qa.Cases.ps1` (F3) y registros de cierre | Carga de S1 justo tras `RequestJoin`; F5-2.e/f Completado | Bajo: QA y registros | **APROBADO** (revisión 5, medium, 61.218 tokens; recuerda que E8 sin soporte sigue FALLA, pendiente de la prueba manual) |
+
+**Estado de la cola (2026-11-23):** todo revisado por Codex. Para integrar `claude/F5-N1` en `main` falta la aprobación del usuario (y F5-2.g, si se quiere cerrar N2 antes).
