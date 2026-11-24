@@ -8591,6 +8591,13 @@ MonoBehaviour:
   _anchor: {fileID: 1184979580}
   _mechanism: {fileID: 1820752511}
   _captureRequiresAlteredGravity: 0
+  _captureRequiresWind: 1
+  _windCaptureData: {fileID: 11400000, guid: b33b1e04316b675469919e9daf4c5ef4, type: 2}
+  _latchAccessUntilMissionRestart: 1
+  _accessObjective:
+    _value: 1
+  _accessSource:
+    _value: 1
   _sentinelAdhesionEnabled: 1
   _offlineBodies:
   - {fileID: 0}
@@ -16831,6 +16838,7 @@ MonoBehaviour:
   - {fileID: 303800226}
   - {fileID: 1874883837}
   _exitVolume: {fileID: 1896866335}
+  _milestoneSources: []
 --- !u!1 &1964212872
 GameObject:
   m_ObjectHideFlags: 0

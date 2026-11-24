@@ -51,7 +51,7 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void VictoryOverridesDownedBlockedAndRetryAndUsesFrozenTime()
         {
-            var mission = new MissionSnapshot(default, default, 1, true, 125.9);
+            var mission = new MissionSnapshot(default(ObjectiveSnapshot), default(ObjectiveSnapshot), 1, true, 125.9);
             Assert.That(PlayerStatusPresentation.Format(Life(PlayerLifeState.Downed, blocked: true), mission,
                 new RetrySnapshot(true, false, 2, 1.5f, 4), 1000),
                 Is.EqualTo("Misión completada — 02:05 — Pulsa R para jugar de nuevo"));
