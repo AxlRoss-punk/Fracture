@@ -41,8 +41,10 @@ Las filas en las que coincidían las dos posturas se incluyen en D-046 tal como 
 La patrulla de S2 pasa a una línea por el este del escudo: P0 (4,5;44) → P1 (5,5;44) → P2 (5,5;51) → P3 (4,5;51), con inicio en (5;0;44). Las coordenadas son de los **centros**; el radio del agente es r = 0,45 m, así que el volumen de S2 empieza en z = 43,55 y x = 4,05. Los orígenes de Z3 dejan **≥ 2,5 m** frente a ese volumen, contando el volumen completo de cada pieza [C4]:
 - P1, de 25 kg, en (-4;0,75;40,5).
 - P2, de 25 kg, en (6;0,75;40); su cara norte queda en 40,75, a 2,8 m.
-- P3, de 60 kg, en (2;1;41).
-- P4, de 10 kg, en (-1;0,5;41).
+- P3, de 60 kg, en (1,5;1;40,5): su esquina (2,5;41,5) queda a 3,2 m del centro de S2 (4,5;44), es decir, a 2,75 m de su volumen [D2].
+- P4, de 10 kg, en (-2,5;0,5;42).
+
+Entre P4 y P3 queda un paso de 2,5 m (x -2..0,5) desde G.
 
 Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centinelas, también de los neutralizados, que conservan su colisión (D-025). Hay una reserva **P5 de 25 kg** en la pasarela (§0.4). Se prueba un bloqueo por cada Centinela neutralizado (E8/F6).
 
@@ -69,7 +71,7 @@ Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centi
 
 - **Impacto válido [7].** Cuenta un **contacto nuevo** de una pieza registrada de ≥ 25 kg con el collider de la banda (y = 2,3–4 m), si se cumple todo lo siguiente:
   - el **punto de contacto** está dentro de la banda; manda el contacto, no la altura del centro;
-  - la **velocidad relativa normal** de aproximación es de ≥ 3 m/s, medida en el paso **anterior** a la resolución del choque;
+  - la **velocidad relativa normal** de aproximación es de ≥ 3 m/s, previa a resolver el choque **en el mismo paso físico k** en que se produce el contacto (ver la frontera temporal más abajo);
   - es el primero de su **encuentro de contacto** (pieza, núcleo) mientras no haya separación: los contactos persistentes y los demás colliders de ese mismo encuentro no cuentan.
 
   **Frontera temporal [C1]:** la muestra se **produce en el paso físico k**, en el callback de contacto de ese paso. Su velocidad normal es la velocidad relativa que entrega el motor con ese contacto (`Collision.relativeVelocity` proyectada sobre la normal), previa a resolver ese mismo choque. No se reconstruye a partir del estado del paso anterior. La muestra se guarda con su contacto, época, generación, fase y paso, y se consume en la etapa NEXUS del paso k+1. Se descartan las anteriores a F2. Offline y Fusion usan la misma frontera. El aturdimiento de 3 s queda **solo como presentación y ritmo**; no deduplica. Pruebas mínimas: contacto mantenido más de 3 s, separación y nuevo impacto, roce tangencial, varios colliders y transición F1→F2.
@@ -88,8 +90,8 @@ Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centi
 | Familia | Realización mínima | Protección |
 |---|---|---|
 | Altera la gravedad | En **F1**, cada 15 s, NEXUS eleva 3 s el **contrapeso K** y lo deja caer en su franja. K es una caja de 1,2 m y 40 kg, con la pose de reposo en (-1,8;0,6;44,5). Su raíl va en x -2,6..2,6, z 44,2..44,8 [C5]. **Volumen barrido** completo: x -2,4..2,4, z 43,9..45,1, y 0..2,2 (ascenso de ≤ 1 m) | Franja marcada fuera de las bahías, la pasarela y las rutas de las piezas. K no es una pieza: no lo afecta ninguna habilidad, no sella, no impacta y no cuenta para ningún hito. No hay daño por contacto (D-016) |
-| Desplaza objetos | En **F2**, cada 15 s, empuja K a lo largo de su raíl entre x -1,8 y x 1,8 (≤ 2 m/s), lo que cambia la cobertura frente a S2 | Si hay un jugador o una pieza dentro del volumen barrido, **K no se mueve** y la acción se salta ese ciclo. Pasos alternativos: x -12..-2,4 y x 2,4..12, los dos de ≥ 2,5 m. Distancias de K a los orígenes: P1 a 2,4 m, P3 a 1,9 m y P4 a 2,4 m |
-| Levanta barreras | Las **persianas** de F1 (§0.3) y, en la transición F1→F2, una **pantalla interior** de 0,3×2,5×2,5 m en x 2,85..3,15, z 53,5..56, que sube desde el suelo en 1 s y corta el pasillo norte del núcleo [C6] | La pantalla no intercepta ninguna ruta necesaria: la solución principal de F2 se hace desde el sur y el oeste, también sin pasarela. Si su volumen está ocupado, espera **como mucho 2 s** y después se queda abajo («cancelada»). **Nunca retiene la fase ni el desenlace.** Estados replicados: abajo, aviso, subiendo, arriba, cancelada. El R completo la baja |
+| Desplaza objetos | En **F2**, cada 15 s, empuja K a lo largo de su raíl entre x -1,8 y x 1,8 (≤ 2 m/s), lo que cambia la cobertura frente a S2 | Si hay un jugador o una pieza dentro del volumen barrido, **K no se mueve** y la acción se salta ese ciclo. Pasos alternativos: x -12..-2,4 y x 2,4..12, los dos de ≥ 2,5 m. Distancias de K a los orígenes: P1 a 2,6 m, P3 a 2,4 m y P4 a 1,4 m |
+| Levanta barreras | Las **persianas** de F1 (§0.3) y, en la transición F1→F2, una **pantalla interior** de 0,3×2,5×2,5 m en x 2,85..3,15, z 53,5..56, que sube desde el suelo en 1 s y corta el pasillo norte del núcleo [C6] | La pantalla no intercepta ninguna ruta necesaria: la solución principal de F2 se hace desde el sur y el oeste, también sin pasarela. Si su volumen está ocupado, espera **como mucho 2 s** y después se queda abajo («cancelada»). **Durante la subida** se comprueba en cada paso el volumen que falta por barrer. Si entra un jugador o una pieza, la pantalla se detiene en el acto, sin empujar, vuelve abajo y queda «cancelada» [D3]. **Nunca retiene la fase ni el desenlace.** Estados replicados: abajo, aviso, subiendo, arriba, cancelada. El R completo la baja |
 | Activa defensas | Cuando la autoridad registra el **primer cruce de G**, empieza un aviso de 2 s y después NEXUS **activa a S2**, que hasta entonces está inactivo en su inicio (5;0;44). Solo lo hace una vez [C7] | Con una señal visible. Si S2 ya está neutralizado, la activación no hace nada (D-018). Un R completo durante el aviso lo cancela. Sin oleadas ni resurrección |
 
 Eliminar una familia entera requiere la aprobación del usuario. Se pueden recortar las repeticiones (§0.8). El R completo devuelve K a su raíl, baja la pantalla y vuelve a dejar inactivo a S2.
