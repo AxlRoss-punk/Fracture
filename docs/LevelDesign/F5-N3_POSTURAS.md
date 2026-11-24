@@ -1,4 +1,4 @@
-# F5-05 / N3 «Acceso al Núcleo» — posturas independientes (pendientes de decisión del usuario)
+# F5-05 / N3 «Acceso al Núcleo» — posturas independientes (decididas por el usuario el 2026-11-24)
 
 Fecha: 2026-11-22 (Claude) y 2026-11-23 (Codex). Propuesta completa de Claude: [F5-N3_DISENO.md](F5-N3_DISENO.md). Encargos para Codex: [F5-N3_ENCARGO_CODEX.md](F5-N3_ENCARGO_CODEX.md).
 Estado: **las dos posturas están escritas.** Codex redactó la suya (encargo A, `QA_Salida/Codex/n3/A_postura.txt`, 181 906 tokens, esfuerzo `high`) desde `claude/F5-N1` (`0304a88`), donde no existen los documentos de N3, así que no pudo leer la propuesta de Claude (D-015, modo 4). Después la comparó en el encargo B (`QA_Salida/Codex/n3/B_revision.txt`, 86 007 tokens). Su veredicto es que **no recomienda aprobar la propuesta tal como está**: la base es viable, pero hay que corregir la geometría, concretar la validación física y resolver A8. **Nada de esta tabla está aprobado**, y no se implementa nada antes de la decisión del usuario.
@@ -62,4 +62,4 @@ V-R1..V-R5 y sus valores (8 m/s² por corriente, ≤ 16 m/s² en total, 3 s, rec
 
 ## Decisión del usuario
 
-_Pendiente._ Después de la decisión: corregir la propuesta según los hallazgos del encargo B, hacer la entrada en `DECISIONES.md` y asignar F5-3.a–d.
+2026-11-24, en el chat: «1. claude 2. codex, q tenga varios tipos de ataque 3. codex 4. claude 5. claude». Es decir: (1) F1 con dos rejillas y persianas y F2 con dos impactos en la banda alta (Claude); (2) las cuatro familias hostiles del GDD §8.1 en lugar del pulso (Codex); (3) la colección de A8 con tres hitos (Codex); (4) victoria por la salida (Claude); (5) N3-MIN recorta primero las vías alternativas (Claude). Las filas en las que había coincidencia entran tal cual (punto 6). La propuesta queda corregida con los 17 hallazgos de B en el §0 de [F5-N3_DISENO.md](F5-N3_DISENO.md). D-046 se registra después de la revisión de Codex.

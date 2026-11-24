@@ -1,6 +1,130 @@
 # F5-05 — N3 «Acceso al Núcleo»: propuesta de diseño
 
-Estado: **Propuesta — pendiente de postura de Codex y de aprobación del usuario. No verificado en Unity.** Fecha: 2026-11-22.
+Estado: **Versión corregida (2026-11-24) con las decisiones del usuario sobre las cinco discrepancias de [F5-N3_POSTURAS.md](F5-N3_POSTURAS.md). Pendiente de la revisión de Codex antes de registrar D-046. No verificado en Unity.** El §0 tiene prioridad: donde contradice a los §1–§11 (la propuesta original del 2026-11-22), manda el §0.
+
+## 0. Decisión del usuario y correcciones (D-046, pendiente de revisión de Codex)
+
+**Decisiones del usuario (2026-11-24, en el chat: «1. claude 2. codex, q tenga varios tipos de ataque 3. codex 4. claude 5. claude»).**
+
+| Punto | Elegido | Qué queda |
+|---|---|---|
+| 1. Fases de NEXUS (N3-N1/N3-N2) | Claude | F1: dos rejillas con persiana. F2: dos impactos en la banda alta. Con las correcciones 0.3 y 0.4 |
+| 2. Acciones hostiles (N3-N3) | Codex | **Se retira el pulso de anulación.** Hay una realización mínima y anunciada de las cuatro familias del GDD §8.1 (§0.5) |
+| 3. Objetivos (N3-O1) | Codex | Colección de A8 con **tres hitos**: «Acceso habilitado», «Refrigeración sellada» y «NEXUS detenido» (§0.6) |
+| 4. Victoria (N3-V1) | Claude | Salida de evacuación, que abre el hito «NEXUS detenido»; gana el primer jugador **activo** que entra (§0.7) |
+| 5. N3-MIN | Claude | Se recortan primero las **vías alternativas**, y después las repeticiones y los mecanismos (§0.8) |
+
+Las filas en las que coincidían las dos posturas se incluyen en D-046 tal como se presentaron en el resumen de POSTURAS (punto 6): N3-R1 con el criterio de contribución de Codex, N3-R2, N3-CP1, N3-M1 con los orígenes corregidos, N3-E1, N3-E2 y N3-E3 con la corrección sobre el Guardián. Los 17 hallazgos del encargo B se aplican como sigue; el número entre corchetes es el del hallazgo.
+
+### 0.1 C3 y compuerta (N3-R1, N3-R2) [1, 2, 3]
+
+- **N3-R1.** El receptor H solo captura una pieza si en ese paso se cumplen todas estas condiciones:
+  - tiene la carga opuesta;
+  - tiene una corriente de viento vigente en **la misma pieza**, con la misma identidad y generación;
+  - la proyección de la resultante del viento sobre la dirección pieza→H es de **≥ 4 m/s²**;
+  - se acerca a H a **≥ 1 m/s**;
+  - cumple la distancia (≤ 0,65 m), la velocidad (≤ 6 m/s) y la pose libre.
+
+  Las corrientes canceladas o contrarias no valen. Los dos umbrales son valores iniciales que se miden en el banco. El criterio se consulta **antes** de que la captura cancele la corriente.
+- **H y bandeja [2].** La bandeja queda **enrasada con el suelo** (y=0, zona pintada de 3×3 m) y H baja a (0;1,05;35), que es la pose de captura de la pieza de 60 kg, con 5 cm de holgura sobre el suelo. Las de 25 y 10 kg quedan suspendidas por encima. Desde el carril se llega sin escalón.
+- **Vía B [3].** La repisa se sustituye por un **apoyo lateral alineado** con H: (4;0;30), cara superior a y=0,8 y reborde de 0,25 m, a ≈ 6,4 m de H. Superar el reborde cuesta ≈ 1,2 s de los 5 s de gravedad. Hay que medir la secuencia completa con un operador en las dos composiciones. Es la primera vía que se recorta (§0.8).
+- **N3-R2.** La apertura de G es el hito «Acceso habilitado» (§0.6), con un único escritor y con origen en la captura válida de N3-R1. El estado visual `IsOpen` no acredita el hito. G sigue abierta hasta el R completo.
+
+### 0.2 Recuperación y orígenes (N3-M1) [10]
+
+Se mueven los orígenes de Z3 para dejar **≥ 2,5 m** libres frente a la patrulla de S2 (x 2..6, z 44..47), contando el volumen completo de cada pieza:
+- P1, de 25 kg, en (-4;0,75;40,5).
+- P2, de 25 kg, en (5;0,75;40,5).
+- P3, de 60 kg, en (-2;1;44,5).
+- P4, de 10 kg, en (-1;0,5;41).
+
+Los orígenes y las rutas necesarias quedan fuera de los volúmenes de los Centinelas, también de los neutralizados, que conservan su colisión (D-025). Hay una reserva **P5 de 25 kg** en la pasarela (§0.4). Se prueba un bloqueo por cada Centinela neutralizado (E8/F6).
+
+### 0.3 Fase 1: rejillas con persiana (N3-N1) [4, 6]
+
+- **Sellado [6].** Una rejilla se sella cuando una pieza registrada de **≥ 25 kg** cumple a la vez, durante **1 s continuo** y con la misma identidad y generación:
+  - está **apoyada** sobre la placa: hay contacto con el collider de la placa y la base de la pieza queda a ≤ 0,1 m de su cara;
+  - tiene el centro dentro del volumen vertical de la placa, de 2×2 m y 2,5 m de alto;
+  - su velocidad horizontal es de ≤ 0,5 m/s.
+
+  El temporizador se **reinicia** si se pierde cualquier condición o si cambia la pieza: sustituirla no conserva el tiempo acumulado. Con 10 kg aparece el aviso «Demasiado ligera para sellar».
+- **Persianas.** Se mantienen como en el §4.1: 5 s abiertas y 3 s cerradas, aviso de 1,5 s, desfasadas medio ciclo y con cierre pendiente, de modo que nunca se cierran sobre una pieza o un jugador. Son la realización de la familia «levanta barreras» en F1 (§0.5).
+- **Por encima del muro [4].** Esta solución vale **solo para piezas de 25 kg**: P1 y P2. La pieza de 60 kg sube ≈ 1,05 m en 5 s, y no supera el muro de 1,2 m. Para 25 kg, el máximo teórico de 2,5 m tiene que dejar tiempo para cruzar, así que hay que medirlo. Ya no se presenta como una alternativa válida para cualquier pieza.
+
+### 0.4 Fase 2: dos impactos en la banda alta (N3-N2) [5, 7, 8]
+
+- **Impacto válido [7].** Cuenta un **contacto nuevo** de una pieza registrada de ≥ 25 kg con el collider de la banda (y = 2,3–4 m), si se cumple todo lo siguiente:
+  - el **punto de contacto** está dentro de la banda; manda el contacto, no la altura del centro;
+  - la **velocidad relativa normal** de aproximación es de ≥ 3 m/s, medida en el paso **anterior** a la resolución del choque;
+  - es el primero de su **encuentro de contacto** (pieza, núcleo) mientras no haya separación: los contactos persistentes y los demás colliders de ese mismo encuentro no cuentan.
+
+  Cada muestra lleva época, generación, paso y fase, y se descartan las anteriores a F2. El aturdimiento de 3 s queda **solo como presentación y ritmo**; no deduplica. Pruebas mínimas: contacto mantenido más de 3 s, separación y nuevo impacto, roce tangencial, varios colliders y transición F1→F2.
+- **Pasarela [5].** Pasa a medir 3 m de ancho (x -7..-4, z 49..52), con la cara superior a y=2,0. Tiene una rampa fija de 1,5 m de ancho al sur, con pendiente de ≤ 20°. La **reserva P5 de 25 kg** empieza en (-5,5;2,75;50,5), así que no hay que subir piezas. El lado del núcleo tiene una abertura de 2 m sin barandilla, y la barandilla del jugador queda retranqueada 0,5 m. Si P5 cae, vuelve a su origen en la pasarela. La pieza de 60 kg no se usa desde la pasarela.
+- **Orden del paso [8].** Comandos → gravedad y recuperación → cancelaciones y vencimientos → viento → magnetismo y captura (N3-R1 antes de cancelar) → **acciones hostiles de NEXUS** (§0.5; se aplican antes de integrar la física de ese paso) → muestreo de rejillas e impactos del paso **anterior** → fases e hitos → publicar. Es igual en Offline y en Fusion, con reglas compartidas. El R completo tiene prioridad sobre un sub-hito en el mismo tick.
+
+### 0.5 Acciones hostiles: cuatro familias (N3-N3, sustituye al pulso) [13]
+
+Todas se anuncian con **2 s** de aviso (icono, rótulo y franja marcada; no dependen solo del color ni del audio). Nunca afectan a los jugadores, las cargas, las corrientes ni los hitos, y nunca cierran el acceso ganado. Las decide un secuenciador puro compartido (aviso → ejecución → reposo), y las aplica la autoridad (Offline o el host) a través del conductor existente, sin otro `FixedUpdate`.
+
+| Familia | Realización mínima | Protección |
+|---|---|---|
+| Altera la gravedad | En **F1**, cada 15 s, NEXUS eleva 3 s el **contrapeso K** (40 kg, raíl corto en x -2..2, z 46, entre las bahías) y lo deja caer en su franja | Franja marcada fuera de las bahías, la pasarela y las rutas de las piezas. K no es una pieza: no lo afecta ninguna habilidad, no sella, no impacta y no cuenta para ningún hito. No hay daño por contacto (D-016) |
+| Desplaza objetos | En **F2**, cada 15 s, empuja K a lo largo de su raíl (≤ 2 m/s), lo que cambia la cobertura frente a S2 | Siempre queda libre un paso alternativo de ≥ 2,5 m. K nunca entra en el foso ni en la pasarela |
+| Levanta barreras | Las **persianas** de F1 (§0.3) y, en la transición F1→F2, una **pantalla interior** que sube entre el escudo y el foso NE y cambia el itinerario | La pantalla comprueba que su volumen y su destino estén libres; si están ocupados, espera |
+| Activa defensas | Al cruzar G, NEXUS **activa a S2**, que hasta entonces está inactivo en su inicio. Solo lo hace una vez | Con una señal visible. Sin oleadas ni resurrección: un S2 neutralizado sigue neutralizado (D-018) |
+
+Eliminar una familia entera requiere la aprobación del usuario. Se pueden recortar las repeticiones (§0.8). El R completo devuelve K a su raíl, baja la pantalla y vuelve a dejar inactivo a S2.
+
+### 0.6 Objetivos: colección de A8 con tres hitos (N3-O1) [9]
+
+Se implementa la **colección de 1–8 hitos aprobada en A8** (P-020), y N1 y N2 conservan su configuración actual de dos ranuras. Los tres hitos de N3 son:
+1. **Acceso habilitado**: viene de la captura válida de N3-R1.
+2. **Refrigeración sellada**: se completa con las dos rejillas selladas y depende del anterior.
+3. **NEXUS detenido**: se completa con los dos impactos válidos y depende del anterior.
+
+Son permanentes durante la misión y solo el R completo los borra. Los contadores (0/2 rejillas, 0/2 impactos) son estado de NEXUS. No hay estabilizadores con E ni hay que neutralizar Centinelas.
+
+### 0.7 Victoria por la salida (N3-V1) [16]
+
+El hito «NEXUS detenido» abre la salida, y gana el **primer jugador activo** que entra en ella (D-017). Si F2 se completa con los dos jugadores derribados, el hito se conserva y la salida espera a que uno de ellos esté activo; no hay victoria inmediata. Se aplican A1/A2/A9 sin cambios. Casos que hay que probar:
+- impacto final con los dos jugadores derribados;
+- un jugador ya dentro del volumen de la salida cuando se abre: cuenta en el primer tick en que es válido;
+- R completo en el tick exacto en que vence el aviso de victoria: gana el R, como en el orden de D-028.
+
+### 0.8 N3-MIN y orden de recorte (postura de Claude) [17]
+
+Orden de recorte si falla el control del 27-nov (o si el calendario no da) (D-039, p. 9):
+1. Decoración, Blender y música.
+2. Ensayo de Z1 y reserva VC.
+3. Guardián, Anulador y Recolector, con la aprobación del usuario (N3-E3).
+4. **Vías alternativas:** vía B, la solución por encima del muro y la pasarela con P5. Cada fase se queda con una solución principal demostrada y la cooperación como ayuda.
+5. Repeticiones: segunda rejilla, segundo impacto y repetición de las acciones hostiles. Cada familia queda en **una sola ejecución**, y la pantalla de transición se recorta antes que las persianas.
+6. Mecanismos: las persianas, en último lugar.
+
+**N3-MIN** se queda en el paso 4 o el 5: C3 solo por la vía A, F1 con una rejilla con persiana y F2 con un impacto, las cuatro familias una vez, S1 y S2, la colección con tres hitos, G enclavada, CP2, la salida y todas las pruebas. **Nunca se recortan** las dos fases, el desenlace, C3 con viento, la recuperación, las pruebas ni 1P/2P.
+
+Coste estimado de Codex (B, punto 17): versión completa corregida con colección, 6,5–9 jornadas de Codex y 5,5–7,5 de Claude; mínimo, 4–5,5 y 4,5–6. **Riesgo alto** frente a la congelación del 3-dic. Mitigaciones:
+- Claude adelanta desde ya la geometría base (bandeja enrasada, apoyo lateral, bahías, pasarela y raíl de K), que no depende del código nuevo.
+- Codex empieza por la colección (P-020) y N3-R1/R2.
+- Si el primer recorrido completo no está el 1-dic, se aplica N3-MIN.
+
+### 0.9 Ajustes menores [11, 12, 13, 14, 15, 16]
+
+- **[11]** El estado de NEXUS y las muestras de contacto se asocian a la **época autoritativa de reinicio** que ya existe. El R completo vacía las muestras pendientes, y los temporizadores se inicializan al entrar en cada fase. Los proxies reconstruyen la presentación vigente sin reproducir acciones, contactos ni sonidos históricos.
+- **[12]** En Z1 se enseña que el viento tiene **dirección fija, duración y combinación**. No se promete que la pieza pesada avance menos: V-R4 aplica 8 m/s² por corriente sea cual sea la masa. La lentitud por masa se enseña con la gravedad.
+- **[13]** N3-E3 queda así:
+  - Si falla el control del 27-nov, se propone recortar a los tres enemigos nuevos (con la aprobación del usuario).
+  - Si el control pasa, D-039 mantiene a los tres. Se presupuestan los tres o se plantea otra decisión de alcance. El Guardián no se retira de forma automática.
+- **[14]** F4 se divide en instantáneas alcanzables:
+  - F1 a medias con una persiana en cierre pendiente.
+  - La transición F1→F2, incluida la pantalla.
+  - F2 con el núcleo aturdido y K en desplazamiento.
+
+  F5 comprueba que la corriente del cliente vence en el tick final **original**, y no 3 s después de la desconexión. El caso E7 del pulso se sustituye por **E7 acciones hostiles**: cada familia con aviso, ejecución y reposo; K sin efecto en los hitos; pantalla con el destino ocupado; S2 activado una sola vez.
+- **[15]** E11 pasa a ser la **regresión completa de D-045 en N3**: cupo compartido junto a la pieza capturada, sin prolongación, inmunidad de 2 s, liberación por retirada, empuje o gravedad, neutralización que libera la plaza, exclusión del receptor y estado vigente al entrar tarde. Se hace en las dos composiciones.
+- **[16]** E1 y E2 se ejecutan con **cada rol** como operador (Offline, Host y Cliente), con los checkpoints ocupados y la persistencia individual. También se añade una aceptación humana en 1P, además de F9 en dos laptops.
+
+Fecha de la propuesta original: 2026-11-22.
 Redacta: **Claude**, sin Codex. Codex no tiene cuota hasta el 25-nov a las 20:48 y el usuario pidió avanzar sin él. Codex dará su postura por separado (D-015, modo 4) antes de cualquier implementación.
 Base: rama `claude/zealous-curran-0eeaa9`, rebasada sobre `claude/F5-N1` `3104d71`, donde están D-045, CHECKLIST_F5 y los diseños más recientes. Es solo un documento: no toca C#, escenas ni el Editor.
 Fuentes: CLAUDE.md, AGENTS.md, GDD v1.0 (§§2.1, 4.4–4.6, 6, 7, 8.1 y 9; texto extraído localmente), GDD_v1.1_CAMBIOS, MVP.md, DECISIONES (D-035, D-036, D-039, D-041, D-044 con A1–A9 y V-R1..V-R5, D-045), CHECKLIST_F5 (F5-05, F5-08 y F5-3.a–g), CAMPANA_F5, F5-N1_DISENO, F5-N2_DISENO, F5-02_VIENTO_PROPUESTA, P-023_P-020_POSTURAS, F5-2d_POSTURAS y TEMATICA_NIVELES_POSTURAS (esta última sin aprobar). Para el estado del código se consultaron solo nombres y campos: `MissionDirector`, `MissionSnapshot`, `MagnetismSceneConfig`, `MagnetismMechanism`, `WindData`, `Checkpoint` y `SentinelImpactRules`.
