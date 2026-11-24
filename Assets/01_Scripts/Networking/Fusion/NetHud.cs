@@ -171,12 +171,7 @@ namespace Fracture.Networking.FusionAdapter
             }
 
             // Misión replicada; R-02: tiempo de misión del host (no el reloj global)
-            NetMissionWorld world = NetMissionWorld.Instance;
-            if (mission != null && world != null && world.TryGetObjectiveIds(out ObjectiveId idFirst, out ObjectiveId idSecond))
-                PresentMission(new MissionSnapshot(
-                    new ObjectiveSnapshot(idFirst, mission.FirstActivated, mission.FirstProgress),
-                    new ObjectiveSnapshot(idSecond, mission.SecondActivated, mission.SecondProgress),
-                    mission.Revision, mission.Completed, mission.MissionTime));
+            if (mission != null && mission.TryGetSnapshot(out var missionSnapshot)) PresentMission(missionSnapshot);
 
             UpdateTeammate(life);
             ReportHud(abilities, life, mission);
@@ -190,7 +185,7 @@ namespace Fracture.Networking.FusionAdapter
                 _briefingOffered = true;
                 // F3-08c: ventana inicial de la misión, nunca diez segundos nuevos por entrar tarde.
                 // Si ya hay progreso permanente se omite; reaparecer/reiniciar no vuelve a ofrecerla.
-                if (!snapshot.First.IsActivated && !snapshot.Second.IsActivated)
+                if (snapshot.ActivatedCount == 0)
                     _briefing.Bind(() => Now, snapshot, snapshot.MissionTime);
             }
             if (Available(_briefing)) _briefing.SetMission(snapshot);

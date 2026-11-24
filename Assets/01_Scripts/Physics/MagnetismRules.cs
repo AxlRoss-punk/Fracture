@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Fracture.Contracts;
 using UnityEngine;
+using EntityId = Fracture.Contracts.EntityId;
 
 namespace Fracture.Physics
 {
@@ -30,14 +31,19 @@ namespace Fracture.Physics
         public readonly Vector3 Position, Velocity;
         public readonly float Mass;
         public readonly bool HasAlteredGravity;
+        public readonly EntityId Entity;
+        public readonly ulong Generation;
+        public readonly WindCaptureSample Wind;
         public MagneticBodySample(int id, Vector3 position, Vector3 velocity, float mass,
-            GravityEffectState gravity = default, double simulationTime = 0d)
+            GravityEffectState gravity = default, double simulationTime = 0d,
+            EntityId entity = default, ulong generation = 0, WindCaptureSample wind = default)
         {
             if (id <= 0 || !Finite(position) || !Finite(velocity) || mass <= 0f || float.IsInfinity(mass)
                 || float.IsNaN(mass)) throw new ArgumentException("Muestra magnética inválida.");
             Id = id; Position = position; Velocity = velocity; Mass = mass;
             // IsActive puede preceder a la limpieza física del efecto: el límite temporal es estricto.
             HasAlteredGravity = gravity.IsActive && gravity.ExpiresAt > simulationTime;
+            Entity = entity; Generation = generation; Wind = wind;
         }
         private static bool Finite(Vector3 v) => !float.IsNaN(v.sqrMagnitude) && !float.IsInfinity(v.sqrMagnitude);
     }
@@ -58,6 +64,11 @@ namespace Fracture.Physics
     {
         private readonly MagnetismSettings _settings;
         private readonly bool _captureRequiresAlteredGravity;
+        private readonly WindCaptureSettings? _windCapture;
+        private readonly bool _latchAccess;
+        private bool _accessEnabled;
+        public bool CaptureRejectedForWind { get; private set; }
+        public event Action<ulong> AccessValidated;
         private readonly SortedDictionary<int, MagneticPolarity> _charges = new SortedDictionary<int, MagneticPolarity>();
         private readonly Dictionary<int, ulong> _sequences = new Dictionary<int, ulong>();
         private readonly Dictionary<int, SentinelAdhesionRules> _sentinels = new Dictionary<int, SentinelAdhesionRules>();
@@ -75,15 +86,21 @@ namespace Fracture.Physics
                 int positive = 0, negative = 0;
                 foreach (var entry in _charges)
                 { if (entry.Value == MagneticPolarity.Positive) ++positive; else ++negative; }
-                return new MagnetismState(positive, negative, _settings.ChargesPerSign, _latched);
+                return new MagnetismState(positive, negative, _settings.ChargesPerSign, _latched,
+                    accessEnabled: _accessEnabled, captureNeedsWind: CaptureRejectedForWind);
             }
         }
-        public MagnetismRules(MagnetismSettings settings, bool captureRequiresAlteredGravity = false)
+        public MagnetismRules(MagnetismSettings settings, bool captureRequiresAlteredGravity = false,
+            WindCaptureSettings? windCapture = null, bool latchAccess = false)
         {
             // También rechaza default(MagnetismSettings).
             _settings = new MagnetismSettings(settings.Range, settings.Radius, settings.PairForce,
                 settings.MaxForce, settings.MaxSpeed, settings.ChargesPerSign, settings.CaptureRadius, settings.CaptureSpeed);
             _captureRequiresAlteredGravity = captureRequiresAlteredGravity;
+            if (windCapture.HasValue && !windCapture.Value.IsValid) throw new ArgumentException("Datos de captura inválidos.");
+            if ((windCapture.HasValue && captureRequiresAlteredGravity) || (latchAccess && !windCapture.HasValue))
+                throw new ArgumentException("N3 requiere viento y N2-R1 apagada; el enclavamiento requiere N3-R1.");
+            _windCapture = windCapture; _latchAccess = latchAccess;
         }
         public MagneticPolarity Polarity(int id) => _charges.TryGetValue(id, out var sign) ? sign : MagneticPolarity.None;
 
@@ -121,8 +138,11 @@ namespace Fracture.Physics
         public void Reset()
         {
             _charges.Clear(); _latched = 0;
+            CaptureRejectedForWind = false;
             foreach (var state in _sentinels.Values) state.Reset();
         }
+        /// <summary>Solo R completo/sesión nueva borra N3-R2. Backspace utiliza Reset.</summary>
+        public void ResetMission() { Reset(); _accessEnabled = false; }
 
         /// <summary>El host llama una vez al cerrar el tick. Menor PlayerId gana la última plaza.
         /// Reinicio tiene prioridad sobre disparos del mismo tick; ningún disparo viejo recarga el mundo.</summary>
@@ -199,7 +219,7 @@ namespace Fracture.Physics
             var present = new HashSet<int>();
             foreach (var b in sorted) if (b.Id <= 0 || b.Mass <= 0 || !present.Add(b.Id))
                 throw new ArgumentException("Cuerpos inválidos/repetidos.");
-            _hasTick = true; _tick = tick; PairsEvaluated = 0;
+            _hasTick = true; _tick = tick; PairsEvaluated = 0; CaptureRejectedForWind = false;
             var missing = new List<int>();
             foreach (var c in _charges) if (!present.Contains(c.Key) && !_sentinels.ContainsKey(c.Key)) missing.Add(c.Key);
             foreach (int id in missing) Forget(id);
@@ -214,7 +234,15 @@ namespace Fracture.Physics
                 if (_latched == 0 && (captureCandidates == null || captureCandidates.Contains(a.Id)) && Opposite(signA, anchorSign)
                     && (!_captureRequiresAlteredGravity || a.HasAlteredGravity)
                     && Vector3.Distance(a.Position, anchor) <= _settings.CaptureRadius
-                    && a.Velocity.magnitude <= _settings.CaptureSpeed) _latched = a.Id;
+                    && a.Velocity.magnitude <= _settings.CaptureSpeed)
+                {
+                    if (_windCapture.HasValue && !_windCapture.Value.Accepts(a, anchor, tick)) CaptureRejectedForWind = true;
+                    else
+                    {
+                        _latched = a.Id; CaptureRejectedForWind = false;
+                        if (_latchAccess && !_accessEnabled) { _accessEnabled = true; AccessValidated?.Invoke(tick); }
+                    }
+                }
                 forces[i] += Pair(a.Position, signA, anchor, anchorSign);
                 for (int j = i + 1; j < sorted.Count; ++j)
                 {

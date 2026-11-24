@@ -67,6 +67,8 @@ namespace Fracture.Offline
             _simulation.Step(tick, delta);
         }
         private void OnResult(WindResolution result) { if (_hud) _hud.ShowResult(result.Reason); }
+        public WindCaptureSample CaptureSample(WindBody body, ulong tick)
+            => IsReady ? _simulation.CaptureSample(body, tick) : default;
         private void OnState() { if (_hud && _simulation != null) _hud.SetState(_simulation.Rules.PlayerState(_player)); }
         private void OnSelection(AbilityKind kind) { if (_hud) _hud.SetSelection(kind); }
         public void Shutdown()

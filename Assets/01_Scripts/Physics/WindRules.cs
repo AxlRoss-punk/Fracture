@@ -60,6 +60,29 @@ namespace Fracture.Physics
             _generations[player] = generation;
         }
         public void CancelBody(int id) => _currents.RemoveAll(c => c.Target == id);
+        /// <summary>Resultante vigente de este mismo paso, identidad y generación; también tras una cancelación.</summary>
+        public bool TryGetAcceleration(int target, ulong targetEpoch, ulong tick, out Vector3 acceleration)
+        {
+            acceleration = Vector3.zero;
+            if (!_hasTick || tick != _tick || target <= 0 || targetEpoch == 0) return false;
+            bool active = Resultant(target, targetEpoch, tick, out double x, out double z);
+            acceleration = new Vector3((float)x, 0, (float)z);
+            return active;
+        }
+        private bool Resultant(int target, ulong targetEpoch, ulong tick, out double x, out double z)
+        {
+            x = z = 0;
+            bool active = false;
+            foreach (var current in _currents)
+                if (current.Epoch == Epoch && current.Target == target && current.TargetEpoch == targetEpoch
+                    && tick >= current.StartTick && tick < current.EndTick)
+                {
+                    x += current.Direction.x * (double)_settings.Acceleration;
+                    z += current.Direction.z * (double)_settings.Acceleration; active = true;
+                }
+            ClampHorizontal(ref x, ref z, _settings.MaxAcceleration);
+            return active;
+        }
         public void Reset(ulong epoch)
         {
             if (epoch <= Epoch) throw new ArgumentException("El reinicio requiere una época nueva.");
@@ -101,13 +124,8 @@ namespace Fracture.Physics
             foreach (var pair in samples)
             {
                 var b = pair.Value;
-                double accelerationX = 0, accelerationZ = 0;
-                bool active = false;
-                foreach (var c in _currents)
-                    if (c.Target == b.Id && c.TargetEpoch == b.Epoch && tick >= c.StartTick && tick < c.EndTick)
-                    { accelerationX += c.Direction.x * (double)_settings.Acceleration; accelerationZ += c.Direction.z * (double)_settings.Acceleration; active = true; }
-                if (!active) continue;
-                ClampHorizontal(ref accelerationX, ref accelerationZ, _settings.MaxAcceleration);
+                // La captura y la integración consultan la misma resultante, conservando la suma en double.
+                if (!Resultant(b.Id, b.Epoch, tick, out double accelerationX, out double accelerationZ)) continue;
                 var acceleration = new Vector3((float)accelerationX, 0, (float)accelerationZ);
                 // Δv = a·Δt; la masa solo decide elegibilidad. Conservar ascenso/caída y velocidad al vencer.
                 double velocityX = b.Velocity.x + accelerationX * delta;

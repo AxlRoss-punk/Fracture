@@ -135,6 +135,14 @@ namespace Fracture.Physics
         {
             Rules.Reset(epoch); _pending.Clear(); StateChanged?.Invoke();
         }
+        public WindCaptureSample CaptureSample(WindBody body, ulong tick)
+        {
+            if (!IsAvailable || !body || !body.IsAvailable) return default;
+            foreach (var pair in _bodies)
+                if (pair.Value.Body == body && Rules.TryGetAcceleration(pair.Key, pair.Value.Epoch, tick, out var acceleration))
+                    return new WindCaptureSample(body.Manipulable.Id, body.Epoch, tick, acceleration);
+            return default;
+        }
         public void Dispose()
         {
             if (_disposed) return;

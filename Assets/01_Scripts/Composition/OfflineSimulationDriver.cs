@@ -159,8 +159,9 @@ namespace Fracture.Offline
             if (Life != null && !completed && Available(_mission))
             {
                 ResolveDowning(step);
-                _mission.EndStep(step);
-                _mission.EvaluatePlayer(new PlayerId(_playerId), Life.State, PlayerCenter, step);
+                _mission.EndStep(step, commitMilestones: !_mission.UsesCollection);
+                if (!_mission.UsesCollection)
+                    _mission.EvaluatePlayer(new PlayerId(_playerId), Life.State, PlayerCenter, step);
                 if (!_mission.Snapshot.IsCompleted) TryRespawn(step);
             }
             bool restartRequested = false;
@@ -175,6 +176,13 @@ namespace Fracture.Offline
                     Life.RequestCheckpoint(step);
                     TryRespawn(step);
                 }
+            }
+            if (Available(_mission) && _mission.UsesCollection)
+            {
+                // A8: R completo gana antes de publicar un hito nuevo de este mismo paso.
+                _mission.CommitMilestones(step, restartRequested);
+                if (!restartRequested && Life != null)
+                    _mission.EvaluatePlayer(new PlayerId(_playerId), Life.State, PlayerCenter, step);
             }
             if (Campaign && Campaign.IsCampaign)
                 Campaign.EndStep(step, _mission.Snapshot.IsCompleted, restartRequested);

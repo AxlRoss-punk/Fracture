@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 
 namespace Fracture.Missions
 {
-    /// <summary>Dos objetivos persistentes por sesión. No conoce escena, reloj global ni assets.</summary>
+    /// <summary>A/B original o colección A8. No conoce escena, reloj global ni assets.</summary>
     public sealed class MissionObjectives
     {
         private readonly ObjectiveId _firstId, _secondId;
@@ -11,13 +12,81 @@ namespace Fracture.Missions
         private ulong _revision;
         private ulong _lastTick;
         private bool _completed;
+        private readonly MissionMilestone[] _milestones;
+        private readonly bool[] _activated;
+        private readonly List<ValidatedMilestone> _pendingMilestones = new List<ValidatedMilestone>();
+        public ulong Epoch { get; private set; } = 1;
         public void Complete() => _completed = true;
         public event Action<ObjectiveStateChanged> ObjectiveStateChanged;
         public event Action<MissionSnapshot> SnapshotChanged;
-        public MissionSnapshot Snapshot => new MissionSnapshot(State(_firstId, _first),
-            State(_secondId, _second), _revision);
+        public MissionSnapshot Snapshot
+        {
+            get
+            {
+                if (_milestones == null) return new MissionSnapshot(State(_firstId, _first), State(_secondId, _second), _revision, epoch: Epoch);
+                var states = new ObjectiveSnapshot[_milestones.Length];
+                for (int i = 0; i < states.Length; ++i) states[i] = new ObjectiveSnapshot(_milestones[i], _activated[i]);
+                return new MissionSnapshot(states, _revision, Epoch);
+            }
+        }
 
-        public MissionObjectives(ObjectiveId first, ObjectiveId second, float holdDuration)
+        public MissionObjectives(MissionMilestone[] milestones, ulong epoch = 1)
+        {
+            if (!MissionMilestone.IsValid(milestones) || epoch == 0) throw new ArgumentException("Colección A8 inválida.");
+            _milestones = (MissionMilestone[])milestones.Clone();
+            _activated = new bool[milestones.Length]; Epoch = epoch;
+        }
+
+        /// <summary>No encola eventos prematuros: la fuente debe validar después de la dependencia, en esta época.</summary>
+        public bool TryValidate(in ValidatedMilestone signal)
+        {
+            if (_milestones == null || _completed || signal.Epoch != Epoch || signal.Tick < _lastTick) return false;
+            int index = IndexOf(signal.Id);
+            if (index < 0 || _activated[index] || _milestones[index].Source != signal.Source) return false;
+            ObjectiveId dependency = _milestones[index].Dependency;
+            if (dependency.IsValid && !_activated[IndexOf(dependency)]) return false;
+            var previous = new ObjectiveSnapshot(_milestones[index], false);
+            _activated[index] = true; _lastTick = signal.Tick;
+            PublishIfChanged(previous, new ObjectiveSnapshot(_milestones[index], true), signal.Tick);
+            return true;
+        }
+
+        /// <summary>Las fuentes se muestrean antes; la publicación espera al arbitraje de R del conductor.</summary>
+        public bool QueueValidated(in ValidatedMilestone signal)
+        {
+            if (_milestones == null || _completed || signal.Epoch != Epoch || signal.Tick < _lastTick) return false;
+            int index = IndexOf(signal.Id);
+            if (index < 0 || _activated[index] || _milestones[index].Source != signal.Source) return false;
+            foreach (var pending in _pendingMilestones) if (pending.Id == signal.Id) return false;
+            _pendingMilestones.Add(signal); // Como máximo una entrada por ID: límite A8 de ocho.
+            return true;
+        }
+
+        public void FlushValidated(in SimulationStep step, bool restarting = false)
+        {
+            if (_pendingMilestones.Count == 0) return;
+            var pending = _pendingMilestones.ToArray();
+            _pendingMilestones.Clear();
+            if (restarting) return;
+            foreach (var signal in pending) if (signal.Tick == step.Tick) TryValidate(signal);
+        }
+
+        public void ResetCollection(ulong epoch)
+        {
+            if (_milestones == null || epoch <= Epoch) throw new ArgumentException("El reinicio requiere una época nueva de colección.");
+            Epoch = epoch; Array.Clear(_activated, 0, _activated.Length);
+            _pendingMilestones.Clear();
+            _revision = _lastTick = 0; _completed = false;
+            SnapshotChanged?.Invoke(Snapshot);
+        }
+
+        private int IndexOf(ObjectiveId id)
+        {
+            for (int i = 0; i < _milestones.Length; ++i) if (_milestones[i].Id == id) return i;
+            return -1;
+        }
+
+        public MissionObjectives(ObjectiveId first, ObjectiveId second, float holdDuration, ulong epoch = 1)
         {
             if (!first.IsValid || !second.IsValid || first == second)
                 throw new ArgumentException("La misión requiere dos ObjectiveId válidos y distintos.");
@@ -25,10 +94,17 @@ namespace Fracture.Missions
             _secondId = second;
             _first = new HoldActivation(holdDuration);
             _second = new HoldActivation(holdDuration);
+            if (epoch == 0) throw new ArgumentException("Época inválida.");
+            Epoch = epoch;
         }
 
         public ObjectiveSnapshot GetState(ObjectiveId id, PlayerId player)
         {
+            if (_milestones != null)
+            {
+                int index = IndexOf(id);
+                return index < 0 ? default : new ObjectiveSnapshot(_milestones[index], _activated[index]);
+            }
             HoldActivation hold = Find(id);
             return hold == null ? default : new ObjectiveSnapshot(id, hold.IsActivated, hold.GetProgress(player));
         }
@@ -58,6 +134,7 @@ namespace Fracture.Missions
 
         public void UnregisterPlayer(PlayerId player)
         {
+            if (_milestones != null) return;
             ObjectiveSnapshot first = State(_firstId, _first), second = State(_secondId, _second);
             _first.UnregisterPlayer(player);
             _second.UnregisterPlayer(player);
@@ -69,6 +146,7 @@ namespace Fracture.Missions
         {
             if (_completed) return;
             _lastTick = Math.Max(_lastTick, step.Tick);
+            if (_milestones != null) return;
             EndObjective(_firstId, _first, step);
             EndObjective(_secondId, _second, step);
         }

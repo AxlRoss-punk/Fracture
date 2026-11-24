@@ -27,7 +27,10 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public NetworkBool GateOpen { get; set; }
         [Networked] public NetworkBool GateClosePending { get; set; }
         [Networked] public NetworkBool RecoveryPending { get; set; }
-        public MagnetismState State => new MagnetismState(PositiveCount, NegativeCount, Capacity, LatchedBody, RecoveryPending, GateClosePending);
+        [Networked] public NetworkBool AccessEnabled { get; set; }
+        [Networked] public NetworkBool CaptureNeedsWind { get; set; }
+        public MagnetismState State => new MagnetismState(PositiveCount, NegativeCount, Capacity, LatchedBody,
+            RecoveryPending, GateClosePending, AccessEnabled, CaptureNeedsWind);
         public UnityEngine.SceneManagement.Scene ConfigScene => _config ? _config.gameObject.scene : default;
         public bool IsReady => _config && _config.IsConfigured && (!HasStateAuthority || _simulation != null);
         public event Action<MagnetismState> StateChanged;
@@ -78,7 +81,8 @@ namespace Fracture.Networking.FusionAdapter
                 { Debug.LogError("[Magnetismo] Solo puede existir un mundo por runner.", this); _config = null; return; }
             Worlds.Add(this);
             if (!HasStateAuthority) return;
-            _simulation = new MagnetismSimulation(_config);
+            _simulation = new MagnetismSimulation(_config, (body, tick) =>
+                NetWindWorld.ForRunner(Runner)?.CaptureSample(body, tick) ?? default);
             _simulation.Resolved += OnResolved;
             _simulation.StateChanged += Publish;
             NetMissionWorld.WorldRestartRequested += ResetForMission;
@@ -142,6 +146,7 @@ namespace Fracture.Networking.FusionAdapter
             LatchedBody = state.LatchedBody; MechanismActive = state.MechanismActive;
             GateOpen = _config && _config.Mechanism && _config.Mechanism.IsOpen; GateClosePending = state.GateClosePending;
             RecoveryPending = state.RecoveryPending;
+            AccessEnabled = state.AccessEnabled; CaptureNeedsWind = state.CaptureNeedsWind;
         }
         private void OnResolved(MagneticResolution result)
         { if (_sources.TryGetValue(result.Command.Player, out var source) && source) source.CompleteMagnetism(result.Reason); }
@@ -155,6 +160,7 @@ namespace Fracture.Networking.FusionAdapter
             if (_hasShown && state.Positive == _shown.Positive && state.Negative == _shown.Negative
                 && state.Capacity == _shown.Capacity && state.LatchedBody == _shown.LatchedBody
                 && state.RecoveryPending == _shown.RecoveryPending && state.GateClosePending == _shown.GateClosePending
+                && state.AccessEnabled == _shown.AccessEnabled && state.CaptureNeedsWind == _shown.CaptureNeedsWind
                 && _shownOpen == (bool)GateOpen) return;
             _hasShown = true; _shown = state; StateChanged?.Invoke(state);
             _shownOpen = GateOpen;

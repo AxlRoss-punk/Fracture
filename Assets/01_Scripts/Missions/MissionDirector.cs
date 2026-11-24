@@ -13,6 +13,11 @@ namespace Fracture.Missions
         [SerializeField] private ExitGate _exit;
         [SerializeField] private Checkpoint[] _checkpoints = new Checkpoint[0];
         [SerializeField] private BoxCollider _exitVolume;
+        [Tooltip("A8: un único componente autoritativo por SourceId. Solo se enlazan en Offline/host.")]
+        [SerializeField] private MonoBehaviour[] _milestoneSources = new MonoBehaviour[0];
+        private ulong _epoch = 1;
+        public bool UsesCollection => _data && _data.UsesCollection;
+        public MissionMilestone[] Milestones => _data ? _data.Milestones : Array.Empty<MissionMilestone>();
         private MissionObjectives _objectives;
         private MissionSession _session;
         private readonly HashSet<PlayerId> _registeredPlayers = new HashSet<PlayerId>();
@@ -22,7 +27,7 @@ namespace Fracture.Missions
             get
             {
                 MissionSnapshot objectives = _objectives?.Snapshot ?? default;
-                return new MissionSnapshot(objectives.First, objectives.Second,
+                return objectives.WithSession(
                     checked(objectives.Revision + (_session != null && _session.IsCompleted ? 1UL : 0UL)),
                     _session != null && _session.IsCompleted, _session?.MissionTime ?? 0d);
             }
@@ -35,13 +40,29 @@ namespace Fracture.Missions
             && _exit.enabled && _exit.gameObject.activeInHierarchy
             && _exitVolume && _exitVolume.enabled && _exitVolume.isTrigger && _exitVolume.gameObject.activeInHierarchy
             && ValidCheckpoints()
-            && _stabilizers != null && _stabilizers.Length == 2
+            && (UsesCollection ? ValidSources() : ValidStabilizers());
+
+        private bool ValidStabilizers() => _stabilizers != null && _stabilizers.Length == 2
             && _stabilizers[0] && _stabilizers[1]
             && _stabilizers[0].IsConfigured && _stabilizers[1].IsConfigured
             && _stabilizers[0].enabled && _stabilizers[0].gameObject.activeInHierarchy
             && _stabilizers[1].enabled && _stabilizers[1].gameObject.activeInHierarchy
             && _stabilizers[0].Id != _stabilizers[1].Id
             && Contains(_data.FirstObjective) && Contains(_data.SecondObjective);
+
+        private bool ValidSources()
+        {
+            if (_milestoneSources == null) return false;
+            var ids = new HashSet<ObjectiveSourceId>();
+            foreach (var component in _milestoneSources)
+            {
+                if (!component || !component.enabled || !component.gameObject.activeInHierarchy
+                    || component.gameObject.scene != gameObject.scene || !(component is IMissionMilestoneSource source)
+                    || !source.SourceId.IsValid || !ids.Add(source.SourceId)) return false;
+            }
+            foreach (var milestone in Milestones) if (!ids.Contains(milestone.Source)) return false;
+            return true;
+        }
 
         private bool Contains(ObjectiveId id) => _stabilizers[0].Id == id || _stabilizers[1].Id == id;
 
@@ -63,8 +84,8 @@ namespace Fracture.Missions
         public void Initialize(double startedAt = 0d)
         {
             if (IsInitialized) return;
-            if (!IsConfigured || _stabilizers[0].IsBound || _stabilizers[1].IsBound)
-                throw new InvalidOperationException("MissionDirector requiere datos, dos estabilizadores únicos, salida y checkpoints válidos.");
+            if (!IsConfigured || (!UsesCollection && (_stabilizers[0].IsBound || _stabilizers[1].IsBound)))
+                throw new InvalidOperationException("MissionDirector requiere datos, salida y checkpoints válidos; dos estabilizadores únicos o fuentes únicas de colección.");
             var spawns = new CheckpointSpawnSet[_checkpoints.Length];
             CheckpointId initial = default;
             for (int i = 0; i < spawns.Length; ++i)
@@ -75,10 +96,16 @@ namespace Fracture.Missions
             _session = new MissionSession(initial, spawns, startedAt);
             _session.CheckpointReached += OnCheckpointReached;
             _session.MissionCompleted += OnCompleted;
-            _objectives = new MissionObjectives(_data.FirstObjective, _data.SecondObjective, _data.HoldDuration);
+            _objectives = UsesCollection ? new MissionObjectives(Milestones, _epoch)
+                : new MissionObjectives(_data.FirstObjective, _data.SecondObjective, _data.HoldDuration, _epoch);
             _objectives.ObjectiveStateChanged += OnObjectiveChanged;
             _objectives.SnapshotChanged += OnSnapshotChanged;
-            foreach (Stabilizer stabilizer in _stabilizers) stabilizer.Bind(_objectives);
+            if (UsesCollection)
+            {
+                foreach (IMissionMilestoneSource source in _milestoneSources)
+                { source.BeginMissionEpoch(_epoch); source.MilestoneValidated += OnMilestone; }
+            }
+            else foreach (Stabilizer stabilizer in _stabilizers) stabilizer.Bind(_objectives);
             OnSnapshotChanged(Snapshot);
         }
 
@@ -109,7 +136,9 @@ namespace Fracture.Missions
             _session.MissionCompleted -= OnCompleted;
             _objectives.ObjectiveStateChanged -= OnObjectiveChanged;
             _objectives.SnapshotChanged -= OnSnapshotChanged;
-            foreach (Stabilizer stabilizer in _stabilizers) stabilizer.Bind(null);
+            UnbindSources();
+            if (!UsesCollection) foreach (Stabilizer stabilizer in _stabilizers) stabilizer.Bind(null);
+            _epoch = checked(_epoch + 1);
             _session = null;
             _objectives = null;
             Initialize(startedAt);
@@ -118,11 +147,14 @@ namespace Fracture.Missions
         public CheckpointId GetCheckpoint(PlayerId player) => _session?.GetCheckpoint(player) ?? default;
         public bool TryGetRespawnPose(PlayerId player, IPlayerPoseWorld world, out Pose pose, out CheckpointId checkpoint)
             => _session.TryGetRespawnPose(player, world, out pose, out checkpoint);
-        public void EndStep(in SimulationStep step)
+        public void EndStep(in SimulationStep step, bool commitMilestones = true)
         {
+            if (commitMilestones) CommitMilestones(step);
             _objectives?.EndStep(step);
             _session?.Advance(step);
         }
+        public void CommitMilestones(in SimulationStep step, bool restarting = false)
+            => _objectives?.FlushValidated(step, restarting);
         public void EvaluatePlayer(PlayerId player, PlayerLifeState state, Vector3 center, in SimulationStep step)
         {
             if (_session == null || _session.IsCompleted) return;
@@ -140,9 +172,16 @@ namespace Fracture.Missions
             MissionCompleted?.Invoke(change);
         }
         private void OnObjectiveChanged(ObjectiveStateChanged change) => ObjectiveStateChanged?.Invoke(change);
+        private void OnMilestone(ValidatedMilestone signal) => _objectives?.QueueValidated(signal);
+        private void UnbindSources()
+        {
+            if (_milestoneSources == null) return;
+            foreach (var component in _milestoneSources)
+                if (component is IMissionMilestoneSource source) source.MilestoneValidated -= OnMilestone;
+        }
         private void OnSnapshotChanged(MissionSnapshot snapshot)
         {
-            foreach (Stabilizer stabilizer in _stabilizers)
+            if (!UsesCollection) foreach (Stabilizer stabilizer in _stabilizers)
                 if (stabilizer) stabilizer.Present(stabilizer.Id == snapshot.First.Id ? snapshot.First : snapshot.Second);
             if (_exit) _exit.SetOpen(snapshot.ExitOpen);
             SnapshotChanged?.Invoke(Snapshot);
@@ -166,6 +205,7 @@ namespace Fracture.Missions
                 _session.MissionCompleted -= OnCompleted;
             }
             if (_objectives == null) return;
+            UnbindSources();
             _objectives.ObjectiveStateChanged -= OnObjectiveChanged;
             _objectives.SnapshotChanged -= OnSnapshotChanged;
             foreach (Stabilizer stabilizer in _stabilizers)

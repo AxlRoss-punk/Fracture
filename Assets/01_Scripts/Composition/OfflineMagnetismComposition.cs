@@ -35,7 +35,7 @@ namespace Fracture.Offline
             }
             _input = input; _player = player;
             _clock = GetComponent<OfflineSimulationDriver>();
-            _simulation = new MagnetismSimulation(config);
+            _simulation = new MagnetismSimulation(config, ReadCaptureWind);
             var bodies = config.OfflineBodies;
             // isActiveAndEnabled sigue en falso hasta el OnEnable de cada caja; desde el Awake/OnEnable del driver
             // dejaba fuera cajas según el orden de inicialización (F5-2.e: 3 de 5 en N2). Estado serializado (Claude).
@@ -76,6 +76,11 @@ namespace Fracture.Offline
             _simulation.Step(new SimulationStep(tick, delta, _clock.SimulationTime));
         }
         private void OnResult(MagneticResolution result) { if (_hud) _hud.ShowResult(result.Reason); }
+        private WindCaptureSample ReadCaptureWind(WindBody body, ulong tick)
+        {
+            var wind = GetComponent<OfflineWindComposition>();
+            return wind && wind.IsReady ? wind.CaptureSample(body, tick) : default;
+        }
         private void OnState(MagnetismState state) { if (_hud) _hud.SetState(state); }
         private void OnSelection(AbilityKind kind) { if (_hud) _hud.SetSelection(kind, _input.SelectedPolarity); }
         private void OnSign(MagneticPolarity sign) => OnSelection(_input.SelectedAbility);
