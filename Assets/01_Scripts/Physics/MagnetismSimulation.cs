@@ -15,6 +15,7 @@ namespace Fracture.Physics
             public Quaternion Rotation;
         }
         private readonly MagnetismSceneConfig _config;
+        private readonly Func<WindBody, ulong, WindCaptureSample> _readWind;
         private readonly SortedDictionary<int, Entry> _bodies = new SortedDictionary<int, Entry>();
         private sealed class SentinelEntry
         {
@@ -34,10 +35,14 @@ namespace Fracture.Physics
         public bool IsAvailable => _config && _config.IsConfigured;
         public event Action<MagneticResolution> Resolved;
         public event Action<MagnetismState> StateChanged;
-        public MagnetismSimulation(MagnetismSceneConfig config)
+        public MagnetismSimulation(MagnetismSceneConfig config, Func<WindBody, ulong, WindCaptureSample> readWind = null)
         {
             if (!config || !config.IsConfigured) throw new ArgumentException("Escena sin magnetismo configurado.");
-            _config = config; Rules = new MagnetismRules(config.Data.Settings, config.CaptureRequiresAlteredGravity);
+            _config = config; _readWind = readWind;
+            Rules = new MagnetismRules(config.Data.Settings, config.CaptureRequiresAlteredGravity,
+                config.CaptureRequiresWind ? config.WindCaptureData.Settings : (WindCaptureSettings?)null,
+                config.LatchAccessUntilMissionRestart);
+            Rules.AccessValidated += config.ValidateAccess;
         }
         public void Register(int id, MagnetismBody body, bool runnerOwned = false)
         {
@@ -153,9 +158,13 @@ namespace Fracture.Physics
             {
                 var body = pair.Value.Body;
                 if (!body || !body.IsAvailable || RecoveryPending) continue;
+                var windBody = body.GetComponent<WindBody>();
+                WindCaptureSample wind = _config.CaptureRequiresWind && windBody && _readWind != null
+                    ? _readWind(windBody, step.Tick) : default;
                 _samples.Add(new MagneticBodySample(pair.Key, body.Body.position,
                     body.Body.isKinematic ? Vector3.zero : body.Body.linearVelocity, body.Body.mass,
-                    body.GetComponent<ManipulableBody>().GravityState, step.Time));
+                    body.GetComponent<ManipulableBody>().GravityState, step.Time,
+                    body.Id, windBody ? windBody.Epoch : 0, wind));
                 if (Rules.Polarity(pair.Key) != MagneticPolarity.None && Rules.Polarity(pair.Key) != _config.Anchor.Polarity
                     && MagnetismPoseSafety.IsFree(body.transform, _config.Anchor.transform.position, body.Body.rotation))
                     captureCandidates.Add(pair.Key);
@@ -182,11 +191,12 @@ namespace Fracture.Physics
             if (_config && _config.Mechanism) _config.Mechanism.Present(Rules.State.MechanismActive);
             var state = Rules.State;
             StateChanged?.Invoke(new MagnetismState(state.Positive, state.Negative, state.Capacity, state.LatchedBody,
-                RecoveryPending, _config && _config.Mechanism && _config.Mechanism.ClosePending));
+                RecoveryPending, _config && _config.Mechanism && _config.Mechanism.ClosePending,
+                state.AccessEnabled, Rules.CaptureRejectedForWind));
         }
         public void Reset()
         {
-            _pending.Clear(); Rules.Reset();
+            _pending.Clear(); Rules.ResetMission();
             ApplyAdhesions(_lastStep);
             RestorePoses(); Present();
         }
@@ -230,7 +240,8 @@ namespace Fracture.Physics
         }
         public void Dispose()
         {
-            _pending.Clear(); Rules.Reset();
+            Rules.AccessValidated -= _config.ValidateAccess;
+            _pending.Clear(); Rules.ResetMission();
             ApplyAdhesions(_lastStep);
             foreach (var entry in _sentinels.Values) entry.Target.AdhesionInterrupted -= entry.Cancel;
             _sentinels.Clear();

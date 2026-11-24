@@ -9,8 +9,15 @@ namespace Fracture.UI
     public static class HudPresentation
     {
         public static string Objective(MissionSnapshot snapshot)
-            => snapshot.IsCompleted ? "Misión completada" : "Estabilizadores " + snapshot.ActivatedCount + "/2"
+        {
+            if (!snapshot.UsesCollection) return snapshot.IsCompleted ? "Misión completada" : "Estabilizadores " + snapshot.ActivatedCount + "/2"
                 + (snapshot.ExitOpen ? " — Llega a la salida" : string.Empty);
+            var text = new System.Text.StringBuilder(snapshot.IsCompleted ? "Misión completada" : "Objetivos " + snapshot.ActivatedCount + "/" + snapshot.Count);
+            for (int i = 0; i < snapshot.Count; ++i)
+                text.Append('\n').Append(snapshot[i].IsActivated ? "[x] " : "[ ] ").Append(snapshot[i].Label);
+            if (!snapshot.IsCompleted && snapshot.ExitOpen) text.Append("\nLlega a la salida");
+            return text.ToString();
+        }
 
         public static string Interaction(string displayName, ObjectiveSnapshot state)
             => !state.Id.IsValid ? string.Empty : state.IsActivated ? "Activado"

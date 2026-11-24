@@ -110,6 +110,12 @@ namespace Fracture.Networking.FusionAdapter
                     stabilizer.Present(stabilizer.Id == first.Id ? first : second);
             if (_exit != null) _exit.SetOpen(exitOpen);
         }
+        public void Present(MissionSnapshot snapshot)
+        {
+            if (!snapshot.UsesCollection) { Present(snapshot.First, snapshot.Second, snapshot.ExitOpen); return; }
+            if (_exit == null) _exit = FindFirstObjectByType<ExitGate>();
+            if (_exit != null) _exit.SetOpen(snapshot.ExitOpen);
+        }
 
         /// <summary>Identificadores de objetivo en orden estable (para reconstruir el estado en los clientes).</summary>
         public bool TryGetObjectiveIds(out ObjectiveId first, out ObjectiveId second)

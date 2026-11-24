@@ -223,6 +223,8 @@ namespace Fracture.Networking.FusionAdapter
             return new WindPlayerSnapshot(player, Epoch, SnapshotTick, ready, StepSeconds,
                 Configuration.Cooldown, count, Configuration.TeamCapacity);
         }
+        public WindCaptureSample CaptureSample(WindBody body, ulong tick)
+            => HasStateAuthority && IsReady ? _simulation.CaptureSample(body, tick) : default;
         public override void Render()
         {
             _nextEpoch = Math.Max(_nextEpoch, Epoch);

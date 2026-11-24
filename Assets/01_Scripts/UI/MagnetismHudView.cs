@@ -29,10 +29,12 @@ namespace Fracture.UI
             _text.text = !_available ? string.Empty
                 : (_selected == AbilityKind.Magnetism ? "MAGNETISMO " + Sign(_sign) : "3/4 Magnetismo")
                     + "    + " + _state.Positive + "/" + _state.Capacity + "    − " + _state.Negative + "/" + _state.Capacity
-                    + (_state.MechanismActive ? "    ANCLAJE UNIDO · COMPUERTA ABIERTA" : "    Anclaje libre")
+                    + (_state.AccessEnabled ? "    ACCESO HABILITADO · COMPUERTA ABIERTA"
+                        : _state.MechanismActive ? "    ANCLAJE UNIDO · COMPUERTA ABIERTA" : "    Anclaje libre")
                     + (_state.RecoveryPending ? " · Despeja las posiciones iniciales para recuperar las cajas" : string.Empty)
                     + (_state.GateClosePending ? " · Cierre pendiente: despeja la compuerta" : string.Empty)
                     + "\n3: +   4: −   clic: cargar   clic derecho: retirar   Retroceso: reiniciar"
+                    + (_state.CaptureNeedsWind ? "\n" + Message(MagneticReason.CaptureRequiresWind) : string.Empty)
                     + (_message.Length > 0 ? "\n" + _message : string.Empty);
         }
         public static string Sign(MagneticPolarity sign) => sign == MagneticPolarity.Positive ? "+"
@@ -51,6 +53,7 @@ namespace Fracture.UI
                 case MagneticReason.NotMetal: return "No es metal manipulable";
                 case MagneticReason.Unavailable: return "Magnetismo no disponible en esta escena";
                 case MagneticReason.ResetInProgress: return "Magnetismo reiniciado por el equipo; repite el disparo";
+                case MagneticReason.CaptureRequiresWind: return "Impulsa la pieza con Viento";
                 default: return string.Empty;
             }
         }
