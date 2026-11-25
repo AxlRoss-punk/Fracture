@@ -92,27 +92,34 @@ namespace Fracture.Physics
             _bodies.Remove(id); Rules.Forget(id);
         }
         public bool TryQuery(Vector3 origin, Vector3 forward, out int id, out MagneticReason reason)
+            => TryQuery(origin, forward, out id, out reason, out _);
+
+        /// <summary>El resaltado consume el mismo primer impacto y registro que la carga, sin mutar estado.</summary>
+        public bool TryQuery(Vector3 origin, Vector3 forward, out int id, out MagneticReason reason, out Component target)
         {
-            id = 0; reason = MagneticReason.Unavailable;
+            id = 0; reason = MagneticReason.Unavailable; target = null;
             if (!_config || !_config.IsConfigured) return false;
             if (float.IsNaN(origin.sqrMagnitude) || float.IsInfinity(origin.sqrMagnitude)
                 || float.IsNaN(forward.sqrMagnitude) || float.IsInfinity(forward.sqrMagnitude)
                 || forward.sqrMagnitude < 0.0001f) { reason = MagneticReason.Invalid; return false; }
             if (!UnityEngine.Physics.Raycast(origin, forward, out var hit, Mathf.Infinity,
                 _config.RayLayers, QueryTriggerInteraction.Ignore)) { reason = MagneticReason.NoTarget; return false; }
-            if (hit.distance > _config.Data.Settings.Range) { reason = MagneticReason.OutOfRange; return false; }
             var body = hit.rigidbody ? hit.rigidbody.GetComponent<MagnetismBody>() : null;
+            int candidate = 0;
+            Component owner = null;
             if (_config.SentinelAdhesionEnabled && hit.rigidbody)
                 foreach (var pair in _sentinels)
                     if (pair.Value.Owner && pair.Value.Target.AdhesionBody == hit.rigidbody
                         && pair.Value.Target.IsAdhesionAvailable)
-                    { id = pair.Key; reason = MagneticReason.Accepted; return true; }
-            if (!body) { reason = MagneticReason.Blocked; return false; }
-            foreach (var pair in _bodies)
-                if (pair.Value.Body == body && body.IsAvailable)
-                { id = pair.Key; reason = MagneticReason.Accepted; return true; }
-            reason = MagneticReason.NotMetal;
-            return false;
+                    { candidate = pair.Key; owner = pair.Value.Owner; break; }
+            if (candidate == 0 && body)
+                foreach (var pair in _bodies)
+                    if (pair.Value.Body == body && body.IsAvailable)
+                    { candidate = pair.Key; owner = body; break; }
+            reason = MagnetismTargetRules.Evaluate(hit.distance, _config.Data.Settings.Range, body != null, candidate > 0);
+            if (reason != MagneticReason.Accepted) return false;
+            id = candidate; target = owner;
+            return true;
         }
         public void Enqueue(MagneticCommand command) => _pending.Add(command);
 

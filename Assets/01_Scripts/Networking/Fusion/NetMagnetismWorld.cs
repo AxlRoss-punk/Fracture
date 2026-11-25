@@ -98,6 +98,8 @@ namespace Fracture.Networking.FusionAdapter
         }
         public void UnregisterSentinel(int id) => _simulation?.UnregisterSentinel(id);
         public void Unregister(int id) { if (_simulation != null) _simulation.Unregister(id); }
+        internal Component QueryHighlightTarget(Vector3 origin, Vector3 forward)
+            => HasStateAuthority && IsReady && _simulation.TryQuery(origin, forward, out _, out _, out var target) ? target : null;
         public void Queue(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
         {
             if (HasStateAuthority && IsReady && source && source.Runner == Runner)

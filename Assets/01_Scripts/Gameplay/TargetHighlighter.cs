@@ -30,13 +30,10 @@ namespace Fracture.Gameplay
                 enabled = false;
                 return;
             }
-            _selector.TargetSelectionChanged -= OnSelectionChanged;
-            _selector.TargetSelectionChanged += OnSelectionChanged;
-            Show(_selector.CurrentTarget as Component);
+            _selector.HighlightTargetChanged -= Show;
+            _selector.HighlightTargetChanged += Show;
+            Show(_selector.CurrentHighlightTarget);
         }
-
-        private void OnSelectionChanged(TargetSelectionChanged change)
-            => Show(change.Current.Target as Component);
 
         private void Show(Component target)
         {
@@ -100,7 +97,7 @@ namespace Fracture.Gameplay
         private void OnDisable()
         {
             if (_selector)
-                _selector.TargetSelectionChanged -= OnSelectionChanged;
+                _selector.HighlightTargetChanged -= Show;
             Restore();
         }
     }

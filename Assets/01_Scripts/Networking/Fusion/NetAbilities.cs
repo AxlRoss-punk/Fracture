@@ -31,6 +31,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public int PushReadyTick { get; set; }
         /// <summary>R-04: validez del objetivo apuntado con la habilidad elegida (TargetQueryReason).</summary>
         [Networked] public byte TargetReason { get; set; }
+        /// <summary>Objetivo del resaltado; con magnetismo TargetReason conserva NoTarget para el HUD.</summary>
         [Networked] public NetworkObject TargetObject { get; set; }
         /// <summary>R-04: último resultado de habilidad (ActionReason) y su tick, para el mensaje del HUD.</summary>
         [Networked] public byte LastResultReason { get; set; }
@@ -187,8 +188,16 @@ namespace Fracture.Networking.FusionAdapter
             // Relevo 2 R2-04: un jugador inactivo no puede volver a publicar una retícula válida.
             if (!_service.IsActive || world == null || !world.IsReady)
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
-            if (!input.TrySelection(out var selection) || selection == AbilityKind.Magnetism || selection == AbilityKind.Wind)
+            if (!input.TrySelection(out var selection) || selection == AbilityKind.Wind)
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
+            if (selection == AbilityKind.Magnetism)
+            {
+                GetMagnetismAim(out var magneticOrigin, out var magneticForward);
+                var magneticTarget = NetMagnetismWorld.ForRunner(Runner)?.QueryHighlightTarget(magneticOrigin, magneticForward);
+                TargetReason = (byte)TargetQueryReason.NoTarget;
+                TargetObject = magneticTarget ? magneticTarget.GetComponent<NetworkObject>() : null;
+                return;
+            }
             AbilityData data = input.Buttons.IsSet(NetPlayerInput.ButtonGravity) ? _gravity : _push;
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;

@@ -148,7 +148,11 @@ namespace Fracture.Networking.FusionAdapter
                 // R-04: retícula según la consulta del host para la habilidad elegida
                 var reason = (TargetQueryReason)abilities.TargetReason;
                 _presenter.SetTarget(reason == TargetQueryReason.Valid ? new TargetQueryResult(reason, TargetStub.Instance) : new TargetQueryResult(reason));
-                if (_highlighter != null) _highlighter.SetTarget(active && reason == TargetQueryReason.Valid ? abilities.TargetObject : null);
+                // TargetObject ya lo eligió el host. No convertirlo en Valid: alteraría la retícula magnética.
+                // Al cambiar de habilidad, descartar también el objetivo de la selección anterior en vuelo.
+                bool highlight = selected == AbilityKind.Magnetism ? reason == TargetQueryReason.NoTarget
+                    : (selected == AbilityKind.Push || selected == AbilityKind.Gravity) && reason == TargetQueryReason.Valid;
+                if (_highlighter != null) _highlighter.SetTarget(active && highlight ? abilities.TargetObject : null);
                 // R-04: mensaje del último resultado confirmado por el host (una vez por resultado)
                 if (abilities.LastResultTick != _lastResultTick)
                 {

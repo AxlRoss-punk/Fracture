@@ -20,6 +20,9 @@ namespace Fracture.Offline
         public bool IsReady => isActiveAndEnabled && _simulation != null;
         public MagnetismState State => _simulation != null ? _simulation.Rules.State : default;
 
+        public Component QueryHighlightTarget(Vector3 origin, Vector3 forward)
+            => IsReady && _simulation.TryQuery(origin, forward, out _, out _, out var target) ? target : null;
+
         public void Initialize(PlayerInputReader input, int player)
         {
             if (_simulation != null) return;

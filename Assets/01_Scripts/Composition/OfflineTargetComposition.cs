@@ -46,8 +46,16 @@ namespace Fracture.Offline
 
         private void OnSelectedAbilityChanged(AbilityKind kind)
         {
-            _selector.SetSuppressed(kind == AbilityKind.Magnetism || kind == AbilityKind.Wind);
+            _selector.SetSuppressed(kind == AbilityKind.Wind);
             _selector.SetAbility(kind == AbilityKind.Gravity ? _gravityAbility : _ability);
+            _selector.SetHighlightQuery(kind == AbilityKind.Magnetism
+                ? (System.Func<Vector3, Vector3, Component>)QueryMagneticHighlight : null);
+        }
+
+        private Component QueryMagneticHighlight(Vector3 origin, Vector3 forward)
+        {
+            var magnetism = GetComponent<OfflineMagnetismComposition>();
+            return magnetism ? magnetism.QueryHighlightTarget(origin, forward) : null;
         }
 
         private void OnDisable()
