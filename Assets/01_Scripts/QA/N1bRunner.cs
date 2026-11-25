@@ -37,7 +37,7 @@ namespace Fracture.QA
         {
             public int id, tick, players, checkpoint, peerCheckpoint, errors, restarts, runners, avatars, bodies, missions, sentinels, physicsWorlds, closing, inactive;
             public bool ready, done, a, b, victory, neutral, gravity, free, menu, notice, focused;
-            public string role, scene, action, sentinel, failure = "", loadVerdict = "";
+            public string role, scene, action, sentinel, loadTarget, failure = "", loadVerdict = "";
             public float x, y, z;
         }
         [Serializable] private sealed class WindowMarker { public long start, end; public double duration; }
@@ -45,6 +45,8 @@ namespace Fracture.QA
         private string _folder, _role;
         private StreamWriter _csv;
         private EquivalenceWorld _world;
+        private N1bSceneBank _bank;
+        private bool _preparationPlaced, _preparationFall;
         private ManipulableBody[] _bodies;
         private EquivalenceFusionProbe _probe;
         private N1bNetworkCallbacks _callbacks;
@@ -100,7 +102,7 @@ namespace Fracture.QA
             SimulationInstrumentation.BootInput = this;
             Application.logMessageReceived += Log;
             SceneManager.sceneLoaded += SceneLoaded;
-            FpsProbe.QaReady = () => _world != null && Loading
+            FpsProbe.QaReady = () => _world != null && Loading && !_done
                 && (!_runner || NetPlayer.All.Count(p => p && p.Object && p.Object.IsValid && p.Runner == _runner) == 2);
             Row("boot", "", "", "", Vector3.zero, Application.unityVersion);
         }
@@ -120,7 +122,7 @@ namespace Fracture.QA
                 try
                 {
                     AttachGateway();
-                    if (_world == null && (SceneManager.GetActiveScene().name == "N1_Experimento" || Laboratory)) Bind();
+                    if (_world == null && (N1bSceneBank.ForScene(SceneManager.GetActiveScene().name) != null || Laboratory)) Bind();
                     string path = Path.Combine(_folder, _role + ".command.json");
                     if (File.Exists(path))
                     {
@@ -164,8 +166,9 @@ namespace Fracture.QA
         }
         private void Bind()
         {
+            _bank = N1bSceneBank.ForScene(SceneManager.GetActiveScene().name);
             var world = new EquivalenceWorld(Event);
-            if (!world.Bind(Laboratory)) { world.Dispose(); return; }
+            if (!world.Bind(Laboratory, _bank)) { world.Dispose(); return; }
             if (world.Role != _role) { world.Dispose(); return; }
             _world = world; _runner = world.Runner;
             world.Input.ScriptedInput = this;
@@ -214,7 +217,7 @@ namespace Fracture.QA
             _plan = null; _inputs.Clear(); _placedCycle = _cycle = _loadPhase = -1; _fallPlaced = false;
             Row("command", "", command.target, command.action, new Vector3(command.x, command.y, command.z),
                 "scheduled_tick=" + command.tick + ";peer=" + command.peer);
-            if (Array.IndexOf(new[] { "idle", "plan", "place", "body", "snapshot", "load", "shot", "gravity", "interact", "retry", "leave" }, command.action) < 0)
+            if (Array.IndexOf(new[] { "idle", "plan", "place", "body", "snapshot", "prepare_load", "load", "shot", "gravity", "interact", "retry", "leave" }, command.action) < 0)
             { Fail("orden_desconocida"); return; }
             if (command.action == "leave")
             {
@@ -225,6 +228,15 @@ namespace Fracture.QA
             if (!_world.Authority && (command.action == "place" || command.action == "body" || command.action == "plan"))
             { Fail("preparacion_solo_autoridad"); return; }
             if (command.tick <= 0) command.tick = (int)_step.Tick + 32;
+            if (command.action == "prepare_load")
+            {
+                if (!_world.Authority || _bank == null || !_bank.PrepareSentinel)
+                { Fail("preparacion_no_disponible"); return; }
+                command.target = "S1"; _preparationPlaced = _preparationFall = false;
+                var sentinel = _world.QaTarget("S1").position;
+                _world.QaPlace(new Vector3(sentinel.x + _bank.PreparationOffset.X,
+                    _bank.PreparationOffset.Y, sentinel.z + _bank.PreparationOffset.Z));
+            }
             if (command.action == "plan")
             {
                 if (!_world.Authority) { Fail("plan_solo_autoridad"); return; }
@@ -236,8 +248,16 @@ namespace Fracture.QA
             else if (command.action == "snapshot") Done();
             else if (command.action == "load")
             {
+                if (_bank == null || command.target != _bank.Target || (command.load != "b" && command.load != "c"))
+                { Fail("banco_carga_invalido"); return; }
+                if (_world.Authority && _bank.PrepareSentinel
+                    && (!_preparationFall || _world.QaTarget("S1").GetComponent<SentinelController>().State != SentinelState.Neutralized))
+                { Fail("banco_sin_preparar"); return; }
                 _load = new N1bLoadEvidence(); _windowBegin = double.NaN; _windowEnded = false; _loadVerdict = "";
                 _loadPresenceValid = true;
+                Row("load_bank", "", command.target, _bank.Key, V(_bank.BoxB),
+                    "scene=" + _bank.Scene + ";catalog="
+                    + _world.QaCatalog(_world.QaTarget(command.target).GetComponent<ManipulableBody>()) + ";template=" + _bank.TemplateName);
             }
         }
         private async void Leave()
@@ -274,7 +294,7 @@ namespace Fracture.QA
                     kind = _command.load == "b" && phase == 0 ? AbilityKind.Gravity : AbilityKind.Push;
                     fire = _shots.Fire(step.Tick, scheduled) && (_command.load == "b" || phase == 0);
                 }
-                else if (_command.action == "shot" || _command.action == "gravity") fire = _shots.Fire(step.Tick, scheduled);
+                else if (_command.action == "shot" || _command.action == "gravity" || _command.action == "prepare_load") fire = _shots.Fire(step.Tick, scheduled);
                 Vector3 direction = Vector3.forward;
                 if (fire || interact)
                 {
@@ -321,14 +341,12 @@ namespace Fracture.QA
                 if (_placedCycle != _cycle || (_command.load == "b" && _loadPhase != phase))
                 {
                     _placedCycle = _cycle; _fallPlaced = false;
-                    // Banco seguro: C1 en Z1; c reutiliza el montaje de expulsión probado por T12c.
-                    Vector3 center = _command.load == "b" ? new Vector3(0, .55f, 8)
-                        : EquivalenceSequence.SafeExpulsionCenter(AbilityKind.Push, .5f);
+                    Vector3 center = V(_command.load == "b" ? _bank.BoxB : _bank.BoxC);
                     _world.QaPlaceBody(_command.target, center);
-                    _world.QaPlace(_command.load == "b" ? new Vector3(-3, 0, 8) : new Vector3(11.4f, 0, 30), _command.peer);
+                    _world.QaPlace(V(_command.load == "b" ? _bank.OperatorB : _bank.OperatorC), _command.peer);
                 }
                 if (_command.load == "c" && phase == 1 && !_fallPlaced)
-                { _fallPlaced = true; _world.QaPlace(new Vector3(8, 0, 30), _command.peer); }
+                { _fallPlaced = true; _world.QaPlace(V(_bank.PlayerFall), _command.peer); }
                 if (_loadPhase != phase) { _loadPhase = phase; Row("load_phase", "", "", phase.ToString(), Vector3.zero, "cycle=" + _cycle); }
             }
             if (_world.Authority)
@@ -376,7 +394,13 @@ namespace Fracture.QA
                 if (reached) { _world.QaPlace(new Vector3(-2, 0, 3)); Done(); }
                 else if (_plan.Finished) Fail("plan_sin_hito");
             }
-            if (!_done && _plan == null && !Loading && _command.action != "leave" && Elapsed >= _command.seconds) Done();
+            if (!_done && _command.action == "prepare_load")
+            {
+                if (_preparationPlaced && _preparationFall) Done();
+                else if (Elapsed > 10) Fail("preparacion_sin_caida_S1");
+            }
+            if (!_done && _plan == null && !Loading && _command.action != "leave"
+                && _command.action != "prepare_load" && Elapsed >= _command.seconds) Done();
             // Cache acotada por tick; no conserva entradas de toda una ventana FPS.
             ulong currentTick = step.Tick;
             if (_inputs.Count > 512) foreach (ulong tick in _inputs.Keys.Where(t => t + 256 < currentTick).ToArray()) _inputs.Remove(tick);
@@ -386,6 +410,20 @@ namespace Fracture.QA
         {
             _observed[name + ":" + actor + ":" + target] = value;
             Row(name, actor, target, value, pos, detail);
+            if (_command.action == "prepare_load" && !_done)
+            {
+                if (name == "ability_result" && actor == "local")
+                {
+                    if (value != "Accepted" || !detail.Split(';').Contains("logical_target=S1")
+                        || _world.QaTarget("S1").GetComponent<Rigidbody>().isKinematic)
+                    { Fail("preparacion_empuje_S1_rechazado"); return; }
+                    // La habilidad real cede el agente a física. Solo se coloca la pose; el juego decide Fall.
+                    _world.QaPlaceBody("S1", V(_bank.SentinelFall));
+                    _world.QaPlace(V(_bank.Refuge)); _preparationPlaced = true;
+                }
+                if (name == "neutralized_cause" && target == "S1" && value == "Fall" && _preparationPlaced)
+                    _preparationFall = true;
+            }
             if (name == "ability_result" && value == "Accepted" && _plan == null
                 && (_command.action == "shot" || _command.action == "gravity" || Loading))
             {
@@ -433,7 +471,7 @@ namespace Fracture.QA
             var mission = NetMissionState.Current;
             Vector3 feet = ready ? _world.QaFeet : Vector3.zero;
             _status = new Status { id = _command.id, tick = (int)_step.Tick, ready = ready, done = _done,
-                role = _role, action = _command.action, scene = SceneManager.GetActiveScene().name,
+                role = _role, action = _command.action, scene = SceneManager.GetActiveScene().name, loadTarget = _bank?.Target ?? "",
                 errors = _errors, failure = _failure, closing = _closing, inactive = _inactive, focused = Application.isFocused,
                 menu = FindFirstObjectByType<MainMenuController>() != null, loadVerdict = _loadVerdict,
                 x = feet.x, y = feet.y, z = feet.z, restarts = (int)_restartCount };
@@ -516,6 +554,7 @@ namespace Fracture.QA
                 + ";downings=" + _load.Downings + ";respawns=" + _load.Respawns + ";2p=" + _loadPresenceValid); Done();
         }
         private static string N(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+        private static Vector3 V(N1bSceneBank.Point p) => new Vector3(p.X, p.Y, p.Z);
         private static string Q(string value) => "\"" + (value ?? "").Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
         private void Row(string name, string actor, string target, string value, Vector3 p, string detail)
         {

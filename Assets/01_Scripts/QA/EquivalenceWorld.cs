@@ -81,7 +81,7 @@ namespace Fracture.QA
         public static T Read<T>(object target, string field) => target == null ? default
             : (T)target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(target);
 
-        public bool Bind(bool laboratory = false)
+        public bool Bind(bool laboratory = false, N1bSceneBank bank = null)
         {
             Avatar = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.HasInputAuthority);
             Input = Object.FindFirstObjectByType<PlayerInputReader>();
@@ -106,9 +106,18 @@ namespace Fracture.QA
             _push = Avatar ? Read<AbilityData>(Avatar.GetComponent<NetAbilities>(), "_push")
                 : Object.FindFirstObjectByType<OfflineTargetComposition>().Ability;
             var templates = Read<ManipulableBody[]>(_layout, "_bodyTemplates");
-            int expectedBodies = 5;
+            int expectedBodies = bank?.BodyCount ?? 5;
             if (templates == null || templates.Length != expectedBodies) throw new InvalidOperationException("Catálogo QA inesperado.");
             if (templates.Distinct().Count() != expectedBodies) throw new InvalidOperationException("Catálogo QA duplicado.");
+            bool catalogLabels = bank != null && bank.Key != "N1";
+            if (catalogLabels)
+            {
+                var template = templates[bank.TargetCatalog - 1];
+                var p = bank.TemplatePosition;
+                if (!template || template.name != bank.TemplateName
+                    || Vector3.Distance(template.transform.position, new Vector3(p.X, p.Y, p.Z)) > .01f)
+                    throw new InvalidOperationException("La caja del banco QA cambió de identidad/pose en el catálogo.");
+            }
             _bodies = Avatar ? Object.FindObjectsByType<NetManipulableBody>(FindObjectsSortMode.None)
                 .Where(b => b.Object && b.Object.IsValid && b.Runner == Runner).OrderBy(b => b.CatalogId)
                 .Select(b => b.GetComponent<ManipulableBody>()).ToArray() : templates;
@@ -121,9 +130,10 @@ namespace Fracture.QA
             foreach (var body in _bodies)
             {
                 int index = Avatar ? body.GetComponent<NetManipulableBody>().CatalogId : Array.IndexOf(templates, body) + 1;
-                // C1..C5 son nombres lógicos: el catálogo actual del MVP no está ordenado por zona.
-                string label = laboratory ? "C" + index : LabelFor(Avatar && _layout.TryGetBody(index - 1, out var entry)
+                // N1 conserva sus nombres por zona. N2/N3 enlazan C1..Cn por el catálogo de su escena.
+                string label = laboratory || catalogLabels ? "C" + index : LabelFor(Avatar && _layout.TryGetBody(index - 1, out var entry)
                     ? entry.Pose.position : body.transform.position);
+                if (_targets.ContainsKey(label)) throw new InvalidOperationException("Etiqueta QA duplicada: " + label);
                 _targets[label] = body.transform;
                 _ids[body.Id] = "C" + index;
                 _logicalIds[body.Id] = label;

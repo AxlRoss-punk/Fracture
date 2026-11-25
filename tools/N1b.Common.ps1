@@ -9,11 +9,19 @@ $script:N1bRegion=''
 # El Hub también se llama unity.exe (resources\unity.exe serve): solo cuenta el Editor (Claude, 25-nov).
 function Test-N1bEditorOpen { @(Get-Process -Name Unity -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\Editor\Unity.exe' }).Count -gt 0 }
 function Quote-N1b([string]$Value) { '"' + (($Value -replace '(\\*)"','$1$1\"') -replace '(\\+)$','$1$1') + '"' }
-function Start-N1b([string]$Build,[string]$Folder,[string]$Role,[string]$Room='', [string[]]$Extra=@(),[switch]$Visible) {
+function Get-N1bSceneName([ValidateSet('N1','N2','N3')][string]$Scene='N1') {
+    @{N1='N1_Experimento';N2='N2_CampoMagnetico';N3='N3_AccesoNucleo'}[$Scene]
+}
+function Test-N1bFpsSummary([string]$Text,[ValidateSet('N1','N2','N3')][string]$Scene='N1') {
+    $expected=[regex]::Escape((Get-N1bSceneName $Scene))
+    $Text -match '(?<!\S)valida=si(?=\s|$)' -and $Text -match ("(?<!\S)escena=$expected(?=\s|$)")
+}
+function Start-N1b([string]$Build,[string]$Folder,[string]$Role,[string]$Room='', [string[]]$Extra=@(),[switch]$Visible,
+    [ValidateSet('N1','N2','N3')][string]$Scene='N1') {
     $null=New-Item -ItemType Directory -Force -Path $Folder
     $Folder=[IO.Path]::GetFullPath($Folder)
     if (Test-Path -LiteralPath (Join-Path $Folder "$Role.csv")) { throw 'La evidencia de ese proceso ya existe' }
-    $launch=@('-fracture-n1b',$Folder,'-fracture-n1b-role',$Role,'-fracture-report','-fracture-scene','N1_Experimento',
+    $launch=@('-fracture-n1b',$Folder,'-fracture-n1b-role',$Role,'-fracture-report','-fracture-scene',(Get-N1bSceneName $Scene),
         '-screen-fullscreen','0','-screen-width','1280','-screen-height','720','-logFile',(Join-Path $Folder "$Role.log"))
     if ($Role -eq 'Offline') { $launch+='-fracture-individual' }
     elseif ($Role -eq 'Host') { $launch+=@('-fracture-host',$Room) }

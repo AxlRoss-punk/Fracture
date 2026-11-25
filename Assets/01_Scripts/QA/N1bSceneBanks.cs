@@ -1,0 +1,46 @@
+using System;
+
+namespace Fracture.QA
+{
+    // Datos de montaje QA, sin balance ni dependencias de Unity. Solo N1bRunner los consume.
+    internal sealed class N1bSceneBank
+    {
+        internal readonly struct Point
+        {
+            public readonly float X, Y, Z;
+            public Point(float x, float y, float z) { X = x; Y = y; Z = z; }
+        }
+
+        public readonly string Key, Scene, TemplateName;
+        public readonly int BodyCount, TargetCatalog;
+        public string Target => "C" + TargetCatalog;
+        public readonly Point TemplatePosition, BoxB, OperatorB, BoxC, OperatorC, PlayerFall;
+        public readonly bool PrepareSentinel;
+        // Se aplica respecto de la pose observada de S1; la caída está dentro de Zona_Caida.
+        public readonly Point PreparationOffset = new Point(-4, 0, 0);
+        public readonly Point SentinelFall = new Point(8, -4, 30);
+        public readonly Point Refuge = new Point(-2, 0, 3);
+
+        private N1bSceneBank(string key, string scene, int count, int catalog, string template,
+            Point original, Point boxB, Point operatorB, bool prepare)
+        {
+            Key = key; Scene = scene; BodyCount = count; TargetCatalog = catalog; TemplateName = template;
+            TemplatePosition = original; BoxB = boxB; OperatorB = operatorB; PrepareSentinel = prepare;
+            BoxC = new Point(9.7f, .55f, 30); OperatorC = new Point(11.4f, 0, 30);
+            PlayerFall = new Point(8, 0, 30);
+        }
+
+        // N1 conserva su objetivo lógico C1 y todas las poses anteriores.
+        private static readonly N1bSceneBank[] Banks =
+        {
+            new N1bSceneBank("N1", "N1_Experimento", 5, 1, "", default,
+                new Point(0, .55f, 8), new Point(-3, 0, 8), false),
+            new N1bSceneBank("N2", "N2_CampoMagnetico", 5, 1, "Caja_01", new Point(2, .5f, 10),
+                new Point(2, .55f, 10), new Point(2, 0, 13), true),
+            new N1bSceneBank("N3", "N3_AccesoNucleo", 10, 1, "Caja_W1_10", new Point(-3, .5f, 9),
+                new Point(-3, .55f, 9), new Point(-3, 0, 12), true)
+        };
+
+        public static N1bSceneBank ForScene(string scene) => Array.Find(Banks, b => b.Scene == scene);
+    }
+}
