@@ -52,7 +52,7 @@ foreach($kind in $loads) { foreach($measured in $roles) { for($run=1;$run -le $R
             $state=Read-N1b $d $r
             if($state.scene -ne (Get-N1bSceneName $Scene)) { throw "FALLA: $r arranco en otra escena: $($state.scene)" }
         }
-        if($Scene -ne 'N1') {
+        if($true) { # N1 incluido (Claude, 25-nov): S1 derribaba al operador del banco c
             # Entrada ordinaria de la autoridad; S1 cae por su regla ambiental antes del calentamiento.
             $h=Send-N1b $d $authority @{action='prepare_load';target='S1'}
         }

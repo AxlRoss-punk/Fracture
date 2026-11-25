@@ -159,7 +159,7 @@ class Program {
             Assert.That(N1bSceneBank.ForScene("N4"), Is.Null);
             var n1=N1bSceneBank.ForScene("N1_Experimento");
             Assert.That(n1.Key, Is.EqualTo("N1"));
-            Assert.That(n1.PrepareSentinel, Is.False);
+            Assert.That(n1.PrepareSentinel, Is.True);
             Assert.That((n1.BoxB.X,n1.BoxB.Y,n1.BoxB.Z), Is.EqualTo((0f,.55f,8f)));
             Assert.That((n1.OperatorB.X,n1.OperatorB.Y,n1.OperatorB.Z), Is.EqualTo((-3f,0f,8f)));
             foreach(var scene in new[]{"N1_Experimento","N2_CampoMagnetico","N3_AccesoNucleo"}) {

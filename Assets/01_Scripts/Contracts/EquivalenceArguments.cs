@@ -20,7 +20,7 @@ namespace Fracture.QA
         public bool N2Requested => N2Case != null;
         public static bool IsN2Case(string value) => value == "E1" || value == "E2" || value == "E3"
             || value == "E4" || value == "E5" || value == "E6" || value == "E7" || value == "E8"
-            || value == "F1" || value == "F2" || value == "F3" || value == "F4" || value == "F5";
+            || value == "F1" || value == "F2" || value == "F3" || value == "F4" || value == "F5" || value == "S"; // S: señales D-036.7 (F5-2.b; Claude, 25-nov)
 
         /// <summary>Opciones del controlador de campaña QA (F5-08a-Qauto); las valida CampaignQaCommandLine.</summary>
         private static bool IsCampaignQaFlag(string a) => a == CampaignQaCommandLine.CampaignFlag
@@ -106,7 +106,7 @@ namespace Fracture.QA
                 { error = "N2 QA requiere entrada exclusiva: " + key; return false; }
             }
             if (!IsN2Case(result.N2Case) || string.IsNullOrWhiteSpace(result.Output))
-            { error = "N2 QA requiere caso E1..E8/F1..F5 y -fracture-qa-out."; return false; }
+            { error = "N2 QA requiere caso E1..E8/F1..F5/S y -fracture-qa-out."; return false; }
             try { result.Output = Path.GetFullPath(result.Output); }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
             { error = "Carpeta QA inválida."; return false; }

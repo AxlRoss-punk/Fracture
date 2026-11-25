@@ -35,8 +35,9 @@ namespace Fracture.QA
         // N1 conserva su objetivo lógico C1 y todas las poses anteriores.
         private static readonly N1bSceneBank[] Banks =
         {
+            // N1 también prepara S1: patrulla Z2 y derribaba al operador del banco c (Sentinel en vez de Fall; Claude, 25-nov).
             new N1bSceneBank("N1", "N1_Experimento", 5, 1, "", default,
-                new Point(0, .55f, 8), new Point(-3, 0, 8), false),
+                new Point(0, .55f, 8), new Point(-3, 0, 8), true),
             new N1bSceneBank("N2", "N2_CampoMagnetico", 5, 1, "Caja_01", new Point(2, .5f, 10),
                 new Point(2, .55f, 10), new Point(2, 0, 13), true),
             new N1bSceneBank("N3", "N3_AccesoNucleo", 10, 1, "Caja_W1_10", new Point(-3, .5f, 9),
