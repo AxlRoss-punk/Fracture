@@ -32,6 +32,18 @@ function Test-HighlightSignalsN2($Row,[string]$Target) {
     }
     @($views | Where-Object {$_.target -or $_.slots -ne 0}).Count -eq 0
 }
+function Assert-HighlightSignalsN2($Context,[string]$Role,$Row) {
+    $aimed=$null -ne $Row -and !!$Row.signals.rayCollider -and $Row.signals.rayTarget -ceq 'M1'
+    $hud=[string]$Row.hud
+    $selected=$null -ne $Row -and ($hud.Contains('MAGNETISMO +') -or $hud.Contains('MAGNETISMO −'))
+    $cause=if(!$aimed){'SIN EVIDENCIA: el rol no apunta a M1;causa-arnes=apuntado local no acreditado'}
+        elseif(!$selected){'SIN EVIDENCIA: el rol no tiene magnetismo seleccionado;causa-arnes=seleccion local no acreditada'}
+        else{'criterio=D-047;apuntado propio a M1 con magnetismo;se exige silueta local pintada'}
+    $detail=$cause+';hud='+$Row.hud+';'+($Row.signals | ConvertTo-Json -Compress -Depth 5)
+    Check-N2 $Context "$Role-base-metal-apuntado-M1" $aimed $true $detail -ContinueOnFailure
+    Check-N2 $Context "$Role-base-metal-magnetismo" $selected $true $detail -ContinueOnFailure
+    Check-N2 $Context "$Role-silueta-caja" ($aimed -and $selected) (Test-HighlightSignalsN2 $Row M1) $detail -ContinueOnFailure
+}
 function Measure-DurationSignalsN2($Frames,[string]$Target) {
     $result=[pscustomobject]@{passed=$false;visible_s=0.0;adhesion_s=0.0;hueco_max_s=0.0;causa='muestras insuficientes'}
     $on=@($Frames | Where-Object {(Body-N2 $_ $Target).adhered})
@@ -127,7 +139,9 @@ function Moment-SignalsN2($Context,[string]$Moment,[string]$Target,[string]$Text
         $row=Capture-SignalsN2 $Context $role $Moment
         Assert-LabelSignalsN2 $Context $role $row $Target $Text $Color $Visible
         $hudSign=if($Sign -gt 0){'+'}else{'−'}
-        Check-N2 $Context "$role-$Moment-HUD-signo" $true ($row.hud.Contains("MAGNETISMO $hudSign")) $row.hud
+        # En base-metal, la selección forma parte de la preparación para medir la silueta.
+        $selected=$Moment -ne 'base-metal' -or $row.hud.Contains('MAGNETISMO +') -or $row.hud.Contains('MAGNETISMO −')
+        Check-N2 $Context "$role-$Moment-HUD-signo" $selected ($row.hud.Contains("MAGNETISMO $hudSign")) $row.hud
     }
 }
 function Test-SignalsN2($Context,[string]$Role) {
@@ -136,13 +150,11 @@ function Test-SignalsN2($Context,[string]$Role) {
     # La ruta anterior bloqueaba al Host observador en x=.92 antes de ordenar mover al Cliente.
     foreach($observer in @($roles | Where-Object {$_ -ne $Role})){Move-N2 $Context $observer @(@(0,6),@(2,6))}
     Move-N2 $Context $Role (,@(0,6))
+    # Ambos roles apuntan por sí mismos: el observador mide su silueta local, no la del operador (D-047).
     Moment-SignalsN2 $Context base-metal M1 'METAL ○' metal
     foreach($r in $roles){
         $row=@(Rows-N2 $Context $r signals-capture | Where-Object detail -eq 'base-metal')[-1]
-        $cause=if($r -eq 'Offline'){'OfflineTargetComposition.OnSelectedAbilityChanged suprime LocalTargetSelector en Magnetism/Wind'}
-            else{'PlayerSyncCallbacks transmite Magnetism; NetAbilities.UpdateTarget publica NoTarget/null; NetHud limpia TargetHighlighter'}
-        Check-N2 $Context "$r-silueta-caja" $true (Test-HighlightSignalsN2 $row M1) `
-            ("causa-juego=$cause; "+($row.signals | ConvertTo-Json -Compress -Depth 5)) -ContinueOnFailure
+        Assert-HighlightSignalsN2 $Context $r $row
         Look-SignalsN2 $Context $r NoAfectable
     }
     $null=Pause-N2 $Context $a .35

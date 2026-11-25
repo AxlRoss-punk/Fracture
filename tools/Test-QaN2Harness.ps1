@@ -112,7 +112,7 @@ Assert-N2Pure $failure 'Predicado cierto sin muestra sigue SIN EVIDENCIA'
 $failure=$false;try {Check-N2 $ctx prueba-fallo $true $false 'sintetica'}catch{$failure=$_.Exception.Message.StartsWith('FALLA:')}
 Assert-N2Pure $failure 'Defecto observado se distingue de ausencia de evidencia'
 $first=$script:N2Checks.Count
-Check-N2 $ctx silueta-sintetica $true $false 'causa-juego=supresion del selector' -ContinueOnFailure
+Check-N2 $ctx silueta-sintetica $true $false 'silueta ausente con apuntado acreditado' -ContinueOnFailure
 Check-N2 $ctx momento-posterior $true $true 'el recorrido sigue'
 $aggregate=Verdict-N2 $first PASA 'recorrido terminado'
 Assert-N2Pure ($aggregate.result -eq 'FALLA' -and $aggregate.reason.Contains('silueta-sintetica') -and
@@ -181,6 +181,31 @@ $floor=Clone-N2Pure $view;$floor.signals.rayCollider='Suelo';$floor.signals.rayT
 Assert-N2Pure (Test-HighlightSignalsN2 $floor '') 'S suelo no afectable carece de silueta'
 $floor.signals.highlights[0].slots=1
 Assert-N2Pure (!(Test-HighlightSignalsN2 $floor '')) 'S rechaza silueta residual sobre no afectable'
+# CH/D-047: sin apuntado propio o sin selección no se juzga la silueta del juego.
+$ctx.case='S'
+foreach($role in 'Offline','Host','Cliente'){
+    foreach($scenario in 'correcta','sin-silueta','suelo','otro-objetivo','sin-impacto','sin-magnetismo'){
+        $sample=Clone-N2Pure $view
+        switch($scenario){
+            sin-silueta{$sample.signals.highlights[0].target='';$sample.signals.highlights[0].slots=0}
+            suelo{$sample.signals.rayTarget='';$sample.signals.rayCollider='Suelo_Z1'}
+            otro-objetivo{$sample.signals.rayTarget='M2'}
+            sin-impacto{$sample.signals.rayCollider=''}
+            sin-magnetismo{$sample.hud='EMPUJE'}
+        }
+        $first=$script:N2Checks.Count
+        Assert-HighlightSignalsN2 $ctx $role $sample
+        $check=$script:N2Checks[-1]
+        $expected=switch($scenario){correcta{'PASA'};sin-silueta{'FALLA'};default{'SIN EVIDENCIA'}}
+        Assert-N2Pure ($script:N2Checks.Count -eq $first+3 -and $check.prueba -eq "$role-silueta-caja" -and
+            $check.resultado -eq $expected -and !$check.evidencia.Contains('causa-juego=') -and
+            $script:N2Checks[$first].prueba -eq "$role-base-metal-apuntado-M1" -and
+            (Verdict-N2 $first PASA 'terminado').result -eq $expected) "S $role/$scenario clasifica $expected con comprobacion previa"
+        if($scenario -in 'suelo','otro-objetivo','sin-impacto'){
+            Assert-N2Pure ($check.evidencia.StartsWith('SIN EVIDENCIA: el rol no apunta a M1;causa-arnes=')) "S $role/$scenario identifica apuntado del arnes aunque haya silueta residual M1"
+        }
+    }
+}
 Assert-N2Pure (Test-HudSignalsN2 $view $true) 'S operador ve habilidad, signo, cupo y aviso de rechazo'
 $observer=Clone-N2Pure $view;$observer.hudLimit=$false
 Assert-N2Pure (Test-HudSignalsN2 $observer $false) 'S observador ve cupo compartido sin exigir rechazo de otro jugador'
@@ -329,6 +354,13 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
     $label.color=switch($fixture[2]){'+'{[pscustomobject]@{r=1;g=.45;b=.25}};'-'{[pscustomobject]@{r=.25;g=.8;b=1}};default{[pscustomobject]@{r=1;g=1;b=1}}}
     # Ausencia de silueta observada, con rayo correcto. El suelo también carece de silueta.
     $row.signals.highlights[0].target='';$row.signals.highlights[0].slots=0;$row.signals.highlights[0].painted=$false
+    if($Moment -eq 'base-metal' -and $script:SignalScenario -in 'silueta-pasa','cliente-suelo','cliente-habilidad'){
+        $row.signals.highlights[0].target='M1';$row.signals.highlights[0].slots=1;$row.signals.highlights[0].painted=$true
+        if($Role -eq 'Cliente'){
+            if($script:SignalScenario -eq 'cliente-suelo'){$row.signals.rayTarget='';$row.signals.rayCollider='Suelo_Z1'}
+            if($script:SignalScenario -eq 'cliente-habilidad'){$row.hud='EMPUJE'}
+        }
+    }
     if($Moment -eq 'no-afectable'){$row.signals.rayTarget='';$row.signals.rayCollider='Suelo'}
     if($script:SignalScenario -eq 'oclusion' -and $Moment -eq 'negativa'){$label.occluded=$true}
     if($script:SignalScenario -eq 'criterios'){
@@ -342,7 +374,7 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
     $script:SignalRows.Add($row);$row
 }
 try {
-    foreach($scenario in 'silueta','oclusion','duracion','criterios'){
+    foreach($scenario in 'silueta','oclusion','duracion','criterios','silueta-pasa','cliente-suelo','cliente-habilidad'){
     $script:SignalScenario=$scenario
     $script:SignalFrames=Clone-N2Pure $gapped
     if($scenario -eq 'duracion'){$script:SignalFrames[3].signals.labels[0].text=''}
@@ -355,14 +387,26 @@ try {
         $roles=@(if($operator -eq 'Offline'){'Offline'}else{'Host';'Cliente'})
         foreach($role in $roles){
             $moments=@($script:SignalRows | Where-Object role -eq $role | ForEach-Object detail)
-            Assert-N2Pure ($moments.Count -eq 15 -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq 0) "S $scenario $operator/$role alcanza los 15 momentos tras FALLA de criterio"
+            Assert-N2Pure ($moments.Count -eq 15 -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq 0) "S $scenario $operator/$role alcanza los 15 momentos"
+            $looks=@($script:SignalActions | Where-Object {$_.role -eq $role -and $_.command.action -eq 'signals-look'})
+            Assert-N2Pure ($looks.Count -gt 0 -and $looks[0].command.target -eq 'M1' -and $looks[0].command.sign -eq 1) "S $scenario $operator/$role ordena apuntado propio M1 con magnetismo positivo antes de base-metal"
         }
         $checks=@($script:N2Checks | Select-Object -Skip $first)
         $failed=@($checks | Where-Object resultado -eq 'FALLA')
-        $expectedFailures=switch($scenario){silueta{1};oclusion{2};duracion{2};criterios{5}}
-        $silhouette=@($failed | Where-Object {$_.prueba -like '*-silueta-caja' -and $_.evidencia.Contains('causa-juego=')})
-        Assert-N2Pure ($failed.Count -eq $expectedFailures*$roles.Count -and $silhouette.Count -eq $roles.Count -and
-            (Verdict-N2 $first PASA 'recorrido terminado').result -eq 'FALLA') "S $scenario $operator conserva todos los hallazgos y agrega FALLA sin interrupcion"
+        $expectedFailures=switch($scenario){silueta{1};oclusion{2};duracion{2};criterios{5};default{0}}
+        $silhouette=@($failed | Where-Object {$_.prueba -like '*-silueta-caja' -and $_.evidencia.Contains('criterio=D-047;')})
+        $expectedSilhouettes=if($expectedFailures){$roles.Count}else{0}
+        $expectedVerdict=if($expectedFailures){'FALLA'}elseif($operator -ne 'Offline' -and $scenario -in 'cliente-suelo','cliente-habilidad'){'SIN EVIDENCIA'}else{'PASA'}
+        Assert-N2Pure ($failed.Count -eq $expectedFailures*$roles.Count -and $silhouette.Count -eq $expectedSilhouettes -and
+            (Verdict-N2 $first PASA 'recorrido terminado').result -eq $expectedVerdict -and
+            @($checks | Where-Object {$_.evidencia -like '*causa-juego=*'}).Count -eq 0) "S $scenario $operator conserva hallazgos y agrega $expectedVerdict sin interrupcion"
+        if($scenario -in 'cliente-suelo','cliente-habilidad' -and $operator -ne 'Offline'){
+            $clientCheck=@($checks | Where-Object prueba -eq 'Cliente-silueta-caja')
+            $hostCheck=@($checks | Where-Object prueba -eq 'Host-silueta-caja')
+            Assert-N2Pure ($clientCheck.Count -eq 1 -and $clientCheck[0].resultado -eq 'SIN EVIDENCIA' -and
+                $clientCheck[0].evidencia.Contains('causa-arnes=') -and $hostCheck.Count -eq 1 -and
+                $hostCheck[0].resultado -eq 'PASA') "S $scenario $operator no sustituye evidencia local del Cliente por el PASA del Host"
+        }
         if($scenario -eq 'oclusion'){
             Assert-N2Pure (@($checks | Where-Object {$_.prueba -match '^(Offline|Host|Cliente)-negativa-etiqueta-M2$' -and $_.resultado -eq 'PASA'}).Count -eq $roles.Count -and
                 @($failed | Where-Object {$_.prueba -like '*-legibilidad-M2' -and $_.evidencia -match 'senales[\\/]negativa\.png'}).Count -eq $roles.Count) "S $operator oclusion conserva texto/color PASA y hallazgo de legibilidad con PNG"

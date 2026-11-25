@@ -40,6 +40,18 @@ namespace Fracture.QA
         internal static Vector3 Aim(N2QaWorld world, string target)
             => target == "A" ? Anchor(world).position : target == "NoAfectable"
                 ? world.Feet + Vector3.forward * 2 + Vector3.down * .1f : world.Aim(target);
+        private static Camera LocalCamera(N2QaWorld world)
+        {
+            var cameras = Object.FindObjectsByType<Camera>().Where(c => c.isActiveAndEnabled
+                && c.gameObject.scene == world.Config.gameObject.scene && c.targetTexture == null).ToArray();
+            return cameras.Length == 1 ? cameras[0] : null;
+        }
+        internal static Vector3 LookDirection(N2QaWorld world, string target)
+        {
+            // Señales mide la cámara presentada, no el ojo de simulación (pueden diferir en el Cliente).
+            var camera = LocalCamera(world);
+            return Aim(world, target) - (camera ? camera.transform.position : world.Eye);
+        }
         private static string Key(N2QaWorld world, Transform t)
         {
             if (!t) return "";
@@ -52,9 +64,7 @@ namespace Fracture.QA
         internal static Snapshot Read(N2QaWorld world, string moment)
         {
             // Solo cámaras activas de esta composición; una ambigüedad queda explícita, sin elegir un avatar remoto.
-            var cameras = Object.FindObjectsByType<Camera>().Where(c => c.isActiveAndEnabled
-                && c.gameObject.scene == world.Config.gameObject.scene && c.targetTexture == null).ToArray();
-            var camera = cameras.Length == 1 ? cameras[0] : null;
+            var camera = LocalCamera(world);
             var shot = new Snapshot { moment = moment, camera = camera ? camera.name : "",
                 focused = Application.isFocused, width = Screen.width, height = Screen.height,
                 rayTarget = "", rayCollider = "" };
