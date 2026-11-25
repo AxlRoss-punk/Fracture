@@ -244,6 +244,12 @@ namespace Fracture.QA
                     rb.rotation = rotation;
                     // NavMeshAgent comparte este transform; sincronizarlo también antes del próximo tick de IA.
                     t.rotation = rotation;
+                    // SentinelController reescribe la pose cada tick desde _navigationRotation (SynchronizeNavigationPose):
+                    // sin fijarlo, el rumbo vuelve al de la patrulla en el tick siguiente (i_N2_All_g2: rot y=1,0 tras yaw=0) (Claude, 25-nov).
+                    var navigation = typeof(SentinelController).GetField("_navigationRotation",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (navigation == null) throw new InvalidOperationException("SIN EVIDENCIA: _navigationRotation no disponible.");
+                    navigation.SetValue(s, rotation);
                 }
             }
             else if (fixture == "withdraw-support")
