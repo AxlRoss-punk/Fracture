@@ -23,4 +23,29 @@
 4. **Arnés (defectos propios, sin evidencia de defectos del juego):** tiempos de espera de ruta (Offline waypoint 1, Host tick 5499, Cliente id 29 sin resolución). Además, «antes-impacto-etiqueta-S2» espera texto en un Centinela sin carga, cuando lo correcto es que no tenga etiqueta. Quedan UNIDO, IMÁN FIJO, separado y neutralizado: hace falta otra iteración del arnés (Codex) o la prueba manual.
 5. Huecos de muestreo de 0,53–0,59 s en los procesos de 2P (dos ventanas visibles en un PC). No se pueden atribuir con los registros.
 
-**Estado:** F5-2.b sigue **En pruebas**. Quedan acreditados METAL, signo/color, ∞, persistencia/retirada, cupo e INMÓVIL con su duración en 2P. Pendientes: la decisión sobre la silueta, UNIDO/IMÁN FIJO/neutralizado y la legibilidad con las piezas unidas.
+**Estado (S-4):** F5-2.b sigue **En pruebas**. Quedan acreditados METAL, signo/color, ∞, persistencia/retirada, cupo e INMÓVIL con su duración en 2P. Pendientes: la decisión sobre la silueta, UNIDO/IMÁN FIJO/neutralizado y la legibilidad con las piezas unidas.
+
+## Actualización 2026-11-25 — D-047 y arnés CI (S-5…S-8)
+
+**Silueta (hallazgo 1) resuelta por D-047:** el usuario aprobó activar el resaltado al apuntar con el magnetismo, solo sobre piezas magnéticas cargables.
+- **Código de juego:** Codex CF, `561ac9f`; Claude corrigió el enlace en 1P en `edec46a`, porque en N2 y N3 el magnetismo vive junto al driver, en otro objeto. Revisión de Codex CG; EditMode 2140/2140.
+- **Arnés:** CH (`f382bf5`) y CI (`5733f6d`).
+  - El recorrido ya no se corta: la ruta no cruza M1, las esperas cuentan ticks y el empuje llega antes de que venza la adhesión.
+  - El rayo del lector ya ve las cajas del Cliente, que en red tienen `detectCollisions=false`; en S-5/S-6 el rayo las atravesaba y daba en el suelo.
+  - Diagnóstico: `F5-2b-CI_DIAGNOSTICO.md`.
+
+| Corrida | Build y scripts | Resultado |
+|---|---|---|
+| S-5-silueta | `F5-2b-sil`, scripts previos | 393 PASA · 19 FALLA · 0 SIN. Silueta PASA en Offline y Host; en el Cliente el rayo atravesaba las cajas |
+| S-6-silueta | `F5-2b-sil2` + CH | 274 PASA · 12 FALLA · 5 SIN. Cliente «no apunta a M1»; CH añade un corte en Senales-Cliente |
+| S-7-control | `F5-2b-sil` + scripts de `ca721ca` | 394 PASA · 18 FALLA. Los cortes del recorrido son anteriores a CH |
+| **S-8** | `F5-2b-sil3` (`808dc95`) + CI | **440 PASA · 21 FALLA · 7 SIN** |
+
+**S-8, por señal:**
+- **Silueta (D-047):** PASA en Offline, Host y Cliente, en las dos variantes de red. «Sin silueta en lo no afectable» también PASA.
+- **Offline:** UNIDO, IMÁN FIJO y neutralizado frente a inmóvil PASA.
+- **Red:** IMÁN FIJO PASA en Host y Cliente. Neutralizado queda SIN EVIDENCIA y UNIDO no se alcanza: el recorrido se corta en «entrada-aceptada-M4-Gravity; eventos=0».
+- **Offline**, después de UNIDO: corte en id=53, `resoluciones=0`.
+- **Los 21 FALLA son hallazgos ya conocidos:** legibilidad con las piezas unidas, «antes-impacto-etiqueta-S2» (hallazgo 4) y duración visible en Offline (hallazgo 2). Ninguno es un fallo de juego nuevo.
+
+**Estado:** F5-2.b sigue **En pruebas**. Faltan UNIDO y neutralizado en red (el arnés no llega), la legibilidad con las piezas unidas y la comprobación manual de la silueta (guion de N2, filas M6b y M16b, con `Builds/F5-2b-sil`).
