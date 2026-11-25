@@ -142,7 +142,7 @@ foreach($missing in 'guardian','guardianBox'){
 Assert-N2Pure ($null -eq (Body-N2 $null G) -and $null -eq (Body-N2 ([pscustomobject]@{}) G) -and
     $null -eq (Body-N2 ([pscustomobject]@{}) Caja_06)) 'CP catalogos ausentes o estado transitorio no lanzan excepciones de propiedades'
 $rows=@(
-    @{eventName='resolved';tick=700;player=2;detail='player=2;target=1;action=Charge;reason=Accepted'},
+    @{eventName='resolved';id=27;tick=700;player=2;detail='player=2;target=1;action=Charge;reason=Accepted'},
     @{eventName='resolved';tick=700;player=3;detail='player=3;target=2;action=Charge;reason=ChargeLimit'},
     @{eventName='resolved';tick=702;player=2;detail='player=2;target=3;action=Charge;reason=Accepted'})
 [IO.File]::WriteAllText($events,(@($rows | ForEach-Object {$_ | ConvertTo-Json -Compress}) -join "`n")+"`n")
@@ -150,7 +150,7 @@ $clientEvents=@(@{eventName='armed';id=3;start=700;end=701},@{eventName='input';
 [IO.File]::WriteAllText((Join-Path $out 'Cliente/events.jsonl'),(@($clientEvents | ForEach-Object {$_ | ConvertTo-Json -Compress}) -join "`n")+"`n")
 $ctx.processes.Host=$true
 $resolved=@(Resolutions-N2 $ctx Cliente 3)
-Assert-N2Pure ($resolved.Count -eq 1 -and $resolved[0].player -eq 2 -and $resolved[0].tick -eq 700) 'Resoluciones se filtran por jugador y ventana de cita'
+Assert-N2Pure ($resolved.Count -eq 1 -and $resolved[0].id -eq 27 -and $resolved[0].player -eq 2 -and $resolved[0].tick -eq 700) 'Resoluciones se filtran por jugador y cita aunque preparaciones desplacen id Host=27/Cliente=3'
 $failure=$false;try {Check-N2 $ctx prueba-sin-muestra $false $true 'sintetica'}catch{$failure=$_.Exception.Message.StartsWith('SIN EVIDENCIA:')}
 Assert-N2Pure $failure 'Predicado cierto sin muestra sigue SIN EVIDENCIA'
 $failure=$false;try {Check-N2 $ctx prueba-fallo $true $false 'sintetica'}catch{$failure=$_.Exception.Message.StartsWith('FALLA:')}
@@ -384,6 +384,9 @@ $script:SignalFixtures=@{
 }
 function Send-N2($Context,[string]$Role,[hashtable]$Command){
     $script:SignalActions.Add([pscustomobject]@{role=$Role;command=$Command})
+    if($Command.ContainsKey('fixture') -and $Command.fixture -eq 'sentinel-park'){
+        [pscustomobject]@{sentinels=@([pscustomobject]@{catalog=1;qaIsolated=$true},[pscustomobject]@{catalog=2;qaIsolated=$true})}
+    }
 }
 function Pause-N2($Context,[string]$Role,[double]$Seconds){}
 function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability){
@@ -490,7 +493,8 @@ try {
             $script:SignalActions[$chargeIndex+2].command.ability -eq 'Push' -and
             @($script:SignalActions | Where-Object {$_.command.action -eq 'signals-watch' -and $_.command.reason -eq 'impacto'}).Count -eq $roles.Count) "S $operator captura impacto por rol y solo alinea la caja entre adhesion y empuje"
         $s1Preparations=@($script:SignalActions | Where-Object {$_.command.action -eq 'prepare' -and $_.command.target -eq 'S1'})
-        Assert-N2Pure ($s1Preparations.Count -eq 5 -and @($s1Preparations | Select-Object -Last 2 | Where-Object {$_.command.position.z -eq 46}).Count -eq 2) "S $operator renueva fixture de S1 tras armar vistas, antes de C1 y antes de UNIDO/retirada"
+        Assert-N2Pure ($s1Preparations.Count -eq 5 -and @($s1Preparations | Where-Object {$_.command.fixture -eq 'sentinel-park'}).Count -eq 3 -and
+            @($script:SignalActions | Where-Object {$_.command.action -eq 'prepare' -and $_.command.target -eq 'S2' -and $_.command.fixture -eq 'sentinel-park'}).Count -eq 1) "S $operator aisla S1 despues de medir duracion y S2 despues de medir impacto;mantiene aislamiento durante C1"
         foreach($route in @($moves | Select-Object -Last $roles.Count)){
             $fromX=if($route.role -eq $operator){0}else{2};$fromZ=6;$clearance=100.0
             foreach($point in @($route.command.waypoints | Where-Object z -le 20)){
@@ -746,6 +750,96 @@ try{
         Assert-N2Pure ((Verdict-N2 $first PASA 'fin sintetico').result -eq $expected -and $checks.Count -gt 0) "G3/G4 $scenario exige Impact de G antes del vencimiento"
     }
 }finally{foreach($name in $savedG.Keys){Set-Item "Function:$name" $savedG[$name]}}
+# CQ: reproducir la frontera Warp/tick y rechazar capturas/desplazamientos reales.
+$originalRows=${function:Rows-N2}
+function Rows-N2($Context,[string]$Role,[string]$Event,[uint64]$FromTick){$script:cqInactiveRows | Where-Object tick -ge $FromTick}
+try {
+    foreach($scenario in 'valido','se-mueve','persigue','captura','reactivado','reaparece','actor-ausente','ventana-corta','sin-ticks'){
+        $before=[pscustomobject]@{tick=15;guardian=[pscustomobject]@{position=[pscustomobject]@{x=-2;y=.0833;z=4.2}}}
+        $post=[pscustomobject]@{eventName='tick';ready=$true;tick=16;time=.32;guardian=[pscustomobject]@{
+            position=$before.guardian.position;encounterActive=$false;canCatchLocal=$false;ai='Patrol'};
+            actors=@([pscustomobject]@{player=1;downed=$false;lifeGeneration=1})}
+        $old=Clone-N2Pure $post;$old.tick=15;$old.time=.3;$old.guardian.position.x=9;$old.guardian.position.z=44
+        $last=Clone-N2Pure $post;$last.tick=76;$last.time=1.52
+        switch($scenario){
+            'se-mueve'{$last.guardian.position.x+=.1}
+            'persigue'{$last.guardian.ai='Chase'}
+            'captura'{$last.guardian.canCatchLocal=$true}
+            'reactivado'{$last.guardian.encounterActive=$true}
+            'reaparece'{$last.actors[0].lifeGeneration=2}
+            'actor-ausente'{$last.actors=@()}
+            'ventana-corta'{$last.time=.5}
+        }
+        $script:cqInactiveRows=@($old,$post,$last)
+        if($scenario -eq 'sin-ticks'){$script:cqInactiveRows=@($old)}
+        $first=$script:N2Checks.Count
+        try{Guardian-InactiveN2 $gctx $before 1 1}catch{}
+        $expected=if($scenario -eq 'valido'){'PASA'}elseif($scenario -in 'ventana-corta','sin-ticks'){'SIN EVIDENCIA'}else{'FALLA'}
+        Assert-N2Pure ($script:N2Checks[$first].resultado -eq $expected) "CQ G1 $scenario excluye tick anterior al Warp sin ocultar fallos reales"
+    }
+}finally{Set-Item Function:Rows-N2 $originalRows}
+$originalSend=${function:Send-N2}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){$script:cqRoute=$Command}
+try {
+    $x=[decimal]8.234567642211914;$z=[decimal]43.82709884643555
+    Move-N2 $gctx Cliente (,@($x,($z+1)))
+    Assert-N2Pure ($script:cqRoute.waypoints.Count -eq 1 -and $script:cqRoute.waypoints[0].x -eq $x -and $script:cqRoute.waypoints[0].z -eq $z+1) 'CQ G5 ruta decimal de un punto conserva x/z en PS5.1'
+    $rejected=$false;try{Move-N2 $gctx Cliente @($x,$z)}catch{$rejected=$_.Exception.Message -like 'SIN EVIDENCIA: ruta requiere*'}
+    Assert-N2Pure $rejected 'CQ ruta aplanada se diagnostica antes de enviar entrada'
+}finally{Set-Item Function:Send-N2 $originalSend}
+foreach($eyeY in 1.58,1.65){
+    $eye=[pscustomobject]@{x=8.81;y=$eyeY;z=40}
+    $center=[pscustomobject]@{x=8.2346;y=1.0833;z=43.8271}
+    $target=Guardian-RayTargetN2 $eye $center
+    $ratio=($center.y-$eye.y)/($target.y-$eye.y)
+    $through=[pscustomobject]@{x=$eye.x+($target.x-$eye.x)*$ratio;y=$center.y;z=$eye.z+($target.z-$eye.z)*$ratio}
+    Assert-N2Pure ((Distance-N2 $center $through) -lt .0001 -and $ratio -gt 0 -and $ratio -lt 1 -and (Distance-N2 $eye $target) -lt 10) "CQ G5 ojo $eyeY prolonga el rayo por el centro y deja el blanco dentro del alcance"
+}
+$rejected=$false
+try{$null=Guardian-RayTargetN2 ([pscustomobject]@{x=0;y=1;z=0}) ([pscustomobject]@{x=0;y=1;z=3})}catch{$rejected=$_.Exception.Message.StartsWith('SIN EVIDENCIA:')}
+Assert-N2Pure $rejected 'CQ G5 geometria imposible no provoca division por cero ni acredita paso por restos'
+# CQ F3: ejecutar la secuencia real con transporte simulado, incluida la ventana de entrada tardía.
+$savedF3=@{}
+foreach($name in 'Start-N2','Wait-N2','Ready-N2','Read-N2','Send-N2','Solve-C1N2','Charge-N2','Rows-N2','Converge-N2'){
+    $savedF3[$name]=(Get-Item "Function:$name").ScriptBlock
+}
+$script:cqF3Calls=New-Object 'Collections.Generic.List[string]'
+function Start-N2($Context,[string]$Role,[switch]$Deferred){$Context.processes[$Role]=$true}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){[pscustomobject]@{joinReady=$true}}
+function Ready-N2($Context,[string]$Role){$script:cqFirstClient}
+function Read-N2($Context,[string]$Role){$null}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){
+    $fixture=if($Command.ContainsKey('fixture')){$Command.fixture}else{''}
+    $target=if($Command.ContainsKey('target')){$Command.target}else{''}
+    $script:cqF3Calls.Add("$Role/$($Command.action)/$fixture/$target")
+    if($fixture -eq 'sentinel-park'){
+        [pscustomobject]@{sentinels=@([pscustomobject]@{catalog=1;qaIsolated=$true},[pscustomobject]@{catalog=2;qaIsolated=$true})}
+    }
+}
+function Solve-C1N2($Context,[string]$Role){$script:cqF3Calls.Add('C1')}
+function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign){
+    $script:cqF3Calls.Add("carga/$Target")
+    [pscustomobject]@{start=100;end=108;sentinels=@([pscustomobject]@{catalog=1;expires=356})}
+}
+function Rows-N2($Context,[string]$Role,[string]$Event){
+    if($Role -eq 'Cliente'){$script:cqFirstClient}else{[pscustomobject]@{ready=$true;players=2;tick=210}}
+}
+function Converge-N2($Context,[uint64]$After,[scriptblock]$Predicate){$script:cqF3Calls.Add('convergencia')}
+try {
+    foreach($scenario in 'vigente','vencido'){
+        $script:cqF3Calls.Clear()
+        $script:cqFirstClient=[pscustomobject]@{ready=$true;gate=$true;latched=4;positive=1;negative=1;
+            sentinels=@([pscustomobject]@{catalog=1;tick=$(if($scenario -eq 'vigente'){220}else{357});adhered=$true;expires=356});
+            bodies=@([pscustomobject]@{catalog=4;latched=$true})}
+        $f3ctx=[pscustomobject]@{case='F3';variant='CQ-sintetica';processes=@{Host=$true};room='sintetica'}
+        $first=$script:N2Checks.Count
+        try{Test-F3N2 $f3ctx}catch{}
+        Assert-N2Pure (($script:cqF3Calls -join '|').Contains('Host/prepare/sentinel-park/S1|Host/prepare/sentinel-park/S2|Host/move//|C1|Host/prepare/sentinel-unpark/S1|Host/prepare/sentinel/S1|Cliente/join//|carga/S1')) "CQ F3 $scenario aisla durante C1 y libera S1 antes de la entrada y carga real"
+        $expected=if($scenario -eq 'vigente'){'PASA'}else{'SIN EVIDENCIA'}
+        Assert-N2Pure ($script:N2Checks[-1].prueba -eq 'entrada-tardia-estado-inicial' -and
+            $script:N2Checks[-1].resultado -eq $expected -and ('convergencia' -in $script:cqF3Calls) -eq ($scenario -eq 'vigente')) "CQ F3 $scenario conserva la exigencia del primer snapshot anterior al vencimiento"
+    }
+}finally{foreach($name in $savedF3.Keys){Set-Item "Function:$name" $savedF3[$name]}}
 $unsupported=Clone-N2Pure $view;$unsupported.signals | Add-Member proxyGeometrySupported $false
 Assert-N2Pure (!(Test-HighlightSignalsN2 $unsupported M1)) 'S geometria proxy no soportada no acredita silueta'
 @{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S, G ni ejecucion Unity'} |

@@ -57,7 +57,7 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
             }
         }
         $a=if($Operator -eq 'Offline'){'Offline'}else{'Host'}
-        $s=Read-N2 $ctx $a
+        $s=Ready-N2 $ctx $a
         Check-N2 $ctx 'configuracion' $s.ready ($s.capacity -eq 2 -and $s.requiresGravity -and $s.adhesionEnabled -and
             @($s.sentinels | Where-Object {$_.duration -ne 4 -or $_.immunity -ne 2}).Count -eq 0) "cupo=$($s.capacity);N2R1=$($s.requiresGravity);adhesion=$($s.adhesionEnabled);duracion=4/inmunidad=2"
         if($Name -ne 'G'){Park-GuardianN2 $ctx}

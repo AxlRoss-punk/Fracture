@@ -242,7 +242,7 @@ function Test-SignalsN2($Context,[string]$Role) {
             ("frames=$($frames.Count);fuente-local;tol=.3s;"+($duration | ConvertTo-Json -Compress))
     }
     # Contraste observado con neutralización ambiental, sin llamar métodos de neutralización.
-    Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
+    Isolate-SentinelN2 $Context S1
     Prepare-N2 $Context sentinel S2 @(0,0,12) -Yaw 0
     Prepare-N2 $Context body M3 @(0,.5,10)
     foreach($r in $roles){Look-SignalsN2 $Context $r S2 1 -Watch impacto}
@@ -269,6 +269,8 @@ function Test-SignalsN2($Context,[string]$Role) {
             Check-N2 $Context "$r-neutralizado-muestra" $false $false $_.Exception.Message
         }
     }
+    # Si la neutralización no llegó a observarse, S2 tampoco debe capturar durante C1.
+    Isolate-SentinelN2 $Context S2
     # Carril oeste: x=2 cruza M1 restaurada en (2,.5,10) y atasca la cápsula en z=9.10.
     foreach($r in @($Role)+@($roles | Where-Object {$_ -ne $Role})){
         # Observador mas alla de M4 (z=33), fuera del segmento de carga al ascender (S-9/51).
@@ -279,13 +281,11 @@ function Test-SignalsN2($Context,[string]$Role) {
         $route+=,@($lastX,$lastZ)
         Move-N2 $Context $r $route
     }
-    # S1 vuelve a su patrulla tras la preparación anterior y derribó al operador en S-8.
-    # Renovar solo su pose de fixture; sigue navegando y conserva todas sus reglas.
-    Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
+    Isolate-SentinelN2 $Context S1
     foreach($r in $roles){Check-PositionSignalsN2 $Context $r ($r -eq $Role)}
     Moment-SignalsN2 $Context iman-fijo A 'IMÁN FIJO + · ∞' '+'
     $null=Solve-C1N2 $Context $Role M4
-    Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
+    Isolate-SentinelN2 $Context S1
     Moment-SignalsN2 $Context unido M4 '− · UNIDO' '-' -1
     Check-PositionSignalsN2 $Context $Role
     $null=Remove-N2 $Context $Role M4
