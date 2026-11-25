@@ -3,9 +3,11 @@
 param([Parameter(Mandatory=$true)][string]$Build,
     [ValidateSet('All','T7','T8','T9')][string]$Scenario='All',
     [ValidateRange(1,30)][int]$RestartAttempts=6,
+    [string]$Region='',
     [Parameter(Mandatory=$true)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'N1b.Common.ps1')
+$script:N1bRegion=$Region
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Usa una carpeta nueva para conservar evidencia' }
 $exe=(Resolve-Path -LiteralPath $Build).Path
 if ([IO.Path]::GetExtension($exe) -ne '.exe') { throw 'Build debe ser .exe' }

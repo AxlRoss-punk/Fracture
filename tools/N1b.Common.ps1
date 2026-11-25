@@ -4,6 +4,10 @@ $ErrorActionPreference='Stop'
 $script:N1bIds=@{}
 $script:N1bProcesses=New-Object 'Collections.Generic.List[Diagnostics.Process]'
 $script:N1bVerdicts=New-Object 'Collections.Generic.List[object]'
+# Región Photon fija para Host y Cliente (-fracture-region, solo QA); vacía = mejor región por ping (Claude, 25-nov).
+$script:N1bRegion=''
+# El Hub también se llama unity.exe (resources\unity.exe serve): solo cuenta el Editor (Claude, 25-nov).
+function Test-N1bEditorOpen { @(Get-Process -Name Unity -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\Editor\Unity.exe' }).Count -gt 0 }
 function Quote-N1b([string]$Value) { '"' + (($Value -replace '(\\*)"','$1$1\"') -replace '(\\+)$','$1$1') + '"' }
 function Start-N1b([string]$Build,[string]$Folder,[string]$Role,[string]$Room='', [string[]]$Extra=@(),[switch]$Visible) {
     $null=New-Item -ItemType Directory -Force -Path $Folder
@@ -14,6 +18,7 @@ function Start-N1b([string]$Build,[string]$Folder,[string]$Role,[string]$Room=''
     if ($Role -eq 'Offline') { $launch+='-fracture-individual' }
     elseif ($Role -eq 'Host') { $launch+=@('-fracture-host',$Room) }
     else { $launch+=@('-fracture-join',$Room) }
+    if ($Role -ne 'Offline' -and $script:N1bRegion) { $launch+=@('-fracture-region',$script:N1bRegion) }
     $launch+=$Extra
     $style=if ($Visible) {'Normal'} else {'Hidden'}
     $p=Start-Process -FilePath $Build -WorkingDirectory (Split-Path -Parent $Build) -WindowStyle $style -PassThru `

@@ -6,10 +6,12 @@ param([Parameter(Mandatory=$true)][string]$Exe,
     [ValidateSet('All','Offline','Host','Cliente')][string]$Role='All',
     [ValidateRange(1,10)][int]$Repetitions=3,
     [ValidateRange(10,120)][int]$Warmup=30,
+    [string]$Region='',
     [Parameter(Mandatory=$true)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'N1b.Common.ps1')
-if (Get-Process -Name Unity -ErrorAction SilentlyContinue) { throw 'Cierra el Editor de Unity antes de medir' }
+$script:N1bRegion=$Region
+if (Test-N1bEditorOpen) { throw 'Cierra el Editor de Unity antes de medir' }
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Usa una carpeta nueva para conservar evidencia' }
 $exePath=(Resolve-Path -LiteralPath $Exe).Path
 if ([IO.Path]::GetExtension($exePath) -ne '.exe') { throw 'Exe debe ser el ejecutable de Windows' }
@@ -25,7 +27,7 @@ foreach($kind in $loads) { foreach($measured in $roles) { for($run=1;$run -le $R
     $id="T12$kind-$measured-$run"
     $d=Join-Path $out $id
     try {
-        if (Get-Process -Name Unity -ErrorAction SilentlyContinue) { throw 'Unity sigue abierto' }
+        if (Test-N1bEditorOpen) { throw 'Unity sigue abierto' }
         Write-Host "$id : 60 s con foco, calentamiento $Warmup s. No cambies de ventana."
         $fps=@('-fracture-fps','60','-fracture-fps-warmup',"$Warmup",'-fracture-fps-label',$id,
             '-fracture-fps-out',$d,'-fracture-fps-qa-wait')
@@ -52,7 +54,7 @@ foreach($kind in $loads) { foreach($measured in $roles) { for($run=1;$run -le $R
         $summary=Join-Path $d "fps_${id}_resumen.txt"
         $deadline=[DateTime]::UtcNow.AddSeconds($Warmup+150)
         do {
-            if(Get-Process -Name Unity -ErrorAction SilentlyContinue) { throw 'FALLA: se abrio Unity durante la ventana' }
+            if(Test-N1bEditorOpen) { throw 'FALLA: se abrio Unity durante la ventana' }
             foreach($p in $script:N1bProcesses) { if($p.HasExited) {throw 'SIN EVIDENCIA: proceso termino antes del resumen'} }
             if(Test-Path -LiteralPath $summary) {break}
             Start-Sleep -Milliseconds 250
