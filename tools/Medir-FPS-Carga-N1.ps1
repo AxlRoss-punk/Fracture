@@ -49,7 +49,7 @@ foreach($kind in $loads) { foreach($measured in $roles) { for($run=1;$run -le $R
         }
         $processRoles=if($measured -eq 'Offline'){@('Offline')}else{@('Host','Cliente')}
         foreach($r in $processRoles) {
-            $state=Read-N1b $d $r
+            $state=Wait-N1b $d $r {param($s) $s.PSObject.Properties['scene'] -and $s.scene} # el estado puede no existir aún (Cliente, i_humo_N1_c_Cliente; Claude 25-nov)
             if($state.scene -ne (Get-N1bSceneName $Scene)) { throw "FALLA: $r arranco en otra escena: $($state.scene)" }
         }
         if($true) { # N1 incluido (Claude, 25-nov): S1 derribaba al operador del banco c
