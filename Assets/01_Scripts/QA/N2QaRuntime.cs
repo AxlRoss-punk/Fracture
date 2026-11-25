@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using Fracture.Contracts;
@@ -37,6 +38,7 @@ namespace Fracture.QA
             public N2QaWorld.Body[] bodies = Array.Empty<N2QaWorld.Body>();
             public N2QaWorld.Sentinel[] sentinels = Array.Empty<N2QaWorld.Sentinel>();
             public N2QaWorld.Actor[] actors = Array.Empty<N2QaWorld.Actor>();
+            public N2QaSignals.Snapshot signals;
         }
         private EquivalenceArguments _options;
         private N2QaWorld _world;
@@ -55,6 +57,10 @@ namespace Fracture.QA
         private float _yaw, _pitch;
         private bool _previousBackground;
         private Evidence _lastReady;
+        private string _signalTarget, _watchMoment;
+        private int _signalSign = 1, _watchPhase;
+        private double _nextSignalFrame, _watchBegan;
+        private bool _signalCapturing;
         private string ExpectedRole => Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-host") >= 0 ? "Host"
             : Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-join") >= 0 ? "Cliente" : "Offline";
         public bool UseInputTick => true;
@@ -73,7 +79,9 @@ namespace Fracture.QA
                 FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
             Application.logMessageReceived += runtime.Log;
             SimulationInstrumentation.BootInput = runtime;
-            runtime.Record("boot", "base=0cb30ef;entrada-normal;preparaciones-explicitas;unity=" + Application.unityVersion);
+            runtime.Record("boot", (config.N2Case == "S" ? "base=4516eab" : "base=0cb30ef")
+                + ";entrada-normal;preparaciones-explicitas;unity=" + Application.unityVersion);
+            if (config.N2Case == "S") runtime.StartCoroutine(runtime.ObserveSignals());
         }
         private void Update()
         {
@@ -164,6 +172,28 @@ namespace Fracture.QA
                 Record("joining", "RequestJoin;room=" + room); _done = true; WriteState(); return;
             }
             if (!_bound || !_world.Ready) { _failure = "SIN EVIDENCIA: composición no disponible"; Done(); return; }
+            if (command.action.StartsWith("signals-", StringComparison.Ordinal))
+            {
+                if (_options.N2Case != "S") throw new ArgumentException("Señales requiere caso QA S.");
+                if (command.action == "signals-look" || command.action == "signals-watch")
+                {
+                    if (command.sign != 1 && command.sign != -1) throw new ArgumentException("Signo QA inválido.");
+                    N2QaSignals.Aim(_world, command.target); // Validar identidad, sin tocar el objetivo.
+                    _signalTarget = command.target; _signalSign = command.sign;
+                    if (command.action == "signals-watch")
+                    {
+                        if (command.target != "S1" && command.target != "S2") throw new ArgumentException("Watch requiere Centinela.");
+                        _watchMoment = command.reason; _watchPhase = 0; _watchBegan = Wall;
+                    }
+                    Done(); return;
+                }
+                if (command.action == "signals-capture")
+                {
+                    if (_signalCapturing) throw new InvalidOperationException("SIN EVIDENCIA: captura previa pendiente.");
+                    _busy = true; StartCoroutine(CaptureSignals(command.reason, true)); return;
+                }
+                throw new ArgumentException("Orden de señales desconocida.");
+            }
             if (command.action == "prepare")
             {
                 var detail = _world.Prepare(command.fixture, command.target, command.position,
@@ -205,10 +235,18 @@ namespace Fracture.QA
                 _yaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
                 _pitch = -Mathf.Atan2(aim.y, new Vector2(aim.x, aim.z).magnitude) * Mathf.Rad2Deg;
             }
+            else if (!_finished && _signalTarget != null && _world != null && _world.Ready && _command.action != "move")
+            {
+                var aim = N2QaSignals.Aim(_world, _signalTarget) - _world.Eye;
+                _yaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+                _pitch = -Mathf.Atan2(aim.y, new Vector2(aim.x, aim.z).magnitude) * Mathf.Rad2Deg;
+            }
             if (active && _command.action == "move") move = _route.Advance(new Vector2(_world.Feet.x, _world.Feet.z));
             // La habilidad se selecciona ya en la ventana previa: si el cambio de habilidad cae en el tick del
             // disparo, la pulsación se pierde (Claude; E2–E5 sin resolución con la build F5-2ef-c).
             var ability = (active || aiming) && Enum.TryParse(_command.ability, out AbilityKind selected) ? selected : AbilityKind.None;
+            bool signalSelection = _signalTarget != null && _command.action != "shot" && _command.action != "remove";
+            if (signalSelection) ability = AbilityKind.Magnetism;
             if (fire)
             {
                 ++_shots; _sampledShot = step.Tick;
@@ -228,8 +266,76 @@ namespace Fracture.QA
             }
             _cachedTick = step.Tick;
             _cached = new PlayerInputFrame(move, _yaw, _pitch, false, false, 0, fire, _shots, ability,
-                magneticPolarity: (MagneticPolarity)_command.sign, magnetismRemovePressed: remove, magnetismResetPressed: reset);
+                magneticPolarity: (MagneticPolarity)(signalSelection ? _signalSign : _command.sign),
+                magnetismRemovePressed: remove, magnetismResetPressed: reset);
             return _cached;
+        }
+        private IEnumerator ObserveSignals()
+        {
+            while (!_finished)
+            {
+                // Leer tras Render/LateUpdate, cuando las vistas han presentado la fuente de este frame.
+                yield return new WaitForEndOfFrame();
+                ObserveSignalsFrame();
+            }
+        }
+        private void ObserveSignalsFrame()
+        {
+            if (_finished || _watchMoment == null || _world == null || !_world.Ready || Wall < _nextSignalFrame) return;
+            _nextSignalFrame = Wall + .05;
+            try
+            {
+                var e = Capture("signals-frame", _watchMoment);
+                e.signals = N2QaSignals.Read(_world, _watchMoment);
+                _events.WriteLine(JsonUtility.ToJson(e));
+                var s = e.sentinels[_signalTarget[1] - '1'];
+                if (!_signalCapturing && ((_watchPhase == 0 && s.adhered) || (_watchPhase == 1 && !s.adhered)))
+                {
+                    var moment = _watchMoment + (_watchPhase == 0 ? "-adherido" : "-vencido");
+                    ++_watchPhase; StartCoroutine(CaptureSignals(moment, false));
+                }
+                if (_watchPhase == 2 || Wall - _watchBegan > 20) _watchMoment = null;
+            }
+            catch (Exception e) { _failure = "FALLA: lectura de señales: " + e.Message; _watchMoment = null; Record("harness_error", _failure); }
+        }
+        private IEnumerator CaptureSignals(string moment, bool completeCommand)
+        {
+            _signalCapturing = true;
+            // Captura del framebuffer del Player, incluido HUD, después de presentar este frame.
+            yield return new WaitForEndOfFrame();
+            Texture2D texture = null;
+            try
+            {
+                if (string.IsNullOrEmpty(moment) || moment.Length > 80 || moment.Any(c => !char.IsLetterOrDigit(c) && c != '-'))
+                    throw new ArgumentException("Nombre de captura inválido.");
+                var e = Capture("signals-capture", moment);
+                e.signals = N2QaSignals.Read(_world, moment);
+                var folder = Path.Combine(_options.Output, "senales"); Directory.CreateDirectory(folder);
+                var path = Path.Combine(folder, moment + ".png");
+                if (File.Exists(path)) throw new IOException("La evidencia de señales ya existe: " + path);
+                texture = ScreenCapture.CaptureScreenshotAsTexture();
+                if (!texture) throw new InvalidOperationException("SIN EVIDENCIA: framebuffer no disponible.");
+                var pixels = texture.GetPixels32();
+                e.signals.blackFraction = pixels.Length == 0 ? 1f
+                    : pixels.Count(p => p.r <= 8 && p.g <= 8 && p.b <= 8) / (float)pixels.Length;
+                e.signals.width = texture.width; e.signals.height = texture.height;
+                e.signals.png = "senales/" + moment + ".png";
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+                var json = JsonUtility.ToJson(e);
+                File.WriteAllText(Path.ChangeExtension(path, ".json"), json);
+                _events.WriteLine(json);
+            }
+            catch (Exception e)
+            {
+                _failure = e.Message.StartsWith("SIN EVIDENCIA", StringComparison.Ordinal) ? e.Message : "FALLA: captura: " + e.Message;
+                Record("harness_error", _failure);
+            }
+            finally
+            {
+                if (texture) Destroy(texture);
+                _signalCapturing = false;
+                if (completeCommand) { _busy = false; Done(); }
+            }
         }
         private void Done()
         {

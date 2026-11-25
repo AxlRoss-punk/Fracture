@@ -1,13 +1,13 @@
-<# F5-2.e/f. Windows Player, sin Editor. Salida nueva obligatoria; stdin cerrado, esperas acotadas. #>
+﻿<# F5-2.e/f. Windows Player, sin Editor. Salida nueva obligatoria; stdin cerrado, esperas acotadas. #>
 [CmdletBinding()]
 param([string]$Build='',
-    [ValidateSet('All','E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')][string]$Case='All',
+    [ValidateSet('All','S','E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')][string]$Case='All',
     [string]$OutputDirectory='',
     # Región Photon fija para Host y Cliente (-fracture-region); vacía = mejor región por ping, como en el juego (Claude, 23-nov).
     [ValidateScript({$_ -cmatch '^([a-z]{2,6})?$'})][string]$Region='sa')
 $ErrorActionPreference='Stop'
 $Case=$Case.ToUpperInvariant()
-if(!$Build -or !$OutputDirectory){throw 'Uso: Run-QaN2.ps1 -Build <Fracture.exe> -OutputDirectory <QA_Salida/... NUEVA> [-Case E1|...|F5|All]. No se solicita entrada interactiva.'}
+if(!$Build -or !$OutputDirectory){throw 'Uso: Run-QaN2.ps1 -Build <Fracture.exe> -OutputDirectory <QA_Salida/... NUEVA> [-Case S|E1|...|F5|All]. No se solicita entrada interactiva.'}
 $out=[IO.Path]::GetFullPath($OutputDirectory)
 if(($out -split '[\\/]') -icontains 'Temp'){throw 'La evidencia N2 no puede estar en Temp'}
 if(Test-Path -LiteralPath $out){throw 'OutputDirectory debe ser nueva: se conserva toda evidencia anterior'}
@@ -17,9 +17,10 @@ $n2ToolRoot=$PSScriptRoot
 if(!$n2ToolRoot){$n2ToolRoot=Join-Path (Get-Location).Path 'tools'}
 . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Common.ps1'))))
 . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Cases.ps1'))))
+. ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Signals.ps1'))))
 $null=New-Item -ItemType Directory -Path $out
-$cases=if($Case -eq 'All'){@('E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')}else{@($Case)}
-@{schema='qa-n2-v1';base='0cb30ef';build=$exe;sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
+$cases=if($Case -eq 'All'){@('E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5','S')}else{@($Case)}
+@{schema='qa-n2-v1';base='4516eab';build=$exe;sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
     cases=$cases;region=$Region;utc=[DateTime]::UtcNow.ToString('o');
     note='Preparaciones artificiales identificadas; disparos por PlayerInputReader. Host Mode sin migracion. Dos procesos locales no sustituyen dos laptops ni arma humana.'} |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $out 'manifest.json') -Encoding UTF8
@@ -106,6 +107,9 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
 }
 foreach($name in $cases){
     switch($name){
+        'S'{foreach($operator in 'Offline','Host','Cliente'){
+            Run-VariantN2 S "Senales-$operator" $operator {param($c,$r) Test-SignalsN2 $c $r}
+        }}
         'E1'{
             Run-VariantN2 E1 inferior-negativo Offline {param($c,$r) Test-E1N2 $c $r}
             Run-VariantN2 E1 lateral Offline {param($c,$r) Test-E1N2 $c $r -Lateral}
@@ -139,7 +143,7 @@ foreach($name in $cases){
     }
 }
 $summary=foreach($name in $cases){
-    $roles=if($name.StartsWith('E')){@('Offline')}else{@('Host','Cliente')}
+    $roles=if($name -eq 'S'){@('Offline','Host','Cliente')}elseif($name.StartsWith('E')){@('Offline')}else{@('Host','Cliente')}
     foreach($role in $roles){
         $rows=@($script:N2Results | Where-Object {$_.caso -eq $name -and $_.rol -eq $role})
         $v=if(@($rows | Where-Object resultado -eq 'FALLA').Count){'FALLA'}elseif(!$rows.Count -or @($rows | Where-Object resultado -ne 'PASA').Count){'SIN EVIDENCIA'}else{'PASA'}

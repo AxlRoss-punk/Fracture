@@ -1,4 +1,4 @@
-<# Pruebas puras con trazas sintéticas. No arranca Players ni Unity, no acredita E/F. #>
+﻿<# Pruebas puras con trazas sintéticas. No arranca Players ni Unity, no acredita E/F. #>
 [CmdletBinding()]
 param([string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
@@ -11,11 +11,12 @@ $n2ToolRoot=$PSScriptRoot
 if(!$n2ToolRoot){$n2ToolRoot=Join-Path (Get-Location).Path 'tools'}
 . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Common.ps1'))))
 . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Cases.ps1'))))
+. ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Signals.ps1'))))
 $script:N2Pure=0
 function Assert-N2Pure([bool]$Passed,[string]$Message){
     if(!$Passed){throw "FALLA arnes puro: $Message"};$script:N2Pure++;Write-Output "PASA: $Message"
 }
-foreach($file in 'Run-QaN2.ps1','Resumen-QaN2.ps1','N2Qa.Common.ps1','N2Qa.Cases.ps1'){
+foreach($file in 'Run-QaN2.ps1','Resumen-QaN2.ps1','N2Qa.Common.ps1','N2Qa.Cases.ps1','N2Qa.Signals.ps1'){
     $tokens=$null;$errors=$null
     $null=[Management.Automation.Language.Parser]::ParseFile((Join-Path $n2ToolRoot $file),[ref]$tokens,[ref]$errors)
     Assert-N2Pure ($errors.Count -eq 0) "Sintaxis $file"
@@ -110,6 +111,102 @@ $failure=$false;try {Check-N2 $ctx prueba-sin-muestra $false $true 'sintetica'}c
 Assert-N2Pure $failure 'Predicado cierto sin muestra sigue SIN EVIDENCIA'
 $failure=$false;try {Check-N2 $ctx prueba-fallo $true $false 'sintetica'}catch{$failure=$_.Exception.Message.StartsWith('FALLA:')}
 Assert-N2Pure $failure 'Defecto observado se distingue de ausencia de evidencia'
-@{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5 ni ejecucion Unity'} |
+# CB: vistas sintéticas. Las pruebas negativas evitan acreditar reglas replicadas como si fueran presentación local.
+$view=[pscustomobject]@{detail='positiva';hud='MAGNETISMO +    + 2/2    − 0/2';hudLimit=$true;
+    signals=[pscustomobject]@{camera='Camara';png='senales/positiva.png';blackFraction=.05;width=800;height=450;focused=$true;
+        rayCollider='Caja';rayTarget='M1';labels=@([pscustomobject]@{target='M1';text='+ · ∞';sign=1;attached=$false;active=$true;onScreen=$true;occluded=$false;
+            color=[pscustomobject]@{r=1.0;g=.45;b=.25}});
+        highlights=@([pscustomobject]@{target='M1';slots=1;painted=$true})}}
+Assert-N2Pure (Test-LabelSignalsN2 $view M1 '+ · ∞' '+') 'S signo positivo, color y duración infinita locales'
+$bad=Clone-N2Pure $view;$bad.signals.labels[0].sign=-1
+Assert-N2Pure (!(Test-LabelSignalsN2 $bad M1 '+ · ∞' '+')) 'S etiqueta desfasada de su fuente local no pasa'
+$bad=Clone-N2Pure $view;$bad.signals.labels[0].color.b=1
+Assert-N2Pure (!(Test-LabelSignalsN2 $bad M1 '+ · ∞' '+')) 'S rechaza color incorrecto aun con signo correcto'
+$bad=Clone-N2Pure $view;$bad.signals.labels[0].text='+'
+Assert-N2Pure (!(Test-LabelSignalsN2 $bad M1 '+ · ∞' '+')) 'S rechaza ausencia de duración persistente'
+$negative=Clone-N2Pure $view;$negative.signals.labels[0].text='− · ∞';$negative.signals.labels[0].color=[pscustomobject]@{r=.25;g=.8;b=1}
+$negative.signals.labels[0].sign=-1
+Assert-N2Pure (Test-LabelSignalsN2 $negative M1 '− · ∞' '-') 'S signo negativo con azul'
+foreach($field in 'active','onScreen','occluded'){
+    $bad=Clone-N2Pure $view;$bad.signals.labels[0].$field=($field -eq 'occluded')
+    Assert-N2Pure (!(Test-LabelSignalsN2 $bad M1 '+ · ∞' '+')) "S rechaza etiqueta invisible: $field"
+}
+$bad=Clone-N2Pure $view;$bad.signals.labels+=@($bad.signals.labels[0])
+Assert-N2Pure (!(Test-LabelSignalsN2 $bad M1 '+ · ∞' '+')) 'S rechaza dos presentadores ambiguos para una pieza'
+Assert-N2Pure (!(Test-LabelSignalsN2 $view M2 '+ · ∞' '+')) 'S rechaza etiqueta de otra pieza'
+$metal=Clone-N2Pure $view;$metal.signals.labels[0].text='METAL ○';$metal.signals.labels[0].color=[pscustomobject]@{r=1;g=1;b=1}
+$metal.signals.labels[0].sign=0
+Assert-N2Pure (Test-LabelSignalsN2 $metal M1 'METAL ○' metal) 'S distingue caja sin carga'
+$anchor=Clone-N2Pure $view;$anchor.signals.labels[0].target='A';$anchor.signals.labels[0].text='IMÁN FIJO + · ∞'
+Assert-N2Pure (Test-LabelSignalsN2 $anchor A 'IMÁN FIJO + · ∞' '+') 'S distingue imán fijo de caja'
+Assert-N2Pure (!(Test-LabelSignalsN2 $metal M1 'IMÁN FIJO + · ∞' '+')) 'S no confunde metal manipulable e imán fijo'
+$joined=Clone-N2Pure $negative;$joined.signals.labels[0].text='− · UNIDO'
+$joined.signals.labels[0].attached=$true
+Assert-N2Pure (Test-LabelSignalsN2 $joined M1 '− · UNIDO' '-') 'S relación unida visible'
+$bad=Clone-N2Pure $joined;$bad.signals.labels[0].attached=$false
+Assert-N2Pure (!(Test-LabelSignalsN2 $bad M1 '− · UNIDO' '-')) 'S UNIDO sin relación activa local no pasa'
+Assert-N2Pure (!(Test-LabelSignalsN2 $joined M1 'METAL ○' metal)) 'S exige restaurar etiqueta al retirar relación'
+Assert-N2Pure (Test-HighlightSignalsN2 $view M1) 'S silueta pintada y raycast sobre caja local'
+foreach($field in 'target','painted','slots'){
+    $bad=Clone-N2Pure $view;$bad.signals.highlights[0].$field=switch($field){target{'M2'};painted{$false};slots{0}}
+    Assert-N2Pure (!(Test-HighlightSignalsN2 $bad M1)) "S rechaza silueta incorrecta: $field"
+}
+$floor=Clone-N2Pure $view;$floor.signals.rayCollider='Suelo';$floor.signals.rayTarget='';$floor.signals.highlights[0].target='';$floor.signals.highlights[0].slots=0
+Assert-N2Pure (Test-HighlightSignalsN2 $floor '') 'S suelo no afectable carece de silueta'
+$floor.signals.highlights[0].slots=1
+Assert-N2Pure (!(Test-HighlightSignalsN2 $floor '')) 'S rechaza silueta residual sobre no afectable'
+Assert-N2Pure (Test-HudSignalsN2 $view $true) 'S operador ve habilidad, signo, cupo y aviso de rechazo'
+$observer=Clone-N2Pure $view;$observer.hudLimit=$false
+Assert-N2Pure (Test-HudSignalsN2 $observer $false) 'S observador ve cupo compartido sin exigir rechazo de otro jugador'
+Assert-N2Pure (!(Test-HudSignalsN2 $observer $true)) 'S operador sin aviso no pasa'
+$observer.hud='MAGNETISMO +    + 1/2    − 0/2'
+Assert-N2Pure (!(Test-HudSignalsN2 $observer $false)) 'S observador con cupo atrasado no pasa'
+$frames=@(foreach($tick in 100..180 | Where-Object {$_ % 4 -eq 0}){
+    $f=Clone-N2Pure $view;$f | Add-Member dt .05;$f | Add-Member bodies @()
+    $f | Add-Member sentinels @([pscustomobject]@{catalog=1;tick=$tick;expires=180;sign=1;adhered=($tick -lt 180);ai='Search'})
+    $f.signals.labels[0].target='S1';$f.signals.labels[0].text=if($tick -lt 180){'+ · INMÓVIL'}else{''}
+    $f.signals.labels[0].attached=$tick -lt 180
+    if($tick -eq 180){$f.sentinels[0].sign=0;$f.signals.labels[0].sign=0};$f
+})
+Assert-N2Pure (Test-DurationSignalsN2 $frames S1) 'S etiqueta inmóvil dura 4s y desaparece al vencer, con reloj de fuente local'
+$negativeFrames=Clone-N2Pure $frames
+foreach($f in $negativeFrames | Where-Object {$_.sentinels[0].adhered}){
+    $f.sentinels[0].sign=-1;$f.signals.labels[0].sign=-1;$f.signals.labels[0].text='− · INMÓVIL'
+    $f.signals.labels[0].color=[pscustomobject]@{r=.25;g=.8;b=1}
+}
+Assert-N2Pure (Test-DurationSignalsN2 $negativeFrames S1) 'S duración visible también distingue adhesión negativa'
+$bad=Clone-N2Pure $frames;$bad[3].signals.labels[0].text=''
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S etiqueta retirada antes de vencer no pasa'
+$bad=Clone-N2Pure $frames;$bad[-1].signals.labels[0].text='+ · INMÓVIL'
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S etiqueta que persiste tras vencer no pasa'
+$bad=Clone-N2Pure $frames;$bad[-1].sentinels[0].ai='Neutralized'
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S neutralización no sustituye vencimiento natural'
+$bad=Clone-N2Pure $frames;$bad[2].sentinels[0].expires=181
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S detecta prolongación de adhesión'
+Assert-N2Pure (!(Test-DurationSignalsN2 @($frames[0],$frames[10],$frames[19],$frames[20]) S1)) 'S huecos sin observación no acreditan duración visible'
+Assert-N2Pure (!(Test-DurationSignalsN2 @() S1)) 'S sin frames no acredita duración'
+# La captura se verifica por rol, con archivo real y marcador de momento; no basta copiar la fila del host.
+$ctx.case='S';$ctx.ids.Host=0
+$originalSend=${function:Send-N2}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){}
+try {
+    $capture=Clone-N2Pure $view;$capture | Add-Member eventName 'signals-capture'
+    $capture | Add-Member role 'Host';$capture | Add-Member qaCase 'S';$capture | Add-Member ready $true
+    $path=Join-Path $out 'Host/senales';$null=New-Item -ItemType Directory -Path $path
+    [IO.File]::WriteAllBytes((Join-Path $path 'positiva.png'),[byte[]]@(137,80,78,71,13,10,26,10,0))
+    [IO.File]::WriteAllText($events,($capture | ConvertTo-Json -Compress -Depth 8)+"`n")
+    $got=Capture-SignalsN2 $ctx Host positiva
+    Assert-N2Pure ($got.detail -eq 'positiva') 'S vincula fila local, momento y archivo PNG (fixture sintético)'
+    foreach($part in 'negra','sin-camara','sin-archivo','rol-ajeno'){
+        $bad=Clone-N2Pure $capture
+        switch($part){negra{$bad.signals.blackFraction=1};sin-camara{$bad.signals.camera=''};sin-archivo{$bad.signals.png='otro.png'};rol-ajeno{$bad.role='Cliente'}}
+        [IO.File]::WriteAllText($events,($bad | ConvertTo-Json -Compress -Depth 8)+"`n")
+        $missing=$false;try{$null=Capture-SignalsN2 $ctx Host positiva}catch{
+            $expected=if($part -eq 'rol-ajeno'){'FALLA:'}else{'SIN EVIDENCIA:'};$missing=$_.Exception.Message.StartsWith($expected)
+        }
+        Assert-N2Pure $missing "S rechaza captura $part"
+    }
+}finally{Set-Item Function:Send-N2 $originalSend}
+@{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S ni ejecucion Unity'} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'pruebas-puras.json') -Encoding UTF8
 Write-Output "PASA arnes puro: $script:N2Pure comprobaciones. No verificado en Unity."

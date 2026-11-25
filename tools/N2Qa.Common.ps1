@@ -1,4 +1,4 @@
-# F5-2.e/f. Importar no inicia Players. Compatible con Windows PowerShell 5.1.
+﻿# F5-2.e/f. Importar no inicia Players. Compatible con Windows PowerShell 5.1.
 Set-StrictMode -Version Latest
 $script:N2Checks=New-Object 'Collections.Generic.List[object]'
 $script:N2Results=New-Object 'Collections.Generic.List[object]'
@@ -62,12 +62,14 @@ function Start-N2($Context,[string]$Role,[switch]$Deferred) {
     else {$launch+=@('-fracture-join',$Context.room);if($Deferred){$launch+=@('-fracture-join-delay','999')}}
     # Región fija en 2P: por ping, host y cliente podían elegir «cae» y «sa» y el cliente recibía GameNotFound (u_All) (Claude, 23-nov).
     if($Role -ne 'Offline' -and $Context.PSObject.Properties['region'] -and $Context.region){$launch+=@('-fracture-region',$Context.region)}
-    $p=Start-Process -FilePath $Context.exe -WorkingDirectory (Split-Path -Parent $Context.exe) -WindowStyle Hidden -PassThru `
+    # S necesita framebuffer por rol. Se solicita expresamente una ventana visible por Player.
+    $windowStyle=if($Context.case -eq 'S'){'Normal'}else{'Hidden'}
+    $p=Start-Process -FilePath $Context.exe -WorkingDirectory (Split-Path -Parent $Context.exe) -WindowStyle $windowStyle -PassThru `
         -ArgumentList (($launch | ForEach-Object {Quote-N2 $_}) -join ' ') -RedirectStandardInput $stdin `
         -RedirectStandardOutput (Join-Path $folder 'stdout.log') -RedirectStandardError (Join-Path $folder 'stderr.log')
     $null=$p.Handle  # PS 5.1: sin leer Handle, ExitCode queda vacío al salir (Claude)
     $Context.processes[$Role]=$p;$Context.ids[$Role]=0
-    @{pid=$p.Id;arguments=$launch;utc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 6 |
+    @{pid=$p.Id;arguments=$launch;windowStyle=$windowStyle;utc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 6 |
         Set-Content -LiteralPath (Join-Path $folder 'launch.json') -Encoding UTF8
 }
 function Stop-N2($Context) {
