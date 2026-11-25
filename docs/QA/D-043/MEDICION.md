@@ -92,3 +92,6 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | CE N3 en el arnés N1b (Bind sin estabilizadores, diagnóstico) | código QA | después | high | 84 747 | Implementado; N3 b Host PASA con fg4 |
 | BX revisión del código de Claude 4516eab/2b7b4f8/b1ba963 | revisión mediana | después | high | 138 347 | CAMBIOS (2 medios: T7-S1 y pared) → aplicados en `25fb28d` |
 | BY revisión de 25fb28d/665f160 y registros F5-1fg/F5-2b | revisión mediana + registros | después | high | 138 044 | Código APROBADO; registros APROBADO CON CAMBIOS (1 medio, 2 bajos) → aplicados |
+| CF silueta magnética D-047 (regla compartida, 1P y red, 21 EditMode) | código red/Fusion | después | xhigh | 144 154 | Implementado; en Unity: fallo del enlace 1P (magnetismo en otro objeto) y 3 defectos de pruebas, corregidos por Claude |
+| CG revisión del enlace 1P y de las pruebas corregidas | revisión pequeña | después | high | 38 115 | CAMBIOS: prueba de regresión del magnetismo en otro objeto → aplicada en `edec46a` |
+| CH caso S: apuntado del Cliente desde la cámara presentada, SIN EVIDENCIA si no apunta a M1 | script QA | después | high | 99 133 | Implementado; S-6: el Cliente sigue sin apuntar a M1 (SIN EVIDENCIA) y la corrida se corta antes (timeouts) |
