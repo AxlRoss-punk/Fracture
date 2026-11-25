@@ -2,7 +2,7 @@
 
 Estado: **listo para el usuario (F5-2.g), sin ejecutar**. Se hace al cierre de N2 (F5-2.g), después de las corridas automáticas de F5-2.e/f. Cubre lo que solo puede comprobarse con el arma real, el teclado y el ratón. Sin guía previa en la Parte 1.
 
-**Paquete:** `Builds/F5-2ef-g/Fracture.exe` (F5-2.e/f cerrados en automático el 2026-11-23; `docs/QA/F5/N2/F5-2ef_EVIDENCIA.md`). El respaldo del MVP no se toca.
+**Paquete:** `Builds/F5-2b-sil/Fracture.exe` (2026-11-25; incluye la silueta con magnetismo de D-047; código de juego de `edec46a`). Sustituye a `Builds/F5-2ef-g` (F5-2.e/f cerrados en automático el 2026-11-23; `docs/QA/F5/N2/F5-2ef_EVIDENCIA.md`). El respaldo del MVP no se toca.
 **Teclas:** 1 empuje · 2 gravedad · 3 magnetismo + · 4 magnetismo − · clic izquierdo aplica · clic derecho retira la carga apuntada · Backspace reinicia el magnetismo (con 3/4 seleccionado) · R reinicio individual.
 
 ## Parte 1 — Individual, sin ayuda (≈10–15 min)
@@ -20,6 +20,7 @@ Menú → Individual → Continuar o Nueva partida hasta N2. Jugar hasta la sali
 | # | Acción | ¿Pasó lo esperado? |
 |---|---|---|
 | M6 | 3 + clic en una caja, 4 + clic en otra cercana: se atraen. Mismo signo en ambas: se repelen | |
+| M6b | Con 3 o 4 seleccionado, apunta a una caja METAL: se ilumina (silueta). Apunta a una caja normal, a una pared o al vacío: no se ilumina (D-047) | |
 | M7 | Pon 2 cargas +; intenta una tercera: se rechaza con aviso. Clic derecho en una: la plaza vuelve | |
 | M8 | Deja una caja cargada 30 s: la carga sigue (no caduca) | |
 | M9 | Carga (+ o −) directa al Centinela: queda inmóvil ~4 s con el signo visible y luego sigue buscando | |
@@ -38,6 +39,7 @@ Laptop A: Cooperativo → Crear. Laptop B: Cooperativo → Unirse.
 |---|---|---|
 | M15 | Uno aplica gravedad y el otro la carga −: la compuerta abre en las dos | |
 | M16 | Los dos cargan a la vez con una sola plaza libre: solo entra una, y ambos ven lo mismo | |
+| M16b | **B (cliente)** con 3 o 4 apunta a una caja METAL: B ve la silueta; sobre una caja normal o una pared, no. A no ve la silueta de lo que apunta B (D-047; el arnés automático no pudo acreditarlo en el Cliente) | |
 | M17 | B sale con cargas puestas (o con el Centinela adherido) y vuelve a entrar: ve el estado actual | |
 | M18 | Con B fuera, A termina N2 solo | |
 | M19 | ¿Algo se vio distinto en cada laptop (signos, cajas, Centinela, compuerta, HUD)? | |
