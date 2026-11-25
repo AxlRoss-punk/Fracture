@@ -48,4 +48,29 @@
 - **Offline**, después de UNIDO: corte en id=53, `resoluciones=0`.
 - **Los 21 FALLA son hallazgos ya conocidos:** legibilidad con las piezas unidas, «antes-impacto-etiqueta-S2» (hallazgo 4) y duración visible en Offline (hallazgo 2). Ninguno es un fallo de juego nuevo.
 
-**Estado:** F5-2.b sigue **En pruebas**. Faltan UNIDO y neutralizado en red (el arnés no llega), la legibilidad con las piezas unidas y la comprobación manual de la silueta (guion de N2, filas M6b y M16b, con `Builds/F5-2b-sil`).
+**Estado (S-8):** F5-2.b sigue **En pruebas**. Faltan UNIDO y neutralizado en red (el arnés no llega), la legibilidad con las piezas unidas y la comprobación manual de la silueta (guion de N2, filas M6b y M16b, con `Builds/F5-2b-sil`).
+
+### S-9 y S-10 (arnés CJ y CK)
+
+| Corrida | Build y scripts | Resultado |
+|---|---|---|
+| S-9 | `F5-2b-sil3` + CJ (`17982d9`) | 413 PASA · 20 FALLA · 2 SIN. Offline completo («comprobaciones observadas»). En red, en Senales-Host, neutralizado e inmóvil≠neutralizado PASA en Host y Cliente; corte en la orden 51. Senales-Cliente se corta en la orden 27 |
+| S-10 | `F5-2b-sil4` + CK (`e276a66`) | 381 PASA · 20 FALLA · 1 SIN. Offline completo; silueta y neutralizado PASA en red. Las variantes de red se cortan en las comprobaciones nuevas de CK: «Host-C1-posicion, sin estado» y «pose local/autoridad no coincide antes de ordenar» |
+
+**Diagnóstico de Codex (CJ y CK), en `F5-2b-CI_DIAGNOSTICO.md`:** todos los cortes eran del arnés, ninguno es un defecto del juego demostrado.
+- La gravedad sobre M4 salía `Blocked` a 30 m, con el jugador ya reaparecido.
+- El observador se cruzaba en el rayo del operador, a 0,85 m.
+- S1 conservaba su fase de patrulla y quedaba fuera de alcance.
+
+**Cobertura automática acumulada (S-8 a S-10):**
+
+| Señal | Offline | Red (Host y Cliente) |
+|---|---|---|
+| Silueta (D-047) | PASA | PASA |
+| IMÁN FIJO | PASA | PASA (S-8, S-9) |
+| Neutralizado frente a inmóvil | PASA | PASA (S-9, S-10) |
+| UNIDO | PASA | **sin evidencia** |
+
+**Decisión de QA (Claude):** se cierra aquí el bucle del arnés. Cinco iteraciones (CH, CI, CJ, CK) movieron el corte de sitio sin que la red llegue a terminar en un solo PC con dos procesos. UNIDO en red y su legibilidad pasan a la prueba manual (guion de N2, fila M16c). CK queda en `claude/F5-N1`; `main` se queda en CJ (`17982d9`).
+
+**Estado:** F5-2.b sigue **En pruebas** hasta la prueba manual de las filas M6b, M16b y M16c.

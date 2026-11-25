@@ -40,6 +40,7 @@ Laptop A: Cooperativo → Crear. Laptop B: Cooperativo → Unirse.
 | M15 | Uno aplica gravedad y el otro la carga −: la compuerta abre en las dos | |
 | M16 | Los dos cargan a la vez con una sola plaza libre: solo entra una, y ambos ven lo mismo | |
 | M16b | **B (cliente)** con 3 o 4 apunta a una caja METAL: B ve la silueta; sobre una caja normal o una pared, no. A no ve la silueta de lo que apunta B (D-047; el arnés automático no pudo acreditarlo en el Cliente) | |
+| M16c | Uno carga + una caja METAL y el otro − otra cercana: se atraen y se unen; **en las dos laptops** las etiquetas muestran «· UNIDO» y se leen (no quedan tapadas al juntarse). UNIDO en red no tiene evidencia automática | |
 | M17 | B sale con cargas puestas (o con el Centinela adherido) y vuelve a entrar: ve el estado actual | |
 | M18 | Con B fuera, A termina N2 solo | |
 | M19 | ¿Algo se vio distinto en cada laptop (signos, cajas, Centinela, compuerta, HUD)? | |
