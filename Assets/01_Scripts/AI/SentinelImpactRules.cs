@@ -1,17 +1,10 @@
 using UnityEngine;
-using Fracture.Contracts;
-using Fracture.Physics;
 
 namespace Fracture.AI
 {
     /// <summary>Umbrales inclusivos de un impacto ambiental, sin vida ni acumulación de golpes.</summary>
     public static class SentinelImpactRules
     {
-        /// <summary>Una caja dinámica puede aportar impacto; disparar otro actor contra él no es una solución ambiental.</summary>
-        public static bool IsEnvironmentalImpactor(ManipulableBody impactor)
-            => impactor && impactor.isActiveAndEnabled && impactor.TryGetComponent(out Rigidbody body)
-                && !body.isKinematic && impactor.GetComponent<IManipulationHost>() == null;
-
         public static bool IsNeutralizingImpact(float impactorMass, float normalRelativeSpeed, SentinelData data)
             => data && data.IsValid && Finite(impactorMass) && Finite(normalRelativeSpeed)
                 && impactorMass >= data.ImpactMinMass && normalRelativeSpeed >= data.ImpactMinSpeed

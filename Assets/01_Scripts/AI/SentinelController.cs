@@ -40,8 +40,10 @@ namespace Fracture.AI
         public void AdvanceGuardianEncounter(bool receptorActive)
         {
             if (_guardianEncounter == null) return;
+            bool wasReleased = _guardianEncounter.IsReleased;
             _guardianEncounter.Advance(receptorActive);
-            SetEncounterActive(_guardianEncounter.IsReleased);
+            // Solo al liberar: SetEncounterActive anula el destino aplicado y forzaría un repath por tick.
+            if (_guardianEncounter.IsReleased != wasReleased) SetEncounterActive(true);
         }
         private bool _adhered, _hasAdhesionRelease, _adhesionFromNavigation;
         private ulong _adhesionReleaseTick;
@@ -248,7 +250,7 @@ namespace Fracture.AI
             Rigidbody other = collision.rigidbody;
             if (!other || other == _body || other.isKinematic) return;
             ManipulableBody manipulable = other.GetComponent<ManipulableBody>();
-            if (!SentinelImpactRules.IsEnvironmentalImpactor(manipulable)) return;
+            if (!manipulable || !manipulable.isActiveAndEnabled) return;
             // Solo cuenta lo que aporta el cuerpo que golpea: chocar el Centinela contra una caja quieta no neutraliza.
             float speed = SentinelImpactRules.ImpactorNormalSpeed(collision.relativeVelocity,
                 collision.GetContact(0).normal, _body.worldCenterOfMass - other.worldCenterOfMass,

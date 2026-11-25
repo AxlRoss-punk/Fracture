@@ -103,9 +103,10 @@ namespace Fracture.QA
                 Network = NetMagnetismWorld.ForRunner(Runner);
                 if (!Network) return false;
                 Bodies = NetMagnetismBody.All.Where(b => b && b.Object && b.Object.IsValid && b.Runner == Runner)
-                    .OrderBy(b => b.GetComponent<NetManipulableBody>().CatalogId).Select(b => b.GetComponent<MagnetismBody>()).ToArray();
+                    .OrderBy(b => b.GetComponent<NetManipulableBody>().CatalogId).Select(b => b.GetComponent<MagnetismBody>()).Take(5).ToArray();
                 Sentinels = NetSentinel.All.Where(s => s && s.TryGetComponent<NetSentinel>(out var n)
-                    && n.Object && n.Object.IsValid && n.Runner == Runner).OrderBy(s => s.GetComponent<NetSentinel>().CatalogId).ToArray();
+                    && n.Object && n.Object.IsValid && n.Runner == Runner && s.Data.Kind == SentinelKind.Sentinel)
+                    .OrderBy(s => s.GetComponent<NetSentinel>().CatalogId).ToArray();
                 if (Authority) Simulation = EquivalenceWorld.Read<MagnetismSimulation>(Network, "_simulation");
             }
             else
@@ -116,9 +117,10 @@ namespace Fracture.QA
                 var offline = Driver.GetComponent<OfflineMagnetismComposition>();
                 if (!offline || !offline.IsReady) return false;
                 Simulation = EquivalenceWorld.Read<MagnetismSimulation>(offline, "_simulation");
-                Bodies = Config.OfflineBodies;
+                // F5-08.b: M1–M5 y S1/S2 son el catálogo del arnés; Caja_06 (final) y el Guardián quedan fuera.
+                Bodies = Config.OfflineBodies.Take(5).ToArray();
                 Sentinels = Object.FindObjectsByType<SentinelController>().Where(s => s.isActiveAndEnabled
-                    && s.gameObject.scene == Config.gameObject.scene).OrderBy(s => s.Id.Value).ToArray();
+                    && s.gameObject.scene == Config.gameObject.scene && s.Data.Kind == SentinelKind.Sentinel).OrderBy(s => s.Id.Value).ToArray();
             }
             if (Bodies.Length != 5 || Bodies.Any(b => !b) || Sentinels.Length != 2 || (Authority && Simulation == null)) return false;
             _hud = Object.FindObjectsByType<Fracture.UI.MagnetismHudView>().FirstOrDefault(h => h.isActiveAndEnabled && h.gameObject.scene == Config.gameObject.scene);

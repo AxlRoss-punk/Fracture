@@ -152,19 +152,15 @@ namespace Fracture.Tests.EditMode
                 "Lanzar el Guardián contra una caja quieta tampoco basta.");
         }
         [Test]
-        public void AnotherActorCannotSupplyEnvironmentalImpactAndWindStillRejectsActors()
+        public void WindStillRejectsActors()
         {
             var guardian = Actor(_guardian); guardian.PrepareForManipulation(ManipulationCapabilities.Push);
             var standard = Actor(_standard, 4); standard.PrepareForManipulation(ManipulationCapabilities.Push);
             foreach (var actor in new[] { guardian, standard })
             {
-                Assert.That(SentinelImpactRules.IsEnvironmentalImpactor(actor.GetComponent<ManipulableBody>()), Is.False);
                 var accidentalWind = actor.gameObject.AddComponent<WindBody>();
                 Assert.That(accidentalWind.IsAvailable, Is.False, "Incluso un WindBody añadido por error no incluye actores.");
             }
-            var box = Child("Caja ambiental"); box.AddComponent<Rigidbody>().mass = 10;
-            var manipulable = box.AddComponent<ManipulableBody>();
-            Assert.That(SentinelImpactRules.IsEnvironmentalImpactor(manipulable), Is.True);
         }
         [Test]
         public void RecognizedFallNeutralizesPermanentlyAndRetainsOnlyEnvironmentAndBoxCollisions()

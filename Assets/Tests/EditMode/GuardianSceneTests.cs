@@ -75,8 +75,8 @@ namespace Fracture.Tests.EditMode
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
-        // Codex no edita escenas. Claude ejecuta esta aceptación explícita después de montar la variante.
-        [Test, Explicit("Requiere montaje del Guardián por Claude en Unity"), Category("Escena")]
+        // Montaje de Claude en Unity (F5-08.b): ya no es explícita.
+        [Test, Category("Escena")]
         public void MountedN2HasExactlyOneGuardianInBothRostersAndInTheOfflineManipulationRegistry()
         {
             var scene = EditorSceneManager.OpenPreviewScene("Assets/00_Scenes/Campana/N2_CampoMagnetico.unity");
@@ -96,6 +96,14 @@ namespace Fracture.Tests.EditMode
                 Assert.That(guardian.GetComponent<MagnetismBody>(), Is.Null);
                 Assert.That(guardian.GetComponent<WindBody>(), Is.Null);
                 Assert.That(guardian.GetComponent<Rigidbody>().mass, Is.EqualTo(guardian.Data.BodyMassOverride));
+                // Solución ambiental en Z3: Caja_06, copia de Caja_03, al final de los catálogos; Caja_03 sigue en Z2.
+                var bodies = References(layout, "_bodyTemplates").Cast<ManipulableBody>().ToArray();
+                Assert.That(bodies.Select(b => b.name), Is.EqualTo(new[] { "Caja_01", "Caja_02", "Caja_03", "Caja_04", "Caja_Grande", "Caja_06" }));
+                Assert.That(bodies[2].transform.position, Is.EqualTo(new Vector3(-1, .5f, 25)));
+                Assert.That(bodies[5].transform.position, Is.EqualTo(new Vector3(9, .5f, 42)));
+                Assert.That(bodies[5].GetComponent<Rigidbody>().mass, Is.EqualTo(10));
+                var config = components.Single(c => c && c.GetType() == typeof(MagnetismSceneConfig));
+                Assert.That(References(config, "_offlineBodies").Last(), Is.EqualTo(bodies[5].GetComponent<MagnetismBody>()));
                 TypeMarker(guardian.gameObject);
                 TypeMarker(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/02_Prefabs/Enemigos/Centinela_Red.prefab"));
                 Assert.That((bool)layout.GetType().GetProperty("IsComplete").GetValue(layout), Is.True);
