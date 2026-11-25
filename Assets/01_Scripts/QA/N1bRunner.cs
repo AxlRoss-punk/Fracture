@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -300,8 +300,10 @@ namespace Fracture.QA
             {
                 if (_bank == null || command.target != _bank.Target || (command.load != "b" && command.load != "c"))
                 { Fail("banco_carga_invalido"); return; }
+                // Basta con S1 neutralizado por el juego: la preparación FPS (prepare_load) o el plan T3 de T7-S1,
+                // que pide la carga b sin prepare_load (Codex BX; Claude 25-nov).
                 if (_world.Authority && _bank.PrepareSentinel
-                    && (!_preparationFall || _world.QaTarget("S1").GetComponent<SentinelController>().State != SentinelState.Neutralized))
+                    && _world.QaTarget("S1").GetComponent<SentinelController>().State != SentinelState.Neutralized)
                 { Fail("banco_sin_preparar"); return; }
                 _load = new N1bLoadEvidence(); _windowBegin = double.NaN; _windowEnded = false; _loadVerdict = "";
                 _loadPresenceValid = true;
