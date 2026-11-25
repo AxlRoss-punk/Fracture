@@ -167,8 +167,8 @@ class Program {
                 Assert.That(b.Scene, Is.EqualTo(scene));
                 Assert.That(b.Target, Is.EqualTo("C1"));
                 Assert.That(b.TargetCatalog, Is.InRange(1,b.BodyCount));
-                Assert.That((b.BoxC.X,b.BoxC.Y,b.BoxC.Z), Is.EqualTo((9.7f,.55f,30f)));
-                Assert.That((b.OperatorC.X,b.OperatorC.Y,b.OperatorC.Z), Is.EqualTo((11.4f,0f,30f)));
+                Assert.That((b.BoxC.X,b.BoxC.Y,b.BoxC.Z), Is.EqualTo((10.55f,.55f,30f)));
+                Assert.That((b.OperatorC.X,b.OperatorC.Y,b.OperatorC.Z), Is.EqualTo((11.6f,0f,30f)));
                 Assert.That((b.PlayerFall.X,b.PlayerFall.Y,b.PlayerFall.Z), Is.EqualTo((8f,0f,30f)));
             }
             var n2=N1bSceneBank.ForScene("N2_CampoMagnetico");

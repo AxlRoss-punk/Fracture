@@ -26,7 +26,9 @@ namespace Fracture.QA
         {
             Key = key; Scene = scene; BodyCount = count; TargetCatalog = catalog; TemplateName = template;
             TemplatePosition = original; BoxB = boxB; OperatorB = operatorB; PrepareSentinel = prepare;
-            BoxC = new Point(9.7f, .55f, 30); OperatorC = new Point(11.4f, 0, 30);
+            // Caja c entera sobre Suelo_Z2_Este (x 10–12): en x=9,7 solo apoyaba 0,2 m, caía sola antes del
+            // empuje programado (+1 s) y el empuje salía Blocked en todos los tramos (F5-1fg/b, Claude 25-nov).
+            BoxC = new Point(10.55f, .55f, 30); OperatorC = new Point(11.6f, 0, 30);
             PlayerFall = new Point(8, 0, 30);
         }
 
