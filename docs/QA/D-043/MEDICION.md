@@ -83,3 +83,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | BS arnés N2: yaw opcional en la preparación del Centinela (cupo F5) | script/código QA | después | high | 88 656 | Implementado; Claude revisó, integró (`a998a4a`) y probó |
 | BT revisión fijación de _navigationRotation en la preparación QA | revisión pequeña | después | medium | 30 020 | APROBADO |
 | BU revisión evidencia y registros F5-3.g | registros | después | medium | 22 183 | CAMBIOS (1 medio, 1 bajo) → aplicados |
+| BV revisión registros F5-2.a–c, F5-2.g y FPS sin Editor | registros | después | high | 73 238 | CAMBIOS (1 medio: F5-2.b a En pruebas) → aplicado |

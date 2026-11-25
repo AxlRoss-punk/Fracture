@@ -53,5 +53,14 @@ Dos procesos en un PC, región `sa`. Evidencia en bruto en `QA_Salida/F5-3g/`.
 | FPS b/c en el ejecutable, 1280×720, 20 s y foco | **1P: 1232 de media**, mínimo 89, p99 1,27 ms, 0 frames de más de 20 ms, válida. **Host 2P: 755**, mínimo 47, 1 frame de más de 20 ms. **Cliente 2P: 736**, peor frame 217 ms, 5 frames de más de 20 ms. Los dos procesos van en el mismo PC y Codex compilaba en paralelo, así que el 2P no es una medida limpia. La medición 2P sin `-Visible` (6000–7000 FPS) no vale: las ventanas estaban ocultas | `g_N3_FPS` (1P), `g_N3_FPS_vis` (2P) |
 | Victoria en el ejecutable | La aporta F5-3.f con una build idéntica byte a byte (`F5-3f2`): Host ejecutable, victoria en los dos pares. La victoria en 1P se jugó en el Editor (F5-3.c/e). En el ejecutable, la victoria en 1P y en dos laptops queda para la prueba manual | `docs/QA/F5/N3/F5-3f_2P.md` |
 
+## FPS con el Editor cerrado (`F5-3g`, 1280×720, 20 s)
+
+| Escena | 1P | Host 2P | Cliente 2P |
+|---|---|---|---|
+| N2 | **919**, mínimo 58, 0 frames de más de 20 ms, válida | 679, 1 frame de más de 20 ms, válida | 645, peor 281 ms, 8 frames de más de 20 ms, **no válida** |
+| N3 | **883**, mínimo 59, 0 frames de más de 20 ms, válida | 618, 1 frame de más de 20 ms, **no válida** | 675, peor 234 ms, 6 frames de más de 20 ms, válida |
+
+Las cifras de 1P sustituyen a la de 1232 de la tabla anterior, que se midió con Unity abierto. **En 2P solo son orientativas.** Dos ventanas en un mismo PC no pueden tener foco a la vez, y los picos del Cliente coinciden con su entrada a la sala. La medición b/c válida en 2P (un rol con foco por corrida y bajo carga, como en `tools/Medir-FPS-Carga-N1.ps1`) queda pendiente para N1, N2 y N3. Carpeta: `l_FPS_sinEditor`.
+
 ## Prueba manual
 Guion: `docs/QA/F5/N3/GUION_PRUEBA_USUARIO_N3.md` (revisión de Codex BR/BR2, 8 cambios aplicados). **F5-3.g queda En pruebas** hasta que el usuario la haga.
