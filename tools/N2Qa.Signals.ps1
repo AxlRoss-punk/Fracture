@@ -4,6 +4,9 @@ function Roles-SignalsN2($Context) {
 }
 function Label-SignalsN2($Row,[string]$Target) {
     $labels=@($Row.signals.labels | Where-Object target -eq $Target)
+    # Compatibilidad con trazas anteriores que incluían también el template inactivo.
+    # Dos vistas activas para la misma pieza siguen siendo ambiguas y no acreditan el criterio.
+    if($labels.Count -gt 1){$labels=@($labels | Where-Object active)}
     if($labels.Count -eq 1){$labels[0]}
 }
 function Test-LabelSignalsN2($Row,[string]$Target,[string]$Text,[string]$Color='',[bool]$Visible=$true) {
@@ -96,13 +99,17 @@ function Moment-SignalsN2($Context,[string]$Moment,[string]$Target,[string]$Text
 }
 function Test-SignalsN2($Context,[string]$Role) {
     $roles=@(Roles-SignalsN2 $Context);$a=Authority-N2 $Context
-    # Dos puestos separados; el observador solo orienta su entrada local. Las preparaciones se dirigen a autoridad.
-    foreach($observer in @($roles | Where-Object {$_ -ne $Role})){Move-N2 $Context $observer @(@(2,3),@(2,6))}
+    # Rodear al operador inmóvil en su spawn: (2,3) está ocupado por el Cliente.
+    # La ruta anterior bloqueaba al Host observador en x=.92 antes de ordenar mover al Cliente.
+    foreach($observer in @($roles | Where-Object {$_ -ne $Role})){Move-N2 $Context $observer @(@(0,6),@(2,6))}
     Move-N2 $Context $Role (,@(0,6))
     Moment-SignalsN2 $Context base-metal M1 'METAL ○' metal
     foreach($r in $roles){
         $row=@(Rows-N2 $Context $r signals-capture | Where-Object detail -eq 'base-metal')[-1]
-        Check-N2 $Context "$r-silueta-caja" $true (Test-HighlightSignalsN2 $row M1) ($row.signals | ConvertTo-Json -Compress -Depth 5)
+        $cause=if($r -eq 'Offline'){'OfflineTargetComposition.OnSelectedAbilityChanged suprime LocalTargetSelector en Magnetism/Wind'}
+            else{'PlayerSyncCallbacks transmite Magnetism; NetAbilities.UpdateTarget publica NoTarget/null; NetHud limpia TargetHighlighter'}
+        Check-N2 $Context "$r-silueta-caja" $true (Test-HighlightSignalsN2 $row M1) `
+            ("causa-juego=$cause; "+($row.signals | ConvertTo-Json -Compress -Depth 5)) -ContinueOnFailure
         Look-SignalsN2 $Context $r NoAfectable
     }
     $null=Pause-N2 $Context $a .35

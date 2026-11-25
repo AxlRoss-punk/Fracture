@@ -67,6 +67,8 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
         $verdict=if($reason.StartsWith('FALLA:')){'FALLA'}else{'SIN EVIDENCIA'}
         $script:N2Checks.Add([pscustomobject]@{caso=$Name;variante=$Variant;prueba='interrupcion';resultado=$verdict;evidencia=$reason})
     } finally {
+        $aggregate=Verdict-N2 $first $verdict $reason
+        $verdict=$aggregate.result;$reason=$aggregate.reason
         # Cliente primero, para que el último cierre del host no se interprete como error en el observador.
         $expectedRoles=if($Operator -eq 'Offline'){@('Offline')}else{@('Cliente','Host')}
         foreach($role in $expectedRoles){
