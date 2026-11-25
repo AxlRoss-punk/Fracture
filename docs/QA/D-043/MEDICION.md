@@ -98,3 +98,4 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | CI caso S: recorrido completo, rayo de proxies del Cliente por geometría, diagnóstico | script QA + C# QA | después | xhigh | 225 771 | Implementado; S-8: 440 PASA, silueta PASA en los tres roles; faltan UNIDO/neutralizado en red |
 | CJ caso S: impacto antes de vencer la adhesión, M3/S1 preparados, lector nativo N2QaTrace | script QA | después | xhigh | 205 521 | Implementado; S-9: 413 PASA, Offline completo; neutralizado PASA en red; falta UNIDO en red |
 | CK caso S: observador fuera del rayo, Centinelas sin fase de patrulla, consultas autoritativas | script QA + C# QA | después | xhigh | 209 595 | Implementado; S-10: cortes de red en las comprobaciones nuevas; bucle del arnés cerrado |
+| CL revisión de D-048 y filas F5-08.b–d | registros (decisión) | después | medium | 49 411 | CAMBIOS (3 medios: D1/D3 pendientes, límites de D4, «QA superada») → aplicados |
