@@ -178,8 +178,8 @@ function Read-N2($Context,[string]$Role){$script:CjPosition}
 try{
     foreach($role in 'Offline','Host','Cliente'){
         foreach($operator in $true,$false){
-            $x=if($operator){-3.5}else{-2.3}
-            $script:CjPosition=[pscustomobject]@{ready=$true;feet=[pscustomobject]@{x=$x;y=.08;z=32.5}}
+            $x=if($operator){-3.5}else{-2.3};$z=if($operator){32.5}else{34}
+            $script:CjPosition=[pscustomobject]@{ready=$true;feet=[pscustomobject]@{x=$x;y=.08;z=$z}}
             Check-PositionSignalsN2 $ctx $role $operator
             Assert-Cj ($script:N2Checks[-1].resultado -eq 'PASA') "$role puesto de operador=$operator permite continuar"
             $script:CjPosition.feet=[pscustomobject]@{x=-2;y=.08;z=3}

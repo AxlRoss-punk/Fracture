@@ -20,7 +20,7 @@ namespace Fracture.QA
             public int id;
             public ulong tick;
             public string action = "wait", target = "M1", ability = "Magnetism", fixture = "", result = "", reason = "", room = "";
-            public int sign = 1, checks;
+            public int sign = 1, checks, player;
             public float seconds = .2f;
             public float yaw;
             [NonSerialized] public bool hasYaw;
@@ -43,6 +43,8 @@ namespace Fracture.QA
             public N2QaWorld.Sentinel[] sentinels = Array.Empty<N2QaWorld.Sentinel>();
             public N2QaWorld.Actor[] actors = Array.Empty<N2QaWorld.Actor>();
             public N2QaSignals.Snapshot signals;
+            public int localPlayer;
+            public N2QaWorld.ActionProbe preflight;
         }
         private EquivalenceArguments _options;
         private N2QaWorld _world;
@@ -61,6 +63,7 @@ namespace Fracture.QA
         private float _yaw, _pitch;
         private bool _previousBackground;
         private Evidence _lastReady;
+        private N2QaWorld.ActionProbe _preflight;
         private string _signalTarget;
         private int _signalSign = 1;
         private N2QaSignalWatch _signalWatch;
@@ -88,7 +91,7 @@ namespace Fracture.QA
             Application.logMessageReceived += runtime.Log;
             SimulationInstrumentation.BootInput = runtime;
             runtime.Record("boot", (config.N2Case == "S" ? "base=4516eab" : "base=0cb30ef")
-                + (config.N2Case == "S" ? ";arnes=F5-2b-CI" : "")
+                + (config.N2Case == "S" ? ";arnes=F5-2b-CK" : "")
                 + ";entrada-normal;preparaciones-explicitas;unity=" + Application.unityVersion);
             if (config.N2Case == "S") runtime.StartCoroutine(runtime.ObserveSignals());
         }
@@ -184,6 +187,16 @@ namespace Fracture.QA
                 Record("joining", "RequestJoin;room=" + room); _done = true; WriteState(); return;
             }
             if (!_bound || !_world.Ready) { _failure = "SIN EVIDENCIA: composición no disponible"; Done(); return; }
+            if (command.action == "probe")
+            {
+                if (_options.N2Case != "S" || !_world.Authority
+                    || !Enum.TryParse(command.ability, out AbilityKind probeAbility)
+                    || (probeAbility != AbilityKind.Magnetism && probeAbility != AbilityKind.Push && probeAbility != AbilityKind.Gravity)
+                    || Array.IndexOf(new[] { "shot", "remove", "reset" }, command.fixture) < 0)
+                    throw new ArgumentException("Probe QA S inválido.");
+                _preflight = _world.Probe(command.player, command.fixture, command.target, probeAbility, _step.Tick);
+                Record("preflight", JsonUtility.ToJson(_preflight)); Done(); return;
+            }
             if (command.action.StartsWith("signals-", StringComparison.Ordinal))
             {
                 if (_options.N2Case != "S") throw new ArgumentException("Señales requiere caso QA S.");
@@ -433,6 +446,8 @@ namespace Fracture.QA
             if (!e.ready) return e;
             var state = _world.State;
             e.authority = _world.Authority; e.players = _world.Players; e.feet = _world.Feet; e.eye = _world.Eye;
+            e.localPlayer = _world.Runner ? _world.Runner.LocalPlayer.PlayerId : 1;
+            e.preflight = _command.action == "probe" ? _preflight : null;
             e.qaOrientation = new Vector2(_yaw, _pitch);
             e.commandWallSeconds = Wall - _began; e.tickStallSeconds = Wall - _progressWall;
             e.waypoint = _route?.Index ?? -1;

@@ -178,8 +178,8 @@ function Impact-SignalsN2($Context,[string]$Role) {
 }
 function Check-PositionSignalsN2($Context,[string]$Role,[bool]$Operator=$true) {
     $s=Read-N2 $Context $Role
-    $lastX=if($Operator){-3.5}else{-2.3}
-    $distance=if($s){Distance-N2 $s.feet ([pscustomobject]@{x=$lastX;y=$s.feet.y;z=32.5})}else{[double]::PositiveInfinity}
+    $lastX=if($Operator){-3.5}else{-2.3};$lastZ=if($Operator){32.5}else{34}
+    $distance=if($s){Distance-N2 $s.feet ([pscustomobject]@{x=$lastX;y=$s.feet.y;z=$lastZ})}else{[double]::PositiveInfinity}
     # La llegada de Move no prueba que el avatar siga allí después de un derribo/reaparición.
     $feet=if($s){$s.feet | ConvertTo-Json -Compress}else{'sin estado'}
     Check-N2 $Context "$Role-C1-posicion" ($null -ne $s -and $s.ready) ($distance -le .6) `
@@ -223,8 +223,11 @@ function Test-SignalsN2($Context,[string]$Role) {
         Check-N2 $Context "$r-HUD-habilidad-signo-cupo" $true (Test-HudSignalsN2 $row ($r -eq $Role)) $row.hud
     }
     Reset-N2 $Context $Role
-    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
+    Prepare-N2 $Context sentinel S1 @(0,0,12) -Yaw 0
     foreach($r in $roles){Look-SignalsN2 $Context $r S1 1 -Watch duracion}
+    # Warp conserva la fase de patrulla: en S-9 S1 se alejaba; en S-8 esperaba en el nodo.
+    # Renovar la pose tras armar ambas vistas, a seis metros, sin detener IA ni prolongar adhesion.
+    Prepare-N2 $Context sentinel S1 @(0,0,12) -Yaw 0
     $null=Charge-N2 $Context $Role S1 1
     foreach($r in $roles){
         $row=Capture-SignalsN2 $Context $r duracion-adherido -Automatic
@@ -240,9 +243,10 @@ function Test-SignalsN2($Context,[string]$Role) {
     }
     # Contraste observado con neutralización ambiental, sin llamar métodos de neutralización.
     Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
-    Prepare-N2 $Context sentinel S2 @(0,0,14) -Yaw 0
-    Prepare-N2 $Context body M3 @(0,.5,12)
+    Prepare-N2 $Context sentinel S2 @(0,0,12) -Yaw 0
+    Prepare-N2 $Context body M3 @(0,.5,10)
     foreach($r in $roles){Look-SignalsN2 $Context $r S2 1 -Watch impacto}
+    Prepare-N2 $Context sentinel S2 @(0,0,12) -Yaw 0
     Impact-SignalsN2 $Context $Role
     foreach($r in $roles){
         try {
@@ -267,8 +271,13 @@ function Test-SignalsN2($Context,[string]$Role) {
     }
     # Carril oeste: x=2 cruza M1 restaurada en (2,.5,10) y atasca la cápsula en z=9.10.
     foreach($r in @($Role)+@($roles | Where-Object {$_ -ne $Role})){
-        $lastX=if($r -eq $Role){-3.5}else{-2.3}
-        Move-N2 $Context $r @(@(-4,6),@(-4,16),@(-4,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@($lastX,32.5))
+        # Observador mas alla de M4 (z=33), fuera del segmento de carga al ascender (S-9/51).
+        $lastX=if($r -eq $Role){-3.5}else{-2.3};$lastZ=if($r -eq $Role){32.5}else{34}
+        $route=@(@(-4,6),@(-4,16),@(-4,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6))
+        # Bandeja_Receptor empieza en z=32.25, x=-1.5: salir primero a su lado oeste.
+        if($r -ne $Role){$route+=,@(-2.3,31.6)}
+        $route+=,@($lastX,$lastZ)
+        Move-N2 $Context $r $route
     }
     # S1 vuelve a su patrulla tras la preparación anterior y derribó al operador en S-8.
     # Renovar solo su pose de fixture; sigue navegando y conserva todas sus reglas.

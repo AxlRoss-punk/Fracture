@@ -130,7 +130,44 @@ function Verdict-N2([int]$First,[string]$Result,[string]$Reason) {
 function Pause-N2($Context,[string]$Role,[double]$Seconds) {
     Send-N2 $Context $Role @{action='wait';seconds=$Seconds}
 }
-function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnetism',[int]$Sign=1,[uint64]$Tick=0,[switch]$NoWait) {
+function Preflight-N2($Context,[string]$Role,[string]$Target,[string]$Ability,[string]$Action='shot',[int]$Sign=1,[string]$Expected='Accepted') {
+    if($Context.case -ne 'S'){return}
+    $local=Read-N2 $Context $Role
+    if(!$local -or !$local.ready -or !$local.PSObject.Properties['localPlayer']){throw 'SIN EVIDENCIA: requiere Player CK y pose local para precondiciones'}
+    $player=[int]$local.localPlayer
+    $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+    $s=Send-N2 $Context $authority @{action='probe';player=$player;target=$Target;ability=$Ability;fixture=$Action;sign=$Sign}
+    if(!$s.PSObject.Properties['preflight'] -or !$s.preflight){throw 'SIN EVIDENCIA: falta consulta autoritativa CK'}
+    $p=$s.preflight
+    if($p.player -ne $player -or $p.target -cne $Target -or $p.action -cne $Action -or $p.ability -cne $Ability){throw 'FALLA: identidad de precondicion CK'}
+    if(!$p.ok){throw "SIN EVIDENCIA: precondicion $Role/$Action/$Target;reason=$($p.reason);collider=$($p.collider);distancia=$($p.distance);alcance=$($p.range)"}
+    $current=Read-N2 $Context $Role
+    if(!$current -or !$current.ready -or $current.localPlayer -ne $player -or (Distance-N2 $current.eye $p.origin) -gt .35){throw 'SIN EVIDENCIA: pose local/autoridad no coincide antes de ordenar'}
+    if(!$Context.PSObject.Properties['signalLives']){$Context | Add-Member signalLives @{}}
+    if($Context.signalLives.ContainsKey($Role) -and $Context.signalLives[$Role] -ne $p.lifeGeneration){throw "SIN EVIDENCIA: $Role reaparecio; recorrido invalidado"}
+    $Context.signalLives[$Role]=$p.lifeGeneration
+    if($Action -ne 'reset'){
+        $b=Body-N2 $s $Target
+        if(!$b -or $s.recoveryPending){throw 'SIN EVIDENCIA: objetivo ausente o recuperacion pendiente'}
+        if($Target.StartsWith('S') -and ($b.ai -eq 'Neutralized' -or $b.adhered -or $b.immuneUntil -gt $s.tick)){
+            throw 'SIN EVIDENCIA: Centinela no disponible para nueva adhesion'
+        }
+        # Margen de recorrido QA para 32 ticks de preparacion y el transporte; el alcance del juego no cambia.
+        if($Target.StartsWith('S') -and $p.distance -gt $p.range-2){throw 'SIN EVIDENCIA: Centinela sin margen de alcance antes de ordenar'}
+        if($Action -eq 'shot' -and $Ability -eq 'Magnetism'){
+            $count=if($Sign -gt 0){$s.positive}else{$s.negative}
+            $wanted=if($Expected -eq 'ChargeLimit'){$count -eq $s.capacity -and $b.sign -ne $Sign}else{$count -lt $s.capacity -or $b.sign -eq $Sign}
+            if(!$wanted -or ($Target.StartsWith('M') -and $b.latched)){throw "SIN EVIDENCIA: precondicion de cupo/objetivo $Target;esperado=$Expected"}
+            if($Target -eq 'M4' -and $s.requiresGravity -and (!$b.gravity -or $b.gravityEnd -le $s.time+.6)){
+                throw 'SIN EVIDENCIA: C1 sin gravedad vigente durante la preparacion del disparo'
+            }
+        }
+    }
+    @{role=$Role;tick=$s.tick;probeId=$s.id;expected=$Expected;probe=$p} | ConvertTo-Json -Compress -Depth 6 |
+        Add-Content -LiteralPath (Join-Path $Context.folder 'precondiciones.jsonl') -Encoding UTF8
+}
+function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnetism',[int]$Sign=1,[uint64]$Tick=0,[switch]$NoWait,[string]$Expected='Accepted') {
+    Preflight-N2 $Context $Role $Target $Ability shot $Sign $Expected
     $seconds=if($Context.case -eq 'S'){.6}else{.12}
     $s=Send-N2 $Context $Role @{action='shot';target=$Target;ability=$Ability;sign=$Sign;seconds=$seconds;tick=$Tick} -NoWait:$NoWait
     if($NoWait){return $s}
@@ -144,11 +181,13 @@ function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnet
     $state
 }
 function Remove-N2($Context,[string]$Role,[string]$Target) {
+    Preflight-N2 $Context $Role $Target Magnetism remove
     $s=Send-N2 $Context $Role @{action='remove';target=$Target;seconds=.12}
     Expect-ReasonN2 $Context $Role $s.id Accepted
     Authority-StateN2 $Context $s
 }
 function Reset-N2($Context,[string]$Role) {
+    Preflight-N2 $Context $Role M1 Magnetism reset
     $command=Send-N2 $Context $Role @{action='reset';seconds=.2}
     Expect-ReasonN2 $Context $Role $command.id Accepted
     $null=Authority-StateN2 $Context $command
@@ -207,6 +246,7 @@ function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected) {
         do {$rows=@(Resolutions-N2 $Context $Role $Id);if($rows.Count){break};Start-Sleep -Milliseconds 40}while([DateTime]::UtcNow -lt $deadline)
     }
     $detail=@($rows | ForEach-Object {$_.detail}) -join '|'
+    if(!$rows.Count -and $Context.case -eq 'S'){$detail=Explain-UnresolvedN2 $Context $Role $Id}
     Check-N2 $Context "resultado-$Expected" ($rows.Count -eq 1) ($rows.Count -eq 1 -and $rows[0].detail -match ";reason=$Expected`$") "id=$Id;resoluciones=$($rows.Count);$detail" -ExecutionFailure
     if($Expected -eq 'ChargeLimit'){
         try {$s=Wait-N2 $Context $Role {param($s) $s.ready -and $s.hudLimit} 3}
@@ -218,6 +258,19 @@ function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected) {
         Check-N2 $Context 'aviso-cupo-HUD' ($null -ne $s) ($null -ne $s -and $s.hudLimit) $hud
     }
 }
+function Explain-UnresolvedN2($Context,[string]$Role,[int]$Id) {
+    $armed=@(Rows-N2 $Context $Role armed -Id $Id) | Select-Object -Last 1
+    $inputRow=@(Rows-N2 $Context $Role input -Id $Id) | Select-Object -Last 1
+    if(!$armed -or !$inputRow){return 'sin cita/entrada identificada;no acredita ejecucion'}
+    $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
+    $s=Read-N2 $Context $a
+    $actor=if($s -and $s.PSObject.Properties['actors']){@($s.actors | Where-Object {$_ -and $_.PSObject.Properties['player'] -and $_.player -eq $inputRow.player}) | Select-Object -First 1}else{$null}
+    $before=if($armed.PSObject.Properties['actors']){@($armed.actors | Where-Object {$_ -and $_.PSObject.Properties['player'] -and $_.player -eq $inputRow.player}) | Select-Object -First 1}else{$null}
+    $consumed=@(Rows-N2 $Context $a consumed -FromTick ($armed.start-1) | Where-Object {
+        $_.tick -le $armed.end+1 -and $_.detail -match ('player='+$inputRow.player+';')})
+    if($actor -and $before){return "consumed=$($consumed.Count);version=$($before.magneticVersion)->$($actor.magneticVersion);motivoActual=$($actor.magneticReason);generacion=$($before.lifeGeneration)->$($actor.lifeGeneration);sin resolved no acredita Accepted"}
+    "consumed=$($consumed.Count);sin resultado autoritativo identificado"
+}
 function Authority-StateN2($Context,$CommandState) {
     $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
     $s=Wait-N2 $Context $a {param($s) $s.ready -and $s.tick -ge $CommandState.end} 5
@@ -225,7 +278,7 @@ function Authority-StateN2($Context,$CommandState) {
     $s
 }
 function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[string]$Expected='Accepted',[uint64]$Tick=0) {
-    $s=Shot-N2 $Context $Role $Target Magnetism $Sign $Tick
+    $s=Shot-N2 $Context $Role $Target Magnetism $Sign $Tick -Expected $Expected
     if($Context.case -eq 'S' -and $Role -ne 'Offline' -and !$Tick){
         # Un solo reintento, solo tras cerrar la ventana host SIN entrada consumida ni resolución.
         # Nunca repetir un rechazo real ni una acción que pudo haberse aplicado.
@@ -236,7 +289,7 @@ function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[string]$
             if(Test-UnconsumedN2 $Context $Role $s.id){
                 @{role=$Role;id=$s.id;start=$s.start;end=$s.end;reason='ventana host cerrada;sin consumed ni resolved';target=$Target} |
                     ConvertTo-Json -Compress | Add-Content -LiteralPath (Join-Path $Context.folder 'reintentos.jsonl') -Encoding UTF8
-                $s=Shot-N2 $Context $Role $Target Magnetism $Sign
+                $s=Shot-N2 $Context $Role $Target Magnetism $Sign -Expected $Expected
             }
         }
     }
@@ -249,6 +302,15 @@ function Test-UnconsumedN2($Context,[string]$Role,[int]$Id) {
     if(!$armed -or !$inputRow -or @(Resolutions-N2 $Context $Role $Id).Count){return $false}
     $hostState=Read-N2 $Context Host
     if(!$hostState -or !$hostState.ready -or $hostState.tick -le $armed.end+32){return $false}
+    # Ausencia de evento consumed por si sola no prueba ausencia de ejecucion: exigir tambien
+    # identidad/vida y version estable del resultado en la autoridad (incluye rechazos de TryQuery).
+    if(!$armed.PSObject.Properties['actors'] -or !$hostState.PSObject.Properties['actors']){return $false}
+    $before=@($armed.actors | Where-Object {$_ -and $_.PSObject.Properties['player'] -and $_.player -eq $inputRow.player})
+    $after=@($hostState.actors | Where-Object {$_ -and $_.PSObject.Properties['player'] -and $_.player -eq $inputRow.player})
+    if($before.Count -ne 1 -or $after.Count -ne 1 -or $after[0].downed -or
+        $before[0].lifeGeneration -ne $after[0].lifeGeneration -or
+        $before[0].magneticVersion -ne $after[0].magneticVersion -or
+        ($after[0].resultTick -ge $armed.start-1 -and $after[0].resultTick -le $armed.end+1)){return $false}
     $consumed=@(Rows-N2 $Context Host consumed -FromTick ($armed.start-1) | Where-Object {
         $_.tick -ge $armed.start-1 -and $_.tick -le $armed.end+1 -and $_.detail -match ('player='+$inputRow.player+';')})
     $consumed.Count -eq 0
