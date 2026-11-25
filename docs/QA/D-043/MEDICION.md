@@ -99,3 +99,7 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | CJ caso S: impacto antes de vencer la adhesión, M3/S1 preparados, lector nativo N2QaTrace | script QA | después | xhigh | 205 521 | Implementado; S-9: 413 PASA, Offline completo; neutralizado PASA en red; falta UNIDO en red |
 | CK caso S: observador fuera del rayo, Centinelas sin fase de patrulla, consultas autoritativas | script QA + C# QA | después | xhigh | 209 595 | Implementado; S-10: cortes de red en las comprobaciones nuevas; bucle del arnés cerrado |
 | CL revisión de D-048 y filas F5-08.b–d | registros (decisión) | después | medium | 49 411 | CAMBIOS (3 medios: D1/D3 pendientes, límites de D4, «QA superada») → aplicados |
+| CM F5-08.b Guardián: perfil pesado, encuentro tras N2-R1, D-045/D-018/D-025, catálogo Offline/Fusion, pruebas | código + pruebas | después | xhigh | 190 104 | Implementado (`142be70`); revisión de Claude: revertida la exclusión de actores como impactores |
+| CN correcciones de CM | código | después | high | 16 852 | Cortado por cuota sin cambios; Claude aplicó las correcciones (`1e5eda1`) |
+| CO revisión de `1e5eda1` + casos G del arnés + aparcar al Guardián en E/F/S | revisión + script QA + C# QA | después | high | 284 246 | APROBADO CON CAMBIOS (aplicados); `48e7be0`; G real: defectos del arnés |
+| CP arnés G corregido tras la primera ejecución | script QA + C# QA | después | high | 148 921 | `c2981c2`; 496 sintéticas PASA; ejecución real interrumpida por la parada |

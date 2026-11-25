@@ -61,6 +61,7 @@
       - la masa permanece dentro de los límites manipulables y debe demostrarse una solución ambiental accesible;
       - el viento actúa sobre las cajas, sin viento directo sobre actores;
       - no bloquea objetivos de forma permanente; las rutas y posiciones de recuperación quedan libres de sus restos.
+  - **Precisión de montaje (2026-11-25, aprobada por el usuario en el chat: «ok, Caja_06 nueva»; posturas: Codex, trasladar `Caja_03` a Z3; Claude, una caja nueva):** Z3 no tiene cajas, así que la solución ambiental del Guardián usa `Caja_06`, otra unidad del tipo de caja de 10 kg que ya existe, en (9;0,5;42), al final de los catálogos. `Caja_03` sigue en Z2 como recurso de S1 y reserva del receptor. No añade sala, mecanismo ni objetivo.
   - **Pendiente:** D1 y D3 siguen pendientes del usuario. La opción D2 A aprobada corresponde al supuesto de que el control del 27-nov pase; esta aprobación no declara superado el control. Si falla, retirar los tres tras los recortes anteriores sigue siendo una recomendación pendiente de aprobación.
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |
