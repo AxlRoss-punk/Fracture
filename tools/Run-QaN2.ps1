@@ -1,13 +1,13 @@
 ﻿<# F5-2.e/f. Windows Player, sin Editor. Salida nueva obligatoria; stdin cerrado, esperas acotadas. #>
 [CmdletBinding()]
 param([string]$Build='',
-    [ValidateSet('All','S','E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')][string]$Case='All',
+    [ValidateSet('All','S','G','E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5')][string]$Case='All',
     [string]$OutputDirectory='',
     # Región Photon fija para Host y Cliente (-fracture-region); vacía = mejor región por ping, como en el juego (Claude, 23-nov).
     [ValidateScript({$_ -cmatch '^([a-z]{2,6})?$'})][string]$Region='sa')
 $ErrorActionPreference='Stop'
 $Case=$Case.ToUpperInvariant()
-if(!$Build -or !$OutputDirectory){throw 'Uso: Run-QaN2.ps1 -Build <Fracture.exe> -OutputDirectory <QA_Salida/... NUEVA> [-Case S|E1|...|F5|All]. No se solicita entrada interactiva.'}
+if(!$Build -or !$OutputDirectory){throw 'Uso: Run-QaN2.ps1 -Build <Fracture.exe> -OutputDirectory <QA_Salida/... NUEVA> [-Case G|S|E1|...|F5|All]. G se ejecuta aparte de All.'}
 $out=[IO.Path]::GetFullPath($OutputDirectory)
 if(($out -split '[\\/]') -icontains 'Temp'){throw 'La evidencia N2 no puede estar en Temp'}
 if(Test-Path -LiteralPath $out){throw 'OutputDirectory debe ser nueva: se conserva toda evidencia anterior'}
@@ -20,7 +20,7 @@ if(!$n2ToolRoot){$n2ToolRoot=Join-Path (Get-Location).Path 'tools'}
 . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $n2ToolRoot 'N2Qa.Signals.ps1'))))
 $null=New-Item -ItemType Directory -Path $out
 $cases=if($Case -eq 'All'){@('E1','E2','E3','E4','E5','E6','E7','E8','F1','F2','F3','F4','F5','S')}else{@($Case)}
-@{schema='qa-n2-v1';base='4516eab';build=$exe;sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
+@{schema='qa-n2-v1';base='4516eab';extensionBase='1e5eda1';extension='F5-08b-CO';build=$exe;sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;
     cases=$cases;region=$Region;utc=[DateTime]::UtcNow.ToString('o');
     note='Preparaciones artificiales identificadas; disparos por PlayerInputReader. Host Mode sin migracion. Dos procesos locales no sustituyen dos laptops ni arma humana.'} |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $out 'manifest.json') -Encoding UTF8
@@ -60,8 +60,10 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
         $s=Read-N2 $ctx $a
         Check-N2 $ctx 'configuracion' $s.ready ($s.capacity -eq 2 -and $s.requiresGravity -and $s.adhesionEnabled -and
             @($s.sentinels | Where-Object {$_.duration -ne 4 -or $_.immunity -ne 2}).Count -eq 0) "cupo=$($s.capacity);N2R1=$($s.requiresGravity);adhesion=$($s.adhesionEnabled);duracion=4/inmunidad=2"
+        if($Name -ne 'G'){Park-GuardianN2 $ctx}
+        $caseFirst=$script:N2Checks.Count
         &$Test $ctx $Operator
-        if($script:N2Checks.Count -le $first+1){throw 'SIN EVIDENCIA: variante sin comprobaciones de caso'}
+        if($script:N2Checks.Count -le $caseFirst){throw 'SIN EVIDENCIA: variante sin comprobaciones de caso'}
     } catch {
         $reason=$_.Exception.Message
         $verdict=if($reason.StartsWith('FALLA:')){'FALLA'}else{'SIN EVIDENCIA'}
@@ -109,6 +111,11 @@ function Run-VariantN2([string]$Name,[string]$Variant,[string]$Operator,[scriptb
 }
 foreach($name in $cases){
     switch($name){
+        'G'{foreach($operator in 'Offline','Host','Cliente'){
+            foreach($part in 'G1','G2-empuje','G2-gravedad','G3-directo','G3-impacto-G5','G4-tiempo','G4-empuje','G4-inmunidad','G4-cupo','G4-impacto'){
+                Run-VariantN2 G "$operator-$part" $operator {param($c,$r) Test-GuardianN2 $c $r $part}
+            }
+        }}
         'S'{foreach($operator in 'Offline','Host','Cliente'){
             Run-VariantN2 S "Senales-$operator" $operator {param($c,$r) Test-SignalsN2 $c $r}
         }}
@@ -145,7 +152,7 @@ foreach($name in $cases){
     }
 }
 $summary=foreach($name in $cases){
-    $roles=if($name -eq 'S'){@('Offline','Host','Cliente')}elseif($name.StartsWith('E')){@('Offline')}else{@('Host','Cliente')}
+    $roles=if($name -in 'S','G'){@('Offline','Host','Cliente')}elseif($name.StartsWith('E')){@('Offline')}else{@('Host','Cliente')}
     foreach($role in $roles){
         $rows=@($script:N2Results | Where-Object {$_.caso -eq $name -and $_.rol -eq $role})
         $v=if(@($rows | Where-Object resultado -eq 'FALLA').Count){'FALLA'}elseif(!$rows.Count -or @($rows | Where-Object resultado -ne 'PASA').Count){'SIN EVIDENCIA'}else{'PASA'}

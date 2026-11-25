@@ -107,6 +107,9 @@ function Done-N2($Context,[string]$Role,[int]$Id) {
     if($s.failure){throw $s.failure};$s
 }
 function Body-N2($State,[string]$Target) {
+    if(!$State){return $null}
+    if($Target -eq 'G'){return $State.guardian}
+    if($Target -eq 'Caja_06'){return $State.guardianBox}
     if($Target.StartsWith('M')){return $State.bodies | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1}
     $State.sentinels | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1
 }
@@ -220,6 +223,13 @@ function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0)
         $null=Wait-N2 $Context Cliente {param($s) $b=Body-N2 $s $Target;$b -and [math]::Sqrt([math]::Pow($b.position.x-$want.x,2)+[math]::Pow($b.position.z-$want.z,2)) -lt 1.5} 5
     }
 }
+function Park-GuardianN2($Context) {
+    if($Context.case -eq 'G'){throw 'FALLA: aparcamiento artificial prohibido en G'}
+    $authority=Authority-N2 $Context
+    $s=Send-N2 $Context $authority @{action='prepare';fixture='guardian-park';target='G'}
+    Check-N2 $Context 'ARTIFICIAL-guardian-aparcado' ($s.PSObject.Properties['guardianParked'] -and $null -ne $s.guardian) `
+        ($s.guardianParked -and !$s.guardian.encounterActive -and !$s.guardian.canCatchLocal) 'ARTIFICIAL: encuentro detenido durante E/F/S; puesto (9;0;54); no acredita reglas G'
+}
 function Resolutions-N2($Context,[string]$Role,[int]$Id) {
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
     # En red, id pertenece al operador; identificar por el PlayerId del avatar y por la cita, nunca por id local del host.
@@ -318,15 +328,22 @@ function Test-UnconsumedN2($Context,[string]$Role,[int]$Id) {
 function Signature-N2($State) {
     $b=@($State.bodies | Sort-Object catalog | Select-Object catalog,id,sign,expires,latched)
     $s=@($State.sentinels | Sort-Object catalog | Select-Object catalog,id,sign,expires,adhered,ai)
-    @($State.positive,$State.negative,$State.capacity,$State.latched,$State.gate,$State.gatePending,$State.recoveryPending,
+    $signature=@($State.positive,$State.negative,$State.capacity,$State.latched,$State.gate,$State.gatePending,$State.recoveryPending,
         ($b | ConvertTo-Json -Compress),($s | ConvertTo-Json -Compress)) -join '|'
+    if($State.PSObject.Properties['qaCase'] -and $State.qaCase -eq 'G'){
+        $signature+='|'+($State.guardian | Select-Object id,entity,sign,expires,adhered,ai | ConvertTo-Json -Compress)
+        $signature+='|'+($State.guardianBox | Select-Object id,entity,sign,expires,latched | ConvertTo-Json -Compress)
+    }
+    $signature
 }
 function Compare-PairN2($HostRow,$ClientRow,$History) {
     if((Signature-N2 $HostRow) -cne (Signature-N2 $ClientRow)){return $false}
     $at=$ClientRow.renderTime/$ClientRow.dt;$lo=[uint64][math]::Floor($at);$hi=$lo+1
     if(!$History.ContainsKey("$lo") -or !$History.ContainsKey("$hi")){return $false}
     $a=$History["$lo"];$b=$History["$hi"];$fraction=$at-$lo
-    foreach($target in 'M1','M2','M3','M4','M5','S1','S2'){
+    $targets=@('M1','M2','M3','M4','M5','S1','S2')
+    if($HostRow.PSObject.Properties['qaCase'] -and $HostRow.qaCase -eq 'G'){$targets+=@('G','Caja_06')}
+    foreach($target in $targets){
         $p=Body-N2 $a $target;$q=Body-N2 $b $target;$r=Body-N2 $ClientRow $target
         $interpolated=[pscustomobject]@{x=$p.position.x+($q.position.x-$p.position.x)*$fraction;
             y=$p.position.y+($q.position.y-$p.position.y)*$fraction;z=$p.position.z+($q.position.z-$p.position.z)*$fraction}

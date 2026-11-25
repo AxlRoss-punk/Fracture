@@ -20,7 +20,7 @@ namespace Fracture.QA
         public bool N2Requested => N2Case != null;
         public static bool IsN2Case(string value) => value == "E1" || value == "E2" || value == "E3"
             || value == "E4" || value == "E5" || value == "E6" || value == "E7" || value == "E8"
-            || value == "F1" || value == "F2" || value == "F3" || value == "F4" || value == "F5" || value == "S"; // S: señales D-036.7 (F5-2.b; Claude, 25-nov)
+            || value == "F1" || value == "F2" || value == "F3" || value == "F4" || value == "F5" || value == "S" || value == "G";
 
         /// <summary>Opciones del controlador de campaña QA (F5-08a-Qauto); las valida CampaignQaCommandLine.</summary>
         private static bool IsCampaignQaFlag(string a) => a == CampaignQaCommandLine.CampaignFlag

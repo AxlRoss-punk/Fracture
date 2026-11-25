@@ -97,6 +97,17 @@ $client=Clone-N2Pure $world;$client.bodies[0].position.x=1
 Assert-N2Pure (!(Compare-PairN2 $world $client $history)) 'Deriva mayor de .25 m rechaza convergencia'
 $client=Clone-N2Pure $world
 Assert-N2Pure (!(Compare-PairN2 $world $client @{'100'=$world})) 'Sin extremos de interpolacion no hay convergencia'
+$gworld=Clone-N2Pure $world;$gworld | Add-Member qaCase G
+$gworld | Add-Member guardian (Clone-N2Pure $world.sentinels[0]);$gworld.guardian | Add-Member entity 1002
+$gworld | Add-Member guardianBox (Clone-N2Pure $world.bodies[0]);$gworld.guardianBox | Add-Member entity 106
+$gclient=Clone-N2Pure $gworld;$ghistory=@{'100'=$gworld;'101'=$gworld}
+Assert-N2Pure (Compare-PairN2 $gworld $gclient $ghistory) 'G convergencia incluye catalogos separados'
+$gclient.guardian.adhered=$false
+Assert-N2Pure (!(Compare-PairN2 $gworld $gclient $ghistory)) 'G rechaza proxy sin adhesion aunque S1/S2 coincidan'
+$gclient=Clone-N2Pure $gworld;$gclient.guardian.position.x=1
+Assert-N2Pure (!(Compare-PairN2 $gworld $gclient $ghistory)) 'G rechaza deriva del Guardian a RemoteRenderTime'
+$gclient=Clone-N2Pure $gworld;$gclient.guardianBox.position.x=1
+Assert-N2Pure (!(Compare-PairN2 $gworld $gclient $ghistory)) 'G rechaza deriva de Caja_06 a RemoteRenderTime'
 $rows=@(
     @{eventName='resolved';tick=700;player=2;detail='player=2;target=1;action=Charge;reason=Accepted'},
     @{eventName='resolved';tick=700;player=3;detail='player=3;target=2;action=Charge;reason=ChargeLimit'},
@@ -563,8 +574,81 @@ try {
     Expect-ReasonN2 $retryContext Cliente 7 Accepted
     Assert-N2Pure ($script:resolutionRoles.Count -eq 2 -and @($script:resolutionRoles | Where-Object {$_ -ne 'Cliente'}).Count -eq 0) 'S espera en Host conserva identidad Cliente al buscar resolucion tardia'
 }finally{foreach($name in $savedRetry.Keys){Set-Item "Function:$name" $savedRetry[$name]}}
+# G: evaluadores reales con datos deliberadamente buenos, malos y ausentes; nunca acredita Unity.
+$gctx=[pscustomobject]@{case='G';variant='sintetica';folder=$out;processes=@{}}
+$grow=[pscustomobject]@{ready=$true;eventName='tick';tick=100;time=2;dt=.02;positive=1;guardian=[pscustomobject]@{
+    mass=80;kinematic=$false;gravity=$true;velocity=[pscustomobject]@{x=0;y=.15625;z=1};
+    adhered=$true;expires=300;sign=1;position=[pscustomobject]@{x=0;y=0;z=0}};
+    sentinels=@([pscustomobject]@{catalog=2;mass=60;kinematic=$false;gravity=$true;velocity=[pscustomobject]@{x=0;y=.20833;z=1.33333}})}
+Assert-N2Pure ((Body-N2 $grow G).mass -eq 80 -and (Body-N2 $grow S2).mass -eq 60) 'G conserva identidad separada sin desplazar S2'
+foreach($ability in 'Push','Gravity'){
+    foreach($scenario in 'valido','misma-respuesta','ausente','masa-incorrecta'){
+        $standard=Clone-N2Pure $grow;$guardian=Clone-N2Pure $grow
+        if($scenario -eq 'misma-respuesta'){$guardian.guardian.velocity=$standard.sentinels[0].velocity}
+        if($scenario -eq 'masa-incorrecta'){$guardian.guardian.mass=60}
+        $gr=if($scenario -eq 'ausente'){@()}else{@($guardian)}
+        $first=$script:N2Checks.Count;$thrown=$false
+        try{Guardian-MassN2 $gctx @($standard) $gr $ability}catch{$thrown=$true}
+        $expected=if($scenario -eq 'valido'){'PASA'}elseif($scenario -eq 'ausente'){'SIN EVIDENCIA'}else{'FALLA'}
+        Assert-N2Pure ($script:N2Checks[$first].resultado -eq $expected -and $thrown -eq ($expected -ne 'PASA')) "G2 $ability/$scenario no acredita fuerzas iguales ni muestras ausentes"
+    }
+}
+foreach($scenario in 'valido','vence-tarde','cupo-no-liberado','deriva','sin-adhesion'){
+    $on=Clone-N2Pure $grow;$off=Clone-N2Pure $grow
+    $off.tick=300;$off.guardian.adhered=$false;$off.guardian.sign=0;$off.positive=0
+    if($scenario -eq 'vence-tarde'){$off.tick=304}
+    if($scenario -eq 'cupo-no-liberado'){$off.positive=1}
+    $rows=@($on,$off)
+    if($scenario -eq 'deriva'){$moving=Clone-N2Pure $on;$moving.tick=200;$moving.guardian.position.x=.1;$rows=@($on,$moving,$off)}
+    if($scenario -eq 'sin-adhesion'){$rows=@($off)}
+    $first=$script:N2Checks.Count
+    try{Guardian-DurationN2 $gctx $rows}catch{}
+    $expected=if($scenario -eq 'valido'){'PASA'}elseif($scenario -eq 'sin-adhesion'){'SIN EVIDENCIA'}else{'FALLA'}
+    Assert-N2Pure ($script:N2Checks[$first].resultado -eq $expected) "G4 temporizador $scenario exige duracion/quietud/liberacion observadas"
+}
+$savedG=@{}
+foreach($name in 'Send-N2','Wait-N2','Rows-N2','Converge-GuardianN2'){$savedG[$name]=(Get-Item "Function:$name").ScriptBlock}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){
+    $script:guardianCommand=$Command;$script:guardianRole=$Role
+    [pscustomobject]@{guardianParked=$true;guardian=[pscustomobject]@{encounterActive=$false;canCatchLocal=$false}}
+}
+try{
+    foreach($role in 'Offline','Host','Cliente'){
+        $parkctx=[pscustomobject]@{case='S';variant='sintetica';processes=@{}}
+        if($role -ne 'Offline'){$parkctx.processes.Host=$true}
+        Park-GuardianN2 $parkctx
+        Assert-N2Pure ($script:guardianRole -eq $(if($role -eq 'Offline'){'Offline'}else{'Host'}) -and
+            $script:guardianCommand.fixture -eq 'guardian-park' -and $script:N2Checks[-1].prueba -like 'ARTIFICIAL-*') "E/F/S $role aparca solo en autoridad y registra preparacion artificial"
+    }
+    $blocked=$false;try{Park-GuardianN2 $gctx}catch{$blocked=$_.Exception.Message -like 'FALLA:*prohibido en G*'}
+    Assert-N2Pure $blocked 'G prohibe heredar aparcamiento E/F/S'
+    function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){$script:gDead}
+    function Converge-GuardianN2($Context,[uint64]$After){}
+    function Rows-N2($Context,[string]$Role,[string]$Event,[uint64]$FromTick){
+        if($Event -eq 'neutralized'){$script:gCause}else{$script:gHistory}
+    }
+    foreach($scenario in 'valido','otra-entidad','otro-impactor','caida','sin-evento','adhesion-vencida'){
+        $pre=Clone-N2Pure $grow;$pre.tick=110;$pre.guardian | Add-Member ai Manipulated
+        $script:gDead=Clone-N2Pure $pre;$script:gDead.tick=111;$script:gDead.guardian.ai='Neutralized'
+        $script:gDead.guardian.adhered=$false;$script:gDead.guardian.sign=0;$script:gDead.positive=0
+        $script:gDead.guardian | Add-Member entity 1002
+        $script:gDead | Add-Member guardianBox ([pscustomobject]@{entity=106})
+        if($scenario -eq 'adhesion-vencida'){$pre.guardian.expires=111}
+        $script:gHistory=@($pre,$script:gDead)
+        $script:gCause=@([pscustomobject]@{tick=111;impactor=106;detail='cause=Impact;tick=111;sentinel=1002'})
+        if($scenario -eq 'otra-entidad'){$script:gCause[0].detail='cause=Impact;tick=111;sentinel=1001'}
+        if($scenario -eq 'caida'){$script:gCause[0].detail='cause=Fall;tick=111;sentinel=1002'}
+        if($scenario -eq 'otro-impactor'){$script:gCause[0].impactor=1001}
+        if($scenario -eq 'sin-evento'){$script:gCause=@()}
+        $first=$script:N2Checks.Count
+        try{$null=Guardian-ImpactN2 $gctx ([pscustomobject]@{start=110}) ([pscustomobject]@{start=100})}catch{}
+        $checks=@($script:N2Checks | Select-Object -Skip $first)
+        $expected=if($scenario -eq 'valido'){'PASA'}elseif($scenario -eq 'adhesion-vencida'){'FALLA'}else{'SIN EVIDENCIA'}
+        Assert-N2Pure ((Verdict-N2 $first PASA 'fin sintetico').result -eq $expected -and $checks.Count -gt 0) "G3/G4 $scenario exige Impact de G antes del vencimiento"
+    }
+}finally{foreach($name in $savedG.Keys){Set-Item "Function:$name" $savedG[$name]}}
 $unsupported=Clone-N2Pure $view;$unsupported.signals | Add-Member proxyGeometrySupported $false
 Assert-N2Pure (!(Test-HighlightSignalsN2 $unsupported M1)) 'S geometria proxy no soportada no acredita silueta'
-@{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S ni ejecucion Unity'} |
+@{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S, G ni ejecucion Unity'} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'pruebas-puras.json') -Encoding UTF8
 Write-Output "PASA arnes puro: $script:N2Pure comprobaciones. No verificado en Unity."

@@ -34,8 +34,10 @@ namespace Fracture.QA
             public ulong entity;
             public ulong expires, tick, immuneUntil;
             public string ai;
-            public bool adhered, nav, support, kinematic;
-            public float duration, immunity, recoveryTimeout;
+            public bool adhered, nav, support, kinematic, encounterActive, encounterKnown, canCatchLocal, gravity;
+            public bool neutralizedLayers;
+            public float duration, immunity, recoveryTimeout, mass;
+            public int layer;
             public float edgeDistance;
             public Vector3 position, velocity;
             public Quaternion rotation;
@@ -59,6 +61,9 @@ namespace Fracture.QA
         public MagnetismSimulation Simulation;
         public MagnetismBody[] Bodies;
         public SentinelController[] Sentinels;
+        public SentinelController Guardian;
+        public MagnetismBody GuardianBox;
+        public bool GuardianParked { get; private set; }
         private string _role = "Offline";
         public string Role => _role;
         public bool Authority => !Runner || Runner.IsServer;
@@ -107,6 +112,10 @@ namespace Fracture.QA
                 Sentinels = NetSentinel.All.Where(s => s && s.TryGetComponent<NetSentinel>(out var n)
                     && n.Object && n.Object.IsValid && n.Runner == Runner && s.Data.Kind == SentinelKind.Sentinel)
                     .OrderBy(s => s.GetComponent<NetSentinel>().CatalogId).ToArray();
+                Guardian = NetSentinel.All.FirstOrDefault(s => s && s.TryGetComponent<NetSentinel>(out var n)
+                    && n.Object && n.Object.IsValid && n.Runner == Runner && s.Data.Kind == SentinelKind.Guardian);
+                GuardianBox = NetMagnetismBody.All.Where(b => b && b.Object && b.Object.IsValid && b.Runner == Runner)
+                    .OrderBy(b => b.GetComponent<NetManipulableBody>().CatalogId).Skip(5).FirstOrDefault()?.GetComponent<MagnetismBody>();
                 if (Authority) Simulation = EquivalenceWorld.Read<MagnetismSimulation>(Network, "_simulation");
             }
             else
@@ -121,6 +130,9 @@ namespace Fracture.QA
                 Bodies = Config.OfflineBodies.Take(5).ToArray();
                 Sentinels = Object.FindObjectsByType<SentinelController>().Where(s => s.isActiveAndEnabled
                     && s.gameObject.scene == Config.gameObject.scene && s.Data.Kind == SentinelKind.Sentinel).OrderBy(s => s.Id.Value).ToArray();
+                Guardian = Object.FindObjectsByType<SentinelController>().FirstOrDefault(s => s.isActiveAndEnabled
+                    && s.gameObject.scene == Config.gameObject.scene && s.Data.Kind == SentinelKind.Guardian);
+                GuardianBox = Config.OfflineBodies.Skip(5).FirstOrDefault();
             }
             if (Bodies.Length != 5 || Bodies.Any(b => !b) || Sentinels.Length != 2 || (Authority && Simulation == null)) return false;
             _hud = Object.FindObjectsByType<Fracture.UI.MagnetismHudView>().FirstOrDefault(h => h.isActiveAndEnabled && h.gameObject.scene == Config.gameObject.scene);
@@ -132,6 +144,7 @@ namespace Fracture.QA
             {
                 Simulation.Resolved += _resolved;
                 foreach (var s in Sentinels) s.Neutralized += _neutralized;
+                if (Guardian) Guardian.Neutralized += _neutralized;
                 _recoveryWorld = Driver ? _targets.World : NetPhysicsWorld.Instance.World as RaycastManipulationWorld;
                 if (_recoveryWorld) _recoveryWorld.BodyRecovered += _recovered;
                 for (int i = 0; i < Bodies.Length + Sentinels.Length; ++i)
@@ -142,21 +155,34 @@ namespace Fracture.QA
                     body.ManipulationAccepted += handler;
                     _unsubscribeAbilities.Add(() => { if (body) body.ManipulationAccepted -= handler; });
                 }
+                foreach (var label in new[] { "G", "Caja_06" })
+                {
+                    var target = label == "G" ? (Component)Guardian : GuardianBox;
+                    if (!target) continue;
+                    var body = target.GetComponent<ManipulableBody>();
+                    Action<ManipulationCapabilities> handler = kind => accepted("target=" + label + ";kind=" + kind);
+                    body.ManipulationAccepted += handler;
+                    _unsubscribeAbilities.Add(() => { if (body) body.ManipulationAccepted -= handler; });
+                }
             }
             return Ready;
         }
-        public Body[] ReadBodies() => Bodies.Select((b, i) =>
+        public Body[] ReadBodies() => Bodies.Select((b, i) => ReadBody(b, i + 1)).ToArray();
+        public Body ReadGuardianBox() => GuardianBox ? ReadBody(GuardianBox, 6) : null;
+        private Body ReadBody(MagnetismBody b, int catalog)
         {
             var net = b.GetComponent<NetMagnetismBody>();
             var m = b.GetComponent<ManipulableBody>();
             var gravity = !Authority && b.TryGetComponent<NetGravityState>(out var g) ? g.GravityState : m.GravityState;
-            return new Body { catalog = i + 1, id = net ? net.MagneticId : i + 1, entity = m.Id.Value, sign = (int)(net ? net.Polarity : b.Polarity),
+            return new Body { catalog = catalog, id = net ? net.MagneticId : catalog, entity = m.Id.Value, sign = (int)(net ? net.Polarity : b.Polarity),
                 expires = net ? (ulong)net.ExpiresTick : 0, latched = net ? (bool)net.Attached : b.IsLatched,
                 mass = b.Body.mass, kinematic = b.Body.isKinematic, gravity = gravity.IsActive, gravityEnd = gravity.ExpiresAt,
                 position = Authority ? b.Body.position : b.transform.position, rotation = Authority ? b.Body.rotation : b.transform.rotation,
                 velocity = b.Body.isKinematic ? Vector3.zero : b.Body.linearVelocity, recoveryDelay = m.Data ? m.Data.RecoveryDelay : 0 };
-        }).ToArray();
-        public Sentinel[] ReadSentinels(ulong tick) => Sentinels.Select((s, i) =>
+        }
+        public Sentinel[] ReadSentinels(ulong tick) => Sentinels.Select((s, i) => ReadSentinel(s, i + 1, tick)).ToArray();
+        public Sentinel ReadGuardian(ulong tick) => Guardian ? ReadSentinel(Guardian, 3, tick) : null;
+        private Sentinel ReadSentinel(SentinelController s, int catalog, ulong tick)
         {
             var n = s.GetComponent<NetSentinel>(); var rb = s.AdhesionBody; var agent = s.GetComponent<NavMeshAgent>();
             var id = n ? checked((int)n.Object.Id.Raw) : 0;
@@ -167,15 +193,22 @@ namespace Fracture.QA
                     if (ReferenceEquals(pair.Value.GetType().GetField("Target").GetValue(pair.Value), s)) id = (int)pair.Key;
             var adhesion = Simulation?.Rules.Adhesion(id);
             bool support = HasSupport(s);
-            return new Sentinel { catalog = n ? n.CatalogId : i + 1, id = id, entity = s.Id.Value, sign = (int)(n ? n.AdhesionSign : s.Polarity),
+            var manipulable = s.GetComponent<ManipulableBody>();
+            var gravity = !Authority && s.TryGetComponent<NetGravityState>(out var g) ? g.GravityState : manipulable.GravityState;
+            return new Sentinel { catalog = n ? n.CatalogId : catalog, id = id, entity = s.Id.Value, sign = (int)(n ? n.AdhesionSign : s.Polarity),
                 expires = n ? n.AdhesionExpiresTick : s.AdhesionExpiresTick, tick = n ? n.StateTick : tick,
                 immuneUntil = adhesion?.ImmuneUntilTick ?? 0, ai = n ? ((SentinelState)n.State).ToString() : s.State.ToString(),
                 adhered = n ? (bool)n.Adhered : s.IsAdhered, kinematic = rb.isKinematic, nav = agent.isActiveAndEnabled && agent.isOnNavMesh,
                 support = support, duration = s.AdhesionSeconds, immunity = s.AdhesionImmunitySeconds, recoveryTimeout = s.Data.StrandedTime,
                 edgeDistance = NavMesh.FindClosestEdge(rb.position, out var edge, NavMesh.AllAreas) ? edge.distance : -1,
+                encounterKnown = Authority, encounterActive = Authority && s.EncounterActive, mass = rb.mass, gravity = gravity.IsActive,
+                canCatchLocal = Authority && s.CanCatchTarget(Local ? Local.transform : Input.transform, Feet + Vector3.up),
+                layer = s.gameObject.layer,
+                neutralizedLayers = s.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger && c.attachedRigidbody == rb)
+                    .All(c => c.gameObject.layer == 11),
                 position = Authority ? rb.position : s.transform.position, rotation = Authority ? rb.rotation : s.transform.rotation,
                 velocity = rb.isKinematic ? Vector3.zero : rb.linearVelocity };
-        }).ToArray();
+        }
         private static bool HasSupport(SentinelController s)
         {
             var collider = s.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger && c.attachedRigidbody == s.AdhesionBody);
@@ -198,7 +231,8 @@ namespace Fracture.QA
                 resultTick = a.LastResultTick, abilityReason = ((ActionReason)a.LastResultReason).ToString(),
                 pushReady = a.PushReadyTick, gravityReady = a.GravityReadyTick,
                 magneticReason = ((MagneticReason)a.MagneticResultReason).ToString(), magneticVersion = a.MagneticResultVersion }; }).ToArray()
-            : Array.Empty<Actor>();
+            : new[] { new Actor { player = 1, position = Feet, lifeGeneration = checked((int)Driver.Abilities.Generation),
+                downed = !Driver.Abilities.IsActive } };
         public string HudText
         {
             get
@@ -211,6 +245,8 @@ namespace Fracture.QA
         {
             if (name != null && name.Length == 2 && name[0] == 'M' && name[1] >= '1' && name[1] <= '5') return Bodies[name[1] - '1'].transform;
             if (name == "S1" || name == "S2") return Sentinels[name[1] - '1'].transform;
+            if (name == "G" && Guardian) return Guardian.transform;
+            if (name == "Caja_06" && GuardianBox) return GuardianBox.transform;
             throw new ArgumentException("Objetivo QA desconocido: " + name);
         }
         public Vector3 Aim(string name)
@@ -221,7 +257,7 @@ namespace Fracture.QA
 
         [Serializable] public sealed class ActionProbe
         {
-            public bool ok;
+            public bool ok, crossesGuardian;
             public string reason = "Unavailable", action, target, ability, collider = "";
             public int player, lifeGeneration, targetId;
             public float distance, range;
@@ -257,6 +293,12 @@ namespace Fracture.QA
             var expected = Target(target);
             result.aim = Aim(target);
             Vector3 forward = (result.aim - result.origin).normalized;
+            if (Guardian && Guardian.State == SentinelState.Neutralized)
+            {
+                var ray = new Ray(result.origin, forward);
+                result.crossesGuardian = Guardian.GetComponentsInChildren<Collider>()
+                    .Any(c => c.enabled && !c.isTrigger && c.Raycast(ray, out _, Vector3.Distance(result.origin, result.aim)));
+            }
             if (ability == AbilityKind.Magnetism)
             {
                 result.range = Config.Data.Settings.Range;
@@ -288,6 +330,19 @@ namespace Fracture.QA
         public string Prepare(string fixture, string target, Vector3 position, float? yaw = null)
         {
             if (!Authority) throw new InvalidOperationException("Preparación prohibida en proxy cliente.");
+            if (fixture == "guardian-park")
+            {
+                if (!Guardian) throw new InvalidOperationException("SIN EVIDENCIA: Guardián ausente; requiere build CO.");
+                // Aislamiento exclusivo E/F/S: posición fuera de sus rutas y encuentro detenido cada paso.
+                var agent = Guardian.GetComponent<NavMeshAgent>();
+                Guardian.SetEncounterActive(false);
+                if (!agent.isActiveAndEnabled || !agent.isOnNavMesh || !agent.Warp(new Vector3(9, 0, 54)))
+                    throw new InvalidOperationException("SIN EVIDENCIA: aparcamiento del Guardián sin NavMesh.");
+                Guardian.AdhesionBody.position = agent.nextPosition; Guardian.transform.position = agent.nextPosition;
+                GuardianParked = true; MaintainGuardianParking();
+                UnityEngine.Physics.SyncTransforms();
+                return "ARTIFICIAL;guardian-park;encuentro-inactivo-mantenido;pose=" + agent.nextPosition;
+            }
             if (yaw.HasValue && (fixture != "sentinel" || float.IsNaN(yaw.Value) || float.IsInfinity(yaw.Value)))
                 throw new ArgumentException("Yaw requiere fixture sentinel y grados finitos.");
             var t = Target(target); var rb = t.GetComponent<Rigidbody>(); var before = rb.position;
@@ -349,11 +404,16 @@ namespace Fracture.QA
             return fixture + ";objetivo=" + target + ";antes=" + before.ToString("F4") + ";despues=" + rb.position.ToString("F4")
                 + (yaw.HasValue ? ";yaw=" + yaw.Value.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) : "");
         }
+        public void MaintainGuardianParking()
+        {
+            if (GuardianParked && Authority && Guardian) Guardian.SetEncounterActive(false);
+        }
         public void Dispose()
         {
             foreach (var support in _withdrawn) if (support) support.enabled = true;
             if (Simulation != null) Simulation.Resolved -= _resolved;
             if (Sentinels != null) foreach (var s in Sentinels) if (s) s.Neutralized -= _neutralized;
+            if (Guardian) Guardian.Neutralized -= _neutralized;
             if (_recoveryWorld) _recoveryWorld.BodyRecovered -= _recovered;
             foreach (var unsubscribe in _unsubscribeAbilities) unsubscribe();
             _unsubscribeAbilities.Clear();

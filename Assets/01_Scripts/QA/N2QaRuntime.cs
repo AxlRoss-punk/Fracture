@@ -31,7 +31,7 @@ namespace Fracture.QA
         {
             public string eventName, role, scene, detail, action, target, failure, result, qaCase, hud;
             public int id, players, positive, negative, capacity, latched, errors, player, resolvedTarget;
-            public ulong tick, inputTick, start, end, sampled;
+            public ulong tick, inputTick, start, end, sampled, impactor;
             public double time, dt, wall, renderTime;
             public bool ready, done, authority, gate, gatePending, recoveryPending, requiresGravity, adhesionEnabled, joinReady, hudLimit;
             public Vector3 feet, eye;
@@ -41,6 +41,9 @@ namespace Fracture.QA
             public double commandWallSeconds, tickStallSeconds;
             public N2QaWorld.Body[] bodies = Array.Empty<N2QaWorld.Body>();
             public N2QaWorld.Sentinel[] sentinels = Array.Empty<N2QaWorld.Sentinel>();
+            public N2QaWorld.Sentinel guardian;
+            public N2QaWorld.Body guardianBox;
+            public bool guardianParked;
             public N2QaWorld.Actor[] actors = Array.Empty<N2QaWorld.Actor>();
             public N2QaSignals.Snapshot signals;
             public int localPlayer;
@@ -189,7 +192,7 @@ namespace Fracture.QA
             if (!_bound || !_world.Ready) { _failure = "SIN EVIDENCIA: composición no disponible"; Done(); return; }
             if (command.action == "probe")
             {
-                if (_options.N2Case != "S" || !_world.Authority
+                if ((_options.N2Case != "S" && _options.N2Case != "G") || !_world.Authority
                     || !Enum.TryParse(command.ability, out AbilityKind probeAbility)
                     || (probeAbility != AbilityKind.Magnetism && probeAbility != AbilityKind.Push && probeAbility != AbilityKind.Gravity)
                     || Array.IndexOf(new[] { "shot", "remove", "reset" }, command.fixture) < 0)
@@ -222,6 +225,8 @@ namespace Fracture.QA
             }
             if (command.action == "prepare")
             {
+                if (command.fixture == "guardian-park" && _options.N2Case == "G")
+                    throw new ArgumentException("Aparcamiento artificial prohibido en G.");
                 var detail = _world.Prepare(command.fixture, command.target, command.position,
                     command.hasYaw ? (float?)command.yaw : null);
                 Debug.Log("[QA-N2] preparacion=" + detail + ";rol=" + _world.Role + ";tick=" + _step.Tick);
@@ -401,7 +406,7 @@ namespace Fracture.QA
             catch (Exception e) { _failure = "SIN EVIDENCIA: salida: " + e.Message; _done = true; WriteState(); }
             finally { _busy = false; }
         }
-        public void BeforeStep(in SimulationStep step) { _step = step; }
+        public void BeforeStep(in SimulationStep step) { _step = step; _world?.MaintainGuardianParking(); }
         public void InputConsumed(in PlayerInputFrame input, in SimulationStep step, ulong player)
         {
             if (input.AbilityPressed || input.MagnetismRemovePressed || input.MagnetismResetPressed)
@@ -412,6 +417,7 @@ namespace Fracture.QA
         {
             if (!_bound || _finished || _world == null || !_world.Ready) return;
             _step = step; Record("tick", "pose=" + (_world.Authority ? "fisica" : "render"));
+            _world.MaintainGuardianParking();
         }
         internal void NetworkBefore()
         {
@@ -419,6 +425,7 @@ namespace Fracture.QA
             var runner = _world.Runner;
             _step = new SimulationStep((ulong)runner.Tick.Raw, runner.DeltaTime, runner.Tick.Raw * (double)runner.DeltaTime);
             if (!_world.Authority) return;
+            _world.MaintainGuardianParking();
             foreach (var p in NetPlayer.All)
                 if (p && p.Object && p.Object.IsValid && p.Runner == runner && p.GetInput(out NetPlayerInput input)
                     && (input.Buttons.IsSet(NetPlayerInput.ButtonFire) || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticReset)
@@ -432,7 +439,12 @@ namespace Fracture.QA
                 + ";action=" + resolution.Command.Action + ";reason=" + resolution.Reason,
                 resolution.Command.Player, resolution.Command.Target);
         }
-        private void Neutralized(SentinelNeutralized e) => Record("neutralized", "cause=" + e.Cause + ";tick=" + e.Tick + ";sentinel=" + e.Sentinel.Value);
+        private void Neutralized(SentinelNeutralized e)
+        {
+            var evidence = Capture("neutralized", "cause=" + e.Cause + ";tick=" + e.Tick + ";sentinel=" + e.Sentinel.Value);
+            evidence.impactor = e.Impactor.Value;
+            _events?.WriteLine(JsonUtility.ToJson(evidence));
+        }
         private void Recovered(BodyRecovered e) => Record("recovered", "body=" + e.EntityId.Value + ";tick=" + e.Tick);
         private Evidence Capture(string name, string detail, int player = 0, int target = 0)
         {
@@ -458,6 +470,7 @@ namespace Fracture.QA
             e.hud = _world.HudText;
             e.hudLimit = e.hud.Contains(Fracture.UI.MagnetismHudView.Message(MagneticReason.ChargeLimit));
             e.bodies = _world.ReadBodies(); e.sentinels = _world.ReadSentinels(_step.Tick); e.actors = _world.ReadActors();
+            e.guardian = _world.ReadGuardian(_step.Tick); e.guardianBox = _world.ReadGuardianBox(); e.guardianParked = _world.GuardianParked;
             e.renderTime = _world.Runner ? _world.Runner.RemoteRenderTime : _step.Time;
             _lastReady = e;
             return e;
@@ -481,6 +494,7 @@ namespace Fracture.QA
             if (!measured.ready && _lastReady != null)
             {
                 measured.bodies = _lastReady.bodies; measured.sentinels = _lastReady.sentinels;
+                measured.guardian = _lastReady.guardian; measured.guardianBox = _lastReady.guardianBox;
                 measured.positive = _lastReady.positive; measured.negative = _lastReady.negative;
                 measured.latched = _lastReady.latched; measured.gate = _lastReady.gate;
                 measured.detail += ";ultima-muestra-lista-tick=" + _lastReady.tick;

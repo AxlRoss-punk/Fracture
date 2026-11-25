@@ -7,7 +7,7 @@ namespace Fracture.Tests.EditMode
     {
         [TestCase("E1")][TestCase("E2")][TestCase("E3")][TestCase("E4")]
         [TestCase("E5")][TestCase("E6")][TestCase("E7")][TestCase("E8")]
-        [TestCase("F1")][TestCase("F2")][TestCase("F3")][TestCase("F4")][TestCase("F5")]
+        [TestCase("F1")][TestCase("F2")][TestCase("F3")][TestCase("F4")][TestCase("F5")][TestCase("G")]
         public void N2SelectsOnlyItsOwnController(string scenario)
         {
             Assert.That(EquivalenceArguments.TryParse(new[] { "game.exe", EquivalenceArguments.N2Flag, scenario,
