@@ -85,3 +85,9 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | BU revisión evidencia y registros F5-3.g | registros | después | medium | 22 183 | CAMBIOS (1 medio, 1 bajo) → aplicados |
 | BV revisión registros F5-2.a–c, F5-2.g y FPS sin Editor | registros | después | high | 73 238 | CAMBIOS (1 medio: F5-2.b a En pruebas) → aplicado |
 | BW postura independiente F5-08.b–d (Guardián, Anulador, Recolector) | diseño | después | xhigh | 76 720 | Completa; propone solo el Guardián condicionado y recortar el Anulador y el Recolector; independiente (sin acceso a la postura de Claude) |
+| CA medición FPS b/c por escena N1/N2/N3 (QA-N1b) | código QA | después | xhigh | 174 508 | Implementado; Claude lo probó en build (N2 PASA; N3 sin enlazar → CE) |
+| CB caso S de señales D-036.7 (arnés N2) | código QA | después | high | 132 989 | Implementado; Claude corrigió el contrato de argumentos (`b1ba963`) |
+| CC caso S: lector de red, silueta sin cortar, ruta del Cliente | código QA | después | high | 134 468 | Implementado; S-3: 264 PASA |
+| CD caso S: duración por intervalo visible, hallazgos sin interrumpir | script QA | después | high | 111 566 | Implementado; S-4: 376 PASA |
+| CE N3 en el arnés N1b (Bind sin estabilizadores, diagnóstico) | código QA | después | high | 84 747 | Implementado; N3 b Host PASA con fg4 |
+| BX revisión del código de Claude 4516eab/2b7b4f8/b1ba963 | revisión mediana | después | high | 138 347 | CAMBIOS (2 medios: T7-S1 y pared) → aplicados en `25fb28d` |
