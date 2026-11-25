@@ -122,3 +122,32 @@ Validación ejecutada:
 - Relectura real, sin ejecutar Player: S2 Host pasa de **10.64 a .49 s** por consulta; Cliente, de **10.03 a .44 s**, conservando las resoluciones de los ticks 7035/7130 y sus jugadores. Offline 53 conserva cero resoluciones. `QA_Salida/F5-2b/cj-regresiones-r4/resoluciones-s8.json`.
 
 **CJ no requiere reconstruir el Player:** CI ya está incluido en `F5-2b-sil3`; el auxiliar C# se compila con `Add-Type` en el lanzador PowerShell, fuera de Unity. Claude debe repetir S con los tools CJ y el mismo Player en los tres roles, y revisar sus PNG. No hay conexiones nuevas en el Editor ni nuevos `.meta`.
+
+## CK — UNIDO en red y precondiciones (2026-11-25)
+
+Base `17982d9`, rama `codex/F5-2b-unido-red`, con CJ. **Sin commit; En revisión — No verificado en Unity.** Consulta de S-9 y comparación S-8/Cliente en `D:/RV/Fracture/QA_Salida/F5-2b`: JSONL, comprobaciones, JSON próximos y Player logs. Se conservan los 20 FALLA conocidos. El CSV contiene cuatro filas SIN EVIDENCIA para **dos cortes**: `resultado-Accepted` e `interrupcion` por variante. `Accepted` es aquí el resultado **esperado**, no la respuesta del juego.
+
+| Corrida / operador / orden | Acción y cita Host | Respuesta autoritativa | Evidencia |
+|---|---|---|---|
+| S-9 / Host / 51 | Cargar M4 negativa, 4801–4840 | `Blocked`, versión 10→11; cero `resolved` | `aim`: `Avatar_Red(Clone)@0.85`; ojo `(-3.336,1.58,32.419)`, observador `(-2.180,1.08,32.359)`, M4 `(0,1.727,33)` |
+| S-9 / Cliente / 27 | Cargar S1 positiva, 2630–2669 | `OutOfRange`, versión 8→9; cero `resolved` | S1 `(-.406,.083,16.759)`, ojo Cliente `(.105,1.58,5.843)`; HUD «Fuera de alcance» |
+| S-8 / Cliente / 27 | Cargar S1 positiva, 5595–5634 | `Accepted`, versión 8→9; un `resolved` en 5595 | S1 permanece en `(0,.083,15)` y se adhiere hasta 5851 |
+
+Las tres ventanas contienen **20 `consumed`** del operador, entrada/Fire/contexto válidos y generación 0 sin derribo. En S-9 hay cupo libre, S1 sin adhesión/inmunidad y M4 sin carga/unión, con gravedad vigente. Se descartan pérdida de pulso, reaparición, cupo y objetivo ocupado como causa de estos cortes. `NetMagnetismWorld.AfterTick` publica el rechazo de `TryQuery` y retorna **antes de `Enqueue`**: por eso no se emite `resolved`. No se demuestra un defecto nuevo del juego.
+
+En ambas corridas Cliente transcurren exactamente **56 ticks** desde preparar S1 hasta disparar: 5539→5595 y 2574→2630. Lo irregular es su movimiento tras `Warp`, que conserva el cerebro/ruta previos; no una demora diferente de transporte en estas ventanas. La fase interna concreta de patrulla/espera no está registrada: su explicación es una inferencia del código, mientras las poses y rechazos sí están medidos.
+
+**Cambios:** observador en `(-2.3,34)`, pasando primero por `(-2.3,31.6)` para rodear Bandeja_Receptor; sale del segmento de carga de M4 y permite seguir observando UNIDO/retirada. S1/S2 se preparan en `z=12` y se renueva su pose después de armar ambas vistas; la IA y los cuatro segundos de adhesión siguen intactos. Antes de cada carga, empuje, gravedad, retirada o reset, QA consulta desde la autoridad y el ojo del operador: primer objetivo real, alcance, disponibilidad/vida, recarga, cupo esperado y gravedad vigente de C1. Los Centinelas requieren dos metros de margen de alcance. Se registra `preflight` y `precondiciones.jsonl`; esas consultas no encolan ni aplican acciones. El reintento de carga sigue limitado a uno, ahora también exige vida/versión estables y ausencia de resultado de habilidad; un rechazo anterior a `Enqueue` nunca permite duplicar la orden. La ausencia de `resolved` conserva SIN EVIDENCIA y añade su diagnóstico.
+
+Archivos: `Assets/01_Scripts/QA/N2QaRuntime.cs`, `N2QaWorld.cs`; `tools/N2Qa.Common.ps1`, `N2Qa.Signals.ps1`, `Test-QaN2Harness.ps1`, `Test-QaN2Cj.ps1`; nuevo `tools/Test-QaN2Ck.ps1`; esta sección. Ningún archivo de juego, escena, asset ni registro de progreso modificado.
+
+Validación ejecutada:
+
+- Arnés: **438 PASA**, `QA_Salida/F5-2b/ck-harness-final/pruebas-puras.json`.
+- CJ: **75 PASA**, `QA_Salida/F5-2b/ck-cj-r1/pruebas-cj.json`.
+- Rayos: **24 PASA**, `QA_Salida/F5-2b/ck-ray-r1/pruebas-ray.json`.
+- Lector: **176 PASA**, `tools/ck-lector-r1.log`.
+- CK: **170 PASA**, `QA_Salida/F5-2b/ck-regresiones-r3/pruebas-ck.json`: precondiciones en tres roles, bloqueo por avatar, alcance, vida, cupo/rechazo esperado, gravedad, recarga, unión, geometría y relectura real de las tres ventanas. Detalle: `diagnostico-s9-s8.json` en esa carpeta. Los fixtures negativos conservan sus fallos esperados.
+- Compilación externa final: **11 assemblies PASA**, `QA_Salida/F5-2b/ck-compile-final/compilacion.log`; no equivale a weaving, EditMode ni build.
+
+**CK sí requiere reconstruir el Player**, por los dos C# de QA modificados; la traza nueva identifica `arnes=F5-2b-CK`. Sin scripts nuevos en Assets, conexiones de Editor ni `.meta` nuevos. Claude debe repetir S Offline/Host/Cliente con Player CK y estos tools, comprobar que ambas variantes de red terminan con «comprobaciones observadas» y revisar sus PNG. Los criterios y los hallazgos conocidos se mantienen; las sintéticas no acreditan UNIDO observado en red. No se abrió Unity ni se ejecutó un Player en CK.

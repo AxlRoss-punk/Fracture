@@ -446,7 +446,7 @@ try {
             $script:SignalActions[$chargeIndex+2].command.ability -eq 'Push' -and
             @($script:SignalActions | Where-Object {$_.command.action -eq 'signals-watch' -and $_.command.reason -eq 'impacto'}).Count -eq $roles.Count) "S $operator captura impacto por rol y solo alinea la caja entre adhesion y empuje"
         $s1Preparations=@($script:SignalActions | Where-Object {$_.command.action -eq 'prepare' -and $_.command.target -eq 'S1'})
-        Assert-N2Pure ($s1Preparations.Count -eq 4 -and @($s1Preparations | Select-Object -Last 2 | Where-Object {$_.command.position.z -eq 46}).Count -eq 2) "S $operator renueva fixture de S1 antes de C1 y antes de UNIDO/retirada"
+        Assert-N2Pure ($s1Preparations.Count -eq 5 -and @($s1Preparations | Select-Object -Last 2 | Where-Object {$_.command.position.z -eq 46}).Count -eq 2) "S $operator renueva fixture de S1 tras armar vistas, antes de C1 y antes de UNIDO/retirada"
         foreach($route in @($moves | Select-Object -Last $roles.Count)){
             $fromX=if($route.role -eq $operator){0}else{2};$fromZ=6;$clearance=100.0
             foreach($point in @($route.command.waypoints | Where-Object z -le 20)){
@@ -462,6 +462,22 @@ try {
         }
         if($operator -ne 'Offline'){
             $observer=if($operator -eq 'Host'){'Cliente'}else{'Host'}
+            $observerRoute=@($moves | Where-Object role -eq $observer)[-1].command.waypoints
+            Assert-N2Pure ($observerRoute[-1].x -eq -2.3 -and $observerRoute[-1].z -eq 34 -and
+                $observerRoute[-2].x -eq -2.3 -and $observerRoute[-2].z -eq 31.6) "S $operator observador sale al oeste de Bandeja antes de avanzar mas alla de M4"
+            $clearance=[double]::PositiveInfinity
+            for($i=7;$i -lt $observerRoute.Count-1;$i++){
+                foreach($fraction in 0..100){
+                    $x=$observerRoute[$i].x+($observerRoute[$i+1].x-$observerRoute[$i].x)*$fraction/100
+                    $z=$observerRoute[$i].z+($observerRoute[$i+1].z-$observerRoute[$i].z)*$fraction/100
+                    foreach($bounds in @(@(-6,-2,30.4,31),@(-1.5,1.5,32.25,35.25))){
+                        $dx=[math]::Max([math]::Max($bounds[0]-$x,0),$x-$bounds[1])
+                        $dz=[math]::Max([math]::Max($bounds[2]-$z,0),$z-$bounds[3])
+                        $clearance=[math]::Min($clearance,[math]::Sqrt($dx*$dx+$dz*$dz))
+                    }
+                }
+            }
+            Assert-N2Pure ($clearance -gt .4) "S $operator ruta nueva del observador evita Pantalla y Bandeja con margen de capsula"
             Assert-N2Pure ($moves[0].role -eq $observer -and $moves[1].role -eq $operator) "S $operator ordena al observador y luego al operador real"
             # Distancia mínima a la cápsula inmóvil del operador; poses de spawn de S-2.
             $fromX=if($observer -eq 'Host'){-2.0}else{2.0};$fromZ=3.0
@@ -499,7 +515,8 @@ try {
 $retryFolder=Join-Path $out 'retry'
 foreach($role in 'Host','Cliente'){$null=New-Item -ItemType Directory -Path (Join-Path $retryFolder $role)}
 $retryContext=[pscustomobject]@{case='S';variant='reintento-sintetico';folder=$retryFolder;processes=@{Host=$true}}
-$retryArmed=@{eventName='armed';id=6;start=1655;end=1694}
+$retryActors=@(@{player=2;magneticVersion=0;lifeGeneration=0;downed=$false;resultTick=0})
+$retryArmed=@{eventName='armed';id=6;start=1655;end=1694;actors=$retryActors}
 $retryInput=@{eventName='input';id=6;player=2}
 $retryHost=Join-Path $retryFolder 'Host/events.jsonl';$retryClient=Join-Path $retryFolder 'Cliente/events.jsonl'
 $retryState=Join-Path $retryFolder 'Host/state.json'
@@ -509,8 +526,8 @@ foreach($scenario in 'perdido','consumido','otro-jugador','resuelto','rechazado'
     if($scenario -in 'resuelto','rechazado'){$hostRows+=@{eventName='resolved';tick=1655;player=2;detail=$(if($scenario -eq 'resuelto'){'reason=Accepted'}else{'reason=InvalidTarget'})}}
     if($scenario -eq 'sin-entrada'){$clientRows=@($retryArmed)}
     $tick=if($scenario -eq 'ventana-abierta'){1695}else{1800}
-    [IO.File]::WriteAllText($retryState,(@{tick=$tick;ready=$true} | ConvertTo-Json -Compress))
-    [IO.File]::WriteAllText($retryClient,(@($clientRows | ForEach-Object {$_ | ConvertTo-Json -Compress}) -join "`n")+"`n")
+    [IO.File]::WriteAllText($retryState,(@{tick=$tick;ready=$true;actors=$retryActors} | ConvertTo-Json -Compress -Depth 6))
+    [IO.File]::WriteAllText($retryClient,(@($clientRows | ForEach-Object {$_ | ConvertTo-Json -Compress -Depth 6}) -join "`n")+"`n")
     [IO.File]::WriteAllText($retryHost,(@($hostRows | ForEach-Object {$_ | ConvertTo-Json -Compress}) -join "`n")+"`n")
     Assert-N2Pure ((Test-UnconsumedN2 $retryContext Cliente 6) -eq ($scenario -in 'perdido','otro-jugador')) "S reintento seguro $scenario"
 }

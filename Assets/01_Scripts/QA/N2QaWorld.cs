@@ -217,6 +217,71 @@ namespace Fracture.QA
             return t.TryGetComponent<SentinelController>(out _) ? t.position + Vector3.up : t.position;
         }
 
+        [Serializable] public sealed class ActionProbe
+        {
+            public bool ok;
+            public string reason = "Unavailable", action, target, ability, collider = "";
+            public int player, lifeGeneration, targetId;
+            public float distance, range;
+            public Vector3 origin, aim;
+        }
+
+        /// <summary>CK: consulta en autoridad, sin encolar ni aplicar acciones. El permiso no sustituye al del juego.</summary>
+        public ActionProbe Probe(int player, string action, string target, AbilityKind ability, ulong tick)
+        {
+            if (!Authority) throw new InvalidOperationException("Probe requiere autoridad.");
+            var result = new ActionProbe { player = player, action = action, target = target, ability = ability.ToString() };
+            if (!Ready || Simulation == null) return result;
+            NetAbilities net = null;
+            if (Runner)
+            {
+                var actor = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid
+                    && p.Runner == Runner && p.Object.InputAuthority.PlayerId == player && p.CampaignReady);
+                if (!actor) return result;
+                net = actor.GetComponent<NetAbilities>();
+                var life = actor.GetComponent<NetLife>();
+                result.lifeGeneration = life ? life.LifeGeneration : 0;
+                var service = EquivalenceWorld.Read<AbilityService>(net, "_service");
+                if (service == null || !service.IsActive || (life && life.IsDowned)) return result;
+                result.origin = actor.transform.position + Vector3.up * EquivalenceWorld.Read<float>(net, "_eyeHeight");
+            }
+            else
+            {
+                if (!Driver.Abilities.IsActive) return result;
+                result.lifeGeneration = checked((int)Driver.Abilities.Generation);
+                result.origin = Eye;
+            }
+            if (action == "reset") { result.ok = true; result.reason = "Accepted"; return result; }
+            var expected = Target(target);
+            result.aim = Aim(target);
+            Vector3 forward = (result.aim - result.origin).normalized;
+            if (ability == AbilityKind.Magnetism)
+            {
+                result.range = Config.Data.Settings.Range;
+                if (UnityEngine.Physics.Raycast(result.origin, forward, out var hit, Mathf.Infinity,
+                    Config.RayLayers, QueryTriggerInteraction.Ignore))
+                { result.collider = hit.collider.name; result.distance = hit.distance; }
+                result.ok = Simulation.TryQuery(result.origin, forward, out int id, out var reason, out var owner)
+                    && owner && owner.transform == expected;
+                result.targetId = id;
+                result.reason = reason == MagneticReason.Accepted && !result.ok ? "OtherTarget" : reason.ToString();
+            }
+            else
+            {
+                var data = net ? EquivalenceWorld.Read<AbilityData>(net, ability == AbilityKind.Gravity ? "_gravity" : "_push")
+                    : ability == AbilityKind.Gravity ? _targets.GravityAbility : _targets.Ability;
+                result.range = data.Range;
+                var query = _recoveryWorld.Query(new TargetQuery(result.origin, forward, data.Range, data.Capability));
+                result.distance = query.Distance;
+                result.ok = query.IsValid && query.Target is Component component && component.transform == expected;
+                result.reason = query.IsValid ? (result.ok ? "Accepted" : "OtherTarget") : query.Reason.ToString();
+                bool cooldown = net ? (ability == AbilityKind.Gravity ? net.GravityReadyTick : net.PushReadyTick) > (long)tick
+                    : Driver.Abilities.GetState(ability).ReadyAt > Driver.SimulationTime;
+                if (cooldown) { result.ok = false; result.reason = "Cooldown"; }
+            }
+            return result;
+        }
+
         /// <summary>Micropreparaciones identificadas en la orden; nunca carga, captura, neutraliza ni dispara.</summary>
         public string Prepare(string fixture, string target, Vector3 position, float? yaw = null)
         {
