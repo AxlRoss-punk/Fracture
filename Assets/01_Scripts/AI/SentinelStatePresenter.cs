@@ -9,7 +9,10 @@ namespace Fracture.AI
         [SerializeField] private SentinelController _controller = null;
         [SerializeField] private Renderer _visor = null;
         [SerializeField] private bool _externalPresentation;
+        [SerializeField, Tooltip("Armadura o marcador exclusivo del Guardián, separado del visor y del signo magnético.")]
+        private GameObject _guardianMarker;
         private SentinelState _state;
+        private SentinelKind _kind;
         private MaterialPropertyBlock _properties;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
@@ -24,12 +27,20 @@ namespace Fracture.AI
             }
             if (_properties == null) _properties = new MaterialPropertyBlock();
             if (!_externalPresentation) _controller.StateChanged += OnStateChanged;
+            SetKind(_externalPresentation ? _kind : _controller.Data.Kind);
             SetState(_externalPresentation ? SentinelState.Patrol : _controller.State);
         }
 
         private void OnStateChanged(SentinelStateChanged change) => SetState(change.Current);
 
         public void SetState(SentinelState state) { _state = state; Render(state); }
+
+        /// <summary>Presentación local del tipo de catálogo, también en proxies; no modifica física ni IA.</summary>
+        public void SetKind(SentinelKind kind)
+        {
+            _kind = kind;
+            if (_guardianMarker) _guardianMarker.SetActive(kind == SentinelKind.Guardian);
+        }
 
         // El resaltador restaura colores capturados; el visor conserva siempre el estado actual.
         private void LateUpdate() => Render(_externalPresentation ? _state : _controller.State);

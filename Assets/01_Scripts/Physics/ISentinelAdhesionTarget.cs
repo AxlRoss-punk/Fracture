@@ -11,6 +11,7 @@ namespace Fracture.Physics
         bool IsAdhesionAvailable { get; }
         float AdhesionSeconds { get; }
         float AdhesionImmunitySeconds { get; }
+        int NeutralizedBodyLayer { get; }
         bool IsAdhered { get; }
         event Action<AdhesionRelease> AdhesionInterrupted;
         void ApplyAdhesion(MagneticPolarity sign, ulong expiresTick, in SimulationStep step);

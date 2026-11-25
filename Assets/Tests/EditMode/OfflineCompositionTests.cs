@@ -402,7 +402,7 @@ namespace Fracture.Tests.EditMode
             for (int i = 0; i < steps; ++i) Call(_driver, "FixedUpdate");
         }
 
-        [TestCase(0), TestCase(1), TestCase(2)]
+        [TestCase(0), TestCase(1), TestCase(2), TestCase(3)]
         public void OfflineTargetCompositionRegistersEverySentinelBody(int count)
         {
             Call(_targets, "OnDisable");
@@ -411,6 +411,10 @@ namespace Fracture.Tests.EditMode
             {
                 SentinelController sentinel = ConfigureSentinel(true);
                 Set(sentinel, "_entityId", (ulong)(1000 + i));
+                if (i == 2)
+                    Assert.That(sentinel.ConfigureWorld(sentinel.CapturePatrolPoints(), sentinel.CaptureNeutralizationZones(),
+                        new Pose(sentinel.transform.position, sentinel.transform.rotation),
+                        UnityEditor.AssetDatabase.LoadAssetAtPath<SentinelData>("Assets/_SO/AI/SentinelData_Guardian.asset")), Is.True);
                 bodies[i] = sentinel.gameObject.AddComponent<ManipulableBody>();
             }
             Set(_targets, "_initialBodies", bodies);
@@ -457,13 +461,18 @@ namespace Fracture.Tests.EditMode
             }
         }
 
-        [Test]
-        public void NeutralizingOneOfflineSentinelPreservesTheOtherAcrossPlayerRespawn()
+        [TestCase(false), TestCase(true)]
+        public void NeutralizingOneOfflineSentinelPreservesTheOtherAcrossPlayerRespawn(bool guardian)
         {
             ConfigureMission();
             // La barrera provisional del fixture está en el origen: usar una pose realmente libre.
             Field<Checkpoint[]>(_mission, "_checkpoints")[0].transform.position = Vector3.right * 20;
             SentinelController first = ConfigureSentinel(true), second = ConfigureSentinel(true);
+            if (guardian)
+                Assert.That(first.ConfigureWorld(first.CapturePatrolPoints(), first.CaptureNeutralizationZones(),
+                    new Pose(first.transform.position, first.transform.rotation),
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<SentinelData>("Assets/_SO/AI/SentinelData_Guardian.asset"),
+                    new Fracture.Contracts.EntityId(1002)), Is.True);
             Set(second, "_entityId", 2UL);
             Set(_driver, "_sentinels", new[] { first, second });
             Call(_driver, "Awake");

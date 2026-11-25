@@ -65,7 +65,12 @@ namespace Fracture.Networking.FusionAdapter
                 return;
             }
             _presenter = GetComponent<SentinelStatePresenter>();
-            if (_presenter != null) _presenter.SetState((SentinelState)State);
+            if (_presenter != null)
+            {
+                // CatalogId ya replica el perfil compartido, incluso para una entrada tardía.
+                _presenter.SetKind(_controller.Data.Kind);
+                _presenter.SetState((SentinelState)State);
+            }
             if (!HasStateAuthority) _controller.PresentAdhesion(AdhesionSign, AdhesionExpiresTick);
             All.Add(_controller);
             foreach (string argument in System.Environment.GetCommandLineArgs())
@@ -97,6 +102,8 @@ namespace Fracture.Networking.FusionAdapter
             // Relevo A3 (D-026): reenviar antes de simular; el Centinela nuevo no conoce la gracia anterior.
             foreach (NetLife life in NetLife.All)
                 if (life != null) _controller.SetTargetAvailable(life.transform, life.IsTargetAvailable(step.Time, completed));
+            var magnetism = NetMagnetismWorld.ForRunner(Runner);
+            _controller.AdvanceGuardianEncounter(magnetism && magnetism.State.MechanismActive);
             _controller.Simulate(step);
             byte state = (byte)_controller.State;
             if (_report && state != State) Debug.Log("[Centinela " + CatalogId + "] estado " + (SentinelState)State + " → " + (SentinelState)state);

@@ -48,6 +48,9 @@ namespace Fracture.Offline
         private ulong _tick;
         private double _simulationTime;
         public double SimulationTime => _simulationTime;
+        // El orden serializado es el catálogo Offline; no depende del orden de búsqueda de objetos.
+        public SentinelController[] CaptureSentinels() => _sentinels == null
+            ? System.Array.Empty<SentinelController>() : (SentinelController[])_sentinels.Clone();
 
         private void Awake()
         {
@@ -281,7 +284,11 @@ namespace Fracture.Offline
                 _capsule ? PlayerCenter : Vector3.zero, restarting);
             if (_sentinels == null) return;
             foreach (SentinelController sentinel in _sentinels)
-                if (sentinel && sentinel.isActiveAndEnabled) sentinel.Simulate(step);
+                if (sentinel && sentinel.isActiveAndEnabled)
+                {
+                    sentinel.AdvanceGuardianEncounter(_magnetism && _magnetism.IsReady && _magnetism.State.MechanismActive);
+                    sentinel.Simulate(step);
+                }
         }
 
         /// <summary>Punto de conexión para derribo/reaparición en F2; no reinicia el reloj ni la recarga.</summary>

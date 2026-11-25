@@ -5,21 +5,28 @@ using Fracture.Contracts;
 using Fracture.Physics;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEditor;
 
 namespace Fracture.Tests.EditMode
 {
-    /// <summary>Muestras autoritativas idénticas para Offline y Fusion; sin Editor, PhysX, NavMesh ni Runner.</summary>
+    /// <summary>Regresión D-045 completa con ambos perfiles. Las muestras no requieren PhysX, NavMesh ni Runner.</summary>
+    [TestFixture(false), TestFixture(true)]
     public sealed class SentinelAdhesionRulesTests
     {
+        private readonly bool _guardian;
+        public SentinelAdhesionRulesTests(bool guardian) => _guardian = guardian;
         private MagnetismRules _rules;
         private ulong _sequence;
         private readonly HashSet<int> _available = new HashSet<int> { 1, 2, 3, 10, 11 };
         private readonly List<MagneticResolution> _results = new List<MagneticResolution>();
         private readonly List<MagneticMotion> _motions = new List<MagneticMotion>();
-        private static MagnetismRules World()
+        private MagnetismRules World()
         {
             var world = new MagnetismRules(new MagnetismSettings(10, 8, 300, 450, 6, 2, .65f, 6), true);
-            world.RegisterSentinel(10, 4, 2); world.RegisterSentinel(11, 4, 2);
+            var data = _guardian ? AssetDatabase.LoadAssetAtPath<SentinelData>("Assets/_SO/AI/SentinelData_Guardian.asset") : null;
+            float seconds = _guardian ? data.AdhesionSeconds : 4;
+            float immunity = _guardian ? data.AdhesionImmunitySeconds : 2;
+            world.RegisterSentinel(10, seconds, immunity); world.RegisterSentinel(11, 4, 2);
             return world;
         }
         [SetUp] public void SetUp() { _rules = World(); _sequence = 0; }

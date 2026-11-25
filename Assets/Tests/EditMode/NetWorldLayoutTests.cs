@@ -493,5 +493,48 @@ namespace Fracture.Tests.EditMode
             Assert.That(sentinel.GetComponent<Rigidbody>().isKinematic, Is.False);
             raycast.Release();
         }
+
+        [Test]
+        public void AppendedGuardianKeepsS1S2AndTransfersTypeMassScaleAndStableIdentityToHostAndLateProxy()
+        {
+            var first = CreateSentinel(1000); var second = CreateSentinel(1001); var guardian = CreateSentinel(1002);
+            _otherSentinelData = Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<SentinelData>(
+                "Assets/_SO/AI/SentinelData_Guardian.asset"));
+            Set(guardian, "_data", _otherSentinelData);
+            guardian.transform.SetPositionAndRotation(new Vector3(9, 0, 44), Quaternion.Euler(0, 180, 0));
+            guardian.transform.localScale = Vector3.one * 1.1f;
+            Set(_layout, "_sentinelTemplates", new[] { first, second, guardian });
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.True);
+            object entry = SentinelEntry(2);
+            Assert.That(Entry<float>(entry, "Mass"), Is.EqualTo(80), "El perfil se captura incluso sin Awake Offline.");
+            Assert.That(Property<SentinelKind>(entry, "Kind"), Is.EqualTo(SentinelKind.Guardian));
+            Pose initial = Entry<Pose>(entry, "Pose");
+            guardian.transform.position += Vector3.forward * 8; guardian.GetComponent<Rigidbody>().mass = 1;
+            Assert.That(SentinelSpawns(_layout).Count, Is.EqualTo(3));
+            Assert.That(SentinelSpawns(_layout)[2], Is.EqualTo(initial), "Reiniciar reutiliza la pose de catálogo.");
+            for (int i = 0; i < 2; ++i)
+            {
+                Assert.That(Entry<Fracture.Contracts.EntityId>(SentinelEntry(i), "Id").Value, Is.EqualTo((ulong)(1000 + i)));
+                Assert.That(Entry<SentinelData>(SentinelEntry(i), "Data"), Is.SameAs(_sentinelData));
+                Assert.That(Entry<float>(SentinelEntry(i), "Mass"), Is.EqualTo(60));
+            }
+            foreach (bool proxy in new[] { false, true })
+            {
+                var target = CreateSentinel(9999);
+                Vector3 replicatedPosition = target.transform.position;
+                if (proxy) { target.enabled = false; target.GetComponent<Rigidbody>().detectCollisions = false; }
+                Assert.That((bool)Call(_layout, "TryApplySentinel", 2, target), Is.True);
+                Assert.That(target.Id.Value, Is.EqualTo(1002)); Assert.That(target.Data.Kind, Is.EqualTo(SentinelKind.Guardian));
+                Assert.That(target.GetComponent<Rigidbody>().mass, Is.EqualTo(80));
+                Assert.That(target.transform.localScale, Is.EqualTo(Vector3.one * 1.1f));
+                Assert.That(target.transform.position, Is.EqualTo(replicatedPosition), "La configuración no rebobina un proxy tardío.");
+                Assert.That(target.GetComponent<Rigidbody>().isKinematic, Is.True);
+                if (proxy)
+                {
+                    Assert.That(target.enabled || target.GetComponent<NavMeshAgent>().enabled
+                        || target.GetComponent<Rigidbody>().detectCollisions, Is.False);
+                }
+            }
+        }
     }
 }

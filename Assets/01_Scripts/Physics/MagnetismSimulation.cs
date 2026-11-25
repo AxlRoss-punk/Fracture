@@ -102,8 +102,12 @@ namespace Fracture.Physics
             if (float.IsNaN(origin.sqrMagnitude) || float.IsInfinity(origin.sqrMagnitude)
                 || float.IsNaN(forward.sqrMagnitude) || float.IsInfinity(forward.sqrMagnitude)
                 || forward.sqrMagnitude < 0.0001f) { reason = MagneticReason.Invalid; return false; }
+            int rayLayers = _config.RayLayers;
+            // D-025/D-048: el cuerpo neutralizado tampoco tapa los disparos magnéticos a piezas detrás.
+            foreach (var entry in _sentinels.Values)
+                if (entry.Owner) rayLayers &= ~(1 << entry.Target.NeutralizedBodyLayer);
             if (!UnityEngine.Physics.Raycast(origin, forward, out var hit, Mathf.Infinity,
-                _config.RayLayers, QueryTriggerInteraction.Ignore)) { reason = MagneticReason.NoTarget; return false; }
+                rayLayers, QueryTriggerInteraction.Ignore)) { reason = MagneticReason.NoTarget; return false; }
             var body = hit.rigidbody ? hit.rigidbody.GetComponent<MagnetismBody>() : null;
             int candidate = 0;
             Component owner = null;
