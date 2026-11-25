@@ -326,7 +326,7 @@ try {
 # Recorrido completo con transporte/capturas sintéticos: ningún criterio salta momentos.
 # Se ejercitan Test-SignalsN2, Moment, los validadores y la agregación reales; no arranca ningún Player.
 $saved=@{}
-foreach($name in 'Send-N2','Pause-N2','Capture-SignalsN2','Rows-N2','Shot-N2','Charge-N2','Remove-N2','Reset-N2','Wait-N2','Solve-C1N2'){
+foreach($name in 'Send-N2','Pause-N2','Capture-SignalsN2','Rows-N2','Shot-N2','Charge-N2','Remove-N2','Reset-N2','Wait-N2','Solve-C1N2','Expect-ReasonN2','Check-PositionSignalsN2','Read-N2'){
     $saved[$name]=(Get-Item "Function:$name").ScriptBlock
 }
 $script:SignalFixtures=@{
@@ -343,7 +343,9 @@ function Send-N2($Context,[string]$Role,[hashtable]$Command){
 }
 function Pause-N2($Context,[string]$Role,[double]$Seconds){}
 function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability){
-    $script:SignalActions.Add([pscustomobject]@{role=$Role;command=@{action='shot';target=$Target;ability=$Ability}})
+    $action=if($Ability -eq 'Magnetism'){'charge'}else{'shot'}
+    $script:SignalActions.Add([pscustomobject]@{role=$Role;command=@{action=$action;target=$Target;ability=$Ability}})
+    [pscustomobject]@{id=42}
 }
 function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign,[string]$Reason){
     $script:SignalActions.Add([pscustomobject]@{role=$Role;command=@{action='charge';target=$Target}})
@@ -351,9 +353,13 @@ function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign,[string]$Re
 function Remove-N2($Context,[string]$Role,[string]$Target){}
 function Reset-N2($Context,[string]$Role){}
 function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){
-    if($script:SignalScenario -eq 'sin-impacto'){throw "SIN EVIDENCIA: timeout $Role;neutralizacion no observada"}
+    if($script:SignalScenario -eq 'sin-impacto' -and $Seconds -ne 1){throw "SIN EVIDENCIA: timeout $Role;neutralizacion no observada"}
+    [pscustomobject]@{sentinels=@([pscustomobject]@{catalog=2;position=[pscustomobject]@{x=0;y=0;z=14}})}
 }
+function Read-N2($Context,[string]$Role){[pscustomobject]@{ready=$true;eye=[pscustomobject]@{x=0;y=1.6;z=6}}}
 function Solve-C1N2($Context,[string]$Role,[string]$Target){}
+function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected){}
+function Check-PositionSignalsN2($Context,[string]$Role,[bool]$Operator){}
 function Rows-N2($Context,[string]$Role,[string]$Event){
     if($Event -eq 'signals-frame'){$script:SignalFrames | ForEach-Object {$f=Clone-N2Pure $_;$f.detail='duracion';$f}}
     else{$script:SignalRows | Where-Object role -eq $Role}
@@ -434,9 +440,13 @@ try {
         $moves=@($script:SignalActions | Where-Object {$_.command.action -eq 'move'})
         $impactCharge=@($script:SignalActions | Where-Object {$_.command.action -eq 'charge' -and $_.command.target -eq 'S2'})[0]
         $chargeIndex=$script:SignalActions.IndexOf($impactCharge)
-        Assert-N2Pure ($script:SignalActions[$chargeIndex+1].command.action -eq 'shot' -and
-            $script:SignalActions[$chargeIndex+1].command.ability -eq 'Push' -and
-            @($script:SignalActions | Where-Object {$_.command.action -eq 'signals-watch' -and $_.command.reason -eq 'impacto'}).Count -eq $roles.Count) "S $operator captura impacto por rol y no intercala ordenes entre adhesion y empuje"
+        Assert-N2Pure ($script:SignalActions[$chargeIndex+1].command.action -eq 'prepare' -and
+            $script:SignalActions[$chargeIndex+1].command.target -eq 'M3' -and
+            $script:SignalActions[$chargeIndex+2].command.action -eq 'shot' -and
+            $script:SignalActions[$chargeIndex+2].command.ability -eq 'Push' -and
+            @($script:SignalActions | Where-Object {$_.command.action -eq 'signals-watch' -and $_.command.reason -eq 'impacto'}).Count -eq $roles.Count) "S $operator captura impacto por rol y solo alinea la caja entre adhesion y empuje"
+        $s1Preparations=@($script:SignalActions | Where-Object {$_.command.action -eq 'prepare' -and $_.command.target -eq 'S1'})
+        Assert-N2Pure ($s1Preparations.Count -eq 4 -and @($s1Preparations | Select-Object -Last 2 | Where-Object {$_.command.position.z -eq 46}).Count -eq 2) "S $operator renueva fixture de S1 antes de C1 y antes de UNIDO/retirada"
         foreach($route in @($moves | Select-Object -Last $roles.Count)){
             $fromX=if($route.role -eq $operator){0}else{2};$fromZ=6;$clearance=100.0
             foreach($point in @($route.command.waypoints | Where-Object z -le 20)){

@@ -1,5 +1,11 @@
 ﻿# F5-2.e/f. Importar no inicia Players. Compatible con Windows PowerShell 5.1.
 Set-StrictMode -Version Latest
+if(!('Fracture.QaTools.N2QaTrace' -as [type])){
+    $n2TraceRoot=$PSScriptRoot
+    if(!$n2TraceRoot){$n2TraceRoot=Get-Variable n2ToolRoot -ValueOnly -ErrorAction SilentlyContinue}
+    if(!$n2TraceRoot){$n2TraceRoot=Join-Path (Get-Location).Path tools}
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $n2TraceRoot 'N2QaTrace.cs')))
+}
 $script:N2Checks=New-Object 'Collections.Generic.List[object]'
 $script:N2Results=New-Object 'Collections.Generic.List[object]'
 function Quote-N2([string]$Value) { '"' + (($Value -replace '(\\*)"','$1$1\"') -replace '(\\+)$','$1$1') + '"' }
@@ -18,18 +24,14 @@ function Read-N2($Context,[string]$Role) {
         $raw | ConvertFrom-Json
     } catch {return $null}
 }
-function Rows-N2($Context,[string]$Role,[string]$Event='') {
+function Rows-N2($Context,[string]$Role,[string]$Event='',[uint64]$FromTick=0,[int]$Id=-1) {
     $path=Join-Path (Join-Path $Context.folder $Role) 'events.jsonl'
     if(!(Test-Path -LiteralPath $path)){return}
-    $stream=[IO.File]::Open($path,'Open','Read',[IO.FileShare]::ReadWrite)
-    $reader=New-Object IO.StreamReader($stream,[Text.Encoding]::UTF8)
-    try {$raw=$reader.ReadToEnd()}finally{$reader.Dispose()}
-    $end=$raw.LastIndexOf("`n");if($end -lt 0){return}
-    foreach($line in ($raw.Substring(0,$end) -split '\r?\n')){
-        if(!$line.Trim()){continue}
-        # Filtro textual previo: el JSONL crece a varios MB y ConvertFrom-Json de todo supera las esperas (Claude).
-        if($Event -and $line.IndexOf('"eventName":"'+$Event+'"') -lt 0){continue}
-        try {$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
+    # Recorrer/dividir 70 MB en PowerShell costaba ~10 s aunque solo se convirtieran dos filas.
+    # El auxiliar nativo devuelve solo registros completos seleccionados; no interpreta resultados.
+    foreach($line in [Fracture.QaTools.N2QaTrace]::Read($path,$Event,$FromTick,$Id,0).Lines){
+        try {$row=$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
+        if((!$FromTick -or [uint64]$row.tick -ge $FromTick) -and ($Id -lt 0 -or $row.id -eq $Id)){$row}
     }
 }
 function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds=45) {
@@ -135,7 +137,7 @@ function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnet
     $state=Authority-StateN2 $Context $s
     if($Ability -ne 'Magnetism'){
         $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
-        $applied=@(Rows-N2 $Context $a ability-applied | Where-Object {$_.eventName -eq 'ability-applied' -and $_.tick+1 -ge $s.start -and $_.tick -le $s.end -and $_.detail -eq "target=$Target;kind=$Ability"})
+        $applied=@(Rows-N2 $Context $a ability-applied -FromTick ($s.start-1) | Where-Object {$_.eventName -eq 'ability-applied' -and $_.tick+1 -ge $s.start -and $_.tick -le $s.end -and $_.detail -eq "target=$Target;kind=$Ability"})
         # En Host, ability-applied se registra con el tick previo (_step de NetworkBefore aún no avanzado: 731 para la cita 732 en o_F3) (Claude, 23-nov).
         Check-N2 $Context "entrada-aceptada-$Target-$Ability" ($applied.Count -eq 1) ($applied.Count -eq 1) "cita=$($s.start);eventos=$($applied.Count)" -ExecutionFailure
     }
@@ -182,11 +184,11 @@ function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0)
 function Resolutions-N2($Context,[string]$Role,[int]$Id) {
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
     # En red, id pertenece al operador; identificar por el PlayerId del avatar y por la cita, nunca por id local del host.
-    $command=@(Rows-N2 $Context $Role armed | Where-Object {$_.id -eq $Id -and $_.eventName -eq 'armed'}) | Select-Object -Last 1
+    $command=@(Rows-N2 $Context $Role armed -Id $Id | Where-Object {$_.id -eq $Id -and $_.eventName -eq 'armed'}) | Select-Object -Last 1
     if(!$command){throw 'SIN EVIDENCIA: falta cita armada'}
-    $rows=@(Rows-N2 $Context $authority resolved | Where-Object {$_.eventName -eq 'resolved' -and $_.tick -ge $command.start -and $_.tick -le $command.end})
+    $rows=@(Rows-N2 $Context $authority resolved -FromTick $command.start | Where-Object {$_.eventName -eq 'resolved' -and $_.tick -ge $command.start -and $_.tick -le $command.end})
     if($Role -ne 'Offline'){
-        $sample=@(Rows-N2 $Context $Role input | Where-Object {$_.eventName -eq 'input' -and $_.id -eq $Id}) | Select-Object -Last 1
+        $sample=@(Rows-N2 $Context $Role input -Id $Id | Where-Object {$_.eventName -eq 'input' -and $_.id -eq $Id}) | Select-Object -Last 1
         if($sample){$rows=@($rows | Where-Object player -eq $sample.player)}else{$rows=@()}
     }
     $rows
@@ -242,12 +244,12 @@ function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[string]$
     Authority-StateN2 $Context $s
 }
 function Test-UnconsumedN2($Context,[string]$Role,[int]$Id) {
-    $armed=@(Rows-N2 $Context $Role armed | Where-Object id -eq $Id) | Select-Object -Last 1
-    $inputRow=@(Rows-N2 $Context $Role input | Where-Object id -eq $Id) | Select-Object -Last 1
+    $armed=@(Rows-N2 $Context $Role armed -Id $Id | Where-Object id -eq $Id) | Select-Object -Last 1
+    $inputRow=@(Rows-N2 $Context $Role input -Id $Id | Where-Object id -eq $Id) | Select-Object -Last 1
     if(!$armed -or !$inputRow -or @(Resolutions-N2 $Context $Role $Id).Count){return $false}
     $hostState=Read-N2 $Context Host
     if(!$hostState -or !$hostState.ready -or $hostState.tick -le $armed.end+32){return $false}
-    $consumed=@(Rows-N2 $Context Host consumed | Where-Object {
+    $consumed=@(Rows-N2 $Context Host consumed -FromTick ($armed.start-1) | Where-Object {
         $_.tick -ge $armed.start-1 -and $_.tick -le $armed.end+1 -and $_.detail -match ('player='+$inputRow.player+';')})
     $consumed.Count -eq 0
 }
@@ -275,22 +277,15 @@ function Compare-PairN2($HostRow,$ClientRow,$History) {
 # Lectura incremental del JSONL (Claude, 23-nov): releer y parsear el archivo entero en cada vuelta costaba ~1,6 s
 # con 4,6 MB, y Converge-N2 solo daba dos vueltas en su plazo; con los mismos datos de o_F2, 632/634 pares coinciden.
 $script:N2Tail=@{}
-function Tail-N2($Context,[string]$Role,[string]$Event) {
+function Tail-N2($Context,[string]$Role,[string]$Event,[uint64]$FromTick=0) {
     $path=Join-Path (Join-Path $Context.folder $Role) 'events.jsonl'
     if(!(Test-Path -LiteralPath $path)){return}
     $key="$path|$Event";$offset=if($script:N2Tail.ContainsKey($key)){[long]$script:N2Tail[$key]}else{[long]0}
-    $stream=[IO.File]::Open($path,'Open','Read',[IO.FileShare]::ReadWrite)
-    try {
-        if($stream.Length -le $offset){return}
-        $null=$stream.Seek($offset,'Begin');$bytes=New-Object byte[] ($stream.Length-$offset)
-        $read=0;while($read -lt $bytes.Length){$n=$stream.Read($bytes,$read,$bytes.Length-$read);if($n -le 0){break};$read+=$n}
-    } finally {$stream.Dispose()}
-    $end=[Array]::LastIndexOf($bytes,[byte]10,$read-1);if($end -lt 0){return}
-    $script:N2Tail[$key]=$offset+$end+1
-    $needle='"eventName":"'+$Event+'"'
-    foreach($line in ([Text.Encoding]::UTF8.GetString($bytes,0,$end) -split '\r?\n')){
-        if(!$line.Trim() -or $line.IndexOf($needle) -lt 0){continue}
-        try {$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
+    $batch=[Fracture.QaTools.N2QaTrace]::Read($path,$Event,$FromTick,-1,$offset)
+    $script:N2Tail[$key]=$batch.Offset
+    foreach($line in $batch.Lines){
+        try {$row=$line | ConvertFrom-Json} catch {throw "FALLA: JSONL corrupto: $path"}
+        if(!$FromTick -or [uint64]$row.tick -ge $FromTick){$row}
     }
 }
 # Historia del host y snapshots del cliente se conservan por variante entre llamadas: un retorno tras tres
@@ -308,8 +303,19 @@ function Converge-N2($Context,[uint64]$After=0,[scriptblock]$Predicate={param($s
     # tick; se espera a que el host haya escrito los ticks que necesita (Claude, 23-nov).
     $deadline=[DateTime]::UtcNow.AddSeconds($Seconds);$matched=0;$last=[uint64]0;$i=0;$seen=0;$failed=0
     do {
-        foreach($h in @(Tail-N2 $Context Host tick)){if($h.ready){$history["$($h.tick)"]=$h}}
-        foreach($c in @(Tail-N2 $Context Cliente tick)){if($c.ready -and @($c.sentinels).Count -eq 2){$rows.Add($c)}}
+        $from=if($Context.case -eq 'S'){$After}else{0}
+        foreach($c in @(Tail-N2 $Context Cliente tick -FromTick $from)){if($c.ready -and @($c.sentinels).Count -eq 2){$rows.Add($c)}}
+        # Conservar todos los extremos de interpolación que las muestras locales necesitan,
+        # también si RemoteRenderTime está atrasado respecto de After. Sin ventana fija supuesta.
+        if($from){
+            foreach($c in $rows){
+                if([uint64]$c.sentinels[0].tick -le $After){continue}
+                $from=[math]::Min($from,[math]::Floor($c.renderTime/$c.dt))
+            }
+        }
+        if($Context.case -ne 'S' -or @($rows | Where-Object {$_.sentinels[0].tick -gt $After}).Count){
+            foreach($h in @(Tail-N2 $Context Host tick -FromTick $from)){if($h.ready){$history["$($h.tick)"]=$h}}
+        }
         for(;$i -lt $rows.Count;$i++){
             $c=$rows[$i];$tick=[uint64]$c.sentinels[0].tick
             if($tick -le $After -or $tick -eq $last){continue}

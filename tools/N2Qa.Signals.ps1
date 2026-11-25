@@ -153,6 +153,38 @@ function Moment-SignalsN2($Context,[string]$Moment,[string]$Target,[string]$Text
         Check-N2 $Context "$role-$Moment-HUD-signo" $selected ($row.hud.Contains("MAGNETISMO $hudSign")) $row.hud
     }
 }
+function Impact-SignalsN2($Context,[string]$Role) {
+    # No consultar JSONL entre adhesión y empuje: en S-8 Charge-N2 tardaba ~20 s
+    # en certificar la resolución. Primero observar adhesión actual en state.json.
+    $charged=Shot-N2 $Context $Role S2 Magnetism
+    try {$adhered=Wait-N2 $Context (Authority-N2 $Context) {param($s) (Body-N2 $s S2).adhered} 1}
+    catch {
+        # Un rechazo real o una entrada perdida sigue cortando; nunca empujar sin adhesión.
+        Expect-ReasonN2 $Context $Role $charged.id Accepted
+        throw
+    }
+    # S2 puede avanzar mientras se preparan las dos cámaras. Alinear la caja a dos metros
+    # de su pose YA inmóvil, en el rayo horizontal del operador, conserva un impacto ambiental
+    # reproducible por entrada normal, sin cambiar fuerzas, adhesión ni el estado del Centinela.
+    $operatorState=Read-N2 $Context $Role
+    if(!$operatorState -or !$operatorState.ready){throw 'SIN EVIDENCIA: falta pose local para preparar impacto'}
+    $sentinel=(Body-N2 $adhered S2).position
+    $dx=$sentinel.x-$operatorState.eye.x;$dz=$sentinel.z-$operatorState.eye.z
+    $distance=[math]::Sqrt($dx*$dx+$dz*$dz)
+    if($distance -le 3){throw 'SIN EVIDENCIA: falta espacio entre operador y Centinela para la caja de impacto'}
+    Prepare-N2 $Context body M3 @(($sentinel.x-2*$dx/$distance),.5,($sentinel.z-2*$dz/$distance))
+    $null=Shot-N2 $Context $Role M3 Push
+    Expect-ReasonN2 $Context $Role $charged.id Accepted
+}
+function Check-PositionSignalsN2($Context,[string]$Role,[bool]$Operator=$true) {
+    $s=Read-N2 $Context $Role
+    $lastX=if($Operator){-3.5}else{-2.3}
+    $distance=if($s){Distance-N2 $s.feet ([pscustomobject]@{x=$lastX;y=$s.feet.y;z=32.5})}else{[double]::PositiveInfinity}
+    # La llegada de Move no prueba que el avatar siga allí después de un derribo/reaparición.
+    $feet=if($s){$s.feet | ConvertTo-Json -Compress}else{'sin estado'}
+    Check-N2 $Context "$Role-C1-posicion" ($null -ne $s -and $s.ready) ($distance -le .6) `
+        "distanciaPuesto=$distance;pies=$feet" -ExecutionFailure
+}
 function Test-SignalsN2($Context,[string]$Role) {
     $roles=@(Roles-SignalsN2 $Context);$a=Authority-N2 $Context
     # Rodear al operador inmóvil en su spawn: (2,3) está ocupado por el Cliente.
@@ -211,9 +243,7 @@ function Test-SignalsN2($Context,[string]$Role) {
     Prepare-N2 $Context sentinel S2 @(0,0,14) -Yaw 0
     Prepare-N2 $Context body M3 @(0,.5,12)
     foreach($r in $roles){Look-SignalsN2 $Context $r S2 1 -Watch impacto}
-    $null=Charge-N2 $Context $Role S2 1
-    # Las cámaras ya observan S2: no intercalar órdenes/capturas/PNG entre carga y empuje.
-    $null=Shot-N2 $Context $Role M3 Push
+    Impact-SignalsN2 $Context $Role
     foreach($r in $roles){
         try {
             $row=Capture-SignalsN2 $Context $r antes-impacto -Automatic
@@ -240,9 +270,15 @@ function Test-SignalsN2($Context,[string]$Role) {
         $lastX=if($r -eq $Role){-3.5}else{-2.3}
         Move-N2 $Context $r @(@(-4,6),@(-4,16),@(-4,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@($lastX,32.5))
     }
+    # S1 vuelve a su patrulla tras la preparación anterior y derribó al operador en S-8.
+    # Renovar solo su pose de fixture; sigue navegando y conserva todas sus reglas.
+    Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
+    foreach($r in $roles){Check-PositionSignalsN2 $Context $r ($r -eq $Role)}
     Moment-SignalsN2 $Context iman-fijo A 'IMÁN FIJO + · ∞' '+'
     $null=Solve-C1N2 $Context $Role M4
+    Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
     Moment-SignalsN2 $Context unido M4 '− · UNIDO' '-' -1
+    Check-PositionSignalsN2 $Context $Role
     $null=Remove-N2 $Context $Role M4
     Moment-SignalsN2 $Context separado M4 'METAL ○' metal
 }
