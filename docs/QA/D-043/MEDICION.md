@@ -78,3 +78,8 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | BO revisión campaña N2→N3 (catálogo, Build Settings, `_levelId` N3) | revisión pequeña | después | high | sin dato (salida de consola descartada) | APROBADO; queda N2→N3→Final en 2P |
 | BP postura P5 x −4,9 (F2 2P en N3) | postura | después | medium | 35 323 | A favor, condicionado a Play 1P/2P y a §0.4 |
 | BQ revisión aplicación P5 (escena y §0.4) | revisión pequeña | después | medium | 13 333 | APROBADO |
+| BR revisión registros F5-3.a–e + guion N3 | registros | después | medium | 32 353 | CAMBIOS (7 medios) → aplicados |
+| BR2 confirmación BR (resume) | registros | después | medium | 35 896 | CAMBIOS (1 medio: orden N19/N20) → aplicado |
+| BS arnés N2: yaw opcional en la preparación del Centinela (cupo F5) | script/código QA | después | high | 88 656 | Implementado; Claude revisó, integró (`a998a4a`) y probó |
+| BT revisión fijación de _navigationRotation en la preparación QA | revisión pequeña | después | medium | 30 020 | APROBADO |
+| BU revisión evidencia y registros F5-3.g | registros | después | medium | 22 183 | CAMBIOS (1 medio, 1 bajo) → aplicados |
