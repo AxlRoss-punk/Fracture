@@ -58,8 +58,11 @@ namespace Fracture.QA
             var shot = new Snapshot { moment = moment, camera = camera ? camera.name : "",
                 focused = Application.isFocused, width = Screen.width, height = Screen.height,
                 rayTarget = "", rayCollider = "" };
-            shot.labels = Object.FindObjectsByType<MagnetismSignView>(FindObjectsInactive.Include)
-                .Where(v => v.gameObject.scene == world.Config.gameObject.scene).Select(v =>
+            // En red permanecen las piezas offline inactivas junto a los clones Fusion.
+            // Leer solo presentadores habilitados; la identidad viene del catálogo local de este proceso.
+            // No filtrar por texto: el Centinela sin adhesión debe conservar su etiqueta vacía observable.
+            shot.labels = Object.FindObjectsByType<MagnetismSignView>()
+                .Where(v => v.isActiveAndEnabled && v.gameObject.scene == world.Config.gameObject.scene).Select(v =>
                 {
                     var source = EquivalenceWorld.Read<MonoBehaviour>(v, "_source");
                     var state = source as IMagneticStateSource;
@@ -79,7 +82,7 @@ namespace Fracture.QA
                         active = v.isActiveAndEnabled && label && label.isActiveAndEnabled && label.color.a > .01f,
                         onScreen = camera && p.z > 0 && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1,
                         occluded = blocked, viewport = p, color = label ? label.color : Color.clear };
-                }).ToArray();
+                }).Where(label => !string.IsNullOrEmpty(label.target)).ToArray();
             shot.highlights = Object.FindObjectsByType<TargetHighlighter>().Where(h => h.isActiveAndEnabled
                 && h.gameObject.scene == world.Config.gameObject.scene).Select(h =>
                 {

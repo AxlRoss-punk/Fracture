@@ -99,11 +99,20 @@ function Body-N2($State,[string]$Target) {
     if($Target.StartsWith('M')){return $State.bodies | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1}
     $State.sentinels | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1
 }
-function Check-N2($Context,[string]$Name,[bool]$Observed,[bool]$Passed,[string]$Detail) {
+function Check-N2($Context,[string]$Name,[bool]$Observed,[bool]$Passed,[string]$Detail,[switch]$ContinueOnFailure) {
     $v=if(!$Observed){'SIN EVIDENCIA'}elseif($Passed){'PASA'}else{'FALLA'}
     $script:N2Checks.Add([pscustomobject]@{caso=$Context.case;variante=$Context.variant;prueba=$Name;resultado=$v;evidencia=$Detail})
     Write-Host "$($Context.case)/$($Context.variant)/$Name : $v"
-    if($v -ne 'PASA'){throw "${v}: $Name; $Detail"}
+    if($v -ne 'PASA' -and !$ContinueOnFailure){throw "${v}: $Name; $Detail"}
+}
+function Verdict-N2([int]$First,[string]$Result,[string]$Reason) {
+    # Los hallazgos no bloqueantes nunca se convierten en PASA al completar el recorrido.
+    $checks=@($script:N2Checks | Select-Object -Skip $First)
+    $failed=@($checks | Where-Object resultado -eq 'FALLA')
+    $missing=@($checks | Where-Object resultado -eq 'SIN EVIDENCIA')
+    if($failed.Count){$Result='FALLA';$Reason+='; hallazgos: '+(($failed | ForEach-Object prueba) -join ', ')}
+    elseif($missing.Count -and $Result -eq 'PASA'){$Result='SIN EVIDENCIA';$Reason+='; faltan: '+(($missing | ForEach-Object prueba) -join ', ')}
+    [pscustomobject]@{result=$Result;reason=$Reason}
 }
 function Pause-N2($Context,[string]$Role,[double]$Seconds) {
     Send-N2 $Context $Role @{action='wait';seconds=$Seconds}

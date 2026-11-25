@@ -111,6 +111,18 @@ $failure=$false;try {Check-N2 $ctx prueba-sin-muestra $false $true 'sintetica'}c
 Assert-N2Pure $failure 'Predicado cierto sin muestra sigue SIN EVIDENCIA'
 $failure=$false;try {Check-N2 $ctx prueba-fallo $true $false 'sintetica'}catch{$failure=$_.Exception.Message.StartsWith('FALLA:')}
 Assert-N2Pure $failure 'Defecto observado se distingue de ausencia de evidencia'
+$first=$script:N2Checks.Count
+Check-N2 $ctx silueta-sintetica $true $false 'causa-juego=supresion del selector' -ContinueOnFailure
+Check-N2 $ctx momento-posterior $true $true 'el recorrido sigue'
+$aggregate=Verdict-N2 $first PASA 'recorrido terminado'
+Assert-N2Pure ($aggregate.result -eq 'FALLA' -and $aggregate.reason.Contains('silueta-sintetica') -and
+    $script:N2Checks[-1].prueba -eq 'momento-posterior') 'S conserva FALLA no bloqueante y ejecuta comprobacion posterior'
+$aggregate=Verdict-N2 $first 'SIN EVIDENCIA' 'timeout posterior'
+Assert-N2Pure ($aggregate.result -eq 'FALLA' -and $aggregate.reason.Contains('timeout posterior')) 'S timeout posterior no oculta hallazgo observado'
+$first=$script:N2Checks.Count
+Check-N2 $ctx falta-sintetica $false $true 'sin captura' -ContinueOnFailure
+Assert-N2Pure ((Verdict-N2 $first PASA 'terminado').result -eq 'SIN EVIDENCIA') 'Agregacion no acredita muestras ausentes'
+Assert-N2Pure ((Verdict-N2 $script:N2Checks.Count PASA 'terminado').result -eq 'PASA') 'Agregacion solo considera comprobaciones de esta variante'
 # CB: vistas sintéticas. Las pruebas negativas evitan acreditar reglas replicadas como si fueran presentación local.
 $view=[pscustomobject]@{detail='positiva';hud='MAGNETISMO +    + 2/2    − 0/2';hudLimit=$true;
     signals=[pscustomobject]@{camera='Camara';png='senales/positiva.png';blackFraction=.05;width=800;height=450;focused=$true;
@@ -137,6 +149,20 @@ Assert-N2Pure (!(Test-LabelSignalsN2 $view M2 '+ · ∞' '+')) 'S rechaza etique
 $metal=Clone-N2Pure $view;$metal.signals.labels[0].text='METAL ○';$metal.signals.labels[0].color=[pscustomobject]@{r=1;g=1;b=1}
 $metal.signals.labels[0].sign=0
 Assert-N2Pure (Test-LabelSignalsN2 $metal M1 'METAL ○' metal) 'S distingue caja sin carga'
+# Red: templates offline y clones Fusion conviven en el mismo proceso; leer por identidad lógica.
+foreach($role in 'Host','Cliente'){
+    $network=Clone-N2Pure $metal
+    $template=Clone-N2Pure $metal.signals.labels[0];$template.target='';$template.text='';$template.active=$false
+    $other=Clone-N2Pure $metal.signals.labels[0];$other.target='M2';$other.text='− · ∞';$other.sign=-1
+    $network.signals.labels=@($template,$other,$network.signals.labels[0])
+    Assert-N2Pure (Test-LabelSignalsN2 $network M1 'METAL ○' metal) "S lector $role elige M1 activa aunque template vacio aparezca primero"
+    $template.target='M1'
+    Assert-N2Pure (Test-LabelSignalsN2 $network M1 'METAL ○' metal) "S lector $role descarta duplicado inactivo de M1"
+    $network.signals.labels=@($template,$other)
+    Assert-N2Pure (!(Test-LabelSignalsN2 $network M1 'METAL ○' metal)) "S lector $role template solo no sustituye clon ausente"
+    $network.signals.labels=@($metal.signals.labels[0],$metal.signals.labels[0])
+    Assert-N2Pure (!(Test-LabelSignalsN2 $network M1 'METAL ○' metal)) "S lector $role dos clones activos siguen siendo ambiguos"
+}
 $anchor=Clone-N2Pure $view;$anchor.signals.labels[0].target='A';$anchor.signals.labels[0].text='IMÁN FIJO + · ∞'
 Assert-N2Pure (Test-LabelSignalsN2 $anchor A 'IMÁN FIJO + · ∞' '+') 'S distingue imán fijo de caja'
 Assert-N2Pure (!(Test-LabelSignalsN2 $metal M1 'IMÁN FIJO + · ∞' '+')) 'S no confunde metal manipulable e imán fijo'
@@ -207,6 +233,84 @@ try {
         Assert-N2Pure $missing "S rechaza captura $part"
     }
 }finally{Set-Item Function:Send-N2 $originalSend}
+# Recorrido completo con transporte/capturas sintéticos: fallar la silueta no salta ningún momento.
+# Se ejercitan Test-SignalsN2, Moment, los validadores y la agregación reales; no arranca ningún Player.
+$saved=@{}
+foreach($name in 'Send-N2','Pause-N2','Capture-SignalsN2','Rows-N2','Shot-N2','Charge-N2','Remove-N2','Reset-N2','Wait-N2','Solve-C1N2'){
+    $saved[$name]=(Get-Item "Function:$name").ScriptBlock
+}
+$script:SignalFixtures=@{
+    'base-metal'=@('M1','METAL ○','metal');'no-afectable'=@('M1','METAL ○','metal')
+    'positiva'=@('M1','+ · ∞','+');'negativa'=@('M2','− · ∞','-')
+    'persiste-positiva'=@('M1','+ · ∞','+');'persiste-negativa'=@('M2','− · ∞','-')
+    'retirada'=@('M1','METAL ○','metal');'cupo'=@('M3','METAL ○','metal')
+    'duracion-adherido'=@('S1','+ · INMÓVIL','+');'duracion-vencido'=@('S1','','metal')
+    'antes-impacto'=@('S2','+ · INMÓVIL','+');'neutralizado'=@('S2','','metal')
+    'iman-fijo'=@('A','IMÁN FIJO + · ∞','+');'unido'=@('M4','− · UNIDO','-');'separado'=@('M4','METAL ○','metal')
+}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){
+    $script:SignalActions.Add([pscustomobject]@{role=$Role;command=$Command})
+}
+function Pause-N2($Context,[string]$Role,[double]$Seconds){}
+function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability){}
+function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign,[string]$Reason){}
+function Remove-N2($Context,[string]$Role,[string]$Target){}
+function Reset-N2($Context,[string]$Role){}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){}
+function Solve-C1N2($Context,[string]$Role,[string]$Target){}
+function Rows-N2($Context,[string]$Role,[string]$Event){
+    if($Event -eq 'signals-frame'){$frames | ForEach-Object {$f=Clone-N2Pure $_;$f.detail='duracion';$f}}
+    else{$script:SignalRows | Where-Object role -eq $Role}
+}
+function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Automatic){
+    $fixture=$script:SignalFixtures[$Moment]
+    $row=Clone-N2Pure $view;$row.detail=$Moment;$row | Add-Member role $Role
+    $row.hud='MAGNETISMO '+$(if($Moment -in 'negativa','persiste-negativa','unido'){'−'}else{'+'})+'    + 2/2    − 0/2'
+    $label=$row.signals.labels[0];$label.target=$fixture[0];$label.text=$fixture[1]
+    $label.sign=if($fixture[2] -eq '+'){1}elseif($fixture[2] -eq '-'){-1}else{0}
+    $label.attached=$Moment -in 'duracion-adherido','antes-impacto','unido'
+    $label.color=switch($fixture[2]){'+'{[pscustomobject]@{r=1;g=.45;b=.25}};'-'{[pscustomobject]@{r=.25;g=.8;b=1}};default{[pscustomobject]@{r=1;g=1;b=1}}}
+    # Ausencia de silueta observada, con rayo correcto. El suelo también carece de silueta.
+    $row.signals.highlights[0].target='';$row.signals.highlights[0].slots=0;$row.signals.highlights[0].painted=$false
+    if($Moment -eq 'no-afectable'){$row.signals.rayTarget='';$row.signals.rayCollider='Suelo'}
+    $row | Add-Member bodies @()
+    $row | Add-Member sentinels @([pscustomobject]@{catalog=2;ai='Neutralized';adhered=$false;sign=0})
+    $script:SignalRows.Add($row);$row
+}
+try {
+    foreach($operator in 'Offline','Host','Cliente'){
+        $ctx.processes=@{};if($operator -ne 'Offline'){$ctx.processes.Host=$true}
+        $script:SignalRows=New-Object 'Collections.Generic.List[object]'
+        $script:SignalActions=New-Object 'Collections.Generic.List[object]'
+        $first=$script:N2Checks.Count
+        Test-SignalsN2 $ctx $operator
+        $roles=@(if($operator -eq 'Offline'){'Offline'}else{'Host';'Cliente'})
+        foreach($role in $roles){
+            $moments=@($script:SignalRows | Where-Object role -eq $role | ForEach-Object detail)
+            Assert-N2Pure ($moments.Count -eq 15 -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq 0) "S $operator/$role alcanza los 15 momentos tras FALLA de silueta"
+        }
+        $checks=@($script:N2Checks | Select-Object -Skip $first)
+        $failed=@($checks | Where-Object resultado -eq 'FALLA')
+        Assert-N2Pure ($failed.Count -eq $roles.Count -and @($failed | Where-Object {$_.prueba -notlike '*-silueta-caja' -or !$_.evidencia.Contains('causa-juego=')}).Count -eq 0 -and
+            (Verdict-N2 $first PASA 'recorrido terminado').result -eq 'FALLA') "S $operator termina validaciones manteniendo solo hallazgo de silueta con causa"
+        $moves=@($script:SignalActions | Where-Object {$_.command.action -eq 'move'})
+        if($operator -ne 'Offline'){
+            $observer=if($operator -eq 'Host'){'Cliente'}else{'Host'}
+            Assert-N2Pure ($moves[0].role -eq $observer -and $moves[1].role -eq $operator) "S $operator ordena al observador y luego al operador real"
+            # Distancia mínima a la cápsula inmóvil del operador; poses de spawn de S-2.
+            $fromX=if($observer -eq 'Host'){-2.0}else{2.0};$fromZ=3.0
+            $peer=[pscustomobject]@{x=(-$fromX);y=0;z=3.0};$clearance=[double]::PositiveInfinity
+            foreach($point in $moves[0].command.waypoints){
+                foreach($sample in 0..100){
+                    $p=[pscustomobject]@{x=$fromX+($point.x-$fromX)*$sample/100;y=0;z=$fromZ+($point.z-$fromZ)*$sample/100}
+                    $clearance=[math]::Min($clearance,(Distance-N2 $p $peer))
+                }
+                $fromX=$point.x;$fromZ=$point.z
+            }
+            Assert-N2Pure ($clearance -gt 1.3) "S $operator ruta inicial evita cápsula del compañero (margen mayor a 1.3m)"
+        }
+    }
+}finally{foreach($name in $saved.Keys){Set-Item "Function:$name" $saved[$name]}}
 @{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S ni ejecucion Unity'} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'pruebas-puras.json') -Encoding UTF8
 Write-Output "PASA arnes puro: $script:N2Pure comprobaciones. No verificado en Unity."

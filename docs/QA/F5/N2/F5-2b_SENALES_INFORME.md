@@ -1,48 +1,36 @@
-# CB — F5-2.b: señales D-036.7
+# CC — F5-2.b: corrección del arnés de señales
 
-Base: `4516eab5f55df8a71cc6127cfad437b303ea932e`, rama `codex/F5-2b-senales`. Sin commit.
-**En revisión — No verificado en Unity.** Se entrega el caso; quedan pendientes la ejecución del Player y sus PNG reales.
+Base: `b1ba963cfccfde0569d6feb1cf9fcde29370a2dd`, rama `codex/F5-2b-senales2`. Sin commit.
+**En revisión — No verificado en Unity.** Esta continuación corrige el arnés; falta una build nueva y repetir S.
 
-## Archivos
+## Diagnóstico de S-2
 
-- `Assets/01_Scripts/QA/N2QaRuntime.cs`: órdenes QA de observación y captura, seguimiento del Centinela tras presentar cada frame.
-- Nuevo `Assets/01_Scripts/QA/N2QaSignals.cs`: lectura local de etiquetas TMP, fuente magnética, color, cámara, visibilidad aproximada y TargetHighlighter/materiales. Sin escrituras de estado replicado.
-- Nuevo `tools/N2Qa.Signals.ps1`: recorrido y validadores del caso `S`.
-- `tools/Run-QaN2.ps1`, `tools/N2Qa.Common.ps1`: tres variantes, resumen por rol y ventanas visibles para S.
-- `tools/Test-QaN2Harness.ps1`: pruebas sintéticas nuevas; scripts con BOM UTF-8 para los símbolos en Windows PowerShell 5.1.
+Se leyeron `D:/RV/Fracture/QA_Salida/F5-2b/S-2/{variantes,comprobaciones}.csv`, los cinco `events.jsonl`, `state.json` y `Player.log`, y los tres `senales/base-metal.json` disponibles. Las tres capturas registran `blackFraction=0`; no hay capturas en Senales-Cliente. No se generaron PNG nuevos.
 
-## Criterios y evidencia prevista
+- **Silueta: hallazgo del juego, conservado como FALLA.** Offline suprime el selector en `OfflineTargetComposition.cs:49` para Magnetism/Wind. En red, `PlayerSyncCallbacks.OnInput` transmite la selección; `NetAbilities.UpdateTarget` (`NetAbilities.cs:190–191`) devuelve `NoTarget/null` para ambas habilidades, y `NetHud.cs:151` limpia el resaltado. S-2 confirma objetivo vacío y cero slots en `Jugador`/`HUD_Red`, aunque el rayo toca M1. No se cambió esa decisión de diseño.
+- **Lector de red:** cada captura de Host/Cliente contiene siete vistas offline inactivas sin identidad junto a ocho vistas activas con M1..M5, S1/S2 y A. Las etiquetas activas ya incluyen `METAL ○` y el CSV acredita M1 en ambos procesos; el defecto es la contaminación de la lectura por los templates, no ausencia de presentación. Ahora C# enumera presentadores habilitados de la escena y conserva solo identidades del catálogo local. Lee su TMP real, sin reconstruir texto desde el host ni eliminar la etiqueta vacía del Centinela. El lector PowerShell tolera duplicados inactivos, manteniendo el rechazo de dos vistas activas ambiguas.
+- **Senales-Cliente: bloqueo del Host observador, antes de mover al Cliente.** El Host recibe `move id=1`, ruta `(2,3) → (2,6)`, en tick 656; se arma para 664 y termina en 4504, detenido en `(0.92,0.08,3)`. El Cliente permanece en `(2,0.08,3)` y solo recibe `finish`, sin orden de marcha. Los logs de ambos coinciden en esas poses. La ruta cruza la cápsula del compañero; no hay evidencia de fallo de entrada del Cliente ni de preparación exclusiva de autoridad. El observador pasa ahora por `(0,6) → (2,6)`; después se mueve el operador a `(0,6)`, usando la entrada normal.
 
-`-Case S` ejecuta `Senales-Offline`, `Senales-Host` y `Senales-Cliente`. En cada variante 2P ambos procesos observan y capturan, incluido quien no dispara. Las acciones usan PlayerInputReader; las preparaciones existentes de poses se envían exclusivamente a autoridad.
+## Archivos modificados
 
-Se validan `METAL ○`, `IMÁN FIJO + · ∞`, signos naranja/azul y persistencia tras esperar 4,5 s; retirada; `− · UNIDO` con relación local activa y restauración; `+ · INMÓVIL`, desaparición al vencer y contraste con neutralización por impacto de M3 sobre S2. El seguimiento del Centinela usa el reloj de su fuente local, muestras cada 0,05 s, tolerancia de 0,3 s y cobertura visible mínima de 3,3 s; rechaza huecos mayores de 0,3 s. La configuración sigue exigiendo duración de 4 s.
-
-Se comprueba el objetivo local M1 y sus bloques de material resaltados, y ausencia de resaltado al apuntar al suelo no afectable. El HUD debe mostrar habilidad/signo y cupo compartido; el aviso de rechazo se exige al operador. Alternar operador permite comprobarlo en ambos roles sin atribuir al observador el rechazo de otro jugador.
-
-Cada rol guarda 15 momentos en `<salida>/S-Senales-<operador>/<rol>/senales/<momento>.png` y `.json`: base-metal, no-afectable, positiva, negativa, persiste-positiva, persiste-negativa, retirada, cupo, duracion-adherido, duracion-vencido, antes-impacto, neutralizado, iman-fijo, unido y separado. Total previsto: 75 PNG. JSONL conserva las muestras, rol, ticks, etiquetas, HUD y cámara; las comprobaciones registran ruta y SHA256 del PNG.
+- `Assets/01_Scripts/QA/N2QaSignals.cs`: excluye presentadores inactivos y fuentes ajenas al catálogo local; conserva comprobaciones de cámara, visibilidad, material y texto.
+- `tools/N2Qa.Signals.ps1`: lectura por identidad, ruta inicial y silueta como hallazgo no bloqueante con causa explícita. El recorrido continúa con signos/∞, persistencia, retirada, cupo, INMÓVIL/vencimiento, neutralización, imán fijo, UNIDO y separación.
+- `tools/N2Qa.Common.ps1`, `tools/Run-QaN2.ps1`: opción explícita de comprobación no bloqueante y agregación final. Una FALLA observada sigue siendo FALLA aunque termine el recorrido o aparezca un timeout posterior; no se acredita como PASA.
+- `tools/Test-QaN2Harness.ps1`: regresiones sintéticas de lector por rol, ambigüedad, agregación y recorrido completo (15 momentos × cinco roles/variantes), con separación de la cápsula del compañero en ambas rutas iniciales.
+- Este informe. No se modificaron reglas, red de juego, escenas, prefabs, registros ni archivos N1b. `N2QaRuntime.cs` no necesitó cambios.
 
 ## Verificación ejecutada
 
-Desde este worktree:
-
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compile-N1b.ps1 -OutputDirectory QA_Salida/F5-2b/codex-compile-r3
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-QaN2Harness.ps1 -OutputDirectory QA_Salida/F5-2b/codex-harness-final > QA_Salida/F5-2b/codex-harness-final.log
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compile-N1b.ps1 -OutputDirectory QA_Salida/F5-2b/cc-compile-r1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-QaN2Harness.ps1 -OutputDirectory QA_Salida/F5-2b/cc-harness-r3 > QA_Salida/F5-2b/cc-harness-r3.log
 git -c filter.lfs.process= -c filter.lfs.required=false diff --check
 ```
 
-Resultado: **11 assemblies compilados**, **69 comprobaciones sintéticas PASA**, diff sin errores de whitespace. Evidencia: `QA_Salida/F5-2b/codex-compile-r3/compilacion.log`, `codex-harness-final/pruebas-puras.json` y `codex-harness-final.log`. Se conservan también las salidas anteriores, incluida `codex-compile`. La compilación externa no ejecuta weaving, build ni pruebas del Editor.
+**11 assemblies compilados; 93 comprobaciones sintéticas PASA; diff sin errores de whitespace.** Evidencia local: `QA_Salida/F5-2b/cc-compile-r1/compilacion.log`, `cc-harness-r3/pruebas-puras.json` y `cc-harness-r3.log`. La compilación solo emite avisos CS0618 en archivos no modificados. Los intentos sintéticos r1/r2 se conservan: fallaron por dobles de prueba incompletos (`Shot-N2` y array de un rol), corregidos en r3. Los scripts conservan BOM UTF-8 para Windows PowerShell 5.1.
 
-## Límites y entrega a Claude
+## Pendientes para Claude
 
-- La escena permite identificar cinco cajas, el anclaje fijo y dos Centinelas con etiquetas. No se identificó una pieza distinguible como **metal decorativo** en las lecturas autorizadas; el suelo solo acredita el caso no afectable. Ese subcriterio queda pendiente, sin inventar piezas.
-- No se arrancó Unity ni un Player. No hay capturas reales nuevas. No se ensayó ventana oculta: **no consta si sale negra**. S solicita `WindowStyle Normal` por proceso, conserva foco y proporción de píxeles oscuros; PNG ausente, cámara ambigua o imagen con ≥99 % de píxeles casi negros quedan SIN EVIDENCIA. Las ventanas deben mantenerse visibles, sin minimizar.
-- Visibilidad automática usa proyección y raycast; legibilidad, glifos y aspecto final requieren revisar los PNG. La presentación actual del Centinela expresa duración mediante aparición/desaparición, sin contador numérico añadido.
-- Claude debe importar el nuevo `.cs`, versionar su `.meta`, reconstruir el Player y ejecutar el comando siguiente con su ruta real. El arranque QA existente realiza la conexión; no requiere componentes nuevos en escena.
-- `QA_Salida/F5-3g/codex/BV.txt` no existe aquí; se usaron los criterios transcritos en el encargo. No se tocaron archivos N1b*, escenas, prefabs, reglas, Networking/Fusion ni registros de avance.
+Reconstruir el Player con este diff y ejecutar `tools/Run-QaN2.ps1 -Case S -Build <Player_nuevo.exe> -OutputDirectory <salida_nueva> -Region sa`; revisar los 75 PNG previstos y todos los criterios posteriores. La silueta seguirá FALLA con el diseño actual; el resto debe producir evidencia. Las pruebas sintéticas del lector ejercitan filas serializadas; la enumeración real de componentes/TMP y la ruta física corregida requieren esa ejecución. No hay conexiones nuevas de Editor ni scripts nuevos que necesiten `.meta`.
 
-Ejecución pendiente (sustituir la ruta del Player; salida nueva):
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-QaN2.ps1 -Case S -Build "<Player reconstruido>\Fracture.exe" -OutputDirectory QA_Salida/F5-2b/CB-S-1 -Region sa
-```
+Se mantiene pendiente identificar una pieza de metal decorativo distinguible: el suelo solo acredita «no afectable». La compilación externa no ejecuta weaving ni pruebas del Editor. La decisión sobre resaltado en magnetismo queda para Claude y el usuario.
