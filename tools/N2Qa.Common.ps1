@@ -99,11 +99,13 @@ function Body-N2($State,[string]$Target) {
     if($Target.StartsWith('M')){return $State.bodies | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1}
     $State.sentinels | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1
 }
-function Check-N2($Context,[string]$Name,[bool]$Observed,[bool]$Passed,[string]$Detail,[switch]$ContinueOnFailure) {
+function Check-N2($Context,[string]$Name,[bool]$Observed,[bool]$Passed,[string]$Detail,[switch]$ContinueOnFailure,[switch]$ExecutionFailure) {
     $v=if(!$Observed){'SIN EVIDENCIA'}elseif($Passed){'PASA'}else{'FALLA'}
     $script:N2Checks.Add([pscustomobject]@{caso=$Context.case;variante=$Context.variant;prueba=$Name;resultado=$v;evidencia=$Detail})
     Write-Host "$($Context.case)/$($Context.variant)/$Name : $v"
-    if($v -ne 'PASA' -and !$ContinueOnFailure){throw "${v}: $Name; $Detail"}
+    # S recoge todos los criterios; solo una orden no ejecutada/rechazada corta su recorrido.
+    # Los demás casos conservan su comportamiento anterior.
+    if($v -ne 'PASA' -and ($ExecutionFailure -or (!$ContinueOnFailure -and $Context.case -ne 'S'))){throw "${v}: $Name; $Detail"}
 }
 function Verdict-N2([int]$First,[string]$Result,[string]$Reason) {
     # Los hallazgos no bloqueantes nunca se convierten en PASA al completar el recorrido.
@@ -125,7 +127,7 @@ function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnet
         $a=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
         $applied=@(Rows-N2 $Context $a ability-applied | Where-Object {$_.eventName -eq 'ability-applied' -and $_.tick+1 -ge $s.start -and $_.tick -le $s.end -and $_.detail -eq "target=$Target;kind=$Ability"})
         # En Host, ability-applied se registra con el tick previo (_step de NetworkBefore aún no avanzado: 731 para la cita 732 en o_F3) (Claude, 23-nov).
-        Check-N2 $Context "entrada-aceptada-$Target-$Ability" ($applied.Count -eq 1) ($applied.Count -eq 1) "cita=$($s.start);eventos=$($applied.Count)"
+        Check-N2 $Context "entrada-aceptada-$Target-$Ability" ($applied.Count -eq 1) ($applied.Count -eq 1) "cita=$($s.start);eventos=$($applied.Count)" -ExecutionFailure
     }
     $state
 }
@@ -183,10 +185,15 @@ function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected) {
     $deadline=[DateTime]::UtcNow.AddSeconds(3)
     do {$rows=@(Resolutions-N2 $Context $Role $Id);if($rows.Count){break};Start-Sleep -Milliseconds 40}while([DateTime]::UtcNow -lt $deadline)
     $detail=@($rows | ForEach-Object {$_.detail}) -join '|'
-    Check-N2 $Context "resultado-$Expected" ($rows.Count -eq 1) ($rows.Count -eq 1 -and $rows[0].detail -match ";reason=$Expected`$") "id=$Id;resoluciones=$($rows.Count);$detail"
+    Check-N2 $Context "resultado-$Expected" ($rows.Count -eq 1) ($rows.Count -eq 1 -and $rows[0].detail -match ";reason=$Expected`$") "id=$Id;resoluciones=$($rows.Count);$detail" -ExecutionFailure
     if($Expected -eq 'ChargeLimit'){
-        $s=Wait-N2 $Context $Role {param($s) $s.ready -and $s.hudLimit} 3
-        Check-N2 $Context 'aviso-cupo-HUD' $true $s.hudLimit "tick=$($s.tick);HUD=$($s.hud -replace '\r?\n',' / ')"
+        try {$s=Wait-N2 $Context $Role {param($s) $s.ready -and $s.hudLimit} 3}
+        catch {
+            if($Context.case -ne 'S' -or !$_.Exception.Message.StartsWith('SIN EVIDENCIA: timeout')){throw}
+            $s=Read-N2 $Context $Role
+        }
+        $hud=if($s){"tick=$($s.tick);HUD=$($s.hud -replace '\r?\n',' / ')"}else{'sin estado'}
+        Check-N2 $Context 'aviso-cupo-HUD' ($null -ne $s) ($null -ne $s -and $s.hudLimit) $hud
     }
 }
 function Authority-StateN2($Context,$CommandState) {

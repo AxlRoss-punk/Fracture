@@ -188,8 +188,8 @@ Assert-N2Pure (!(Test-HudSignalsN2 $observer $true)) 'S operador sin aviso no pa
 $observer.hud='MAGNETISMO +    + 1/2    − 0/2'
 Assert-N2Pure (!(Test-HudSignalsN2 $observer $false)) 'S observador con cupo atrasado no pasa'
 $frames=@(foreach($tick in 100..180 | Where-Object {$_ % 4 -eq 0}){
-    $f=Clone-N2Pure $view;$f | Add-Member dt .05;$f | Add-Member bodies @()
-    $f | Add-Member sentinels @([pscustomobject]@{catalog=1;tick=$tick;expires=180;sign=1;adhered=($tick -lt 180);ai='Search'})
+    $f=Clone-N2Pure $view;$f | Add-Member dt .05;$f | Add-Member wall ($tick*.05);$f | Add-Member bodies @()
+    $f | Add-Member sentinels @([pscustomobject]@{catalog=1;tick=$tick;expires=180;duration=4.0;sign=1;adhered=($tick -lt 180);ai='Search'})
     $f.signals.labels[0].target='S1';$f.signals.labels[0].text=if($tick -lt 180){'+ · INMÓVIL'}else{''}
     $f.signals.labels[0].attached=$tick -lt 180
     if($tick -eq 180){$f.sentinels[0].sign=0;$f.signals.labels[0].sign=0};$f
@@ -209,7 +209,28 @@ $bad=Clone-N2Pure $frames;$bad[-1].sentinels[0].ai='Neutralized'
 Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S neutralización no sustituye vencimiento natural'
 $bad=Clone-N2Pure $frames;$bad[2].sentinels[0].expires=181
 Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S detecta prolongación de adhesión'
-Assert-N2Pure (!(Test-DurationSignalsN2 @($frames[0],$frames[10],$frames[19],$frames[20]) S1)) 'S huecos sin observación no acreditan duración visible'
+$gapped=@($frames | Where-Object {$_.sentinels[0].tick -notin 112,116,140,144})
+$measured=Measure-DurationSignalsN2 $gapped S1
+Assert-N2Pure ($measured.passed -and [math]::Abs($measured.visible_s-3.8) -lt .001 -and
+    [math]::Abs($measured.hueco_max_s-.6) -lt .001) 'S huecos interiores con visibilidad a ambos lados son dato, con primer/ultimo frame visible'
+Assert-N2Pure (Test-DurationSignalsN2 @($frames[0],$frames[10],$frames[19],$frames[20]) S1) 'S muestreo disperso conserva duración si los extremos visibles y el vencimiento estan observados'
+$bad=@($frames | Where-Object {$_.sentinels[0].tick -notin 172,176})
+$measured=Measure-DurationSignalsN2 $bad S1
+Assert-N2Pure (!$measured.passed -and $measured.causa -like 'hueco en cambio*') 'S hueco que coincide con desaparicion es FALLA'
+$before=Clone-N2Pure $frames[-1];$before.wall=4.4;$before.sentinels[0].tick=88
+$bad=@($before)+$frames
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S hueco que coincide con aparicion es FALLA'
+$bad=Clone-N2Pure $gapped;$bad[4].signals.labels[0].occluded=$true
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S visibilidad perdida en muestra observada no se disfraza de hueco'
+$bad=Clone-N2Pure $frames;foreach($f in $bad | Where-Object {$_.sentinels[0].adhered}){$f.wall=5+($f.wall-5)*.8}
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S primer/ultimo frame fuera de 4s mas/menos .3s es FALLA'
+$proxy=Clone-N2Pure $frames
+foreach($f in $proxy | Where-Object {$_.sentinels[0].adhered -and $_.sentinels[0].tick -gt 144}){$f.sentinels[0].tick=144}
+Assert-N2Pure (Test-DurationSignalsN2 $proxy S1) 'S ticks de proxy detenidos y recuperados no sustituyen reloj de frames visibles'
+$bad=Clone-N2Pure $frames;$bad[4].signals.labels[0].color.b=1
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S huecos tolerados no omiten color de la etiqueta'
+$bad=Clone-N2Pure $frames;$bad[4].sentinels[0].adhered=$false
+Assert-N2Pure (!(Test-DurationSignalsN2 $bad S1)) 'S adhesion local interrumpida entre extremos visibles es FALLA'
 Assert-N2Pure (!(Test-DurationSignalsN2 @() S1)) 'S sin frames no acredita duración'
 # La captura se verifica por rol, con archivo real y marcador de momento; no basta copiar la fila del host.
 $ctx.case='S';$ctx.ids.Host=0
@@ -227,13 +248,49 @@ try {
         $bad=Clone-N2Pure $capture
         switch($part){negra{$bad.signals.blackFraction=1};sin-camara{$bad.signals.camera=''};sin-archivo{$bad.signals.png='otro.png'};rol-ajeno{$bad.role='Cliente'}}
         [IO.File]::WriteAllText($events,($bad | ConvertTo-Json -Compress -Depth 8)+"`n")
-        $missing=$false;try{$null=Capture-SignalsN2 $ctx Host positiva}catch{
-            $expected=if($part -eq 'rol-ajeno'){'FALLA:'}else{'SIN EVIDENCIA:'};$missing=$_.Exception.Message.StartsWith($expected)
-        }
-        Assert-N2Pure $missing "S rechaza captura $part"
+        $first=$script:N2Checks.Count
+        $got=Capture-SignalsN2 $ctx Host positiva
+        $checks=@($script:N2Checks | Select-Object -Skip $first | Where-Object resultado -ne PASA)
+        Assert-N2Pure ($checks.Count -eq 1 -and $got.detail -eq 'positiva') "S registra captura $part y continua sin perder hallazgo"
     }
 }finally{Set-Item Function:Send-N2 $originalSend}
-# Recorrido completo con transporte/capturas sintéticos: fallar la silueta no salta ningún momento.
+$first=$script:N2Checks.Count
+Check-N2 $ctx criterio-fallido $true $false 'hallazgo de S'
+Check-N2 $ctx criterio-ausente $false $false 'sin muestra de criterio'
+Assert-N2Pure ((Verdict-N2 $first PASA 'terminado').result -eq 'FALLA') 'S cualquier criterio se acumula sin interrumpir'
+$originalResolutions=${function:Resolutions-N2}
+function Resolutions-N2($Context,[string]$Role,[int]$Id){[pscustomobject]@{detail='player=2;target=1;action=Charge;reason=InvalidTarget'}}
+try {
+    $rejected=$false;try{Expect-ReasonN2 $ctx Host 1 Accepted}catch{$rejected=$_.Exception.Message.StartsWith('FALLA: resultado-Accepted')}
+    Assert-N2Pure $rejected 'S orden rechazada sigue interrumpiendo ejecucion'
+}finally{Set-Item Function:Resolutions-N2 $originalResolutions}
+$originalWait=${function:Wait-N2}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){[pscustomobject]@{failure='FALLA: ejecucion de orden'}}
+try {
+    $failed=$false;try{$null=Done-N2 $ctx Host 1}catch{$failed=$_.Exception.Message -eq 'FALLA: ejecucion de orden'}
+    Assert-N2Pure $failed 'S fallo comunicado por Player sigue interrumpiendo ejecucion'
+}finally{Set-Item Function:Wait-N2 $originalWait}
+$ctx.processes.Remove('Host')
+$timeout=$false;try{$null=Wait-N2 $ctx Host {param($s) $false} 0}catch{$timeout=$_.Exception.Message.StartsWith('SIN EVIDENCIA: timeout')}
+Assert-N2Pure $timeout 'S timeout real sigue interrumpiendo ejecucion'
+$ctx.processes.Host=[pscustomobject]@{HasExited=$true}
+$exited=$false;try{$null=Wait-N2 $ctx Host {param($s) $false} 0}catch{$exited=$_.Exception.Message -like 'SIN EVIDENCIA: Host terminó*'}
+Assert-N2Pure $exited 'S proceso caido sigue interrumpiendo ejecucion'
+$savedHud=@{}
+foreach($name in 'Read-N2','Wait-N2','Resolutions-N2'){$savedHud[$name]=(Get-Item "Function:$name").ScriptBlock}
+function Read-N2($Context,[string]$Role){[pscustomobject]@{tick=42;ready=$true;hudLimit=$false;hud='sin aviso'}}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){throw 'SIN EVIDENCIA: timeout Host; aviso ausente'}
+function Resolutions-N2($Context,[string]$Role,[int]$Id){[pscustomobject]@{detail='player=2;target=3;action=Charge;reason=ChargeLimit'}}
+try {
+    $first=$script:N2Checks.Count
+    Expect-ReasonN2 $ctx Host 1 ChargeLimit
+    Assert-N2Pure ($script:N2Checks.Count -eq $first+2 -and $script:N2Checks[-1].prueba -eq 'aviso-cupo-HUD' -and
+        $script:N2Checks[-1].resultado -eq 'FALLA') 'S rechazo esperado sin aviso HUD es criterio no bloqueante'
+    function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){throw 'SIN EVIDENCIA: Host terminó antes de la evidencia requerida'}
+    $exited=$false;try{Expect-ReasonN2 $ctx Host 1 ChargeLimit}catch{$exited=$_.Exception.Message -like 'SIN EVIDENCIA: Host terminó*'}
+    Assert-N2Pure $exited 'S proceso caido al esperar aviso HUD sigue interrumpiendo'
+}finally{foreach($name in $savedHud.Keys){Set-Item "Function:$name" $savedHud[$name]}}
+# Recorrido completo con transporte/capturas sintéticos: ningún criterio salta momentos.
 # Se ejercitan Test-SignalsN2, Moment, los validadores y la agregación reales; no arranca ningún Player.
 $saved=@{}
 foreach($name in 'Send-N2','Pause-N2','Capture-SignalsN2','Rows-N2','Shot-N2','Charge-N2','Remove-N2','Reset-N2','Wait-N2','Solve-C1N2'){
@@ -259,7 +316,7 @@ function Reset-N2($Context,[string]$Role){}
 function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){}
 function Solve-C1N2($Context,[string]$Role,[string]$Target){}
 function Rows-N2($Context,[string]$Role,[string]$Event){
-    if($Event -eq 'signals-frame'){$frames | ForEach-Object {$f=Clone-N2Pure $_;$f.detail='duracion';$f}}
+    if($Event -eq 'signals-frame'){$script:SignalFrames | ForEach-Object {$f=Clone-N2Pure $_;$f.detail='duracion';$f}}
     else{$script:SignalRows | Where-Object role -eq $Role}
 }
 function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Automatic){
@@ -273,11 +330,22 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
     # Ausencia de silueta observada, con rayo correcto. El suelo también carece de silueta.
     $row.signals.highlights[0].target='';$row.signals.highlights[0].slots=0;$row.signals.highlights[0].painted=$false
     if($Moment -eq 'no-afectable'){$row.signals.rayTarget='';$row.signals.rayCollider='Suelo'}
+    if($script:SignalScenario -eq 'oclusion' -and $Moment -eq 'negativa'){$label.occluded=$true}
+    if($script:SignalScenario -eq 'criterios'){
+        if($Moment -eq 'positiva'){$label.text='+';$label.color.b=1}
+        if($Moment -eq 'retirada'){$row.hud='signo incorrecto'}
+        if($Moment -eq 'no-afectable'){$row.signals.highlights[0].slots=1}
+    }
     $row | Add-Member bodies @()
     $row | Add-Member sentinels @([pscustomobject]@{catalog=2;ai='Neutralized';adhered=$false;sign=0})
+    if($script:SignalScenario -eq 'criterios' -and $Moment -eq 'neutralizado'){$row.sentinels[0].ai='Search'}
     $script:SignalRows.Add($row);$row
 }
 try {
+    foreach($scenario in 'silueta','oclusion','duracion','criterios'){
+    $script:SignalScenario=$scenario
+    $script:SignalFrames=Clone-N2Pure $gapped
+    if($scenario -eq 'duracion'){$script:SignalFrames[3].signals.labels[0].text=''}
     foreach($operator in 'Offline','Host','Cliente'){
         $ctx.processes=@{};if($operator -ne 'Offline'){$ctx.processes.Host=$true}
         $script:SignalRows=New-Object 'Collections.Generic.List[object]'
@@ -287,12 +355,18 @@ try {
         $roles=@(if($operator -eq 'Offline'){'Offline'}else{'Host';'Cliente'})
         foreach($role in $roles){
             $moments=@($script:SignalRows | Where-Object role -eq $role | ForEach-Object detail)
-            Assert-N2Pure ($moments.Count -eq 15 -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq 0) "S $operator/$role alcanza los 15 momentos tras FALLA de silueta"
+            Assert-N2Pure ($moments.Count -eq 15 -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq 0) "S $scenario $operator/$role alcanza los 15 momentos tras FALLA de criterio"
         }
         $checks=@($script:N2Checks | Select-Object -Skip $first)
         $failed=@($checks | Where-Object resultado -eq 'FALLA')
-        Assert-N2Pure ($failed.Count -eq $roles.Count -and @($failed | Where-Object {$_.prueba -notlike '*-silueta-caja' -or !$_.evidencia.Contains('causa-juego=')}).Count -eq 0 -and
-            (Verdict-N2 $first PASA 'recorrido terminado').result -eq 'FALLA') "S $operator termina validaciones manteniendo solo hallazgo de silueta con causa"
+        $expectedFailures=switch($scenario){silueta{1};oclusion{2};duracion{2};criterios{5}}
+        $silhouette=@($failed | Where-Object {$_.prueba -like '*-silueta-caja' -and $_.evidencia.Contains('causa-juego=')})
+        Assert-N2Pure ($failed.Count -eq $expectedFailures*$roles.Count -and $silhouette.Count -eq $roles.Count -and
+            (Verdict-N2 $first PASA 'recorrido terminado').result -eq 'FALLA') "S $scenario $operator conserva todos los hallazgos y agrega FALLA sin interrupcion"
+        if($scenario -eq 'oclusion'){
+            Assert-N2Pure (@($checks | Where-Object {$_.prueba -match '^(Offline|Host|Cliente)-negativa-etiqueta-M2$' -and $_.resultado -eq 'PASA'}).Count -eq $roles.Count -and
+                @($failed | Where-Object {$_.prueba -like '*-legibilidad-M2' -and $_.evidencia -match 'senales[\\/]negativa\.png'}).Count -eq $roles.Count) "S $operator oclusion conserva texto/color PASA y hallazgo de legibilidad con PNG"
+        }
         $moves=@($script:SignalActions | Where-Object {$_.command.action -eq 'move'})
         if($operator -ne 'Offline'){
             $observer=if($operator -eq 'Host'){'Cliente'}else{'Host'}
@@ -309,6 +383,7 @@ try {
             }
             Assert-N2Pure ($clearance -gt 1.3) "S $operator ruta inicial evita cápsula del compañero (margen mayor a 1.3m)"
         }
+    }
     }
 }finally{foreach($name in $saved.Keys){Set-Item "Function:$name" $saved[$name]}}
 @{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S ni ejecucion Unity'} |

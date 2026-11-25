@@ -32,28 +32,54 @@ function Test-HighlightSignalsN2($Row,[string]$Target) {
     }
     @($views | Where-Object {$_.target -or $_.slots -ne 0}).Count -eq 0
 }
-function Test-DurationSignalsN2($Frames,[string]$Target) {
+function Measure-DurationSignalsN2($Frames,[string]$Target) {
+    $result=[pscustomobject]@{passed=$false;visible_s=0.0;adhesion_s=0.0;hueco_max_s=0.0;causa='muestras insuficientes'}
     $on=@($Frames | Where-Object {(Body-N2 $_ $Target).adhered})
-    if($on.Count -lt 3){return $false}
-    $first=Body-N2 $on[0] $Target;$last=Body-N2 $on[-1] $Target
+    if($on.Count -lt 3){return $result}
+    $first=Body-N2 $on[0] $Target
     $off=@($Frames | Where-Object {$s=Body-N2 $_ $Target;$s.tick -ge $first.expires -and !$s.adhered}) | Select-Object -First 1
-    if(!$off){return $false}
+    $result.adhesion_s=$first.duration
+    $result.visible_s=$on[-1].wall-$on[0].wall
+    # wall mide frames presentados. StateTick puede detenerse y recuperar ticks en un proxy.
+    # Un intervalo sin muestras solo invalida la duración si sus extremos cambian de visibilidad.
+    $gapAtTransition=$false;$previous=$null
+    foreach($frame in $Frames){
+        $label=Label-SignalsN2 $frame $Target
+        $visible=$null -ne $label -and $label.active -and $label.onScreen -and !$label.occluded -and !!$label.text
+        if($previous){
+            $gap=$frame.wall-$previous.wall
+            $result.hueco_max_s=[math]::Max($result.hueco_max_s,$gap)
+            if($gap -lt 0 -or ($gap -gt .3 -and $visible -ne $previous.visible)){$gapAtTransition=$true}
+        }
+        $previous=@{wall=$frame.wall;visible=$visible}
+    }
+    if($gapAtTransition){$result.causa='hueco en cambio de visibilidad o reloj invertido';return $result}
+    if(!$off){$result.causa='sin vencimiento local observado';return $result}
     $released=Body-N2 $off $Target
     # El reloj de la fuente local (StateTick en proxy) evita confundir el tick adelantado del cliente con el remoto.
-    if([math]::Abs(($first.expires-$first.tick)*$on[0].dt-4) -gt .3 -or
-        ($last.tick-$first.tick)*$on[0].dt -lt 3.3 -or
-        ($released.tick-$first.expires)*$off.dt -gt .3 -or $released.sign -ne 0 -or $released.ai -eq 'Neutralized') {return $false}
+    if([math]::Abs($result.adhesion_s-4) -gt .3 -or
+        [math]::Abs(($first.expires-$first.tick)*$on[0].dt-$result.adhesion_s) -gt .3 -or
+        [math]::Abs($result.visible_s-$result.adhesion_s) -gt .3 -or
+        ($released.tick-$first.expires)*$off.dt -gt .3 -or $released.sign -ne 0 -or $released.ai -eq 'Neutralized') {
+        $result.causa='duracion fuera de tolerancia o vencimiento no natural';return $result
+    }
     $previous=$first.tick
-    foreach($frame in $on){
+    foreach($frame in @($Frames | Where-Object {$_.wall -ge $on[0].wall -and $_.wall -le $on[-1].wall})){
         $s=Body-N2 $frame $Target
         $text=$(if($s.sign -gt 0){'+'}else{'−'})+' · INMÓVIL'
         $color=if($s.sign -gt 0){'+'}else{'-'}
-        if($s.tick -lt $previous -or ($s.tick-$previous)*$frame.dt -gt .3 -or $s.expires -ne $first.expires -or
-            !(Test-LabelSignalsN2 $frame $Target $text $color $true)){return $false}
+        if(!$s.adhered -or $s.tick -lt $previous -or $s.expires -ne $first.expires -or $s.sign -ne $first.sign -or
+            !(Test-LabelSignalsN2 $frame $Target $text $color $true)){
+            $result.causa='etiqueta o adhesion local interrumpida';return $result
+        }
         $previous=$s.tick
     }
-    if(($released.tick-$previous)*$off.dt -gt .3){return $false}
-    Test-LabelSignalsN2 $off $Target '' '' $false
+    $result.passed=Test-LabelSignalsN2 $off $Target '' '' $false
+    $result.causa=if($result.passed){'primer/ultimo frame visible;vencimiento local sin neutralizacion'}else{'etiqueta persiste tras vencer'}
+    $result
+}
+function Test-DurationSignalsN2($Frames,[string]$Target) {
+    (Measure-DurationSignalsN2 $Frames $Target).passed
 }
 function Test-HudSignalsN2($Row,[bool]$Operator) {
     $Row.hud.Contains('MAGNETISMO +') -and $Row.hud.Contains('+ 2/2') -and $Row.hud.Contains('− 0/2') -and
@@ -71,6 +97,7 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
         if($row){break};Start-Sleep -Milliseconds 60
     }while([DateTime]::UtcNow -lt $deadline)
     Check-N2 $Context "$Role-$Moment-muestra" ($null -ne $row) ($null -ne $row) 'Captura de este Player y este momento'
+    if(!$row){throw "SIN EVIDENCIA: timeout de captura $Role/$Moment"}
     Check-N2 $Context "$Role-$Moment-identidad" $true ($row.role -ceq $Role -and $row.qaCase -ceq 'S' -and $row.ready) `
         "rolLocal=$($row.role);caso=$($row.qaCase);ready=$($row.ready)"
     $expected="senales/$Moment.png"
@@ -78,14 +105,20 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
     $exists=$row.signals.png -ceq $expected -and (Test-Path -LiteralPath $path) -and (Get-Item -LiteralPath $path).Length -gt 8
     Check-N2 $Context "$Role-$Moment-PNG" ($exists -and $row.signals.blackFraction -lt .99 -and !!$row.signals.camera) $true `
         "png=$path;negro=$($row.signals.blackFraction);camara=$($row.signals.camera);foco=$($row.signals.focused)"
-    $hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    $hash=if($exists){(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}else{'sin archivo valido'}
     Check-N2 $Context "$Role-$Moment-resolucion" $true ($row.signals.width -ge 800 -and $row.signals.height -ge 450) "SHA256=$hash"
     $row
 }
 function Assert-LabelSignalsN2($Context,[string]$Role,$Row,[string]$Target,[string]$Text,[string]$Color='',[bool]$Visible=$true) {
     $label=Label-SignalsN2 $Row $Target
     Check-N2 $Context "$Role-$($Row.detail)-etiqueta-$Target" ($null -ne $label) `
-        (Test-LabelSignalsN2 $Row $Target $Text $Color $Visible) ($label | ConvertTo-Json -Compress -Depth 4)
+        (Test-LabelSignalsN2 $Row $Target $Text $Color $false) ($label | ConvertTo-Json -Compress -Depth 4)
+    if($Visible){
+        $png=Join-Path (Join-Path $Context.folder $Role) "senales/$($Row.detail).png"
+        Check-N2 $Context "$Role-$($Row.detail)-legibilidad-$Target" ($null -ne $label) `
+            ($null -ne $label -and $label.active -and $label.onScreen -and !$label.occluded) `
+            ("png=$png;occlusion/superposicion requiere revision visual;"+($label | ConvertTo-Json -Compress -Depth 4))
+    }
 }
 function Moment-SignalsN2($Context,[string]$Moment,[string]$Target,[string]$Text,[string]$Color='',[int]$Sign=1,[bool]$Visible=$true) {
     foreach($role in @(Roles-SignalsN2 $Context)){Look-SignalsN2 $Context $role $Target $Sign}
@@ -148,8 +181,9 @@ function Test-SignalsN2($Context,[string]$Role) {
         $row=Capture-SignalsN2 $Context $r duracion-vencido -Automatic
         Assert-LabelSignalsN2 $Context $r $row S1 '' '' $false
         $frames=@(Rows-N2 $Context $r signals-frame | Where-Object detail -eq duracion)
-        Check-N2 $Context "$r-duracion-visible-4s" ($frames.Count -ge 3) (Test-DurationSignalsN2 $frames S1) `
-            "frames=$($frames.Count);fuente-local;tol=.3s;intervalo-visible>=3.3s;sin-neutralizacion"
+        $duration=Measure-DurationSignalsN2 $frames S1
+        Check-N2 $Context "$r-duracion-visible-4s" ($frames.Count -ge 3) $duration.passed `
+            ("frames=$($frames.Count);fuente-local;tol=.3s;"+($duration | ConvertTo-Json -Compress))
     }
     # Contraste observado con neutralización ambiental, sin llamar métodos de neutralización.
     Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
