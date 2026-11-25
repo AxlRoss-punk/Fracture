@@ -60,6 +60,8 @@ namespace Fracture.QA
         private N1bShotClock _shots = new N1bShotClock();
         private readonly Dictionary<ulong, PlayerInputFrame> _inputs = new Dictionary<ulong, PlayerInputFrame>();
         private readonly Dictionary<string, string> _observed = new Dictionary<string, string>();
+        // Vive entre candidatos: Bind crea un mundo nuevo cada 100 ms mientras espera.
+        private readonly HashSet<string> _bindDiagnostics = new HashSet<string>();
         private readonly List<Action> _unsubscribe = new List<Action>();
         private readonly Dictionary<string, Vector3> _beforeShot = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _directions = new Dictionary<string, Vector3>();
@@ -168,8 +170,56 @@ namespace Fracture.QA
         {
             _bank = N1bSceneBank.ForScene(SceneManager.GetActiveScene().name);
             var world = new EquivalenceWorld(Event);
-            if (!world.Bind(Laboratory, _bank)) { world.Dispose(); return; }
-            if (world.Role != _role) { world.Dispose(); return; }
+            bool bound = false;
+            string stage = "world";
+            try
+            {
+                if (!world.Bind(Laboratory, _bank))
+                {
+                    BindDiagnostic("bind_wait", world.BindFailure, world.BindDetail);
+                    return;
+                }
+                if (world.Role != _role)
+                {
+                    BindDiagnostic("bind_wait", "role", "expected=" + _role + ";actual=" + world.Role);
+                    return;
+                }
+                stage = "attach";
+                AttachWorld(world);
+                bound = true;
+            }
+            catch (Exception e)
+            {
+                // Incluye IOException: el catch de Update solo debe silenciar reemplazos de órdenes.
+                BindDiagnostic("harness_error", "bind_exception:" + stage + ":" + e.GetType().Name + ":" + e.Message,
+                    "stage=" + world.BindStage + ";" + e);
+            }
+            finally
+            {
+                if (!bound)
+                {
+                    try
+                    {
+                        // Un fallo después de suscribir tampoco deja observadores/candidatos vivos.
+                        if (ReferenceEquals(_world, world)) Detach(); else world.Dispose();
+                    }
+                    catch (Exception e)
+                    {
+                        BindDiagnostic("harness_error", "bind_cleanup:" + e.GetType().Name + ":" + e.Message, e.ToString());
+                    }
+                }
+            }
+        }
+        private void BindDiagnostic(string name, string reason, string detail)
+        {
+            string scene = SceneManager.GetActiveScene().name;
+            if (!_bindDiagnostics.Add(scene + ":" + name + ":" + reason)) return;
+            if (name == "harness_error") ++_errors;
+            Row(name, "", "Bind", reason, Vector3.zero, "scene=" + scene + ";" + detail);
+            _csv.Flush();
+        }
+        private void AttachWorld(EquivalenceWorld world)
+        {
             _world = world; _runner = world.Runner;
             world.Input.ScriptedInput = this;
             SimulationInstrumentation.Observer = this;

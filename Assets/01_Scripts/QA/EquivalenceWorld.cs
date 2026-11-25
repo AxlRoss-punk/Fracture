@@ -68,6 +68,9 @@ namespace Fracture.QA
         public void Retire() => _retired = true;
         // Entrada y preparación solo se cortan tras la retirada de escena; la captura usa CanCapture completo.
         public bool Retired => _retired;
+        public string BindFailure { get; private set; }
+        public string BindDetail { get; private set; }
+        public string BindStage { get; private set; }
 
         // Unity convierte una referencia destruida en false. No interpretar ese avatar como Offline.
         public bool CanCapture => !_retired && EquivalenceCaptureGuard.CanCapture(_networkBound,
@@ -83,28 +86,48 @@ namespace Fracture.QA
 
         public bool Bind(bool laboratory = false, N1bSceneBank bank = null)
         {
+            BindFailure = BindDetail = "";
+            BindStage = "input";
             Avatar = NetPlayer.All.FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.HasInputAuthority);
             Input = Object.FindFirstObjectByType<PlayerInputReader>();
-            if (!Input || !Input.isActiveAndEnabled) return false;
+            if (!Input || !Input.isActiveAndEnabled) return BindPending("input", "PlayerInputReader ausente o inactivo");
             _networkBound = Avatar;
             _boundScene = Input.gameObject.scene;
             if (Avatar)
             {
-                if (!NetMissionState.Current || !NetMissionState.Current.Object || !NetMissionState.Current.Object.IsValid) return false;
-                if (Runner.IsServer && (!NetMissionWorld.Instance || !NetMissionWorld.Instance.IsHostReady)) return false;
+                BindStage = "network_mission";
+                if (!Runner || !Runner.IsRunning) return BindPending("runner", "NetworkRunner ausente o detenido");
+                if (!NetMissionState.Current || !NetMissionState.Current.Object || !NetMissionState.Current.Object.IsValid)
+                    return BindPending("network_mission", "NetMissionState ausente o sin objeto válido");
+                if (Runner.IsServer && (!NetMissionWorld.Instance || !NetMissionWorld.Instance.IsHostReady))
+                    return BindPending("host_world", "NetMissionWorld ausente o IsHostReady=false");
                 Director = Runner.IsServer ? NetMissionWorld.Instance.Director : null;
                 _boundMission = NetMissionState.Current;
             }
             else
             {
+                BindStage = "offline_mission";
                 Offline = Object.FindFirstObjectByType<OfflineSimulationDriver>();
-                if (!Offline || Offline.Life == null || !Offline.Mission || !Offline.Mission.IsInitialized) return false;
+                if (!Offline) return BindPending("offline_driver", "OfflineSimulationDriver ausente");
+                if (Offline.Life == null) return BindPending("offline_life", "OfflineSimulationDriver.Life=null");
+                if (!Offline.Mission || !Offline.Mission.IsInitialized)
+                    return BindPending("offline_mission", "MissionDirector ausente o sin inicializar");
                 Director = Offline.Mission;
-                _pivot = Object.FindFirstObjectByType<OfflineTargetComposition>().CameraPivot;
+            }
+            BindStage = "composition";
+            var composition = Avatar ? null : Object.FindFirstObjectByType<OfflineTargetComposition>();
+            if (!Avatar)
+            {
+                if (!composition) return BindPending("offline_targets", "OfflineTargetComposition ausente");
+                _pivot = composition.CameraPivot;
+                if (!_pivot) return BindPending("camera_pivot", "OfflineTargetComposition.CameraPivot ausente");
             }
             _layout = Object.FindFirstObjectByType<NetWorldLayout>(FindObjectsInactive.Include);
+            if (!_layout) return BindPending("layout", "NetWorldLayout ausente");
             _push = Avatar ? Read<AbilityData>(Avatar.GetComponent<NetAbilities>(), "_push")
-                : Object.FindFirstObjectByType<OfflineTargetComposition>().Ability;
+                : composition.Ability;
+            if (!_push) return BindPending("push", "AbilityData de empuje ausente");
+            BindStage = "body_catalog";
             var templates = Read<ManipulableBody[]>(_layout, "_bodyTemplates");
             int expectedBodies = bank?.BodyCount ?? 5;
             if (templates == null || templates.Length != expectedBodies) throw new InvalidOperationException("Catálogo QA inesperado.");
@@ -121,12 +144,15 @@ namespace Fracture.QA
             _bodies = Avatar ? Object.FindObjectsByType<NetManipulableBody>(FindObjectsSortMode.None)
                 .Where(b => b.Object && b.Object.IsValid && b.Runner == Runner).OrderBy(b => b.CatalogId)
                 .Select(b => b.GetComponent<ManipulableBody>()).ToArray() : templates;
-            if (_bodies.Length != expectedBodies) return false;
+            if (_bodies.Length != expectedBodies)
+                return BindPending("bodies", "expected=" + expectedBodies + ";actual=" + _bodies.Length);
             _bodyBoxes = _bodies.Select(b => b.GetComponentInChildren<BoxCollider>()).ToArray();
             _staticColliders = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)
                 .Where(c => c.enabled && !c.isTrigger && !c.attachedRigidbody && !(c is CharacterController)).ToArray();
             if (Avatar && (_bodies.Select(b => b.GetComponent<NetManipulableBody>().CatalogId).Distinct().Count() != expectedBodies
-                || _bodies.Any(b => b.GetComponent<NetManipulableBody>().CatalogId < 1 || b.GetComponent<NetManipulableBody>().CatalogId > expectedBodies))) return false;
+                || _bodies.Any(b => b.GetComponent<NetManipulableBody>().CatalogId < 1 || b.GetComponent<NetManipulableBody>().CatalogId > expectedBodies)))
+                return BindPending("body_ids", "expected=1.." + expectedBodies + ";actual="
+                    + string.Join(";", _bodies.Select(b => b.GetComponent<NetManipulableBody>().CatalogId)));
             foreach (var body in _bodies)
             {
                 int index = Avatar ? body.GetComponent<NetManipulableBody>().CatalogId : Array.IndexOf(templates, body) + 1;
@@ -139,17 +165,27 @@ namespace Fracture.QA
                 _logicalIds[body.Id] = label;
                 _bodyIds[body] = "C" + index;
             }
+            BindStage = "stabilizers";
             var stabilizers = Object.FindObjectsByType<Stabilizer>(FindObjectsSortMode.None).OrderBy(s => s.Id.Value).ToArray();
-            if (stabilizers.Length != 2) return false;
-            _targets["A"] = stabilizers[0].transform; _targets["B"] = stabilizers[1].transform;
+            int expectedStabilizers = bank?.StabilizerCount ?? 2;
+            if (stabilizers.Length != expectedStabilizers)
+                return BindPending("stabilizers", "expected=" + expectedStabilizers + ";actual=" + stabilizers.Length);
+            if (stabilizers.Length == 2)
+            {
+                _targets["A"] = stabilizers[0].transform; _targets["B"] = stabilizers[1].transform;
+            }
+            BindStage = "sentinels";
             _sentinels = Object.FindObjectsByType<SentinelController>(FindObjectsSortMode.None)
                 .Where(s => !Avatar || (s.TryGetComponent<NetSentinel>(out var net)
                     && net.Object && net.Object.IsValid && net.Runner == Runner))
                 .OrderBy(s => s.Id.Value).ToArray();
             int expectedSentinels = laboratory ? 1 : 2;
-            if (_sentinels.Length != expectedSentinels) return false;
+            if (_sentinels.Length != expectedSentinels)
+                return BindPending("sentinels", "expected=" + expectedSentinels + ";actual=" + _sentinels.Length);
             if (Avatar && (_sentinels.Select(s => s.GetComponent<NetSentinel>().CatalogId).Distinct().Count() != expectedSentinels
-                || _sentinels.Any(s => s.GetComponent<NetSentinel>().CatalogId < 1 || s.GetComponent<NetSentinel>().CatalogId > expectedSentinels))) return false;
+                || _sentinels.Any(s => s.GetComponent<NetSentinel>().CatalogId < 1 || s.GetComponent<NetSentinel>().CatalogId > expectedSentinels)))
+                return BindPending("sentinel_ids", "expected=1.." + expectedSentinels + ";actual="
+                    + string.Join(";", _sentinels.Select(s => s.GetComponent<NetSentinel>().CatalogId)));
             foreach (var s in _sentinels)
             {
                 var net = s.GetComponent<NetSentinel>();
@@ -165,6 +201,7 @@ namespace Fracture.QA
                     s.transform.position, "impactor=" + Id(e.Impactor) + ";impactor_logical=" + LogicalId(e.Impactor) + ";source_tick=" + e.Tick);
                 s.Neutralized += neutralized; _unsubscribe.Add(() => { if (s) s.Neutralized -= neutralized; });
             }
+            BindStage = "subscriptions";
             if (Authority)
             {
                 Action<CheckpointReached> checkpoint = e => _emit("checkpoint", Actor(e.Player.Value), "", e.Checkpoint.Value.ToString(),
@@ -173,6 +210,7 @@ namespace Fracture.QA
                 _unsubscribe.Add(() => { if (Director) Director.CheckpointReached -= checkpoint; });
                 Action<ObjectiveStateChanged> objective = e =>
                 {
+                    if (stabilizers.Length == 0) return; // N3 observa hitos, sin inventar objetivos A/B.
                     if (e.Previous.IsActivated != e.Current.IsActivated)
                         _emit("objective_confirmed", "", e.Current.Id == stabilizers[0].Id ? "A" : "B",
                             e.Current.IsActivated ? "1" : "0", Vector3.zero, "source_tick=" + e.Tick);
@@ -191,8 +229,16 @@ namespace Fracture.QA
                     world.BodyRecovered += recovered; _unsubscribe.Add(() => { if (world) world.BodyRecovered -= recovered; });
                 }
             }
+            BindStage = "services";
             RefreshServices();
+            BindStage = "bound";
             return true;
+        }
+
+        private bool BindPending(string reason, string detail)
+        {
+            BindFailure = reason; BindDetail = detail;
+            return false;
         }
 
         private static string LabelFor(Vector3 position) => position.z > 38 ? "C3" : position.x > 3 ? "C5"
@@ -904,8 +950,8 @@ namespace Fracture.QA
             bool a = Avatar ? (bool)NetMissionState.Current.FirstActivated : Director.Snapshot.First.IsActivated;
             bool b = Avatar ? (bool)NetMissionState.Current.SecondActivated : Director.Snapshot.Second.IsActivated;
             bool win = Avatar ? (bool)NetMissionState.Current.Completed : Director.Snapshot.IsCompleted;
-            State("objective", "", "A", a ? "1" : "0", _targets["A"].position);
-            State("objective", "", "B", b ? "1" : "0", _targets["B"].position);
+            if (_targets.TryGetValue("A", out var first)) State("objective", "", "A", a ? "1" : "0", first.position);
+            if (_targets.TryGetValue("B", out var second)) State("objective", "", "B", b ? "1" : "0", second.position);
             State("victory", "", "", win ? "1" : "0", Vector3.zero);
             foreach (var body in _bodies)
             {
