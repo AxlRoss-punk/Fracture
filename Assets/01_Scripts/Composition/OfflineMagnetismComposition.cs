@@ -46,10 +46,12 @@ namespace Fracture.Offline
                 if (bodies[i] && bodies[i].enabled && bodies[i].gameObject.activeInHierarchy) _simulation.Register(i + 1, bodies[i]);
             if (config.SentinelAdhesionEnabled)
             {
-                int id = bodies.Length;
-                foreach (var sentinel in FindObjectsByType<SentinelController>())
-                    if (sentinel.enabled && sentinel.gameObject.activeInHierarchy && sentinel.gameObject.scene == gameObject.scene)
-                        _simulation.RegisterSentinel(++id, sentinel);
+                var driver = GetComponent<OfflineSimulationDriver>();
+                var sentinels = driver ? driver.CaptureSentinels() : System.Array.Empty<SentinelController>();
+                for (int i = 0; i < sentinels.Length; ++i)
+                    if (sentinels[i] && sentinels[i].enabled && sentinels[i].gameObject.activeInHierarchy
+                        && sentinels[i].gameObject.scene == gameObject.scene)
+                        _simulation.RegisterSentinel(bodies.Length + i + 1, sentinels[i]);
             }
             _simulation.Resolved += OnResult;
             _simulation.StateChanged += OnState;

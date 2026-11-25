@@ -2,10 +2,15 @@ using UnityEngine;
 
 namespace Fracture.AI
 {
+    public enum SentinelKind { Sentinel, Guardian }
+
     // Balance compartido; los acumuladores de cada Centinela pertenecen al cerebro.
     [CreateAssetMenu(menuName = "Fracture/AI/Sentinel Data")]
     public sealed class SentinelData : ScriptableObject
     {
+        [SerializeField] private SentinelKind _kind = SentinelKind.Sentinel;
+        [SerializeField, Min(0f), Tooltip("0 conserva la masa del prefab. El Guardián usa una masa de perfil positiva.")]
+        private float _bodyMassOverride;
         [SerializeField, Min(0.01f)] private float _patrolSpeed = 2.5f;
         [SerializeField, Min(0.01f)] private float _chaseSpeed = 3.8f;
         [SerializeField, Min(0.01f)] private float _detectionRange = 12f;
@@ -34,6 +39,8 @@ namespace Fracture.AI
         [SerializeField, Min(0.01f)] private float _adhesionSeconds = 4f;
         [SerializeField, Min(0.01f)] private float _adhesionImmunitySeconds = 2f;
         public float AdhesionSeconds => _adhesionSeconds;
+        public SentinelKind Kind => _kind;
+        public float BodyMassOverride => _bodyMassOverride;
         public float AdhesionImmunitySeconds => _adhesionImmunitySeconds;
         public float CatchDistance => _catchDistance;
         public float CatchHeight => _catchHeight;
@@ -59,7 +66,10 @@ namespace Fracture.AI
         public float EyeHeight => _eyeHeight;
         public float RepathInterval => _repathInterval;
         public LayerMask OccluderMask => _occluderMask;
-        public bool IsValid => Finite(_patrolSpeed) && _patrolSpeed > 0f
+        public bool IsValid => (_kind == SentinelKind.Sentinel || _kind == SentinelKind.Guardian)
+            && Finite(_bodyMassOverride) && _bodyMassOverride >= 0f
+            && (_kind != SentinelKind.Guardian || _bodyMassOverride > 0f)
+            && Finite(_patrolSpeed) && _patrolSpeed > 0f
             && Finite(_chaseSpeed) && _chaseSpeed >= _patrolSpeed
             && Finite(_detectionRange) && _detectionRange > 0f
             && Finite(_fieldOfViewDegrees) && _fieldOfViewDegrees > 0f && _fieldOfViewDegrees <= 360f

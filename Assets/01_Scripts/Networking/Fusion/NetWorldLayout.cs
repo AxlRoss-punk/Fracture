@@ -55,6 +55,9 @@ namespace Fracture.Networking.FusionAdapter
             public readonly Pose Pose;
             public readonly Fracture.Contracts.EntityId Id;
             public readonly SentinelData Data;
+            public readonly float Mass;
+            public readonly Vector3 Scale;
+            public SentinelKind Kind => Data ? Data.Kind : SentinelKind.Sentinel;
             private readonly Transform[] _patrol;
             private readonly BoxCollider[] _zones;
 
@@ -64,13 +67,22 @@ namespace Fracture.Networking.FusionAdapter
                 Pose = new Pose(template.position, template.rotation);
                 Id = id;
                 Data = data;
+                // Las plantillas Offline pueden no haber recibido Awake al capturar el catálogo.
+                Mass = data && data.BodyMassOverride > 0f ? data.BodyMassOverride
+                    : template.TryGetComponent(out Rigidbody body) ? body.mass : 0f;
+                Scale = template.lossyScale;
                 _patrol = (Transform[])patrol.Clone();
                 _zones = (BoxCollider[])zones.Clone();
             }
 
             // ConfigureWorld copia las referencias y crea un cerebro propio. Nunca cambia la pose replicada.
             public bool Apply(SentinelController controller)
-                => controller && controller.ConfigureWorld(_patrol, _zones, Pose, Data, Id);
+            {
+                if (!controller || !controller.ConfigureWorld(_patrol, _zones, Pose, Data, Id)) return false;
+                controller.transform.localScale = Scale;
+                if (Mass > 0f) controller.GetComponent<Rigidbody>().mass = Mass;
+                return true;
+            }
         }
 
         // No exige activeInHierarchy en las plantillas: la composición offline debe estar apagada.
@@ -106,6 +118,8 @@ namespace Fracture.Networking.FusionAdapter
             {
                 SentinelController template = _sentinelTemplates[i];
                 if (!template || !SameScene(template) || !template.Id.IsValid || !template.Data || !template.Data.IsValid
+                    || !template.TryGetComponent(out Rigidbody body) || !PositiveFinite(body.mass)
+                    || !ValidScale(template.transform.lossyScale)
                     || !ValidReferences(template.CapturePatrolPoints(), 1)
                     || !ValidSentinelZones(template.CaptureNeutralizationZones(), 0)) return false;
                 for (int j = 0; j < i; ++j)
@@ -113,6 +127,9 @@ namespace Fracture.Networking.FusionAdapter
             }
             return true;
         }
+        private static bool PositiveFinite(float value) => value > 0f && !float.IsInfinity(value);
+        private static bool ValidScale(Vector3 scale)
+            => PositiveFinite(scale.x) && PositiveFinite(scale.y) && PositiveFinite(scale.z);
         private bool ValidSentinelZones(BoxCollider[] zones, int minimum)
         {
             if (!ValidReferences(zones, minimum)) return false;

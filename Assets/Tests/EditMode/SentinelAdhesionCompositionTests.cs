@@ -8,12 +8,16 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEditor.SceneManagement;
+using UnityEditor;
 
 namespace Fracture.Tests.EditMode
 {
     /// <summary>Para Claude en EditMode: adaptadores reales sin Play; un caso construye un NavMesh temporal.</summary>
+    [TestFixture(false), TestFixture(true)]
     public sealed class SentinelAdhesionCompositionTests
     {
+        private readonly bool _guardian;
+        public SentinelAdhesionCompositionTests(bool guardian) => _guardian = guardian;
         private GameObject _root;
         private SentinelData _data;
         private MagnetismData _magnetismData;
@@ -32,7 +36,9 @@ namespace Fracture.Tests.EditMode
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             _root = new GameObject("Adhesion composition"); _root.transform.position = Vector3.one * 10000;
-            _data = ScriptableObject.CreateInstance<SentinelData>(); Field(_data, "_occluderMask", (LayerMask)1);
+            _data = _guardian ? UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<SentinelData>(
+                "Assets/_SO/AI/SentinelData_Guardian.asset")) : ScriptableObject.CreateInstance<SentinelData>();
+            Field(_data, "_occluderMask", (LayerMask)1);
             _magnetismData = ScriptableObject.CreateInstance<MagnetismData>();
             _config = _root.AddComponent<MagnetismSceneConfig>();
             var anchor = Child("Anchor").AddComponent<MagnetismAnchor>();
@@ -53,6 +59,9 @@ namespace Fracture.Tests.EditMode
             Field(_sentinel, "_manipulable", manipulable);
             Field(_sentinel, "_colliders", new Collider[] { collider });
             go.SetActive(true);
+            Assert.That(_sentinel.ConfigureWorld(new[] { go.transform }, new BoxCollider[0],
+                new Pose(go.transform.position, go.transform.rotation)), Is.True);
+            _sentinel.AdvanceGuardianEncounter(true);
         }
         [TearDown]
         public void TearDown()
@@ -137,6 +146,31 @@ namespace Fracture.Tests.EditMode
             _simulation.Step(new SimulationStep(2, .02f, .04));
             Assert.That(_simulation.Rules.Adhesion(10).ImmuneUntilTick, Is.EqualTo(102));
         }
+        [TestCase("Empuje"), TestCase("Gravedad")]
+        public void ActualManipulationAdapterTerminatesAdhesionBeforeApplyingTheSelectedAbility(string abilityName)
+        {
+            Create(); Adhere();
+            using var registry = new ManipulationRegistry();
+            var manipulable = _sentinel.GetComponent<ManipulableBody>(); var id = registry.Register(manipulable);
+            var world = Child("Habilidades").AddComponent<RaycastManipulationWorld>();
+            Field(world, "_targetLayers", (LayerMask)1); world.Initialize(registry);
+            try
+            {
+                var ability = AssetDatabase.LoadAssetAtPath<Fracture.Gameplay.AbilityData>(
+                    "Assets/_SO/Gameplay/AbilityData_" + abilityName + ".asset");
+                var query = new TargetQuery(_root.transform.position + new Vector3(0, .5f, -3), Vector3.forward, 10, ability.Capability);
+                UnityEngine.Physics.SyncTransforms();
+                var command = new ValidatedManipulation(new CommandId(new PlayerId(1), 1, 1), id, query,
+                    _body.position, ability.Impulse, ability.MaxSpeed, ability.MaxMass, 2, time: .04,
+                    duration: ability.Duration, gravityFactor: ability.GravityFactor, maxRiseSpeed: ability.MaxRiseSpeed,
+                    additionalDamping: ability.AdditionalDamping, referenceMass: ability.ReferenceMass, minRiseScale: ability.MinRiseScale);
+                Assert.That(world.Apply(command).Accepted, Is.True);
+                Assert.That(_sentinel.IsAdhered || _body.isKinematic, Is.False);
+                Assert.That(_simulation.Rules.State.Positive, Is.Zero);
+                Assert.That(manipulable.HasGravityEffect, Is.EqualTo(abilityName == "Gravedad"));
+            }
+            finally { world.Release(); }
+        }
         [TestCase(NeutralizationCause.Impact)] [TestCase(NeutralizationCause.Fall)]
         public void ExistingEnvironmentalNeutralizationCancelsAdhesionAndReleasesImmediately(NeutralizationCause cause)
         {
@@ -196,7 +230,57 @@ namespace Fracture.Tests.EditMode
             Assert.That(_body.isKinematic, Is.True); Assert.That(_sentinel.IsAdhered, Is.False);
             Assert.That(_sentinel.GetComponent<NavMeshAgent>().enabled, Is.False);
         }
+        [Test]
+        public void NeutralizedBodyDoesNotBlockMagneticRayButBoxBehindStillDoes()
+        {
+            Create();
+            var box = Child("Pieza detrás"); box.transform.localPosition = new Vector3(0, .5f, 3);
+            box.AddComponent<BoxCollider>();
+            var magnetic = box.AddComponent<MagnetismBody>(); magnetic.Body.mass = 10;
+            _simulation.Register(1, magnetic);
+            var origin = _root.transform.position + new Vector3(0, .5f, -3);
+            UnityEngine.Physics.SyncTransforms();
+            Assert.That(_simulation.TryQuery(origin, Vector3.forward, out int before, out _), Is.True);
+            Assert.That(before, Is.EqualTo(10));
+            Field(_sentinel, "_hasImpact", true); // Evidencia ambiental ya validada.
+            _sentinel.Simulate(new SimulationStep(1, .02f, .02)); UnityEngine.Physics.SyncTransforms();
+            Assert.That(_simulation.TryQuery(origin, Vector3.forward, out int after, out _), Is.True);
+            Assert.That(after, Is.EqualTo(1));
+            var wall = Child("Entorno sólido"); wall.transform.localPosition = new Vector3(0, .5f, 1.5f);
+            wall.AddComponent<BoxCollider>(); UnityEngine.Physics.SyncTransforms();
+            Assert.That(_simulation.TryQuery(origin, Vector3.forward, out _, out var reason), Is.False);
+            Assert.That(reason, Is.EqualTo(MagneticReason.Blocked));
+        }
         private sealed class Clock : ISimulationClock { public double SimulationTime => 42; }
+        [Test]
+        public void OfflineRegistrationUsesDriverCatalogSlotsAcrossReinitializationAndIgnoresObjectNames()
+        {
+            Field(_config, "_sentinelAdhesionEnabled", true);
+            var adapterObject = Child("Composición Offline");
+            var driver = adapterObject.AddComponent(Type.GetType("Fracture.Offline.OfflineSimulationDriver, Fracture.Offline", true));
+            Field(driver, "_sentinels", new SentinelController[] { null, _sentinel });
+            Field(_sentinel, "_entityId", 1002ul); _sentinel.name = "Sin nombre de tipo";
+            var input = Child("Entrada").AddComponent<Fracture.Gameplay.PlayerInputReader>();
+            var adapter = adapterObject.AddComponent(Type.GetType("Fracture.Offline.OfflineMagnetismComposition, Fracture.Offline", true));
+            var captured = (SentinelController[])driver.GetType().GetMethod("CaptureSentinels").Invoke(driver, null);
+            captured[1] = null;
+            for (int iteration = 0; iteration < 2; ++iteration)
+            {
+                adapter.GetType().GetMethod("Initialize").Invoke(adapter, new object[] { input, 1 });
+                try
+                {
+                    var simulation = (MagnetismSimulation)adapter.GetType().GetField("_simulation", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(adapter);
+                    Assert.That(simulation, Is.Not.Null);
+                    Assert.That(simulation.Rules.Adhesion(1), Is.Null, "Un hueco del catálogo no renumera otra instancia.");
+                    Assert.That(simulation.Rules.Adhesion(2), Is.Not.Null);
+                    Assert.That(_sentinel.Id.Value, Is.EqualTo(1002));
+                    simulation.Enqueue(new MagneticCommand(1, 1, 2, MagneticAction.Charge));
+                    adapter.GetType().GetMethod("Step").Invoke(adapter, new object[] { 1ul, .02f });
+                    Assert.That(_sentinel.IsAdhered, Is.True);
+                }
+                finally { adapter.GetType().GetMethod("Shutdown").Invoke(adapter, null); }
+            }
+        }
         [TestCase(false)] [TestCase(true)]
         public void RealOfflineAndHostAdaptersConsumeIdenticalAdhesionSamples(bool host)
         {

@@ -26,6 +26,7 @@ namespace Fracture.AI
         private Quaternion _navigationRotation;
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
         private bool _encounterInactive;
+        private GuardianEncounterRules _guardianEncounter;
         public bool EncounterActive => !_encounterInactive;
         /// <summary>N3: conserva colisión y neutralización ambiental; nunca resucita al activar S2.</summary>
         public void SetEncounterActive(bool active)
@@ -34,6 +35,13 @@ namespace Fracture.AI
             _encounterInactive = !active;
             if (_agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = !active;
             _destinationApplied = false;
+        }
+        /// <summary>D-048: el primer N2-R1 válido libera al Guardián; retirar la pieza no reinicia el encuentro.</summary>
+        public void AdvanceGuardianEncounter(bool receptorActive)
+        {
+            if (_guardianEncounter == null) return;
+            _guardianEncounter.Advance(receptorActive);
+            SetEncounterActive(_guardianEncounter.IsReleased);
         }
         private bool _adhered, _hasAdhesionRelease, _adhesionFromNavigation;
         private ulong _adhesionReleaseTick;
@@ -44,6 +52,7 @@ namespace Fracture.AI
         public bool IsAdhesionAvailable => isActiveAndEnabled && _brain != null && !_neutralized && _body;
         public float AdhesionSeconds => _data.AdhesionSeconds;
         public float AdhesionImmunitySeconds => _data.AdhesionImmunitySeconds;
+        public int NeutralizedBodyLayer => _data.NeutralizedBodyLayer;
         public MagneticPolarity Polarity { get; private set; }
         public ulong AdhesionExpiresTick { get; private set; }
         public bool IsAttached => Polarity != MagneticPolarity.None;
@@ -89,6 +98,7 @@ namespace Fracture.AI
             var points = new Vector3[_patrolPoints.Length];
             for (int i = 0; i < points.Length; ++i) points[i] = _patrolPoints[i].position;
             _brain = new SentinelBrain(_data, points);
+            ApplyProfile();
             if (_encounterInactive && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = true;
         }
 
@@ -238,7 +248,7 @@ namespace Fracture.AI
             Rigidbody other = collision.rigidbody;
             if (!other || other == _body || other.isKinematic) return;
             ManipulableBody manipulable = other.GetComponent<ManipulableBody>();
-            if (!manipulable || !manipulable.isActiveAndEnabled) return;
+            if (!SentinelImpactRules.IsEnvironmentalImpactor(manipulable)) return;
             // Solo cuenta lo que aporta el cuerpo que golpea: chocar el Centinela contra una caja quieta no neutraliza.
             float speed = SentinelImpactRules.ImpactorNormalSpeed(collision.relativeVelocity,
                 collision.GetContact(0).normal, _body.worldCenterOfMass - other.worldCenterOfMass,
@@ -299,10 +309,18 @@ namespace Fracture.AI
             var points = new Vector3[_patrolPoints.Length];
             for (int i = 0; i < points.Length; ++i) points[i] = _patrolPoints[i].position;
             _brain = new SentinelBrain(_data, points);
+            ApplyProfile();
             _initialPosition = initialPose.position;
             _initialRotation = initialPose.rotation;
             _destinationApplied = false;
             return true;
+        }
+
+        private void ApplyProfile()
+        {
+            if (_data.BodyMassOverride > 0f) GetComponent<Rigidbody>().mass = _data.BodyMassOverride;
+            _guardianEncounter = _data.Kind == SentinelKind.Guardian ? new GuardianEncounterRules() : null;
+            if (_guardianEncounter != null) SetEncounterActive(false);
         }
 
         /// <summary>
@@ -336,6 +354,7 @@ namespace Fracture.AI
             transform.SetPositionAndRotation(_agent.nextPosition, initialPose.rotation);
             _initialPosition = initialPose.position;
             _initialRotation = initialPose.rotation;
+            if (_encounterInactive) _agent.isStopped = true;
             _destinationApplied = false;
             return true;
         }
@@ -460,6 +479,12 @@ namespace Fracture.AI
             // La ausencia temporal de NavMesh no debe generar errores de SetDestination cada tick.
             if (!_agent.isActiveAndEnabled || !_agent.isOnNavMesh)
             {
+                _destinationApplied = false;
+                return;
+            }
+            if (_encounterInactive)
+            {
+                _agent.isStopped = true;
                 _destinationApplied = false;
                 return;
             }
