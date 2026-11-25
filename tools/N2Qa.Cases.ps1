@@ -54,12 +54,13 @@ function Test-E3N2($Context,[string]$Role,[int]$Sign) {
     $null=Charge-N2 $Context $Role M1 $Sign
     $null=Charge-N2 $Context $Role M2 $Sign
     $null=Charge-N2 $Context $Role M3 $Sign ChargeLimit
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    # Cupo y adhesión no requieren persecución: rumbo +z, de espaldas al operador situado en z=6.
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
     $s=Charge-N2 $Context $Role S1 $Sign ChargeLimit
     Check-N2 $Context 'Centinela-tercero' $true (!(Body-N2 $s S1).adhered -and $(if($Sign -gt 0){$s.positive}else{$s.negative}) -eq 2) "signo=$Sign;plazas=$($s.positive)/$($s.negative);tick=$($s.tick)"
     Converge-N2 $Context $s.start
     Reset-N2 $Context $Role
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
     $null=Charge-N2 $Context $Role S1 $Sign
     $null=Charge-N2 $Context $Role M1 $Sign
     $s=Charge-N2 $Context $Role M2 $Sign ChargeLimit
@@ -74,7 +75,7 @@ function Test-E4N2($Context,[string]$Role,[int]$Sign) {
     $null=Charge-N2 $Context $Role M1 $Sign
     $s=Remove-N2 $Context $Role M1
     Check-N2 $Context 'retirada-caja-libera' $true ($s.positive -eq 0 -and $s.negative -eq 0 -and (Body-N2 $s M1).sign -eq 0) "tick=$($s.tick);plazas=$($s.positive)/$($s.negative)"
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
     $before=Charge-N2 $Context $Role S1 $Sign
     $s=Remove-N2 $Context $Role S1
     # Liberación por la retirada: primera muestra sin adhesión desde la cita, anterior al vencimiento original. La convergencia
@@ -100,7 +101,7 @@ function Test-E5N2($Context,[string]$Role) {
     $released=@($rows | Where-Object {$_.tick -gt $lastActive.tick -and !(Body-N2 $_ M3).gravity}) | Select-Object -First 1
     $end=(Body-N2 $lastActive M3).gravityEnd
     Check-N2 $Context 'gravedad-vence-5s' ($active.Count -gt 0 -and $null -ne $released) ([math]::Abs(($end-$active[0].time)-5) -le 2*$released.dt -and $released.time -ge $end-$released.dt -and $released.time -le $end+2*$released.dt) "activa=$($active[0].tick)..$($lastActive.tick);liberada=$($released.tick);venceTiempo=$end;tiempo=$($released.time)"
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
     $adhered=Charge-N2 $Context $Role S1 1
     $end=(Body-N2 $adhered S1).expires
     $null=Pause-N2 $Context $Role 4.3
@@ -126,7 +127,7 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     $a=Authority-N2 $Context
     Move-N2 $Context $Role (,@(0,6))
     if($Part -eq 'empuje'){
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
     $first=Charge-N2 $Context $Role S1 1
     $again=Charge-N2 $Context $Role S1 1 AlreadyCharged
     # Empuje inmediato tras la segunda carga; las comprobaciones se hacen después sobre las filas por tick. Antes, las
@@ -144,7 +145,7 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     Converge-N2 $Context $p.start {param($c) !(Body-N2 $c S1).adhered}
     }
     if($Part -eq 'inmunidad-gravedad'){
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
     $first=Charge-N2 $Context $Role S1 -1
     $removed=Remove-N2 $Context $Role S1
     $early=Charge-N2 $Context $Role S1 -1 AdhesionImmune
@@ -162,7 +163,7 @@ function Test-E7N2($Context,[string]$Role,[string]$Part) {
     }
     if($Part -eq 'impacto'){
     # S2 fresco: no se revive al S1 ni se llaman métodos de neutralización.
-    Prepare-N2 $Context sentinel S2 @(0,0,14)
+    Prepare-N2 $Context sentinel S2 @(0,0,14) -Yaw 0
     # M3 a 2 m de S2: desde z=10 el rozamiento y el vuelco la frenaban a ~3,6 m/s (momento 36 < 40, o_E7); el impacto se mide, no se fuerza (Claude, 23-nov).
     Prepare-N2 $Context body M3 @(0,.5,12)
     $adhered=Charge-N2 $Context $Role S2 1
@@ -181,7 +182,8 @@ function Test-E8N2($Context,[string]$Variant) {
     # Borde: desde z=6 el borde más cercano a S1 quedaba a 11,06 m, fuera del alcance magnético de 10 m (o_E8: sin
     # comando, rechazo correcto del juego); desde z=9 queda dentro (Claude, 23-nov).
     Move-N2 $Context $role (,@(0,$(if($Variant -eq 'borde-Chase'){9}else{6})))
-    Prepare-N2 $Context sentinel S1 @(0,0,15)
+    # Solo borde-Chase busca detección: mirar al operador; las otras variantes miran a +z.
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw $(if($Variant -eq 'borde-Chase'){180}else{0})
     if($Variant -eq 'borde-Chase'){
         $null=Wait-N2 $Context $role {param($s) (Body-N2 $s S1).ai -eq 'Chase'} 8
         Prepare-N2 $Context edge S1
@@ -223,7 +225,7 @@ function Test-F1N2($Context,[int]$Sign,[switch]$Sentinel) {
     Prepare-N2 $Context body M3 @(0,.5,12)
     $null=Charge-N2 $Context Host M3 $Sign
     # S1 a z=10,5 (entre M1/M2 y M3) y cita a +48 ticks: a z=14 con +96 se alejaba patrullando hasta 11,11 m, fuera del alcance de 10 m (p_F1) (Claude, 23-nov).
-    if($Sentinel){Prepare-N2 $Context sentinel S1 @(0,0,10.5)}
+    if($Sentinel){Prepare-N2 $Context sentinel S1 @(0,0,10.5) -Yaw 0}
     $h=Read-N2 $Context Host;$c=Read-N2 $Context Cliente
     $tick=[uint64](@($h.tick,$c.tick,$h.inputTick,$c.inputTick) | Measure-Object -Maximum).Maximum+48
     $ht=if($Sentinel){'S1'}else{'M1'};$ct=if($Sentinel){'S1'}else{'M2'}
@@ -248,8 +250,8 @@ function Test-F1N2($Context,[int]$Sign,[switch]$Sentinel) {
 }
 function Test-F2N2($Context,[switch]$FinishC1) {
     Move-N2 $Context Cliente (,@(2,6))
-    Prepare-N2 $Context sentinel S1 @(2,0,15)
     $null=Charge-N2 $Context Cliente M2 -1
+    Prepare-N2 $Context sentinel S1 @(2,0,15) -Yaw 0
     $before=Charge-N2 $Context Cliente S1 1
     Converge-N2 $Context $before.start {param($c) (Body-N2 $c S1).adhered}
     $null=Send-N2 $Context Cliente @{action='leave'}
@@ -281,7 +283,7 @@ function Test-F3N2($Context) {
     # sin región fija (r_F3: carga en 1278, entrada en 1692); con región fija entra antes de 2,5 s (v_All: entrada 1401, carga 1450).
     # Así la carga sigue siendo anterior a la entrada (se comprueba por tick) y vigente en el primer snapshot del cliente.
     # Un Centinela navegando al alcance del puesto; no se toca el proxy ni se prolonga la adhesión.
-    Prepare-N2 $Context sentinel S1 @(0,0,36)
+    Prepare-N2 $Context sentinel S1 @(0,0,36) -Yaw 0
     $null=Send-N2 $Context Cliente @{action='join';room=$Context.room}
     $adh=Charge-N2 $Context Host S1 1
     $c=Ready-N2 $Context Cliente

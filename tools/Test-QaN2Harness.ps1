@@ -50,6 +50,31 @@ finally {Set-Item Function:Send-N2 $originalSend}
 $null=Send-N2 $ctx Host $script:N2Route -NoWait
 $command=Get-Content -LiteralPath (Join-Path $out 'Host/command.json') -Raw | ConvertFrom-Json
 Assert-N2Pure ($command.id -eq 2 -and $command.waypoints.Count -eq 9) 'JSON serializa rutas completas y secuencia creciente'
+$originalSend=${function:Send-N2}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){$script:N2PrepareRole=$Role;$script:N2Preparation=$Command}
+try {
+    Prepare-N2 $ctx sentinel S1 @(0,0,15)
+    Assert-N2Pure (!$script:N2Preparation.ContainsKey('yaw') -and $script:N2PrepareRole -eq 'Offline') 'Preparacion sin yaw conserva el comando anterior Offline'
+    Prepare-N2 $ctx sentinel S1 @(0,0,15) -Yaw 0
+    Assert-N2Pure ($script:N2Preparation.ContainsKey('yaw') -and $script:N2Preparation.yaw -eq 0 -and
+        $script:N2Preparation.fixture -eq 'sentinel' -and $script:N2Preparation.position.z -eq 15) 'Yaw cero explicito se conserva junto a la pose'
+    $zeroYaw=$script:N2Preparation
+    $ctx.processes.Host=$true
+    Prepare-N2 $ctx sentinel S2 @(0,0,14) -Yaw 180
+    Assert-N2Pure ($script:N2PrepareRole -eq 'Host' -and $script:N2Preparation.yaw -eq 180 -and
+        $script:N2Preparation.target -eq 'S2') 'Preparacion de rumbo para Chase se dirige al host, tambien para S2'
+    Prepare-N2 $ctx sentinel S1 @(0,0,15) -Yaw -23.5
+    $fractionalYaw=$script:N2Preparation
+    Assert-N2Pure ($script:N2Preparation.yaw -eq -23.5) 'Yaw admite grados negativos y fraccionarios'
+    Prepare-N2 $ctx body M3 @(0,.5,12)
+    Assert-N2Pure (!$script:N2Preparation.ContainsKey('yaw')) 'Preparacion de caja sigue sin campo yaw'
+} finally {$ctx.processes.Remove('Host');Set-Item Function:Send-N2 $originalSend}
+$null=Send-N2 $ctx Host $zeroYaw -NoWait
+$command=Get-Content -LiteralPath (Join-Path $out 'Host/command.json') -Raw | ConvertFrom-Json
+Assert-N2Pure ($command.id -eq 3 -and $null -ne $command.PSObject.Properties['yaw'] -and $command.yaw -eq 0) 'Transporte JSON distingue yaw cero de campo omitido'
+$null=Send-N2 $ctx Host $fractionalYaw -NoWait
+$command=Get-Content -LiteralPath (Join-Path $out 'Host/command.json') -Raw | ConvertFrom-Json
+Assert-N2Pure ($command.id -eq 4 -and $command.yaw -eq -23.5) 'Transporte JSON conserva yaw decimal sin depender de cultura'
 $world=[pscustomobject]@{positive=1;negative=1;capacity=2;latched=4;gate=$true;gatePending=$false;recoveryPending=$false;dt=.02;renderTime=2.01;
     bodies=@();sentinels=@()}
 foreach($i in 1..7){

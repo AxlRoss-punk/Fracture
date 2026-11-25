@@ -21,6 +21,8 @@ namespace Fracture.QA
             public string action = "wait", target = "M1", ability = "Magnetism", fixture = "", result = "", reason = "", room = "";
             public int sign = 1, checks;
             public float seconds = .2f;
+            public float yaw;
+            [NonSerialized] public bool hasYaw;
             public Vector3 position;
             public Vector3[] waypoints = Array.Empty<Vector3>();
         }
@@ -107,7 +109,16 @@ namespace Fracture.QA
                     if (!_busy && File.Exists(path))
                     {
                         Command command = null;
-                        try { command = JsonUtility.FromJson<Command>(File.ReadAllText(path)); } catch (IOException) { }
+                        try
+                        {
+                            string json = File.ReadAllText(path);
+                            // Overwrite conserva el marcador si falta yaw; cero es un rumbo explícito válido.
+                            command = new Command { yaw = float.NaN };
+                            JsonUtility.FromJsonOverwrite(json, command);
+                            command.hasYaw = !float.IsNaN(command.yaw);
+                            if (!command.hasYaw) command.yaw = 0f;
+                        }
+                        catch (IOException) { }
                         if (command != null && command.id > _command.id) Begin(command);
                     }
                 }
@@ -155,7 +166,8 @@ namespace Fracture.QA
             if (!_bound || !_world.Ready) { _failure = "SIN EVIDENCIA: composición no disponible"; Done(); return; }
             if (command.action == "prepare")
             {
-                var detail = _world.Prepare(command.fixture, command.target, command.position);
+                var detail = _world.Prepare(command.fixture, command.target, command.position,
+                    command.hasYaw ? (float?)command.yaw : null);
                 Debug.Log("[QA-N2] preparacion=" + detail + ";rol=" + _world.Role + ";tick=" + _step.Tick);
                 Record("preparation", detail); Done(); return;
             }

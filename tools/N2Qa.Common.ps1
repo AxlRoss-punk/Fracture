@@ -141,10 +141,13 @@ function To-C1N2($Context,[string]$Role) {
     Prepare-N2 $Context sentinel S1 @(-4,0,46)
     Move-N2 $Context $Role @(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@(-3.5,32.5))
 }
-function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0)) {
+function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0),[Nullable[float]]$Yaw=$null) {
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
-    $null=Send-N2 $Context $authority @{action='prepare';fixture=$Fixture;target=$Target;
+    $command=@{action='prepare';fixture=$Fixture;target=$Target;
         position=@{x=$Position[0];y=$Position[1];z=$Position[2]}}
+    # Omitir yaw conserva la preparación anterior; 0 explícito mira a +z.
+    if($null -ne $Yaw){$command.yaw=$Yaw}
+    $null=Send-N2 $Context $authority $command
     # En red, el cliente apunta a su copia: esperar a que vea la pose preparada antes de cualquier disparo suyo
     # (rayo=nada en q_F5 Cliente-cupo1: el proxy de S1 aún no había saltado) (Claude, 23-nov).
     $cs=if($Context.processes.ContainsKey('Cliente')){Read-N2 $Context Cliente}else{$null}

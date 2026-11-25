@@ -205,9 +205,11 @@ namespace Fracture.QA
         }
 
         /// <summary>Micropreparaciones identificadas en la orden; nunca carga, captura, neutraliza ni dispara.</summary>
-        public string Prepare(string fixture, string target, Vector3 position)
+        public string Prepare(string fixture, string target, Vector3 position, float? yaw = null)
         {
             if (!Authority) throw new InvalidOperationException("Preparación prohibida en proxy cliente.");
+            if (yaw.HasValue && (fixture != "sentinel" || float.IsNaN(yaw.Value) || float.IsInfinity(yaw.Value)))
+                throw new ArgumentException("Yaw requiere fixture sentinel y grados finitos.");
             var t = Target(target); var rb = t.GetComponent<Rigidbody>(); var before = rb.position;
             if (fixture == "body")
             {
@@ -236,6 +238,13 @@ namespace Fracture.QA
                 }
                 if (!agent.Warp(position)) throw new InvalidOperationException("SIN EVIDENCIA: Warp rechazado.");
                 rb.position = agent.nextPosition; t.position = rb.position;
+                if (yaw.HasValue)
+                {
+                    var rotation = Quaternion.Euler(0f, yaw.Value, 0f);
+                    rb.rotation = rotation;
+                    // NavMeshAgent comparte este transform; sincronizarlo también antes del próximo tick de IA.
+                    t.rotation = rotation;
+                }
             }
             else if (fixture == "withdraw-support")
             {
@@ -251,7 +260,8 @@ namespace Fracture.QA
             }
             else throw new ArgumentException("Preparación desconocida.");
             UnityEngine.Physics.SyncTransforms();
-            return fixture + ";objetivo=" + target + ";antes=" + before.ToString("F4") + ";despues=" + rb.position.ToString("F4");
+            return fixture + ";objetivo=" + target + ";antes=" + before.ToString("F4") + ";despues=" + rb.position.ToString("F4")
+                + (yaw.HasValue ? ";yaw=" + yaw.Value.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) : "");
         }
         public void Dispose()
         {
