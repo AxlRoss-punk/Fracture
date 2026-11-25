@@ -28,8 +28,13 @@ namespace Fracture.QA
         }
         [Serializable] internal sealed class Snapshot
         {
-            public string moment, png, camera, rayTarget, rayCollider;
-            public bool focused;
+            public string moment, png, camera, rayTarget, rayCollider, raySource, physicsRayCollider, requestedTarget;
+            public bool focused, proxyGeometrySupported, targetDetectCollisions;
+            public Vector3 cameraPosition, cameraForward, aimPosition, simulationEye, targetPhysicsPosition, targetColliderCenter, targetColliderSize;
+            public Quaternion targetColliderRotation;
+            public Vector2 requestedOrientation, readerOrientation, networkOrientation;
+            public float rayDistance, physicsRayDistance, aimErrorDegrees;
+            public int inputTick, simulationTick;
             public int width, height;
             public float blackFraction;
             public Label[] labels;
@@ -48,9 +53,27 @@ namespace Fracture.QA
         }
         internal static Vector3 LookDirection(N2QaWorld world, string target)
         {
-            // Señales mide la cámara presentada, no el ojo de simulación (pueden diferir en el Cliente).
-            var camera = LocalCamera(world);
-            return Aim(world, target) - (camera ? camera.transform.position : world.Eye);
+            // La intención pertenece al tick simulado. Una cámara del frame anterior puede contener otra pose.
+            return Aim(world, target) - world.Eye;
+        }
+        private static Collider Trace(N2QaWorld world, Vector3 origin, Vector3 direction, float limit,
+            out float distance, out string source)
+        {
+            Collider closest = null; distance = limit; source = "Physics";
+            if (UnityEngine.Physics.Raycast(origin, direction, out var hit, limit, ~0, QueryTriggerInteraction.Ignore))
+            { closest = hit.collider; distance = hit.distance; }
+            // NetManipulableBody desactiva detectCollisions en proxies: Physics.Raycast no los enumera.
+            // Medir sus BoxCollider exactos en la pose presentada, sin activar física ni usar el resaltador como oráculo.
+            foreach (var body in world.Bodies.Where(b => !b.Body.detectCollisions))
+                foreach (var box in body.GetComponentsInChildren<BoxCollider>().Where(b => b.enabled && !b.isTrigger && b.gameObject.activeInHierarchy))
+                {
+                    var o = box.transform.InverseTransformPoint(origin) - box.center;
+                    var d = box.transform.InverseTransformVector(direction);
+                    var h = box.size * .5f;
+                    if (N2QaRay.Box(o.x, o.y, o.z, d.x, d.y, d.z, h.x, h.y, h.z, out double at) && at < distance)
+                    { closest = box; distance = (float)at; source = "BoxCollider-local"; }
+                }
+            return closest;
         }
         private static string Key(N2QaWorld world, Transform t)
         {
@@ -61,13 +84,42 @@ namespace Fracture.QA
                 if (t == world.Sentinels[i].transform || t.IsChildOf(world.Sentinels[i].transform)) return "S" + (i + 1);
             return t == Anchor(world) || t.IsChildOf(Anchor(world)) ? "A" : "";
         }
-        internal static Snapshot Read(N2QaWorld world, string moment)
+        internal static Snapshot Read(N2QaWorld world, string moment, string target, Vector2 requested)
         {
             // Solo cámaras activas de esta composición; una ambigüedad queda explícita, sin elegir un avatar remoto.
             var camera = LocalCamera(world);
             var shot = new Snapshot { moment = moment, camera = camera ? camera.name : "",
                 focused = Application.isFocused, width = Screen.width, height = Screen.height,
-                rayTarget = "", rayCollider = "" };
+                rayTarget = "", rayCollider = "", requestedTarget = target ?? "",
+                simulationEye = world.Eye, requestedOrientation = requested, readerOrientation = world.Input.Orientation,
+                networkOrientation = world.Local ? new Vector2(world.Local.Yaw, world.Local.Pitch) : world.Input.Orientation,
+                inputTick = world.Runner ? world.Runner.InputTick.Raw : 0,
+                simulationTick = world.Runner ? world.Runner.Tick.Raw : 0,
+                proxyGeometrySupported = world.Bodies.Where(b => !b.Body.detectCollisions).All(b =>
+                    b.GetComponentsInChildren<Collider>().Where(c => c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy)
+                        .Any() && b.GetComponentsInChildren<Collider>().Where(c => c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy)
+                        .All(c => c is BoxCollider)) };
+            if (target != null)
+            {
+                shot.aimPosition = Aim(world, target);
+                if (target.StartsWith("M", StringComparison.Ordinal))
+                {
+                    var body = world.Target(target).GetComponent<Rigidbody>();
+                    shot.targetPhysicsPosition = body.position; shot.targetDetectCollisions = body.detectCollisions;
+                    var box = body.GetComponentInChildren<BoxCollider>();
+                    if (box)
+                    {
+                        shot.targetColliderCenter = box.transform.TransformPoint(box.center);
+                        shot.targetColliderSize = Vector3.Scale(box.size, box.transform.lossyScale);
+                        shot.targetColliderRotation = box.transform.rotation;
+                    }
+                }
+            }
+            if (camera)
+            {
+                shot.cameraPosition = camera.transform.position; shot.cameraForward = camera.transform.forward;
+                shot.aimErrorDegrees = Vector3.Angle(shot.cameraForward, shot.aimPosition - shot.cameraPosition);
+            }
             // En red permanecen las piezas offline inactivas junto a los clones Fusion.
             // Leer solo presentadores habilitados; la identidad viene del catálogo local de este proceso.
             // No filtrar por texto: el Centinela sin adhesión debe conservar su etiqueta vacía observable.
@@ -83,9 +135,9 @@ namespace Fracture.QA
                     if (camera && label)
                     {
                         var direction = label.transform.position - camera.transform.position;
-                        blocked = UnityEngine.Physics.Raycast(camera.transform.position, direction.normalized,
-                            out var hit, Mathf.Max(0, direction.magnitude - .05f), ~0, QueryTriggerInteraction.Ignore)
-                            && Key(world, hit.collider.transform) != key;
+                        var hit = Trace(world, camera.transform.position, direction.normalized,
+                            Mathf.Max(0, direction.magnitude - .05f), out _, out _);
+                        blocked = hit && Key(world, hit.transform) != key;
                     }
                     return new Label { target = key, source = source ? source.GetType().Name : "", text = label ? label.text : "",
                         sign = state == null ? 0 : (int)state.Polarity, attached = state != null && state.IsAttached,
@@ -113,9 +165,13 @@ namespace Fracture.QA
                     return new Highlight { owner = h.name, target = target ? Key(world, target.transform) : "",
                         slots = slots?.Count ?? 0, painted = painted };
                 }).ToArray();
-            if (camera && UnityEngine.Physics.Raycast(camera.transform.position, camera.transform.forward,
-                out var ray, 12, ~0, QueryTriggerInteraction.Ignore))
-            { shot.rayCollider = ray.collider.name; shot.rayTarget = Key(world, ray.collider.transform); }
+            if (camera)
+            {
+                if (UnityEngine.Physics.Raycast(shot.cameraPosition, shot.cameraForward, out var raw, 12, ~0, QueryTriggerInteraction.Ignore))
+                { shot.physicsRayCollider = raw.collider.name; shot.physicsRayDistance = raw.distance; }
+                var ray = Trace(world, shot.cameraPosition, shot.cameraForward, 12, out shot.rayDistance, out shot.raySource);
+                if (ray) { shot.rayCollider = ray.name; shot.rayTarget = Key(world, ray.transform); }
+            }
             return shot;
         }
     }

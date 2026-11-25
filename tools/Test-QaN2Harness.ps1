@@ -265,18 +265,26 @@ try {
     $capture=Clone-N2Pure $view;$capture | Add-Member eventName 'signals-capture'
     $capture | Add-Member role 'Host';$capture | Add-Member qaCase 'S';$capture | Add-Member ready $true
     $path=Join-Path $out 'Host/senales';$null=New-Item -ItemType Directory -Path $path
+    $capturePath=Join-Path $path 'positiva.json'
+    Assert-N2Pure ($null -eq (Read-CaptureSignalsN2 $capturePath)) 'S JSON de captura ausente no es muestra'
+    [IO.File]::WriteAllText($capturePath,'{')
+    Assert-N2Pure ($null -eq (Read-CaptureSignalsN2 $capturePath)) 'S archivo de captura parcial espera JSON completo'
     [IO.File]::WriteAllBytes((Join-Path $path 'positiva.png'),[byte[]]@(137,80,78,71,13,10,26,10,0))
     [IO.File]::WriteAllText($events,($capture | ConvertTo-Json -Compress -Depth 8)+"`n")
+    [IO.File]::WriteAllText((Join-Path $path 'positiva.json'),($capture | ConvertTo-Json -Compress -Depth 8))
+    [IO.File]::WriteAllText((Join-Path $out 'Host/state.json'),'{"errors":0,"ready":true,"tick":42,"dt":0.02,"id":1,"action":"wait","start":40,"end":42,"failure":""}')
     $got=Capture-SignalsN2 $ctx Host positiva
     Assert-N2Pure ($got.detail -eq 'positiva') 'S vincula fila local, momento y archivo PNG (fixture sintético)'
-    foreach($part in 'negra','sin-camara','sin-archivo','rol-ajeno'){
+    foreach($part in 'negra','sin-camara','sin-archivo','rol-ajeno','momento-ajeno','evento-ajeno'){
         $bad=Clone-N2Pure $capture
-        switch($part){negra{$bad.signals.blackFraction=1};sin-camara{$bad.signals.camera=''};sin-archivo{$bad.signals.png='otro.png'};rol-ajeno{$bad.role='Cliente'}}
+        switch($part){negra{$bad.signals.blackFraction=1};sin-camara{$bad.signals.camera=''};sin-archivo{$bad.signals.png='otro.png'};
+            rol-ajeno{$bad.role='Cliente'};momento-ajeno{$bad.detail='base-metal'};evento-ajeno{$bad.eventName='tick'}}
         [IO.File]::WriteAllText($events,($bad | ConvertTo-Json -Compress -Depth 8)+"`n")
+        [IO.File]::WriteAllText((Join-Path $path 'positiva.json'),($bad | ConvertTo-Json -Compress -Depth 8))
         $first=$script:N2Checks.Count
         $got=Capture-SignalsN2 $ctx Host positiva
         $checks=@($script:N2Checks | Select-Object -Skip $first | Where-Object resultado -ne PASA)
-        Assert-N2Pure ($checks.Count -eq 1 -and $got.detail -eq 'positiva') "S registra captura $part y continua sin perder hallazgo"
+        Assert-N2Pure ($checks.Count -eq 1) "S registra captura $part y continua sin perder hallazgo"
     }
 }finally{Set-Item Function:Send-N2 $originalSend}
 $first=$script:N2Checks.Count
@@ -334,17 +342,26 @@ function Send-N2($Context,[string]$Role,[hashtable]$Command){
     $script:SignalActions.Add([pscustomobject]@{role=$Role;command=$Command})
 }
 function Pause-N2($Context,[string]$Role,[double]$Seconds){}
-function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability){}
-function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign,[string]$Reason){}
+function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability){
+    $script:SignalActions.Add([pscustomobject]@{role=$Role;command=@{action='shot';target=$Target;ability=$Ability}})
+}
+function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign,[string]$Reason){
+    $script:SignalActions.Add([pscustomobject]@{role=$Role;command=@{action='charge';target=$Target}})
+}
 function Remove-N2($Context,[string]$Role,[string]$Target){}
 function Reset-N2($Context,[string]$Role){}
-function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){
+    if($script:SignalScenario -eq 'sin-impacto'){throw "SIN EVIDENCIA: timeout $Role;neutralizacion no observada"}
+}
 function Solve-C1N2($Context,[string]$Role,[string]$Target){}
 function Rows-N2($Context,[string]$Role,[string]$Event){
     if($Event -eq 'signals-frame'){$script:SignalFrames | ForEach-Object {$f=Clone-N2Pure $_;$f.detail='duracion';$f}}
     else{$script:SignalRows | Where-Object role -eq $Role}
 }
 function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Automatic){
+    if($script:SignalScenario -eq 'sin-antes-impacto' -and $Moment -eq 'antes-impacto'){
+        throw "SIN EVIDENCIA: timeout $Role;primer frame de adhesion ausente"
+    }
     $fixture=$script:SignalFixtures[$Moment]
     $row=Clone-N2Pure $view;$row.detail=$Moment;$row | Add-Member role $Role
     $row.hud='MAGNETISMO '+$(if($Moment -in 'negativa','persiste-negativa','unido'){'−'}else{'+'})+'    + 2/2    − 0/2'
@@ -354,7 +371,7 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
     $label.color=switch($fixture[2]){'+'{[pscustomobject]@{r=1;g=.45;b=.25}};'-'{[pscustomobject]@{r=.25;g=.8;b=1}};default{[pscustomobject]@{r=1;g=1;b=1}}}
     # Ausencia de silueta observada, con rayo correcto. El suelo también carece de silueta.
     $row.signals.highlights[0].target='';$row.signals.highlights[0].slots=0;$row.signals.highlights[0].painted=$false
-    if($Moment -eq 'base-metal' -and $script:SignalScenario -in 'silueta-pasa','cliente-suelo','cliente-habilidad'){
+    if($Moment -eq 'base-metal' -and $script:SignalScenario -in 'silueta-pasa','cliente-suelo','cliente-habilidad','sin-impacto','sin-antes-impacto'){
         $row.signals.highlights[0].target='M1';$row.signals.highlights[0].slots=1;$row.signals.highlights[0].painted=$true
         if($Role -eq 'Cliente'){
             if($script:SignalScenario -eq 'cliente-suelo'){$row.signals.rayTarget='';$row.signals.rayCollider='Suelo_Z1'}
@@ -374,7 +391,7 @@ function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Autom
     $script:SignalRows.Add($row);$row
 }
 try {
-    foreach($scenario in 'silueta','oclusion','duracion','criterios','silueta-pasa','cliente-suelo','cliente-habilidad'){
+    foreach($scenario in 'silueta','oclusion','duracion','criterios','silueta-pasa','cliente-suelo','cliente-habilidad','sin-impacto','sin-antes-impacto'){
     $script:SignalScenario=$scenario
     $script:SignalFrames=Clone-N2Pure $gapped
     if($scenario -eq 'duracion'){$script:SignalFrames[3].signals.labels[0].text=''}
@@ -387,7 +404,9 @@ try {
         $roles=@(if($operator -eq 'Offline'){'Offline'}else{'Host';'Cliente'})
         foreach($role in $roles){
             $moments=@($script:SignalRows | Where-Object role -eq $role | ForEach-Object detail)
-            Assert-N2Pure ($moments.Count -eq 15 -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq 0) "S $scenario $operator/$role alcanza los 15 momentos"
+            $missing=if($scenario -in 'sin-impacto','sin-antes-impacto'){1}else{0}
+            Assert-N2Pure ($moments.Count -eq 15-$missing -and @($script:SignalFixtures.Keys | Where-Object {$_ -notin $moments}).Count -eq $missing -and
+                'separado' -in $moments -and 'iman-fijo' -in $moments -and 'unido' -in $moments) "S $scenario $operator/$role conserva los momentos observables y llega a IMAN FIJO, UNIDO y separado"
             $looks=@($script:SignalActions | Where-Object {$_.role -eq $role -and $_.command.action -eq 'signals-look'})
             Assert-N2Pure ($looks.Count -gt 0 -and $looks[0].command.target -eq 'M1' -and $looks[0].command.sign -eq 1) "S $scenario $operator/$role ordena apuntado propio M1 con magnetismo positivo antes de base-metal"
         }
@@ -396,7 +415,8 @@ try {
         $expectedFailures=switch($scenario){silueta{1};oclusion{2};duracion{2};criterios{5};default{0}}
         $silhouette=@($failed | Where-Object {$_.prueba -like '*-silueta-caja' -and $_.evidencia.Contains('criterio=D-047;')})
         $expectedSilhouettes=if($expectedFailures){$roles.Count}else{0}
-        $expectedVerdict=if($expectedFailures){'FALLA'}elseif($operator -ne 'Offline' -and $scenario -in 'cliente-suelo','cliente-habilidad'){'SIN EVIDENCIA'}else{'PASA'}
+        $expectedVerdict=if($expectedFailures){'FALLA'}elseif(($operator -ne 'Offline' -and $scenario -in 'cliente-suelo','cliente-habilidad') -or
+            $scenario -in 'sin-impacto','sin-antes-impacto'){'SIN EVIDENCIA'}else{'PASA'}
         Assert-N2Pure ($failed.Count -eq $expectedFailures*$roles.Count -and $silhouette.Count -eq $expectedSilhouettes -and
             (Verdict-N2 $first PASA 'recorrido terminado').result -eq $expectedVerdict -and
             @($checks | Where-Object {$_.evidencia -like '*causa-juego=*'}).Count -eq 0) "S $scenario $operator conserva hallazgos y agrega $expectedVerdict sin interrupcion"
@@ -412,6 +432,24 @@ try {
                 @($failed | Where-Object {$_.prueba -like '*-legibilidad-M2' -and $_.evidencia -match 'senales[\\/]negativa\.png'}).Count -eq $roles.Count) "S $operator oclusion conserva texto/color PASA y hallazgo de legibilidad con PNG"
         }
         $moves=@($script:SignalActions | Where-Object {$_.command.action -eq 'move'})
+        $impactCharge=@($script:SignalActions | Where-Object {$_.command.action -eq 'charge' -and $_.command.target -eq 'S2'})[0]
+        $chargeIndex=$script:SignalActions.IndexOf($impactCharge)
+        Assert-N2Pure ($script:SignalActions[$chargeIndex+1].command.action -eq 'shot' -and
+            $script:SignalActions[$chargeIndex+1].command.ability -eq 'Push' -and
+            @($script:SignalActions | Where-Object {$_.command.action -eq 'signals-watch' -and $_.command.reason -eq 'impacto'}).Count -eq $roles.Count) "S $operator captura impacto por rol y no intercala ordenes entre adhesion y empuje"
+        foreach($route in @($moves | Select-Object -Last $roles.Count)){
+            $fromX=if($route.role -eq $operator){0}else{2};$fromZ=6;$clearance=100.0
+            foreach($point in @($route.command.waypoints | Where-Object z -le 20)){
+                foreach($sample in 0..100){
+                    $p=[pscustomobject]@{x=$fromX+($point.x-$fromX)*$sample/100;y=0;z=$fromZ+($point.z-$fromZ)*$sample/100}
+                    foreach($obstacle in @(@(2,10),@(-2,10),@(0,14))){
+                        $clearance=[math]::Min($clearance,(Distance-N2 $p ([pscustomobject]@{x=$obstacle[0];y=0;z=$obstacle[1]})))
+                    }
+                }
+                $fromX=$point.x;$fromZ=$point.z
+            }
+            Assert-N2Pure ($clearance -gt 1.3) "S $operator/$($route.role) carril final evita M1, M2 y caja de impacto con margen mayor a 1.3m"
+        }
         if($operator -ne 'Offline'){
             $observer=if($operator -eq 'Host'){'Cliente'}else{'Host'}
             Assert-N2Pure ($moves[0].role -eq $observer -and $moves[1].role -eq $operator) "S $operator ordena al observador y luego al operador real"
@@ -430,6 +468,76 @@ try {
     }
     }
 }finally{foreach($name in $saved.Keys){Set-Item "Function:$name" $saved[$name]}}
+# Esperas reales del arnés con reloj simulado más lento que el tiempo de pared.
+$timingContext=[pscustomobject]@{case='S';folder=$out;processes=@{}}
+$originalRead=${function:Read-N2};$script:slowTick=0
+function Read-N2($Context,[string]$Role){
+    $script:slowTick++;[pscustomobject]@{tick=$script:slowTick;dt=.1;ready=$true;errors=0;id=12;action='move';start=1;end=50;failure=''}
+}
+function Start-Sleep {param($Milliseconds) [Threading.Thread]::Sleep(250)}
+try {
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    $slow=Wait-N2 $timingContext Offline {param($s) $s.tick -ge 7} 1
+    Assert-N2Pure ($slow.tick -eq 7 -and $watch.Elapsed.TotalSeconds -gt 1) 'S un segundo de pared no vence un segundo de presupuesto simulado con progreso'
+    $expired=$false
+    try {$null=Wait-N2 $timingContext Offline {param($s) $false} 1}catch{
+        $expired=$_.Exception.Message -like 'SIN EVIDENCIA: timeout*id=12;accion=move;cita=1..50*'
+    }
+    Assert-N2Pure $expired 'S agotar ticks sin condicion conserva SIN EVIDENCIA y diagnostico de orden'
+}finally{Set-Item Function:Read-N2 $originalRead;Remove-Item Function:Start-Sleep}
+# La prueba del reintento usa el lector JSONL real, incluido el tick previo de consumed.
+$retryFolder=Join-Path $out 'retry'
+foreach($role in 'Host','Cliente'){$null=New-Item -ItemType Directory -Path (Join-Path $retryFolder $role)}
+$retryContext=[pscustomobject]@{case='S';variant='reintento-sintetico';folder=$retryFolder;processes=@{Host=$true}}
+$retryArmed=@{eventName='armed';id=6;start=1655;end=1694}
+$retryInput=@{eventName='input';id=6;player=2}
+$retryHost=Join-Path $retryFolder 'Host/events.jsonl';$retryClient=Join-Path $retryFolder 'Cliente/events.jsonl'
+$retryState=Join-Path $retryFolder 'Host/state.json'
+foreach($scenario in 'perdido','consumido','otro-jugador','resuelto','rechazado','ventana-abierta','sin-entrada'){
+    $hostRows=@();$clientRows=@($retryArmed,$retryInput)
+    if($scenario -in 'consumido','otro-jugador'){$hostRows+=@{eventName='consumed';tick=1654;detail=$(if($scenario -eq 'consumido'){'player=2;tick=1655'}else{'player=1;tick=1655'})}}
+    if($scenario -in 'resuelto','rechazado'){$hostRows+=@{eventName='resolved';tick=1655;player=2;detail=$(if($scenario -eq 'resuelto'){'reason=Accepted'}else{'reason=InvalidTarget'})}}
+    if($scenario -eq 'sin-entrada'){$clientRows=@($retryArmed)}
+    $tick=if($scenario -eq 'ventana-abierta'){1695}else{1800}
+    [IO.File]::WriteAllText($retryState,(@{tick=$tick;ready=$true} | ConvertTo-Json -Compress))
+    [IO.File]::WriteAllText($retryClient,(@($clientRows | ForEach-Object {$_ | ConvertTo-Json -Compress}) -join "`n")+"`n")
+    [IO.File]::WriteAllText($retryHost,(@($hostRows | ForEach-Object {$_ | ConvertTo-Json -Compress}) -join "`n")+"`n")
+    Assert-N2Pure ((Test-UnconsumedN2 $retryContext Cliente 6) -eq ($scenario -in 'perdido','otro-jugador')) "S reintento seguro $scenario"
+}
+$savedRetry=@{}
+foreach($name in 'Shot-N2','Resolutions-N2','Test-UnconsumedN2','Authority-StateN2','Wait-N2'){$savedRetry[$name]=(Get-Item "Function:$name").ScriptBlock}
+function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability,[int]$Sign,[uint64]$Tick){
+    $script:retryShots++;[pscustomobject]@{id=$script:retryShots;start=100;end=140}
+}
+function Resolutions-N2($Context,[string]$Role,[int]$Id){
+    if(($script:retryScenario -eq 'recuperado' -and $Id -eq 2) -or $script:retryScenario -eq 'aceptado'){
+        [pscustomobject]@{detail='player=2;target=1;action=Charge;reason=Accepted'}
+    }elseif($script:retryScenario -eq 'rechazo'){[pscustomobject]@{detail='player=2;target=1;action=Charge;reason=InvalidTarget'}}
+}
+function Test-UnconsumedN2($Context,[string]$Role,[int]$Id){$script:retryScenario -ne 'consumido'}
+function Authority-StateN2($Context,$CommandState){$CommandState}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){
+    $s=[pscustomobject]@{tick=500};$null=&$Until $s;$s
+}
+try {
+    foreach($scenario in 'recuperado','dos-perdidos','consumido','rechazo','aceptado'){
+        $script:retryScenario=$scenario;$script:retryShots=0;$rejected=$false
+        try {$null=Charge-N2 $retryContext Cliente M1}catch{$rejected=$true}
+        $wanted=if($scenario -in 'recuperado','dos-perdidos'){2}else{1}
+        Assert-N2Pure ($script:retryShots -eq $wanted -and $rejected -eq ($scenario -notin 'recuperado','aceptado')) "S carga $scenario limita reintentos y no acredita una resolucion ausente o rechazada"
+    }
+    $script:resolutionRoles=New-Object 'Collections.Generic.List[string]'
+    function Resolutions-N2($Context,[string]$Role,[int]$Id){
+        $script:resolutionRoles.Add($Role)
+        if($script:resolutionRoles.Count -ge 2 -and $Role -eq 'Cliente'){
+            [pscustomobject]@{detail='player=2;target=1;action=Charge;reason=Accepted'}
+        }
+    }
+    Expect-ReasonN2 $retryContext Cliente 7 Accepted
+    Assert-N2Pure ($script:resolutionRoles.Count -eq 2 -and @($script:resolutionRoles | Where-Object {$_ -ne 'Cliente'}).Count -eq 0) 'S espera en Host conserva identidad Cliente al buscar resolucion tardia'
+}finally{foreach($name in $savedRetry.Keys){Set-Item "Function:$name" $savedRetry[$name]}}
+$unsupported=Clone-N2Pure $view;$unsupported.signals | Add-Member proxyGeometrySupported $false
+Assert-N2Pure (!(Test-HighlightSignalsN2 $unsupported M1)) 'S geometria proxy no soportada no acredita silueta'
 @{tipo='arnes-puro-sintetico';pruebas=$script:N2Pure;resultado='PASA';nota='No acredita E1..F5, S ni ejecucion Unity'} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'pruebas-puras.json') -Encoding UTF8
 Write-Output "PASA arnes puro: $script:N2Pure comprobaciones. No verificado en Unity."

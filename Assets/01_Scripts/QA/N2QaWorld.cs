@@ -45,6 +45,10 @@ namespace Fracture.QA
             public int player, resultTick, pushReady, gravityReady;
             public uint magneticVersion;
             public string magneticReason, abilityReason;
+            public bool hasInput, downed, receivedFire, receivedCapturing, inputMatchesContext;
+            public int lifeGeneration, inputLifeGeneration;
+            public Vector2 orientation, receivedOrientation;
+            public Vector3 position;
         }
         public PlayerInputReader Input;
         public NetPlayer Local;
@@ -179,7 +183,16 @@ namespace Fracture.QA
                 .Any(h => h.rigidbody != s.AdhesionBody);
         }
         public Actor[] ReadActors() => Runner ? NetPlayer.All.Where(p => p && p.Object && p.Object.IsValid && p.Runner == Runner)
-            .Select(p => { var a = p.GetComponent<NetAbilities>(); return new Actor { player = p.Object.InputAuthority.PlayerId,
+            .Select(p => { var a = p.GetComponent<NetAbilities>(); var life = p.GetComponent<NetLife>();
+                bool received = p.GetInput(out NetPlayerInput input);
+                return new Actor { player = p.Object.InputAuthority.PlayerId,
+                hasInput = received, orientation = new Vector2(p.Yaw, p.Pitch), position = p.transform.position,
+                receivedFire = received && input.Buttons.IsSet(NetPlayerInput.ButtonFire),
+                receivedCapturing = received && (bool)input.Capturing,
+                inputMatchesContext = received && input.MatchesContext(life ? life.LifeGeneration : 0, p.CampaignEpoch),
+                receivedOrientation = received ? new Vector2(input.Yaw, input.Pitch) : Vector2.zero,
+                downed = life && life.IsDowned, lifeGeneration = life ? life.LifeGeneration : 0,
+                inputLifeGeneration = received ? input.LifeGeneration : -1,
                 resultTick = a.LastResultTick, abilityReason = ((ActionReason)a.LastResultReason).ToString(),
                 pushReady = a.PushReadyTick, gravityReady = a.GravityReadyTick,
                 magneticReason = ((MagneticReason)a.MagneticResultReason).ToString(), magneticVersion = a.MagneticResultVersion }; }).ToArray()
