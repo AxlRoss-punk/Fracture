@@ -24,6 +24,7 @@ function Test-LabelSignalsN2($Row,[string]$Target,[string]$Text,[string]$Color='
     $true
 }
 function Test-HighlightSignalsN2($Row,[string]$Target) {
+    if($Row.signals.PSObject.Properties['proxyGeometrySupported'] -and !$Row.signals.proxyGeometrySupported){return $false}
     $views=@($Row.signals.highlights)
     if(!$views.Count -or !$Row.signals.rayCollider -or $Row.signals.rayTarget -cne $Target){return $false}
     if($Target){
@@ -34,6 +35,7 @@ function Test-HighlightSignalsN2($Row,[string]$Target) {
 }
 function Assert-HighlightSignalsN2($Context,[string]$Role,$Row) {
     $aimed=$null -ne $Row -and !!$Row.signals.rayCollider -and $Row.signals.rayTarget -ceq 'M1'
+    if($Row -and $Row.signals.PSObject.Properties['proxyGeometrySupported']){$aimed=$aimed -and $Row.signals.proxyGeometrySupported}
     $hud=[string]$Row.hud
     $selected=$null -ne $Row -and ($hud.Contains('MAGNETISMO +') -or $hud.Contains('MAGNETISMO −'))
     $cause=if(!$aimed){'SIN EVIDENCIA: el rol no apunta a M1;causa-arnes=apuntado local no acreditado'}
@@ -101,16 +103,23 @@ function Look-SignalsN2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[str
     $action=if($Watch){'signals-watch'}else{'signals-look'}
     $null=Send-N2 $Context $Role @{action=$action;target=$Target;sign=$Sign;reason=$Watch}
 }
+function Read-CaptureSignalsN2([string]$Path) {
+    if(!(Test-Path -LiteralPath $Path)){return $null}
+    try {[IO.File]::ReadAllText($Path,[Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop}
+    catch {return $null} # File.WriteAllText puede estar creando el archivo: esperar el JSON completo.
+}
 function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Automatic) {
     if(!$Automatic){$null=Send-N2 $Context $Role @{action='signals-capture';reason=$Moment}}
-    $deadline=[DateTime]::UtcNow.AddSeconds(12);$row=$null
-    do {
-        $row=@(Rows-N2 $Context $Role signals-capture | Where-Object {$_.detail -ceq $Moment}) | Select-Object -Last 1
-        if($row){break};Start-Sleep -Milliseconds 60
-    }while([DateTime]::UtcNow -lt $deadline)
+    $capturePath=Join-Path (Join-Path $Context.folder $Role) "senales/$Moment.json"
+    $captureSample=@{row=$null}
+    $null=Wait-N2 $Context $Role {param($s)
+        $captureSample.row=Read-CaptureSignalsN2 $capturePath;$null -ne $captureSample.row} 24
+    # El JSON por momento evita releer megabytes de JSONL mientras vence una adhesión de cuatro segundos.
+    $row=$captureSample.row
     Check-N2 $Context "$Role-$Moment-muestra" ($null -ne $row) ($null -ne $row) 'Captura de este Player y este momento'
     if(!$row){throw "SIN EVIDENCIA: timeout de captura $Role/$Moment"}
-    Check-N2 $Context "$Role-$Moment-identidad" $true ($row.role -ceq $Role -and $row.qaCase -ceq 'S' -and $row.ready) `
+    Check-N2 $Context "$Role-$Moment-identidad" $true ($row.role -ceq $Role -and $row.qaCase -ceq 'S' -and $row.ready -and
+        $row.eventName -ceq 'signals-capture' -and $row.detail -ceq $Moment) `
         "rolLocal=$($row.role);caso=$($row.qaCase);ready=$($row.ready)"
     $expected="senales/$Moment.png"
     $path=Join-Path (Join-Path $Context.folder $Role) $expected
@@ -201,21 +210,35 @@ function Test-SignalsN2($Context,[string]$Role) {
     Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
     Prepare-N2 $Context sentinel S2 @(0,0,14) -Yaw 0
     Prepare-N2 $Context body M3 @(0,.5,12)
-    foreach($r in $roles){Look-SignalsN2 $Context $r S2}
+    foreach($r in $roles){Look-SignalsN2 $Context $r S2 1 -Watch impacto}
     $null=Charge-N2 $Context $Role S2 1
-    Moment-SignalsN2 $Context antes-impacto S2 '+ · INMÓVIL' '+'
+    # Las cámaras ya observan S2: no intercalar órdenes/capturas/PNG entre carga y empuje.
     $null=Shot-N2 $Context $Role M3 Push
-    foreach($r in $roles){$null=Wait-N2 $Context $r {param($s) (Body-N2 $s S2).ai -eq 'Neutralized'} 6}
-    Moment-SignalsN2 $Context neutralizado S2 '' '' 1 $false
     foreach($r in $roles){
-        $row=@(Rows-N2 $Context $r signals-capture | Where-Object detail -eq neutralizado)[-1]
-        Check-N2 $Context "$r-inmovil-distinto-neutralizado" $true ((Body-N2 $row S2).ai -eq 'Neutralized' -and
-            !(Body-N2 $row S2).adhered -and (Body-N2 $row S2).sign -eq 0) 'Antes: + · INMÓVIL; neutralizado: etiqueta vacía; impacto por caja'
+        try {
+            $row=Capture-SignalsN2 $Context $r antes-impacto -Automatic
+            Assert-LabelSignalsN2 $Context $r $row S2 '+ · INMÓVIL' '+'
+        }catch {
+            if(!$_.Exception.Message.StartsWith('SIN EVIDENCIA: timeout')){throw}
+            Check-N2 $Context "$r-antes-impacto-muestra" $false $false $_.Exception.Message
+        }
     }
-    # Rodear por x=2 la caja de impacto y S2 neutralizado, sin moverlos artificialmente.
+    foreach($r in $roles){
+        try {
+            $null=Wait-N2 $Context $r {param($s) (Body-N2 $s S2).ai -eq 'Neutralized'} 6
+            $row=Capture-SignalsN2 $Context $r neutralizado -Automatic
+            Assert-LabelSignalsN2 $Context $r $row S2 '' '' $false
+            Check-N2 $Context "$r-inmovil-distinto-neutralizado" $true ((Body-N2 $row S2).ai -eq 'Neutralized' -and
+                !(Body-N2 $row S2).adhered -and (Body-N2 $row S2).sign -eq 0) 'Antes: + · INMÓVIL; neutralizado: etiqueta vacía; impacto por caja'
+        }catch {
+            if(!$_.Exception.Message.StartsWith('SIN EVIDENCIA: timeout')){throw}
+            Check-N2 $Context "$r-neutralizado-muestra" $false $false $_.Exception.Message
+        }
+    }
+    # Carril oeste: x=2 cruza M1 restaurada en (2,.5,10) y atasca la cápsula en z=9.10.
     foreach($r in @($Role)+@($roles | Where-Object {$_ -ne $Role})){
         $lastX=if($r -eq $Role){-3.5}else{-2.3}
-        Move-N2 $Context $r @(@(2,8),@(2,16),@(2,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@($lastX,32.5))
+        Move-N2 $Context $r @(@(-4,6),@(-4,16),@(-4,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@($lastX,32.5))
     }
     Moment-SignalsN2 $Context iman-fijo A 'IMÁN FIJO + · ∞' '+'
     $null=Solve-C1N2 $Context $Role M4

@@ -34,18 +34,27 @@ function Rows-N2($Context,[string]$Role,[string]$Event='') {
 }
 function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds=45) {
     $deadline=[DateTime]::UtcNow.AddSeconds($Seconds)
+    $firstTick=$null;$lastTick=$null;$lastProgress=[DateTime]::UtcNow
+    $hardDeadline=[DateTime]::UtcNow.AddSeconds([math]::Max(60,$Seconds*8))
     do {
         $s=Read-N2 $Context $Role
         if($s){
             if($s.errors -gt 0){throw "FALLA: errores de Player en $Role; consultar events.jsonl"}
             if(&$Until $s){return $s}
+            if($Context.case -eq 'S' -and $Seconds -gt 0 -and $s.ready){
+                if($null -eq $firstTick){$firstTick=$s.tick}
+                if($lastTick -ne $s.tick){$lastTick=$s.tick;$lastProgress=[DateTime]::UtcNow}
+                # Presupuesto de simulación; reloj real solo como watchdog de Player/reloj detenido.
+                if(($s.tick-$firstTick)*$s.dt -ge $Seconds){break}
+                $deadline=$lastProgress.AddSeconds(30)
+            }
         }
         if($Context.processes.ContainsKey($Role) -and $Context.processes[$Role].HasExited){
             throw "SIN EVIDENCIA: $Role terminó antes de la evidencia requerida"
         }
         Start-Sleep -Milliseconds 40
-    } while([DateTime]::UtcNow -lt $deadline)
-    $detail=if($s){"tick=$($s.tick);$($s.failure)"}else{'sin estado'}
+    } while([DateTime]::UtcNow -lt $deadline -and [DateTime]::UtcNow -lt $hardDeadline)
+    $detail=if($s){"tick=$($s.tick);id=$($s.id);accion=$($s.action);cita=$($s.start)..$($s.end);$($s.failure)"}else{'sin estado'}
     throw "SIN EVIDENCIA: timeout $Role; $detail"
 }
 function Ready-N2($Context,[string]$Role) {
@@ -120,7 +129,8 @@ function Pause-N2($Context,[string]$Role,[double]$Seconds) {
     Send-N2 $Context $Role @{action='wait';seconds=$Seconds}
 }
 function Shot-N2($Context,[string]$Role,[string]$Target,[string]$Ability='Magnetism',[int]$Sign=1,[uint64]$Tick=0,[switch]$NoWait) {
-    $s=Send-N2 $Context $Role @{action='shot';target=$Target;ability=$Ability;sign=$Sign;seconds=.12;tick=$Tick} -NoWait:$NoWait
+    $seconds=if($Context.case -eq 'S'){.6}else{.12}
+    $s=Send-N2 $Context $Role @{action='shot';target=$Target;ability=$Ability;sign=$Sign;seconds=$seconds;tick=$Tick} -NoWait:$NoWait
     if($NoWait){return $s}
     $state=Authority-StateN2 $Context $s
     if($Ability -ne 'Magnetism'){
@@ -183,7 +193,17 @@ function Resolutions-N2($Context,[string]$Role,[int]$Id) {
 }
 function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected) {
     $deadline=[DateTime]::UtcNow.AddSeconds(3)
-    do {$rows=@(Resolutions-N2 $Context $Role $Id);if($rows.Count){break};Start-Sleep -Milliseconds 40}while([DateTime]::UtcNow -lt $deadline)
+    $rows=@(Resolutions-N2 $Context $Role $Id)
+    if(!$rows.Count -and $Context.case -eq 'S'){
+        $found=@{rows=@()}
+        $resolutionRole=$Role
+        try {$null=Wait-N2 $Context (Authority-N2 $Context) {param($s)
+            $found.rows=@(Resolutions-N2 $Context $resolutionRole $Id);$found.rows.Count -gt 0} 3}
+        catch {if(!$_.Exception.Message.StartsWith('SIN EVIDENCIA: timeout')){throw}}
+        $rows=$found.rows
+    }elseif(!$rows.Count){
+        do {$rows=@(Resolutions-N2 $Context $Role $Id);if($rows.Count){break};Start-Sleep -Milliseconds 40}while([DateTime]::UtcNow -lt $deadline)
+    }
     $detail=@($rows | ForEach-Object {$_.detail}) -join '|'
     Check-N2 $Context "resultado-$Expected" ($rows.Count -eq 1) ($rows.Count -eq 1 -and $rows[0].detail -match ";reason=$Expected`$") "id=$Id;resoluciones=$($rows.Count);$detail" -ExecutionFailure
     if($Expected -eq 'ChargeLimit'){
@@ -204,8 +224,32 @@ function Authority-StateN2($Context,$CommandState) {
 }
 function Charge-N2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[string]$Expected='Accepted',[uint64]$Tick=0) {
     $s=Shot-N2 $Context $Role $Target Magnetism $Sign $Tick
+    if($Context.case -eq 'S' -and $Role -ne 'Offline' -and !$Tick){
+        # Un solo reintento, solo tras cerrar la ventana host SIN entrada consumida ni resolución.
+        # Nunca repetir un rechazo real ni una acción que pudo haberse aplicado.
+        $rows=@(Resolutions-N2 $Context $Role $s.id)
+        if(!$rows.Count){
+            $retryEnd=$s.end
+            $null=Wait-N2 $Context Host {param($h) $h.tick -gt $retryEnd+32} 5
+            if(Test-UnconsumedN2 $Context $Role $s.id){
+                @{role=$Role;id=$s.id;start=$s.start;end=$s.end;reason='ventana host cerrada;sin consumed ni resolved';target=$Target} |
+                    ConvertTo-Json -Compress | Add-Content -LiteralPath (Join-Path $Context.folder 'reintentos.jsonl') -Encoding UTF8
+                $s=Shot-N2 $Context $Role $Target Magnetism $Sign
+            }
+        }
+    }
     Expect-ReasonN2 $Context $Role $s.id $Expected
     Authority-StateN2 $Context $s
+}
+function Test-UnconsumedN2($Context,[string]$Role,[int]$Id) {
+    $armed=@(Rows-N2 $Context $Role armed | Where-Object id -eq $Id) | Select-Object -Last 1
+    $inputRow=@(Rows-N2 $Context $Role input | Where-Object id -eq $Id) | Select-Object -Last 1
+    if(!$armed -or !$inputRow -or @(Resolutions-N2 $Context $Role $Id).Count){return $false}
+    $hostState=Read-N2 $Context Host
+    if(!$hostState -or !$hostState.ready -or $hostState.tick -le $armed.end+32){return $false}
+    $consumed=@(Rows-N2 $Context Host consumed | Where-Object {
+        $_.tick -ge $armed.start-1 -and $_.tick -le $armed.end+1 -and $_.detail -match ('player='+$inputRow.player+';')})
+    $consumed.Count -eq 0
 }
 function Signature-N2($State) {
     $b=@($State.bodies | Sort-Object catalog | Select-Object catalog,id,sign,expires,latched)

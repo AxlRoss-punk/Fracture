@@ -35,6 +35,10 @@ namespace Fracture.QA
             public double time, dt, wall, renderTime;
             public bool ready, done, authority, gate, gatePending, recoveryPending, requiresGravity, adhesionEnabled, joinReady, hudLimit;
             public Vector3 feet, eye;
+            public Vector2 qaOrientation;
+            public int waypoint;
+            public float waypointDistance;
+            public double commandWallSeconds, tickStallSeconds;
             public N2QaWorld.Body[] bodies = Array.Empty<N2QaWorld.Body>();
             public N2QaWorld.Sentinel[] sentinels = Array.Empty<N2QaWorld.Sentinel>();
             public N2QaWorld.Actor[] actors = Array.Empty<N2QaWorld.Actor>();
@@ -57,15 +61,19 @@ namespace Fracture.QA
         private float _yaw, _pitch;
         private bool _previousBackground;
         private Evidence _lastReady;
-        private string _signalTarget, _watchMoment;
-        private int _signalSign = 1, _watchPhase;
+        private string _signalTarget;
+        private int _signalSign = 1;
+        private N2QaSignalWatch _signalWatch;
         private double _nextSignalFrame, _watchBegan;
         private bool _signalCapturing;
+        private ulong _progressTick, _watchTick;
+        private double _progressWall;
         private string ExpectedRole => Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-host") >= 0 ? "Host"
             : Array.IndexOf(Environment.GetCommandLineArgs(), "-fracture-join") >= 0 ? "Cliente" : "Offline";
         public bool UseInputTick => true;
         public bool AbilityHeld => !_done && _sawInput && _command.action == "shot"
-            && _sampledShot == _start && _lastInputTick >= _start && _lastInputTick < _start + 2;
+            && _sampledShot == _start && _lastInputTick >= _start && _lastInputTick < _start
+                + (_options.N2Case == "S" ? WindSettings.SecondsToTicks(.3f, _step.DeltaTime) : 2);
         private double Wall => Time.realtimeSinceStartupAsDouble;
 
         internal static void Boot(EquivalenceArguments config)
@@ -80,6 +88,7 @@ namespace Fracture.QA
             Application.logMessageReceived += runtime.Log;
             SimulationInstrumentation.BootInput = runtime;
             runtime.Record("boot", (config.N2Case == "S" ? "base=4516eab" : "base=0cb30ef")
+                + (config.N2Case == "S" ? ";arnes=F5-2b-CI" : "")
                 + ";entrada-normal;preparaciones-explicitas;unity=" + Application.unityVersion);
             if (config.N2Case == "S") runtime.StartCoroutine(runtime.ObserveSignals());
         }
@@ -130,6 +139,7 @@ namespace Fracture.QA
                         if (command != null && command.id > _command.id) Begin(command);
                     }
                 }
+                if (_progressTick != _step.Tick) { _progressTick = _step.Tick; _progressWall = Wall; }
                 if (!_done && !_busy)
                 {
                     if (_world == null || !_world.Ready) { _failure = "SIN EVIDENCIA: composición retirada"; Done(); }
@@ -139,7 +149,8 @@ namespace Fracture.QA
                         if (_command.action == "move") _failure = "SIN EVIDENCIA: timeout de recorrido;waypoint=" + _route.Index + ";pies=" + _world.Feet;
                         Done();
                     }
-                    else if (Wall - _began > Math.Max(15, _command.seconds + 10))
+                    else if (_options.N2Case == "S" ? Wall - _progressWall > 60
+                        : Wall - _began > Math.Max(15, _command.seconds + 10))
                     { _failure = "SIN EVIDENCIA: timeout de orden"; Done(); }
                 }
                 if (Wall - _lastCommand > 180) { Finish("SIN EVIDENCIA", "timeout sin órdenes del lanzador"); return; }
@@ -156,6 +167,7 @@ namespace Fracture.QA
             if (!_done) throw new InvalidOperationException("Orden anterior sin terminar.");
             _command = command; _done = false; _failure = ""; _sawInput = false; _sampledShot = 0;
             _began = _lastCommand = Wall; _cachedTick = ulong.MaxValue;
+            _progressTick = _step.Tick; _progressWall = Wall;
             Record("command", JsonUtility.ToJson(command));
             if (command.action == "finish")
             {
@@ -183,7 +195,8 @@ namespace Fracture.QA
                     if (command.action == "signals-watch")
                     {
                         if (command.target != "S1" && command.target != "S2") throw new ArgumentException("Watch requiere Centinela.");
-                        _watchMoment = command.reason; _watchPhase = 0; _watchBegan = Wall;
+                        _signalWatch = new N2QaSignalWatch(command.target, command.reason);
+                        _watchBegan = Wall; _watchTick = _step.Tick;
                     }
                     Done(); return;
                 }
@@ -206,7 +219,7 @@ namespace Fracture.QA
                 || !WindSettings.Positive(command.seconds) || command.seconds > 90 || (command.sign != 1 && command.sign != -1))
                 throw new ArgumentException("Orden N2 inválida.");
             ulong clock = _world.Runner ? (ulong)_world.Runner.InputTick.Raw : Math.Max(_step.Tick, _lastInputTick);
-            _start = command.tick == 0 ? clock + 8 : command.tick;
+            _start = command.tick == 0 ? clock + (_options.N2Case == "S" ? 32ul : 8ul) : command.tick;
             if (_start <= clock + 1) { _failure = "SIN EVIDENCIA: cita recibida tarde"; Done(); return; }
             _end = _start + WindSettings.SecondsToTicks(command.seconds, _world.Runner ? _world.Runner.DeltaTime : Time.fixedDeltaTime);
             if (command.action == "move")
@@ -281,49 +294,42 @@ namespace Fracture.QA
         }
         private void ObserveSignalsFrame()
         {
-            if (_finished || _watchMoment == null || _world == null || !_world.Ready || Wall < _nextSignalFrame) return;
+            if (_finished || _signalWatch == null || _world == null || !_world.Ready || Wall < _nextSignalFrame) return;
             _nextSignalFrame = Wall + .05;
             try
             {
-                var e = Capture("signals-frame", _watchMoment);
-                e.signals = N2QaSignals.Read(_world, _watchMoment);
+                var e = Capture("signals-frame", _signalWatch.Moment);
+                e.signals = N2QaSignals.Read(_world, _signalWatch.Moment, _signalTarget, new Vector2(_yaw, _pitch));
                 _events.WriteLine(JsonUtility.ToJson(e));
-                var s = e.sentinels[_signalTarget[1] - '1'];
-                if (!_signalCapturing && ((_watchPhase == 0 && s.adhered) || (_watchPhase == 1 && !s.adhered)))
+                var s = e.sentinels[_signalWatch.Target[1] - '1'];
+                var moment = _signalCapturing ? null : _signalWatch.Advance(s.adhered, s.ai == "Neutralized");
+                if (moment != null)
                 {
-                    var moment = _watchMoment + (_watchPhase == 0 ? "-adherido" : "-vencido");
-                    ++_watchPhase; StartCoroutine(CaptureSignals(moment, false));
+                    // Guardar el frame que observó el cambio; otra espera EndOfFrame puede perder la adhesión.
+                    e.eventName = "signals-capture"; e.detail = moment; e.signals.moment = moment;
+                    Texture2D texture = null;
+                    try { SaveSignalsCapture(e, moment, ref texture); }
+                    finally { if (texture) Destroy(texture); }
                 }
-                if (_watchPhase == 2 || Wall - _watchBegan > 20) _watchMoment = null;
+                if (_signalWatch.Complete || (_step.Tick - _watchTick) * _step.DeltaTime > 24 || Wall - _watchBegan > 180) _signalWatch = null;
             }
-            catch (Exception e) { _failure = "FALLA: lectura de señales: " + e.Message; _watchMoment = null; Record("harness_error", _failure); }
+            catch (Exception e) { _failure = "FALLA: lectura de señales: " + e.Message; _signalWatch = null; Record("harness_error", _failure); }
         }
         private IEnumerator CaptureSignals(string moment, bool completeCommand)
         {
             _signalCapturing = true;
-            // base-metal exige apuntado propio y magnetismo en cada rol, también el observador (D-047).
-            // Esperar presentación local sin depender de que el reloj del Host haya avanzado .35 s.
-            // No esperar la silueta: su ausencia con rayo correcto debe seguir siendo FALLA de juego.
-            var deadline = Wall + 2;
             Evidence capture = null;
             Texture2D texture = null;
             try
             {
-                do
+                yield return new WaitForEndOfFrame();
+                try
                 {
-                    yield return new WaitForEndOfFrame();
-                    try
-                    {
-                        capture = Capture("signals-capture", moment);
-                        capture.signals = N2QaSignals.Read(_world, moment);
-                        if (moment == "base-metal" && Wall < deadline
-                            && (capture.signals.rayTarget != "M1" || _world.Input.SelectedAbility != AbilityKind.Magnetism))
-                            capture = null;
-                    }
-                    catch (Exception e) { capture = null; CaptureFailure(e); break; }
-                } while (capture == null);
+                    capture = Capture("signals-capture", moment);
+                    capture.signals = N2QaSignals.Read(_world, moment, _signalTarget, new Vector2(_yaw, _pitch));
+                }
+                catch (Exception e) { capture = null; CaptureFailure(e); }
                 if (capture == null) yield break;
-                // Al agotar la espera se conserva el rayo real; PowerShell lo clasifica SIN EVIDENCIA.
                 SaveSignalsCapture(capture, moment, ref texture);
             }
             finally
@@ -427,6 +433,10 @@ namespace Fracture.QA
             if (!e.ready) return e;
             var state = _world.State;
             e.authority = _world.Authority; e.players = _world.Players; e.feet = _world.Feet; e.eye = _world.Eye;
+            e.qaOrientation = new Vector2(_yaw, _pitch);
+            e.commandWallSeconds = Wall - _began; e.tickStallSeconds = Wall - _progressWall;
+            e.waypoint = _route?.Index ?? -1;
+            e.waypointDistance = _route == null ? -1 : Vector2.Distance(new Vector2(e.feet.x, e.feet.z), _route.Waypoint);
             e.positive = state.Positive; e.negative = state.Negative; e.capacity = state.Capacity; e.latched = state.LatchedBody;
             e.gate = _world.Gate; e.gatePending = state.GateClosePending; e.recoveryPending = state.RecoveryPending;
             e.requiresGravity = _world.Config.CaptureRequiresAlteredGravity; e.adhesionEnabled = _world.Config.SentinelAdhesionEnabled;

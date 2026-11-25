@@ -1,0 +1,93 @@
+# F5-2.b CI — recorrido S y silueta local
+
+Base de trabajo: `0cbdd05`, rama `codex/F5-2b-recorrido-S`, con CH `f382bf5` integrado. Sin commit. Estado: **En revisión — No verificado en Unity**.
+
+## Diagnóstico con datos
+
+Se consultaron `comprobaciones.csv`, los eventos pertinentes de los nueve `events.jsonl` y los quince `senales/base-metal.json` de `D:/RV/Fracture/QA_Salida/F5-2b/S-{5-silueta,6-silueta,7-control}`. No se modificó ni recalificó esa evidencia.
+
+### Ruta Offline: obstáculo y plazo distintos
+
+En las tres corridas la orden 50 intenta ir desde `(2,8)` hasta `(2,16)`. Después de Backspace, M1 está de nuevo en `(2,.5,10)`. La cápsula termina delante de esa caja, en `(1.9243,.05,9.1000)`, waypoint 1. Ampliar el plazo no elimina el obstáculo.
+
+| Corrida | Cita de la orden 50 | Tick del corte | Causa registrada |
+|---|---|---:|---|
+| S-5 | 1683–4684 | 4684 | Fin del presupuesto de recorrido |
+| S-6 | 1635–4636 | 4586 | `timeout de orden`, a los 70 s de pared |
+| S-7 | 1493–4494 | 4494 | Fin del presupuesto de recorrido |
+
+En S-6 el reloj de pared corta 50 ticks antes del final previsto. Los datos son compatibles con la lentitud observada, pero no identifican la causa de los tirones de la máquina.
+
+### Red: la espera que vence es la neutralización de S2
+
+Tras cargar S2, el guion enviaba nuevos `signals-look`, una pausa y capturas secuenciales de ambos roles antes de empujar M3. Los cuatro segundos de adhesión vencían durante esas operaciones. La orden de empuje sí se aplicaba; su objetivo ambiental ya había vuelto a patrullar. Después vencía `Wait-N2 ... Neutralized`, de seis segundos de pared. Estos cortes preceden a CH.
+
+| Corrida / operador | Carga S2 / vencimiento, ticks Host | Cita del empuje | S2 al aplicarlo: IA / z | Tick del timeout Host |
+|---|---|---:|---|---:|
+| S-5 / Host | 4804 / 5060 | 5425 | Patrol / 20.35 | 5949 |
+| S-5 / Cliente | 4324 / 4580 | 4890 | Patrol / 18.22 | 5402 |
+| S-6 / Host | 5110 / 5366 | 5698 | Patrol / 17.81 | 6220 |
+| S-7 / Host | 4618 / 4874 | 5189 | Patrol / 18.41 | 5687 |
+| S-7 / Cliente | 4018 / 4274 | 4499 | Patrol / 15.02 | 4990 |
+
+`ability-applied` registra aquí el tick previo a la cita, por el orden de instrumentación ya documentado en el lector. Por ejemplo, S-7 Host: cita 5189, evento 5188. Se usó el estado de la autoridad para la posición de esta tabla; el proxy puede mostrar una pose anterior.
+
+### Cliente: el raycast anterior no acreditaba hacia dónde miraba
+
+En los seis `base-metal.json` del Cliente, `Physics.Raycast` devuelve `Suelo_Z1`, pero el resaltador local informa `target=M1`, `slots=1`, `painted=true`. M1 está en `(2,.5,10)`. El código de `NetManipulableBody.Spawned` deja los cuerpos proxy con `detectCollisions=false`. Por ello, el raycast global usado por el arnés omite esas cajas: que encuentre el suelo detrás no demuestra que la cámara esté mal orientada.
+
+Ejemplo S-6, operador Cliente:
+
+- `base-metal`: tick 1415, pies `(.71484,.08,4.92676)`, ojo `(.71484,1.58,4.92676)`, M1 `(2,.5,10)`.
+- Disparo posterior, orden 6: cita 1655–1663, `inputTick=1655`, yaw/pitch QA `14.2° / 11.7°`. Es la dirección geométrica esperada desde ese ojo a M1. El raycast diagnóstico vuelve a informar suelo, a 7.82 m, pese a que M1 está antes.
+- La orden termina en tick 1688. En todo el JSONL Host de esa variante no hay `consumed` ni `resolved`; tampoco aumenta la versión del resultado magnético. El fallo es ausencia de ejecución observada por el Host, no un rechazo `InvalidTarget`.
+
+Las trazas antiguas no incluyen posición/orientación de cámara ni yaw/pitch aplicados/recibidos en ese frame. **No permiten afirmar que la predicción pisara la orientación QA**, ni atribuir causalmente la pérdida del pulso a CH. CH añadía una espera de dos segundos por una condición que el raycast del proxy no podía satisfacer, y calculaba intención con la cámara del frame anterior. Se retiraron ambas partes.
+
+## Cambio entregado
+
+- Ruta final por `(-4,6) → (-4,16) → (-4,20)`, antes de retomar el acceso conocido a C1. Evita M1, M2 y la caja de impacto sin recolocarlas para abrir paso.
+- S usa presupuestos de ticks en las esperas y en el observador de señales. Conserva watchdogs reales: 30 s sin progreso en el lanzador, 60 s sin ticks en la orden del Player y límites absolutos. Un timeout conserva SIN EVIDENCIA.
+- Antes de cargar S2 se arma la observación en cada Player. Se guardan PNG/JSON del primer frame observado de adhesión y del neutralizado; el empuje sigue inmediatamente a la carga. El Centinela observado conserva su identidad aunque cambie el objetivo de la cámara.
+- Si falta una observación del impacto, se registra SIN EVIDENCIA y se continúa hacia IMÁN FIJO, UNIDO y separación. Una orden rechazada, un Player caído o un error real siguen interrumpiendo la ejecución.
+- En S, preparación de 32 ticks y pulsación Fire sostenida durante .3 s dentro de una orden de .6 s. Sigue pasando por el lector y `NetInputMapper`; el Host conserva el flanco y decide la acción.
+- Una carga magnética de red sin resolución admite **un único reintento**, con cita nueva, solo después de que el Host supere la ventana original más 32 ticks y no consten consumo ni resolución de ese jugador. Nunca reintenta un rechazo ni una acción consumida. Los intentos quedan en `reintentos.jsonl`; si tampoco hay resolución del segundo, permanece SIN EVIDENCIA.
+- La silueta exige un rayo de la cámara local sobre M1, magnetismo seleccionado y resaltado local realmente pintado. Para proxies se intersectan sus `BoxCollider` exactos en la pose presentada, incluyendo rotación/escala, y se conserva el obstáculo PhysX más cercano. No se habilita física ni se toma el resaltador como prueba del apuntado. Una geometría proxy no soportada no acredita la silueta.
+- La lectura por momento usa su JSON propio y espera a que esté completo; evita escanear el JSONL entero para recuperar cada captura. Comprueba rol, caso, evento, momento, PNG y resolución.
+
+El JSON nuevo incluye `cameraPosition`, `cameraForward`, `simulationEye`, `aimPosition`, geometría de la caja, `targetDetectCollisions`, `requestedOrientation`, `readerOrientation`, `networkOrientation`, `aimErrorDegrees`, ticks de entrada/simulación y los rayos físico y geométrico por separado. Cada actor registra orientación aplicada y recibida, disponibilidad de entrada, Fire, captura, correspondencia de contexto y generación de vida. Las muestras también incluyen waypoint/distancia y tiempo sin progreso de ticks. El evento `boot` identifica `arnes=F5-2b-CI`.
+
+Así, la próxima corrida podrá distinguir un desacuerdo cámara/simulación, una orientación sustituida, ausencia de entrada en el Host y un fallo de resaltado con apuntado correcto. Los resultados antiguos no se convierten retroactivamente en PASA.
+
+## Archivos
+
+Modificados:
+
+- `Assets/01_Scripts/QA/N2QaRuntime.cs`
+- `Assets/01_Scripts/QA/N2QaSignals.cs`
+- `Assets/01_Scripts/QA/N2QaWorld.cs`
+- `tools/N2Qa.Common.ps1`
+- `tools/N2Qa.Signals.ps1`
+- `tools/Test-QaN2Harness.ps1`
+
+Creados:
+
+- `Assets/01_Scripts/QA/N2QaRay.cs`
+- `Assets/01_Scripts/QA/N2QaSignalWatch.cs`
+- `tools/Test-QaN2Ray.ps1`
+- Este informe.
+
+## Validación y siguiente corrida
+
+| Comprobación ejecutada | Resultado | Evidencia en este worktree |
+|---|---|---|
+| `Test-QaN2Harness.ps1` | 375 PASA | `QA_Salida/F5-2b/ci-harness-r9/pruebas-puras.json` |
+| `Test-QaN2Ray.ps1`: geometría y transiciones observadas | 24 PASA | `QA_Salida/F5-2b/ci-ray-r3/pruebas-ray.json` |
+| `Test-Compare-Equiv.ps1`: lector | 176 PASA | Salida de ejecución en la sesión |
+| Compilación C# externa de los 11 assemblies | PASA | `QA_Salida/F5-2b/ci-compile-final/compilacion.log` |
+
+Las sintéticas cubren el carril libre, carga→empuje sin órdenes intermedias, continuación con observaciones ausentes, reloj simulado lento, identidad Cliente durante la espera Host, reintentos permitidos/prohibidos, lectura parcial, rayos paralelos/inversos/interiores/escalados y captura sin inventar una adhesión perdida. Los FALLA/SIN EVIDENCIA impresos por fixtures negativos son resultados esperados de esas pruebas.
+
+**Hay que reconstruir el Player.** Importar los dos auxiliares C# nuevos y guardar sus `.meta`; no requieren montaje en escena. Repetir S con operador Offline, Host y Cliente sobre el mismo Player nuevo y los scripts entregados. Faltan la ejecución observada y la revisión visual de sus PNG para acreditar los criterios del juego. No se abrió Unity ni se ejecutó un Player en este encargo.
+
+Referencia de la consulta utilizada: [Physics.Raycast, Unity 6000.5](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/physics/raycast).
