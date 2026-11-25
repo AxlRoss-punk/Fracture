@@ -3,7 +3,8 @@ function Authority-N2($Context) {if($Context.processes.ContainsKey('Host')){'Hos
 function Captured-N2($Context,[string]$Role,[string]$Target='M4',[uint64]$After=0) {
     $a=Authority-N2 $Context
     $s=Wait-N2 $Context $a {param($s) $b=Body-N2 $s $Target;$b.latched -and $s.latched -eq $b.id -and $s.gate} 9
-    $rows=@(Rows-N2 $Context $a tick | Where-Object {$_.ready -and $_.eventName -eq 'tick'})
+    $from=if($Context.case -eq 'S' -and $After -gt 0){$After-1}else{0}
+    $rows=@(Rows-N2 $Context $a tick -FromTick $from | Where-Object {$_.ready -and $_.eventName -eq 'tick'})
     $capture=@($rows | Where-Object {$b=Body-N2 $_ $Target;$_.tick -ge $After -and $b.latched -and $_.latched -eq $b.id}) | Select-Object -First 1
     $before=@($rows | Where-Object tick -lt $capture.tick) | Select-Object -Last 1
     $b=Body-N2 $before $Target;$cb=Body-N2 $capture $Target

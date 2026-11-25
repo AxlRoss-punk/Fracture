@@ -91,3 +91,34 @@ Las sintéticas cubren el carril libre, carga→empuje sin órdenes intermedias,
 **Hay que reconstruir el Player.** Importar los dos auxiliares C# nuevos y guardar sus `.meta`; no requieren montaje en escena. Repetir S con operador Offline, Host y Cliente sobre el mismo Player nuevo y los scripts entregados. Faltan la ejecución observada y la revisión visual de sus PNG para acreditar los criterios del juego. No se abrió Unity ni se ejecutó un Player en este encargo.
 
 Referencia de la consulta utilizada: [Physics.Raycast, Unity 6000.5](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/physics/raycast).
+
+## CJ — cortes de S-8 (2026-11-25)
+
+Base `ddd35b8`, rama `codex/F5-2b-red-M4`, con CI `5733f6d`. **Sin commit; En revisión — No verificado en Unity.** Se leyeron los cinco JSONL y Player logs de `D:/RV/Fracture/QA_Salida/F5-2b/S-8`, `comprobaciones.csv` y los JSON de IMÁN FIJO, antes-impacto, UNIDO y neutralizado disponibles. Los cinco logs tienen cero coincidencias de excepciones/errores del lector. Se conservan los 21 FALLA conocidos.
+
+**Gravedad en red: entrada recibida desde el spawn, no una habilidad ausente ni una cita perdida.** En las muestras Host de los ticks **10817 / 11077**, el operador es respectivamente jugador **1 / 2**; hay entrada, Fire, captura de entrada y contexto válidos, y orientación recibida/aplicada `3.814° / .819°`. `LastResultTick` coincide con la cita y `abilityReason=Blocked`; `gravityReady=0`. M4 sigue libre (`sign=0`, `latched=false`, `kinematic=false`, `gravity=false`) en `(0,1.15,33)`. El ojo está en `(-2,1.58,3)`, a **30.07 m** del centro, frente al alcance configurado de **10 m**. El rayo diagnóstico de 12 m informa `nada`; no identifica el sólido que causó `Blocked` en la consulta completa. No atribuirlo a un rechazo magnético ni a un defecto de apuntado.
+
+La causa previa es el impacto perdido: las consultas JSONL entre carga y empuje dejan vencer S2; después S2 derriba al operador junto a C1.
+
+| Operador | Carga S2 / vencimiento (Host) | Empuje aplicado | Derribo / reaparición |
+|---|---|---|---|
+| Host | 7035 / 7291 | cita 8281, evento 8280 | 10124 / 10220 |
+| Cliente | 7130 / 7386 | cita 8489, evento 8488 | 10660 / 10756 |
+
+El empuje llega **19.47 / 21.23 s** después de cargar, frente a cuatro segundos de adhesión. S2 ya patrulla en `z≈37.16`; M3 aún está en `z=12`. En ambas reapariciones el avatar vuelve a `(-2,.1,3)`; los JSON IMÁN FIJO confirman que el operador sigue allí antes de gravedad.
+
+**Offline, orden 53:** gravedad y carga de M4 sí se aplican en 2706 y 2826. Entre los ticks **3102–3103** el jugador pasa de `(-3.328,.05,32.414)` al spawn `(-2,0,3)` con S1 junto al puesto (`-3.230,.095,32.572`). La retirada se muestrea y consume en **3276**, pero M4 ya está unida en `(0,2.8,34.5)`, a **31.59 m** del ojo. El HUD registra «Fuera de alcance». `OfflineMagnetismComposition.Submit` retorna al fallar `TryQuery`, antes de `Enqueue`: por eso no existe `resolved`, aunque la entrada sí se consumió. Entre el fin de la carga y el siguiente `signals-look` transcurren casi ocho segundos; la certificación de C1 deserializaba toda la historia mientras S1 regresaba. No queda demostrado un defecto nuevo del juego.
+
+**Corrección, solo tools:** S observa la adhesión actual en `state.json`, alinea M3 a dos metros de la pose detenida de S2 mediante el fixture existente y empuja por entrada normal **antes** de certificar la resolución JSONL. Si falta adhesión o pose local válida, o se observa un rechazo, interrumpe. El nuevo lector C# local recorre el texto fuera del bucle PowerShell y filtra cita/id antes de deserializar. C1 conserva su muestra previa y la convergencia sus extremos de `RemoteRenderTime`, tres snapshots y las mismas tolerancias. Se renueva el fixture de S1 antes de C1 y tras certificarlo, y se comprueba el puesto de cada rol y el del operador antes de retirar. Ningún criterio de señales se suaviza.
+
+Archivos modificados: `tools/N2Qa.Common.ps1`, `tools/N2Qa.Cases.ps1`, `tools/N2Qa.Signals.ps1`, `tools/Test-QaN2Harness.ps1` y esta sección. Nuevos: `tools/N2QaTrace.cs` y `tools/Test-QaN2Cj.ps1`. Ningún C# del Player, asset ni registro de progreso modificado.
+
+Validación ejecutada:
+
+- Arnés: **402 PASA**, `QA_Salida/F5-2b/cj-harness-r4/pruebas-puras.json`.
+- CJ: **75 PASA**, `QA_Salida/F5-2b/cj-regresiones-r5/pruebas-cj.json`: demora de 1300 ticks al certificar, rechazo/entrada ausente/adhesión vencida, geometría de impacto, pose local del Cliente, reapariciones, convergencia con render atrasado/cliente tardío y transporte UTF8 parcial/BOM/CRLF con escritor concurrente.
+- Rayos: **24 PASA**, `QA_Salida/F5-2b/cj-ray-r1/pruebas-ray.json`; lector: **176 PASA**, `tools/cj-lector-r1.log`.
+- Compilación externa: **11 assemblies PASA**, `QA_Salida/F5-2b/cj-compile-r1/compilacion.log`; no equivale a weaving, EditMode ni build.
+- Relectura real, sin ejecutar Player: S2 Host pasa de **10.64 a .49 s** por consulta; Cliente, de **10.03 a .44 s**, conservando las resoluciones de los ticks 7035/7130 y sus jugadores. Offline 53 conserva cero resoluciones. `QA_Salida/F5-2b/cj-regresiones-r4/resoluciones-s8.json`.
+
+**CJ no requiere reconstruir el Player:** CI ya está incluido en `F5-2b-sil3`; el auxiliar C# se compila con `Add-Type` en el lanzador PowerShell, fuera de Unity. Claude debe repetir S con los tools CJ y el mismo Player en los tres roles, y revisar sus PNG. No hay conexiones nuevas en el Editor ni nuevos `.meta`.
