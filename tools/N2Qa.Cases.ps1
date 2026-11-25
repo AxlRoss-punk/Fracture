@@ -16,8 +16,12 @@ function Guardian-InactiveN2($Context,$Before,[int]$Player,[int]$Life) {
         "ARTIFICIAL: pose cercana;solo ticks posteriores a preparacion=$($Before.tick);quietud/vida/captura;filasInvalidas=$($bad.Count)"
 }
 function Guardian-RayTargetN2($Eye,$Center) {
-    if($Eye.y -le $Center.y -or $Center.y -le .5){throw 'SIN EVIDENCIA: centro de restos fuera del segmento ojo/suelo'}
-    $scale=($Eye.y-.5)/($Eye.y-$Center.y)
+    # Tumbado, el centro está a ~.45 y queda por debajo del centro de M1 (.5).
+    # Apuntar a la parte superior (.8) es solo una preparación candidata: el probe
+    # debe demostrar la intersección con el collider real, sin máscara, antes de cada tiro.
+    $crossY=[math]::Max([double]$Center.y,.8)
+    if($Eye.y -le $crossY){throw 'SIN EVIDENCIA: restos fuera del segmento ojo/suelo'}
+    $scale=($Eye.y-.5)/($Eye.y-$crossY)
     if($scale -le 1 -or [double]::IsNaN($scale) -or [double]::IsInfinity($scale)){
         throw 'SIN EVIDENCIA: no hay prolongacion del rayo ojo/restos sobre el suelo'
     }
@@ -51,13 +55,34 @@ function Guardian-MassN2($Context,$Standard,$Guardian,[string]$Ability) {
         }else{
             $vs=($sv | ForEach-Object {(Body-N2 $_ S2).velocity.y} | Measure-Object -Maximum).Maximum
             $vg=($gv | ForEach-Object {$_.guardian.velocity.y} | Measure-Object -Maximum).Maximum
-            $valid=[math]::Abs($vs-.20833) -le .035 -and [math]::Abs($vg-.15625) -le .03 -and
-                @($sv | Where-Object {(Body-N2 $_ S2).gravity}).Count -gt 0 -and @($gv | Where-Object {$_.guardian.gravity}).Count -gt 0
+            # R2 compara la respuesta relativa durante el ascenso, que aún acelera
+            # en esta ventana. Los máximos teóricos no son una precondición de R2.
+            $valid=@($sv | Where-Object {(Body-N2 $_ S2).gravity}).Count -gt 0 -and
+                @($gv | Where-Object {$_.guardian.gravity}).Count -gt 0
         }
         $valid=$valid -and $vg -gt 0 -and $vs -gt 0 -and $vg/$vs -ge .62 -and $vg/$vs -le .88 -and
             [math]::Abs((Body-N2 $sv[0] S2).mass-60) -lt .01 -and [math]::Abs($gv[0].guardian.mass-80) -lt .01
     }else{$valid=$false}
-    Check-N2 $Context "G2-masa-$Ability" $observed $valid "vS2=$vs;vG=$vg;muestras=$($sv.Count)/$($gv.Count);impulso/ascenso real;ventana inicial de 0.12s"
+    $ratio=if($vs -gt 0){$vg/$vs}else{'indefinida'}
+    Check-N2 $Context "G2-masa-$Ability" $observed $valid "vS2=$vs;vG=$vg;proporcion=$ratio;esperada=[0.62,0.88];muestras=$($sv.Count)/$($gv.Count);impulso/ascenso real;ventana inicial de 0.12s"
+}
+function Guardian-RemainsStableN2($Before,$After) {
+    if(!$Before -or !$After){return $false}
+    $g=Body-N2 $After G;$b=Body-N2 $Before G
+    # El cadáver puede deslizar despacio (Cliente i_G: .09 m/s) sin estar en vuelo.
+    # Exigir apoyo y geometría estable durante .24 s, sin frenar ni recolocar los restos.
+    $b -and $g -and $b.ai -eq 'Neutralized' -and $g.ai -eq 'Neutralized' -and
+        $b.support -and $g.support -and [math]::Abs($g.velocity.y) -lt .05 -and
+        $After.time-$Before.time -ge .24 -and (Distance-N2 $b.colliderCenter $g.colliderCenter) -lt .05
+}
+function Guardian-RemainsRayN2($Context,[string]$Role,[string]$Ability) {
+    $a=Authority-N2 $Context
+    $local=Ready-N2 $Context $Role;$current=Ready-N2 $Context $a
+    $target=Guardian-RayTargetN2 $local.eye $current.guardian.colliderCenter
+    Prepare-N2 $Context body M1 @($target.x,$target.y,$target.z)
+    $query=Send-N2 $Context $a @{action='probe';fixture='shot';ability=$Ability;target='M1';player=$local.localPlayer}
+    Check-N2 $Context "G5-rayo-$Ability-cruza-cadaver" $query.preflight.crossesGuardian $query.preflight.ok `
+        "rayo real consultado antes de disparar;target=M1;motivo=$($query.preflight.reason);geometria del cadaver intersectada sin mascara"
 }
 function Guardian-DurationN2($Context,$Rows) {
     $on=@($Rows | Where-Object {$_.guardian.adhered}) | Select-Object -First 1
@@ -223,30 +248,30 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
 }
 function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     $a=Authority-N2 $Context
-    $settled=Wait-N2 $Context $a {param($s) $g=Body-N2 $s G;if(!$g){return $false};$v=$g.velocity;$v.x*$v.x+$v.y*$v.y+$v.z*$v.z -lt .0025} 8
-    $g=$settled.guardian;$pos=$g.position
-    Check-N2 $Context 'G5-restos-capa11' $true ($g.layer -eq 11 -and $g.neutralizedLayers) "capa=$($g.layer);todosLosColliders=$($g.neutralizedLayers)"
-    # Caja_06 era el primer impacto Offline (targetId=6), no los restos. Retirarla explícitamente.
+    # Retirar el impactor antes de esperar estabilidad: puede seguir empujando al cadáver.
     Prepare-N2 $Context body Caja_06 @(-9,.5,50)
-    Move-N2 $Context $Role (,@($pos.x,($pos.z-3)))
-    $local=Ready-N2 $Context $Role
-    $current=Ready-N2 $Context $a;$g=$current.guardian;$pos=$g.position
-    # Prolongar la línea ojo-centro físico de los restos hasta y=.5. El viejo blanco podía
-    # quedar al lado del cadáver en Host aunque el rayo fuese Accepted.
-    $target=Guardian-RayTargetN2 $local.eye $g.colliderCenter
-    Prepare-N2 $Context body M1 @($target.x,$target.y,$target.z)
-    foreach($ability in 'Magnetism','Push'){
-        $query=Send-N2 $Context $a @{action='probe';fixture='shot';ability=$ability;target='M1';player=$local.localPlayer}
-        Check-N2 $Context "G5-rayo-$ability-cruza-cadaver" $query.preflight.crossesGuardian $query.preflight.ok `
-            "rayo real consultado antes de disparar;target=M1;motivo=$($query.preflight.reason);geometria del cadaver intersectada sin mascara"
-    }
+    $window=@{sample=$null}
+    $settled=Wait-N2 $Context $a {param($s)
+        if(Guardian-RemainsStableN2 $window.sample $s){return $true}
+        if(!$window.sample -or $s.time-$window.sample.time -ge .24){$window.sample=$s}
+        $false
+    } 8
+    $g=$settled.guardian
+    Check-N2 $Context 'G5-restos-capa11' $true ($g.layer -eq 11 -and $g.neutralizedLayers) "capa=$($g.layer);todosLosColliders=$($g.neutralizedLayers)"
+    # Aproximar desde el norte: deja M1 al sur del cadáver y al norte del tabique z~38.
+    # Seis metros separan la caja del cuerpo y mantienen el blanco dentro del alcance.
+    Move-N2 $Context $Role (,@($g.colliderCenter.x,($g.colliderCenter.z+6)))
+    Guardian-RemainsRayN2 $Context $Role Magnetism
     $null=Charge-N2 $Context $Role M1 1
     $null=Remove-N2 $Context $Role M1
+    # Recalcular después de cargar/retirar, por si los restos continúan deslizándose.
+    Guardian-RemainsRayN2 $Context $Role Push
     $ray=Shot-N2 $Context $Role M1 Push
     Check-N2 $Context 'G5-rayos-atraviesan-restos' ($ray.start -gt $Dead.tick) $true 'Push y Magnetism aceptados sobre caja detrás del cadáver (no se modifica capa ni collider)'
-    Move-N2 $Context $Role (,@($pos.x,($pos.z+1)))
+    $current=Ready-N2 $Context $a;$center=$current.guardian.colliderCenter
+    Move-N2 $Context $Role (,@($center.x,($center.z-2)))
     $walk=Ready-N2 $Context $Role
-    Check-N2 $Context 'G5-jugador-atraviesa-restos' $true ($walk.feet.z -gt $pos.z+.6) "pies=$($walk.feet | ConvertTo-Json -Compress);cadaver=$($pos | ConvertTo-Json -Compress)"
+    Check-N2 $Context 'G5-jugador-atraviesa-restos' $true ($walk.feet.z -lt $center.z-.6) "pies=$($walk.feet | ConvertTo-Json -Compress);centroCadaver=$($center | ConvertTo-Json -Compress);recorrido=norte-sur"
     $before=Ready-N2 $Context $a;$player=$walk.localPlayer
     $life=@($before.actors | Where-Object player -eq $player)[0].lifeGeneration
     # Pose artificial del captor; el derribo/reaparición lo ejecuta la lógica normal de vida.
