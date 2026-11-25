@@ -3,12 +3,19 @@ function Authority-N2($Context) {if($Context.processes.ContainsKey('Host')){'Hos
 
 # F5-08.b: partidas nuevas por variante; ninguna preparación libera, adhiere, neutraliza o revive G.
 function Guardian-RowsN2($Context,[uint64]$From=0) {
-    @(Rows-N2 $Context (Authority-N2 $Context) tick -FromTick $From | Where-Object {$_.ready -and $_.guardian})
+    @(Rows-N2 $Context (Authority-N2 $Context) tick -FromTick $From | Where-Object {$_.ready -and (Body-N2 $_ G)})
+}
+function Isolate-SentinelN2($Context,[string]$Target) {
+    $s=Send-N2 $Context (Authority-N2 $Context) @{action='prepare';fixture='sentinel-park';target=$Target;
+        position=@{x=$(if($Target -eq 'S1'){-9}else{-6});y=0;z=54};yaw=0}
+    $b=Body-N2 $s $Target
+    Check-N2 $Context "ARTIFICIAL-$Target-aislado" ($null -ne $b -and $null -ne $b.PSObject.Properties['qaIsolated']) `
+        ($null -ne $b -and $b.PSObject.Properties['qaIsolated'] -and $b.qaIsolated) `
+        'Pose mantenida del actor auxiliar;una pose puntual no detiene su patrulla;G conserva su encuentro normal'
 }
 function Guardian-StageN2($Context,[string]$Target='G') {
-    $null=Wait-N2 $Context (Authority-N2 $Context) {param($s)
-        $b=Body-N2 $s $Target;$b.ai -eq 'Neutralized' -or ($b.nav -and !$b.adhered)} 18
-    $s=Read-N2 $Context (Authority-N2 $Context)
+    $s=Wait-N2 $Context (Authority-N2 $Context) {param($s)
+        $b=Body-N2 $s $Target;$b -and ($b.ai -eq 'Neutralized' -or ($b.nav -and !$b.adhered))} 18
     Check-N2 $Context "preparacion-$Target-vivo" $true ((Body-N2 $s $Target).ai -ne 'Neutralized') 'No se revive al actor para repetir la muestra'
     Prepare-N2 $Context sentinel $Target @(-3.5,0,39) -Yaw 0
 }
@@ -37,15 +44,17 @@ function Guardian-DurationN2($Context,$Rows) {
     $on=@($Rows | Where-Object {$_.guardian.adhered}) | Select-Object -First 1
     if(!$on){Check-N2 $Context 'G4-duracion-4s' $false $false 'No se observo adhesion';return}
     $off=@($Rows | Where-Object {$_.tick -ge $on.guardian.expires -and !$_.guardian.adhered}) | Select-Object -First 1
+    $offTick=if($off){$off.tick}else{'ausente'}
     $drift=0.0;foreach($r in @($Rows | Where-Object {$_.guardian.adhered})){$drift=[math]::Max($drift,(Distance-N2 $r.guardian.position $on.guardian.position))}
     Check-N2 $Context 'G4-duracion-4s' ($null -ne $off) ($null -ne $off -and
         [math]::Abs(($on.guardian.expires-$on.tick)*$on.dt-4) -le $on.dt*2 -and $off.tick -eq $on.guardian.expires -and
-        $off.guardian.sign -eq 0 -and $off.positive -eq 0 -and $drift -lt .02) "inicio=$($on.tick);vence=$($on.guardian.expires);liberacion=$($off.tick);deriva=$drift"
+        $off.guardian.sign -eq 0 -and $off.positive -eq 0 -and $drift -lt .02) "inicio=$($on.tick);vence=$($on.guardian.expires);liberacion=$offTick;deriva=$drift"
 }
 function Guardian-ImpactN2($Context,$Shot,$Adhesion=$null) {
     $a=Authority-N2 $Context
-    $s=Wait-N2 $Context $a {param($s) $s.guardian.ai -eq 'Neutralized'} 6
+    $s=Wait-N2 $Context $a {param($s) $g=Body-N2 $s G;$g -and $g.ai -eq 'Neutralized'} 6
     $first=@(Guardian-RowsN2 $Context $Shot.start | Where-Object {$_.guardian.ai -eq 'Neutralized'}) | Select-Object -First 1
+    Check-N2 $Context 'G3-muestra-neutralizada' ($null -ne $first -and $null -ne (Body-N2 $s Caja_06)) $true 'Requiere muestra de tick e identidad de Caja_06'
     $entity=$s.guardian.entity
     $box=$s.guardianBox.entity
     $causes=@(Rows-N2 $Context $a neutralized -FromTick ($Shot.start-1) | Where-Object {
@@ -68,16 +77,18 @@ function Converge-GuardianN2($Context,[uint64]$After,[scriptblock]$Predicate={pa
     Converge-N2 $Context $After $Predicate 15
 }
 function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
-    $a=Authority-N2 $Context;$initial=Read-N2 $Context $a
-    if(!$initial.PSObject.Properties['guardian'] -or !$initial.guardian -or !$initial.guardianBox){
+    $a=Authority-N2 $Context;$initial=Ready-N2 $Context $a
+    if(!(Body-N2 $initial G) -or !(Body-N2 $initial Caja_06)){
         Check-N2 $Context 'G-catalogo' $false $false 'Requiere Player compilado con arnes CO';return
     }
     Check-N2 $Context 'G-catalogo' $true `
         (!$initial.guardianParked -and $initial.guardian.entity -eq 1002 -and $initial.guardian.mass -eq 80 -and $initial.guardianBox.mass -eq 10) 'G y Caja_06 aparte;sin aparcamiento;build CO requerida'
+    Isolate-SentinelN2 $Context S1
+    Isolate-SentinelN2 $Context S2
     if($Part -eq 'G1'){
-        $local=Read-N2 $Context $Role;$pos=$local.feet
+        $local=Ready-N2 $Context $Role;$pos=$local.feet
         Prepare-N2 $Context sentinel G @($pos.x,0,($pos.z+1.2)) -Yaw 180
-        $before=Read-N2 $Context $a;$g=$before.guardian
+        $before=Ready-N2 $Context $a;$g=$before.guardian
         $localPlayer=$local.localPlayer;$life=@($before.actors | Where-Object player -eq $localPlayer)[0].lifeGeneration
         $null=Pause-N2 $Context $Role 1
         $rows=@(Guardian-RowsN2 $Context $before.tick)
@@ -96,7 +107,7 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
     }
     To-C1N2 $Context $Role
     $c1=Solve-C1N2 $Context $Role
-    $released=Wait-N2 $Context $a {param($s) $s.guardian.encounterKnown -and $s.guardian.encounterActive} 3
+    $released=Wait-N2 $Context $a {param($s) $g=Body-N2 $s G;$g -and $g.encounterKnown -and $g.encounterActive} 3
     Check-N2 $Context 'G1-N2R1-libera' $released.gate $released.guardian.encounterActive "capturaC1=$($c1.tick);liberado=$($released.tick)"
     if($Part -eq 'G1'){
         # Alejarlo del puesto mientras se verifica la persistencia del encuentro (pose artificial registrada).
@@ -106,7 +117,7 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
         Check-N2 $Context 'G1-retirar-no-reinicia' ($rows.Count -gt 0 -and @($rows | Where-Object {!$_.gate}).Count -gt 0) `
             (@($rows | Where-Object {!$_.guardian.encounterActive}).Count -eq 0) "retirada=$($r.start);muestras=$($rows.Count)"
         Prepare-N2 $Context sentinel G @(-3.5,0,36) -Yaw 180
-        $chase=Wait-N2 $Context $a {param($s) $s.guardian.ai -eq 'Chase'} 4
+        $chase=Wait-N2 $Context $a {param($s) $g=Body-N2 $s G;$g -and $g.ai -eq 'Chase'} 4
         Check-N2 $Context 'G1-persigue-tras-retirar' $true $chase.guardian.encounterActive 'Pose artificial visible desde el puesto;persecucion decidida por IA normal'
         Converge-GuardianN2 $Context $r.end;return
     }
@@ -114,11 +125,12 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
         $ability=if($Part -eq 'G2-empuje'){'Push'}else{'Gravity'}
         # Ensayos desde la misma pose, con actores frescos, sin colisiones con cajas ni cambio de fuerza.
         Prepare-N2 $Context sentinel G @(9,0,50) -Yaw 0
+        $null=Send-N2 $Context $a @{action='prepare';fixture='sentinel-unpark';target='S2'}
         Guardian-StageN2 $Context S2
         $s2=Shot-N2 $Context $Role S2 $ability
         $null=Pause-N2 $Context $Role 6
         $null=Wait-N2 $Context $a {param($s) (Body-N2 $s S2).nav} 18
-        Prepare-N2 $Context sentinel S2 @(-9,0,50) -Yaw 0
+        Isolate-SentinelN2 $Context S2
         Guardian-StageN2 $Context G
         $g=Shot-N2 $Context $Role G $ability
         $sr=@(Rows-N2 $Context $a tick -FromTick $s2.start | Where-Object {$_.ready -and $_.tick -le $s2.start+[math]::Ceiling(.12/$_.dt)})
@@ -174,16 +186,18 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
     }elseif($Part -eq 'G4-empuje'){
         $p=Shot-N2 $Context $Role G Push
         $off=@(Guardian-RowsN2 $Context $p.start | Where-Object {!$_.guardian.adhered}) | Select-Object -First 1
+        if(!$off){Check-N2 $Context 'G4-empuje-termina-antes-de-vencer' $false $false 'No se observo liberacion tras el empuje'}
         Check-N2 $Context 'G4-empuje-termina-antes-de-vencer' ($null -ne $off -and $p.start -lt $on.guardian.expires) `
             ($off.tick -lt $on.guardian.expires -and $off.positive -eq 0 -and $off.guardian.sign -eq 0) "empuje=$($p.start);liberacion=$($off.tick);vence=$($on.guardian.expires)"
     }elseif($Part -eq 'G4-inmunidad'){
         $r=Remove-N2 $Context $Role G
         $early=Charge-N2 $Context $Role G 1 AdhesionImmune
         $off=@(Guardian-RowsN2 $Context $r.start | Where-Object {!$_.guardian.adhered}) | Select-Object -First 1
+        if(!$off){Check-N2 $Context 'G4-inmunidad-2s-rechaza' $false $false 'No se observo liberacion tras la retirada'}
         $until=$off.guardian.immuneUntil
         Check-N2 $Context 'G4-inmunidad-2s-rechaza' ($early.start -lt $until) `
             ([math]::Abs(($until-$off.tick)*$off.dt-2) -le 2*$off.dt -and !$early.guardian.adhered) "liberacion=$($off.tick);inmuneHasta=$until;intento=$($early.start)"
-        $current=Read-N2 $Context $Role
+        $current=Ready-N2 $Context $Role
         $late=Charge-N2 $Context $Role G 1 -Tick ([math]::Max($until+2,[math]::Max($current.tick,$current.inputTick)+32))
         $again=@(Guardian-RowsN2 $Context $late.start | Where-Object {$_.guardian.adhered}) | Select-Object -First 1
         Check-N2 $Context 'G4-inmunidad-vence-permite' ($null -ne $again) ($late.start -ge $until -and $again.guardian.adhered) "intento=$($late.start);inmuneHasta=$until"
@@ -192,12 +206,12 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
 }
 function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     $a=Authority-N2 $Context
-    $settled=Wait-N2 $Context $a {param($s) $v=$s.guardian.velocity;$v.x*$v.x+$v.y*$v.y+$v.z*$v.z -lt .0025} 8
+    $settled=Wait-N2 $Context $a {param($s) $g=Body-N2 $s G;if(!$g){return $false};$v=$g.velocity;$v.x*$v.x+$v.y*$v.y+$v.z*$v.z -lt .0025} 8
     $g=$settled.guardian;$pos=$g.position
     Check-N2 $Context 'G5-restos-capa11' $true ($g.layer -eq 11 -and $g.neutralizedLayers) "capa=$($g.layer);todosLosColliders=$($g.neutralizedLayers)"
     # Mantener un blanco real detrás del cadáver y verificar ambos rayos del juego con entrada normal.
     Prepare-N2 $Context body M1 @($pos.x,.5,($pos.z+2))
-    $local=Read-N2 $Context $Role
+    $local=Ready-N2 $Context $Role
     foreach($ability in 'Magnetism','Push'){
         $query=Send-N2 $Context $a @{action='probe';fixture='shot';ability=$ability;target='M1';player=$local.localPlayer}
         Check-N2 $Context "G5-rayo-$ability-cruza-cadaver" $query.preflight.crossesGuardian $query.preflight.ok `
@@ -208,11 +222,12 @@ function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     $ray=Shot-N2 $Context $Role M1 Push
     Check-N2 $Context 'G5-rayos-atraviesan-restos' ($ray.start -gt $Dead.tick) $true 'Push y Magnetism aceptados sobre caja detrás del cadáver (no se modifica capa ni collider)'
     Move-N2 $Context $Role @(@($pos.x,($pos.z+1)))
-    $walk=Read-N2 $Context $Role
+    $walk=Ready-N2 $Context $Role
     Check-N2 $Context 'G5-jugador-atraviesa-restos' $true ($walk.feet.z -gt $pos.z+.6) "pies=$($walk.feet | ConvertTo-Json -Compress);cadaver=$($pos | ConvertTo-Json -Compress)"
-    $before=Read-N2 $Context $a;$player=$walk.localPlayer
+    $before=Ready-N2 $Context $a;$player=$walk.localPlayer
     $life=@($before.actors | Where-Object player -eq $player)[0].lifeGeneration
     # Pose artificial del captor; el derribo/reaparición lo ejecuta la lógica normal de vida.
+    $null=Send-N2 $Context $a @{action='prepare';fixture='sentinel-unpark';target='S1'}
     Prepare-N2 $Context sentinel S1 @($walk.feet.x,0,($walk.feet.z+2)) -Yaw 180
     $null=Wait-N2 $Context $a {param($s) @($s.actors | Where-Object {$_.player -eq $player -and !$_.downed -and $_.lifeGeneration -gt $life}).Count -eq 1} 20
     $rows=@(Guardian-RowsN2 $Context $before.tick)
@@ -224,7 +239,7 @@ function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
 function Captured-N2($Context,[string]$Role,[string]$Target='M4',[uint64]$After=0) {
     $a=Authority-N2 $Context
     $s=Wait-N2 $Context $a {param($s) $b=Body-N2 $s $Target;$b.latched -and $s.latched -eq $b.id -and $s.gate} 9
-    $from=if($Context.case -eq 'S' -and $After -gt 0){$After-1}else{0}
+    $from=if($Context.case -in 'S','G' -and $After -gt 0){$After-1}else{0}
     $rows=@(Rows-N2 $Context $a tick -FromTick $from | Where-Object {$_.ready -and $_.eventName -eq 'tick'})
     $capture=@($rows | Where-Object {$b=Body-N2 $_ $Target;$_.tick -ge $After -and $b.latched -and $_.latched -eq $b.id}) | Select-Object -First 1
     $before=@($rows | Where-Object tick -lt $capture.tick) | Select-Object -Last 1

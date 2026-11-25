@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 
 namespace Fracture.QA
 {
-    /// <summary>Lecturas comunes de N2. Solo Prepare escribe poses físicas, exclusivamente en autoridad.</summary>
+    /// <summary>Lecturas comunes de N2. Preparaciones y aislamiento escriben poses solo en autoridad.</summary>
     internal sealed class N2QaWorld : IDisposable
     {
         [Serializable] public sealed class Body
@@ -35,7 +35,7 @@ namespace Fracture.QA
             public ulong expires, tick, immuneUntil;
             public string ai;
             public bool adhered, nav, support, kinematic, encounterActive, encounterKnown, canCatchLocal, gravity;
-            public bool neutralizedLayers;
+            public bool neutralizedLayers, qaIsolated;
             public float duration, immunity, recoveryTimeout, mass;
             public int layer;
             public float edgeDistance;
@@ -75,6 +75,7 @@ namespace Fracture.QA
         private RaycastManipulationWorld _recoveryWorld;
         private Fracture.UI.MagnetismHudView _hud;
         private readonly List<Action> _unsubscribeAbilities = new List<Action>();
+        private readonly Dictionary<SentinelController, Vector3> _isolatedSentinels = new Dictionary<SentinelController, Vector3>();
         public bool Ready => Input && Input.isActiveAndEnabled && Config && Config.IsConfigured
             && (Local ? Runner && Runner.IsRunning && Local.Object && Local.Object.IsValid && Local.CampaignReady
                 && Network && Network.IsReady : Driver && Driver.IsCampaignReady && Simulation != null);
@@ -202,6 +203,7 @@ namespace Fracture.QA
                 support = support, duration = s.AdhesionSeconds, immunity = s.AdhesionImmunitySeconds, recoveryTimeout = s.Data.StrandedTime,
                 edgeDistance = NavMesh.FindClosestEdge(rb.position, out var edge, NavMesh.AllAreas) ? edge.distance : -1,
                 encounterKnown = Authority, encounterActive = Authority && s.EncounterActive, mass = rb.mass, gravity = gravity.IsActive,
+                qaIsolated = Authority && _isolatedSentinels.ContainsKey(s),
                 canCatchLocal = Authority && s.CanCatchTarget(Local ? Local.transform : Input.transform, Feet + Vector3.up),
                 layer = s.gameObject.layer,
                 neutralizedLayers = s.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger && c.attachedRigidbody == rb)
@@ -330,6 +332,20 @@ namespace Fracture.QA
         public string Prepare(string fixture, string target, Vector3 position, float? yaw = null)
         {
             if (!Authority) throw new InvalidOperationException("Preparación prohibida en proxy cliente.");
+            if (fixture == "sentinel-park" || fixture == "sentinel-unpark")
+            {
+                if (target != "S1" && target != "S2") throw new ArgumentException("Aislamiento requiere S1/S2; nunca G.");
+                var sentinel = Target(target).GetComponent<SentinelController>();
+                if (fixture == "sentinel-unpark")
+                {
+                    if (!_isolatedSentinels.Remove(sentinel)) throw new InvalidOperationException("Centinela no aislado.");
+                    return "ARTIFICIAL;sentinel-unpark;objetivo=" + target + ";IA-normal-restaurada";
+                }
+                // La pose sola no aísla: la patrulla vuelve al puesto y captura al operador al analizar C1.
+                var detail = Prepare("sentinel", target, position, yaw);
+                _isolatedSentinels[sentinel] = sentinel.AdhesionBody.position;
+                return "ARTIFICIAL;sentinel-park;pose-mantenida;" + detail;
+            }
             if (fixture == "guardian-park")
             {
                 if (!Guardian) throw new InvalidOperationException("SIN EVIDENCIA: Guardián ausente; requiere build CO.");
@@ -339,7 +355,7 @@ namespace Fracture.QA
                 if (!agent.isActiveAndEnabled || !agent.isOnNavMesh || !agent.Warp(new Vector3(9, 0, 54)))
                     throw new InvalidOperationException("SIN EVIDENCIA: aparcamiento del Guardián sin NavMesh.");
                 Guardian.AdhesionBody.position = agent.nextPosition; Guardian.transform.position = agent.nextPosition;
-                GuardianParked = true; MaintainGuardianParking();
+                GuardianParked = true; MaintainQaIsolation();
                 UnityEngine.Physics.SyncTransforms();
                 return "ARTIFICIAL;guardian-park;encuentro-inactivo-mantenido;pose=" + agent.nextPosition;
             }
@@ -404,12 +420,23 @@ namespace Fracture.QA
             return fixture + ";objetivo=" + target + ";antes=" + before.ToString("F4") + ";despues=" + rb.position.ToString("F4")
                 + (yaw.HasValue ? ";yaw=" + yaw.Value.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) : "");
         }
-        public void MaintainGuardianParking()
+        public void MaintainQaIsolation()
         {
             if (GuardianParked && Authority && Guardian) Guardian.SetEncounterActive(false);
+            if (!Authority) return;
+            foreach (var pair in _isolatedSentinels)
+            {
+                var sentinel = pair.Key;
+                if (!sentinel || sentinel.IsAdhered || sentinel.State == SentinelState.Neutralized) continue;
+                var agent = sentinel.GetComponent<NavMeshAgent>();
+                if (!agent.isActiveAndEnabled || !agent.isOnNavMesh || !agent.Warp(pair.Value)) continue;
+                sentinel.AdhesionBody.position = agent.nextPosition;
+                sentinel.transform.position = agent.nextPosition;
+            }
         }
         public void Dispose()
         {
+            _isolatedSentinels.Clear();
             foreach (var support in _withdrawn) if (support) support.enabled = true;
             if (Simulation != null) Simulation.Resolved -= _resolved;
             if (Sentinels != null) foreach (var s in Sentinels) if (s) s.Neutralized -= _neutralized;

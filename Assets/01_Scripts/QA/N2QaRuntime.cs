@@ -227,6 +227,8 @@ namespace Fracture.QA
             {
                 if (command.fixture == "guardian-park" && _options.N2Case == "G")
                     throw new ArgumentException("Aparcamiento artificial prohibido en G.");
+                if ((command.fixture == "sentinel-park" || command.fixture == "sentinel-unpark") && _options.N2Case != "G")
+                    throw new ArgumentException("Aislamiento S1/S2 exclusivo del arnés G.");
                 var detail = _world.Prepare(command.fixture, command.target, command.position,
                     command.hasYaw ? (float?)command.yaw : null);
                 Debug.Log("[QA-N2] preparacion=" + detail + ";rol=" + _world.Role + ";tick=" + _step.Tick);
@@ -406,7 +408,7 @@ namespace Fracture.QA
             catch (Exception e) { _failure = "SIN EVIDENCIA: salida: " + e.Message; _done = true; WriteState(); }
             finally { _busy = false; }
         }
-        public void BeforeStep(in SimulationStep step) { _step = step; _world?.MaintainGuardianParking(); }
+        public void BeforeStep(in SimulationStep step) { _step = step; _world?.MaintainQaIsolation(); }
         public void InputConsumed(in PlayerInputFrame input, in SimulationStep step, ulong player)
         {
             if (input.AbilityPressed || input.MagnetismRemovePressed || input.MagnetismResetPressed)
@@ -417,7 +419,7 @@ namespace Fracture.QA
         {
             if (!_bound || _finished || _world == null || !_world.Ready) return;
             _step = step; Record("tick", "pose=" + (_world.Authority ? "fisica" : "render"));
-            _world.MaintainGuardianParking();
+            _world.MaintainQaIsolation();
         }
         internal void NetworkBefore()
         {
@@ -425,7 +427,7 @@ namespace Fracture.QA
             var runner = _world.Runner;
             _step = new SimulationStep((ulong)runner.Tick.Raw, runner.DeltaTime, runner.Tick.Raw * (double)runner.DeltaTime);
             if (!_world.Authority) return;
-            _world.MaintainGuardianParking();
+            _world.MaintainQaIsolation();
             foreach (var p in NetPlayer.All)
                 if (p && p.Object && p.Object.IsValid && p.Runner == runner && p.GetInput(out NetPlayerInput input)
                     && (input.Buttons.IsSet(NetPlayerInput.ButtonFire) || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticReset)

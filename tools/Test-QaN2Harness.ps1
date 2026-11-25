@@ -33,6 +33,16 @@ Assert-N2Pure ($null -eq (Read-N2 $ctx Host)) 'Estado parcialmente escrito no se
 [IO.File]::WriteAllText($path,'{"tick":42,"ready":false,"bodies":[],"sentinels":[],"errors":0,"failure":""}')
 $writer=[IO.File]::Open($path,'Open','ReadWrite',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
 try {Assert-N2Pure ((Read-N2 $ctx Host).tick -eq 42) 'Estado legible con escritor concurrente'}finally{$writer.Dispose()}
+$originalRead=${function:Read-N2};$script:cpReads=0
+function Read-N2 {
+    $script:cpReads++
+    if($script:cpReads -eq 1){return $null}
+    [pscustomobject]@{ready=$true;bodies=@(1,2,3,4,5);sentinels=@(1,2);errors=0;guardian=[pscustomobject]@{ai='Patrol'}}
+}
+try {
+    $stable=Ready-N2 $ctx Offline
+    Assert-N2Pure ($script:cpReads -eq 2 -and $stable.guardian.ai -eq 'Patrol') 'CP Ready reintenta lectura transitoria y entrega la muestra comprobada'
+}finally{Set-Item Function:Read-N2 $originalRead}
 $events=Join-Path $out 'Host/events.jsonl'
 [IO.File]::WriteAllText($events,"{`"eventName`":`"completa`"}`n{`"eventName`":")
 $read=@(Rows-N2 $ctx Host)
@@ -108,6 +118,29 @@ $gclient=Clone-N2Pure $gworld;$gclient.guardian.position.x=1
 Assert-N2Pure (!(Compare-PairN2 $gworld $gclient $ghistory)) 'G rechaza deriva del Guardian a RemoteRenderTime'
 $gclient=Clone-N2Pure $gworld;$gclient.guardianBox.position.x=1
 Assert-N2Pure (!(Compare-PairN2 $gworld $gclient $ghistory)) 'G rechaza deriva de Caja_06 a RemoteRenderTime'
+# CP: forma real de G-Host-G1: entity de Caja_06 solo se asigna en autoridad.
+$ghost=Clone-N2Pure $gworld;$gproxy=Clone-N2Pure $gworld
+$ghost.guardianBox.entity=6;$gproxy.guardianBox.entity=0
+$ghost.guardian | Add-Member encounterKnown $true;$gproxy.guardian | Add-Member encounterKnown $false
+$ghost.guardian | Add-Member encounterActive $true;$gproxy.guardian | Add-Member encounterActive $false
+$ghost.guardian | Add-Member canCatchLocal $true;$gproxy.guardian | Add-Member canCatchLocal $false
+$ghost | Add-Member actors @([pscustomobject]@{player=1;hasInput=$true})
+$gproxy | Add-Member actors @([pscustomobject]@{player=2;hasInput=$false})
+$ghost | Add-Member guardianParked $false;$gproxy | Add-Member guardianParked $true
+$ghistory=@{'100'=$ghost;'101'=$ghost}
+Assert-N2Pure (Compare-PairN2 $ghost $gproxy $ghistory) 'CP Host/Cliente convergen con entity Caja06 6/0 y diagnosticos locales distintos'
+foreach($target in 'G','Caja_06'){
+    $bad=Clone-N2Pure $gproxy;(Body-N2 $bad $target).id++
+    Assert-N2Pure (!(Compare-PairN2 $ghost $bad $ghistory)) "CP $target exige Object.Id replicado aunque entity sea local"
+    $bad=Clone-N2Pure $gproxy;(Body-N2 $bad $target).sign=-1
+    Assert-N2Pure (!(Compare-PairN2 $ghost $bad $ghistory)) "CP $target conserva verificacion de polaridad replicada"
+}
+foreach($missing in 'guardian','guardianBox'){
+    $bad=Clone-N2Pure $gproxy;$bad.PSObject.Properties.Remove($missing)
+    Assert-N2Pure (!(Compare-PairN2 $ghost $bad $ghistory)) "CP ausencia de $missing no demuestra convergencia"
+}
+Assert-N2Pure ($null -eq (Body-N2 $null G) -and $null -eq (Body-N2 ([pscustomobject]@{}) G) -and
+    $null -eq (Body-N2 ([pscustomobject]@{}) Caja_06)) 'CP catalogos ausentes o estado transitorio no lanzan excepciones de propiedades'
 $rows=@(
     @{eventName='resolved';tick=700;player=2;detail='player=2;target=1;action=Charge;reason=Accepted'},
     @{eventName='resolved';tick=700;player=3;detail='player=3;target=2;action=Charge;reason=ChargeLimit'},
@@ -581,6 +614,46 @@ $grow=[pscustomobject]@{ready=$true;eventName='tick';tick=100;time=2;dt=.02;posi
     adhered=$true;expires=300;sign=1;position=[pscustomobject]@{x=0;y=0;z=0}};
     sentinels=@([pscustomobject]@{catalog=2;mass=60;kinematic=$false;gravity=$true;velocity=[pscustomobject]@{x=0;y=.20833;z=1.33333}})}
 Assert-N2Pure ((Body-N2 $grow G).mass -eq 80 -and (Body-N2 $grow S2).mass -eq 60) 'G conserva identidad separada sin desplazar S2'
+$savedStage=@{}
+foreach($name in 'Wait-N2','Read-N2','Prepare-N2'){$savedStage[$name]=(Get-Item "Function:$name").ScriptBlock}
+function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){
+    $null=Assert-N2Pure (!(&$Until ([pscustomobject]@{}))) 'CP preparacion espera a un catalogo presente'
+    $s=[pscustomobject]@{guardian=[pscustomobject]@{ai='Patrol';nav=$true;adhered=$false}}
+    $null=Assert-N2Pure (&$Until $s) 'CP preparacion acepta la muestra valida del Wait'
+    $s
+}
+function Read-N2 {throw 'CP segunda lectura transitoria no debe ocurrir'}
+function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position,$Yaw){$script:cpStageTarget=$Target}
+try {
+    Guardian-StageN2 $gctx
+    Assert-N2Pure ($script:cpStageTarget -eq 'G') 'CP Stage conserva la muestra de Wait sin otra lectura que pueda ser nula'
+}finally{foreach($name in $savedStage.Keys){Set-Item "Function:$name" $savedStage[$name]}}
+# Mismos sondeos de alcance/vida para S2 y G; una reaparicion invalida el recorrido.
+$savedPreflight=@{}
+foreach($name in 'Read-N2','Ready-N2','Send-N2'){$savedPreflight[$name]=(Get-Item "Function:$name").ScriptBlock}
+$script:cpProbeLife=1;$script:cpProbeOK=$true
+$script:cpLocal=[pscustomobject]@{ready=$true;localPlayer=1;eye=[pscustomobject]@{x=0;y=1.5;z=32}}
+function Read-N2 {$script:cpLocal}
+function Ready-N2 {$script:cpLocal}
+function Send-N2($Context,[string]$Role,[hashtable]$Command){
+    [pscustomobject]@{id=1;tick=100;ready=$true;recoveryPending=$false;positive=0;negative=0;capacity=2;
+        guardian=[pscustomobject]@{sign=0};sentinels=@([pscustomobject]@{catalog=2;sign=0});
+        preflight=[pscustomobject]@{player=1;target=$Command.target;action=$Command.fixture;ability=$Command.ability;
+            ok=$script:cpProbeOK;origin=$script:cpLocal.eye;lifeGeneration=$script:cpProbeLife;reason='Accepted';collider='actor';distance=5;range=10}}
+}
+try {
+    $probeContext=[pscustomobject]@{case='G';folder=$out;processes=@{}}
+    foreach($target in 'S2','G'){foreach($ability in 'Push','Gravity','Magnetism'){
+        Preflight-N2 $probeContext Offline $target $ability
+        Assert-N2Pure ($probeContext.signalLives.Offline -eq 1) "CP G comprueba alcance y vida antes de $target/$ability"
+    }}
+    $script:cpProbeLife=3;$blocked=$false
+    try{Preflight-N2 $probeContext Offline G Push}catch{$blocked=$_.Exception.Message -like 'SIN EVIDENCIA:*reaparecio*'}
+    Assert-N2Pure $blocked 'CP reaparicion no continua con disparos desde spawn ni acredita Accepted'
+    $script:cpProbeLife=1;$script:cpProbeOK=$false;$blocked=$false
+    try{Preflight-N2 $probeContext Offline S2 Push}catch{$blocked=$_.Exception.Message -like 'SIN EVIDENCIA: precondicion*'}
+    Assert-N2Pure $blocked 'CP sondeo fuera de alcance corta antes del disparo'
+}finally{foreach($name in $savedPreflight.Keys){Set-Item "Function:$name" $savedPreflight[$name]}}
 foreach($ability in 'Push','Gravity'){
     foreach($scenario in 'valido','misma-respuesta','ausente','masa-incorrecta'){
         $standard=Clone-N2Pure $grow;$guardian=Clone-N2Pure $grow
@@ -593,7 +666,7 @@ foreach($ability in 'Push','Gravity'){
         Assert-N2Pure ($script:N2Checks[$first].resultado -eq $expected -and $thrown -eq ($expected -ne 'PASA')) "G2 $ability/$scenario no acredita fuerzas iguales ni muestras ausentes"
     }
 }
-foreach($scenario in 'valido','vence-tarde','cupo-no-liberado','deriva','sin-adhesion'){
+foreach($scenario in 'valido','vence-tarde','cupo-no-liberado','deriva','sin-adhesion','sin-liberacion'){
     $on=Clone-N2Pure $grow;$off=Clone-N2Pure $grow
     $off.tick=300;$off.guardian.adhered=$false;$off.guardian.sign=0;$off.positive=0
     if($scenario -eq 'vence-tarde'){$off.tick=304}
@@ -601,11 +674,37 @@ foreach($scenario in 'valido','vence-tarde','cupo-no-liberado','deriva','sin-adh
     $rows=@($on,$off)
     if($scenario -eq 'deriva'){$moving=Clone-N2Pure $on;$moving.tick=200;$moving.guardian.position.x=.1;$rows=@($on,$moving,$off)}
     if($scenario -eq 'sin-adhesion'){$rows=@($off)}
+    if($scenario -eq 'sin-liberacion'){$rows=@($on)}
     $first=$script:N2Checks.Count
     try{Guardian-DurationN2 $gctx $rows}catch{}
-    $expected=if($scenario -eq 'valido'){'PASA'}elseif($scenario -eq 'sin-adhesion'){'SIN EVIDENCIA'}else{'FALLA'}
+    $expected=if($scenario -eq 'valido'){'PASA'}elseif($scenario -in 'sin-adhesion','sin-liberacion'){'SIN EVIDENCIA'}else{'FALLA'}
     Assert-N2Pure ($script:N2Checks[$first].resultado -eq $expected) "G4 temporizador $scenario exige duracion/quietud/liberacion observadas"
 }
+$originalSend=${function:Send-N2};$script:cpIsolationCalls=New-Object 'Collections.Generic.List[object]'
+function Send-N2($Context,[string]$Role,[hashtable]$Command){
+    $script:cpIsolationCalls.Add([pscustomobject]@{role=$Role;command=$Command})
+    if($Command.action -eq 'prepare'){
+        [pscustomobject]@{sentinels=@([pscustomobject]@{catalog=1;qaIsolated=$true},[pscustomobject]@{catalog=2;qaIsolated=$true})}
+    }
+}
+try {
+    foreach($role in 'Offline','Host','Cliente'){
+        $isolationContext=[pscustomobject]@{case='G';variant='aislamiento-sintetico';processes=@{}}
+        if($role -ne 'Offline'){$isolationContext.processes.Host=$true}
+        foreach($target in 'S1','S2'){
+            Isolate-SentinelN2 $isolationContext $target
+            $call=$script:cpIsolationCalls[-1]
+            Assert-N2Pure ($call.role -eq $(if($role -eq 'Offline'){'Offline'}else{'Host'}) -and
+                $call.command.fixture -eq 'sentinel-park' -and $call.command.target -eq $target -and
+                $script:N2Checks[-1].prueba -like 'ARTIFICIAL-*') "CP $role aisla $target en autoridad y lo identifica como artificial"
+        }
+        $beforeCalls=$script:cpIsolationCalls.Count
+        To-C1N2 $isolationContext $role
+        Assert-N2Pure ($script:cpIsolationCalls.Count -eq $beforeCalls+1 -and
+            $script:cpIsolationCalls[-1].command.action -eq 'move' -and
+            $script:cpIsolationCalls[-1].command.waypoints.Count -eq 9) "CP G/$role conserva ruta C1 sin esperar pose transitoria del actor aislado"
+    }
+}finally{Set-Item Function:Send-N2 $originalSend}
 $savedG=@{}
 foreach($name in 'Send-N2','Wait-N2','Rows-N2','Converge-GuardianN2'){$savedG[$name]=(Get-Item "Function:$name").ScriptBlock}
 function Send-N2($Context,[string]$Role,[hashtable]$Command){

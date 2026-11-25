@@ -108,9 +108,13 @@ function Done-N2($Context,[string]$Role,[int]$Id) {
 }
 function Body-N2($State,[string]$Target) {
     if(!$State){return $null}
-    if($Target -eq 'G'){return $State.guardian}
-    if($Target -eq 'Caja_06'){return $State.guardianBox}
-    if($Target.StartsWith('M')){return $State.bodies | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1}
+    if($Target -eq 'G'){if($State.PSObject.Properties['guardian']){return $State.guardian};return $null}
+    if($Target -eq 'Caja_06'){if($State.PSObject.Properties['guardianBox']){return $State.guardianBox};return $null}
+    if($Target.StartsWith('M')){
+        if(!$State.PSObject.Properties['bodies']){return $null}
+        return $State.bodies | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1
+    }
+    if(!$State.PSObject.Properties['sentinels']){return $null}
     $State.sentinels | Where-Object catalog -eq ([int]$Target.Substring(1)) | Select-Object -First 1
 }
 function Check-N2($Context,[string]$Name,[bool]$Observed,[bool]$Passed,[string]$Detail,[switch]$ContinueOnFailure,[switch]$ExecutionFailure) {
@@ -134,8 +138,8 @@ function Pause-N2($Context,[string]$Role,[double]$Seconds) {
     Send-N2 $Context $Role @{action='wait';seconds=$Seconds}
 }
 function Preflight-N2($Context,[string]$Role,[string]$Target,[string]$Ability,[string]$Action='shot',[int]$Sign=1,[string]$Expected='Accepted') {
-    if($Context.case -ne 'S'){return}
-    $local=Read-N2 $Context $Role
+    if($Context.case -notin 'S','G'){return}
+    $local=if($Context.case -eq 'G'){Ready-N2 $Context $Role}else{Read-N2 $Context $Role}
     if(!$local -or !$local.ready -or !$local.PSObject.Properties['localPlayer']){throw 'SIN EVIDENCIA: requiere Player CK y pose local para precondiciones'}
     $player=[int]$local.localPlayer
     $authority=if($Context.processes.ContainsKey('Host')){'Host'}else{'Offline'}
@@ -152,11 +156,11 @@ function Preflight-N2($Context,[string]$Role,[string]$Target,[string]$Ability,[s
     if($Action -ne 'reset'){
         $b=Body-N2 $s $Target
         if(!$b -or $s.recoveryPending){throw 'SIN EVIDENCIA: objetivo ausente o recuperacion pendiente'}
-        if($Target.StartsWith('S') -and ($b.ai -eq 'Neutralized' -or $b.adhered -or $b.immuneUntil -gt $s.tick)){
+        if($Context.case -eq 'S' -and $Target.StartsWith('S') -and ($b.ai -eq 'Neutralized' -or $b.adhered -or $b.immuneUntil -gt $s.tick)){
             throw 'SIN EVIDENCIA: Centinela no disponible para nueva adhesion'
         }
         # Margen de recorrido QA para 32 ticks de preparacion y el transporte; el alcance del juego no cambia.
-        if($Target.StartsWith('S') -and $p.distance -gt $p.range-2){throw 'SIN EVIDENCIA: Centinela sin margen de alcance antes de ordenar'}
+        if(($Target.StartsWith('S') -or $Target -eq 'G') -and $p.distance -gt $p.range-2){throw 'SIN EVIDENCIA: Centinela sin margen de alcance antes de ordenar'}
         if($Action -eq 'shot' -and $Ability -eq 'Magnetism'){
             $count=if($Sign -gt 0){$s.positive}else{$s.negative}
             $wanted=if($Expected -eq 'ChargeLimit'){$count -eq $s.capacity -and $b.sign -ne $Sign}else{$count -lt $s.capacity -or $b.sign -eq $Sign}
@@ -205,7 +209,8 @@ function Move-N2($Context,[string]$Role,$Points) {
 function To-C1N2($Context,[string]$Role) {
     # Lado oeste hasta el puesto seguro (-4;33) del diseño, rodeando Pantalla_Puesto por el este: evita la patrulla de S1 (x1..5, z23..28) (Claude).
     # Preparación explícita: S1 a Z3 tras G cerrada. La evasión de S1 es habilidad del jugador (guion manual M-1..M5); aquí se mide C1.
-    Prepare-N2 $Context sentinel S1 @(-4,0,46)
+    # G mantiene S1 aislado de forma explícita; no esperar en Cliente una pose que se restaurará en el siguiente tick.
+    if($Context.case -ne 'G'){Prepare-N2 $Context sentinel S1 @(-4,0,46)}
     Move-N2 $Context $Role @(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@(-3.5,32.5))
 }
 function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0),[Nullable[float]]$Yaw=$null) {
@@ -331,8 +336,10 @@ function Signature-N2($State) {
     $signature=@($State.positive,$State.negative,$State.capacity,$State.latched,$State.gate,$State.gatePending,$State.recoveryPending,
         ($b | ConvertTo-Json -Compress),($s | ConvertTo-Json -Compress)) -join '|'
     if($State.PSObject.Properties['qaCase'] -and $State.qaCase -eq 'G'){
-        $signature+='|'+($State.guardian | Select-Object id,entity,sign,expires,adhered,ai | ConvertTo-Json -Compress)
-        $signature+='|'+($State.guardianBox | Select-Object id,entity,sign,expires,latched | ConvertTo-Json -Compress)
+        # entity de ManipulableBody es local (Caja_06: Host=6, Cliente=0). Object.Id sí es replicado.
+        # encounter*, canCatchLocal, nav, kinematic y actors tampoco forman parte de esta firma.
+        $signature+='|'+((Body-N2 $State G) | Select-Object id,sign,expires,adhered,ai | ConvertTo-Json -Compress)
+        $signature+='|'+((Body-N2 $State Caja_06) | Select-Object id,sign,expires,latched | ConvertTo-Json -Compress)
     }
     $signature
 }
@@ -345,6 +352,7 @@ function Compare-PairN2($HostRow,$ClientRow,$History) {
     if($HostRow.PSObject.Properties['qaCase'] -and $HostRow.qaCase -eq 'G'){$targets+=@('G','Caja_06')}
     foreach($target in $targets){
         $p=Body-N2 $a $target;$q=Body-N2 $b $target;$r=Body-N2 $ClientRow $target
+        if(!$p -or !$q -or !$r){return $false}
         $interpolated=[pscustomobject]@{x=$p.position.x+($q.position.x-$p.position.x)*$fraction;
             y=$p.position.y+($q.position.y-$p.position.y)*$fraction;z=$p.position.z+($q.position.z-$p.position.z)*$fraction}
         if((Distance-N2 $interpolated $r.position) -gt .25){return $false}
@@ -412,5 +420,5 @@ function Converge-N2($Context,[uint64]$After=0,[scriptblock]$Predicate={param($s
 # Primera muestra lista del rol en el tick dado o después: mide el estado autoritativo de ese tick aunque el lanzador
 # lo lea más tarde (la adhesión dura 256 ticks y una lectura tardía la encuentra vencida) (Claude, 23-nov).
 function TickRow-N2($Context,[string]$Role,[uint64]$Tick) {
-    @(Rows-N2 $Context $Role tick | Where-Object {$_.ready -and $_.eventName -eq 'tick' -and [uint64]$_.tick -ge $Tick}) | Select-Object -First 1
+    Rows-N2 $Context $Role tick -FromTick $Tick | Where-Object {$_.ready -and $_.eventName -eq 'tick'} | Select-Object -First 1
 }
