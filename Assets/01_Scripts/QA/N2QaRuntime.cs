@@ -227,8 +227,9 @@ namespace Fracture.QA
             {
                 if (command.fixture == "guardian-park" && _options.N2Case == "G")
                     throw new ArgumentException("Aparcamiento artificial prohibido en G.");
-                if ((command.fixture == "sentinel-park" || command.fixture == "sentinel-unpark") && _options.N2Case != "G")
-                    throw new ArgumentException("Aislamiento S1/S2 exclusivo del arnés G.");
+                if ((command.fixture == "sentinel-park" || command.fixture == "sentinel-unpark")
+                    && _options.N2Case != "G" && _options.N2Case != "S" && _options.N2Case != "F3")
+                    throw new ArgumentException("Aislamiento S1/S2 exclusivo de G/S/F3.");
                 var detail = _world.Prepare(command.fixture, command.target, command.position,
                     command.hasYaw ? (float?)command.yaw : null);
                 Debug.Log("[QA-N2] preparacion=" + detail + ";rol=" + _world.Role + ";tick=" + _step.Tick);

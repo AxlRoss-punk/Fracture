@@ -39,7 +39,7 @@ namespace Fracture.QA
             public float duration, immunity, recoveryTimeout, mass;
             public int layer;
             public float edgeDistance;
-            public Vector3 position, velocity;
+            public Vector3 position, velocity, colliderCenter;
             public Quaternion rotation;
         }
         [Serializable] public sealed class Actor
@@ -196,6 +196,7 @@ namespace Fracture.QA
             bool support = HasSupport(s);
             var manipulable = s.GetComponent<ManipulableBody>();
             var gravity = !Authority && s.TryGetComponent<NetGravityState>(out var g) ? g.GravityState : manipulable.GravityState;
+            var collider = s.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger && c.attachedRigidbody == rb);
             return new Sentinel { catalog = n ? n.CatalogId : catalog, id = id, entity = s.Id.Value, sign = (int)(n ? n.AdhesionSign : s.Polarity),
                 expires = n ? n.AdhesionExpiresTick : s.AdhesionExpiresTick, tick = n ? n.StateTick : tick,
                 immuneUntil = adhesion?.ImmuneUntilTick ?? 0, ai = n ? ((SentinelState)n.State).ToString() : s.State.ToString(),
@@ -206,6 +207,7 @@ namespace Fracture.QA
                 qaIsolated = Authority && _isolatedSentinels.ContainsKey(s),
                 canCatchLocal = Authority && s.CanCatchTarget(Local ? Local.transform : Input.transform, Feet + Vector3.up),
                 layer = s.gameObject.layer,
+                colliderCenter = collider ? collider.bounds.center : rb.worldCenterOfMass,
                 neutralizedLayers = s.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger && c.attachedRigidbody == rb)
                     .All(c => c.gameObject.layer == 11),
                 position = Authority ? rb.position : s.transform.position, rotation = Authority ? rb.rotation : s.transform.rotation,
@@ -341,6 +343,8 @@ namespace Fracture.QA
                     if (!_isolatedSentinels.Remove(sentinel)) throw new InvalidOperationException("Centinela no aislado.");
                     return "ARTIFICIAL;sentinel-unpark;objetivo=" + target + ";IA-normal-restaurada";
                 }
+                if (sentinel.State == SentinelState.Neutralized)
+                    return "ARTIFICIAL;sentinel-park;omitido-neutralizado;objetivo=" + target;
                 // La pose sola no aísla: la patrulla vuelve al puesto y captura al operador al analizar C1.
                 var detail = Prepare("sentinel", target, position, yaw);
                 _isolatedSentinels[sentinel] = sentinel.AdhesionBody.position;

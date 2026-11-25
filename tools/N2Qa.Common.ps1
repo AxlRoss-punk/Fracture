@@ -203,14 +203,17 @@ function Reset-N2($Context,[string]$Role) {
     Check-N2 $Context 'Backspace-limpia' $true ($s.positive -eq 0 -and $s.negative -eq 0 -and $s.latched -eq 0 -and (!$s.gate -or $s.gatePending)) "tick=$($s.tick);plazas=$($s.positive)/$($s.negative);latched=$($s.latched);gate=$($s.gate);pending=$($s.gatePending)"
 }
 function Move-N2($Context,[string]$Role,$Points) {
-    $waypoints=@($Points | ForEach-Object {@{x=$_[0];y=0;z=$_[1]}})
+    $waypoints=@(foreach($point in $Points){
+        if($point -isnot [array] -or $point.Count -ne 2){throw 'SIN EVIDENCIA: ruta requiere pares x/z;un punto debe conservar su array'}
+        @{x=$point[0];y=0;z=$point[1]}
+    })
     $null=Send-N2 $Context $Role @{action='move';waypoints=$waypoints;seconds=60}
 }
 function To-C1N2($Context,[string]$Role) {
     # Lado oeste hasta el puesto seguro (-4;33) del diseño, rodeando Pantalla_Puesto por el este: evita la patrulla de S1 (x1..5, z23..28) (Claude).
     # Preparación explícita: S1 a Z3 tras G cerrada. La evasión de S1 es habilidad del jugador (guion manual M-1..M5); aquí se mide C1.
     # G mantiene S1 aislado de forma explícita; no esperar en Cliente una pose que se restaurará en el siguiente tick.
-    if($Context.case -ne 'G'){Prepare-N2 $Context sentinel S1 @(-4,0,46)}
+    if($Context.case -notin 'G','F3'){Prepare-N2 $Context sentinel S1 @(-4,0,46)}
     Move-N2 $Context $Role @(@(0,6),@(0,16),@(0,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@(-3.5,32.5))
 }
 function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position=@(0,0,0),[Nullable[float]]$Yaw=$null) {
@@ -261,7 +264,7 @@ function Expect-ReasonN2($Context,[string]$Role,[int]$Id,[string]$Expected) {
         do {$rows=@(Resolutions-N2 $Context $Role $Id);if($rows.Count){break};Start-Sleep -Milliseconds 40}while([DateTime]::UtcNow -lt $deadline)
     }
     $detail=@($rows | ForEach-Object {$_.detail}) -join '|'
-    if(!$rows.Count -and $Context.case -eq 'S'){$detail=Explain-UnresolvedN2 $Context $Role $Id}
+    if(!$rows.Count -and $Context.case -in 'S','G','F3'){$detail=Explain-UnresolvedN2 $Context $Role $Id}
     Check-N2 $Context "resultado-$Expected" ($rows.Count -eq 1) ($rows.Count -eq 1 -and $rows[0].detail -match ";reason=$Expected`$") "id=$Id;resoluciones=$($rows.Count);$detail" -ExecutionFailure
     if($Expected -eq 'ChargeLimit'){
         try {$s=Wait-N2 $Context $Role {param($s) $s.ready -and $s.hudLimit} 3}

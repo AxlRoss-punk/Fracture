@@ -281,6 +281,45 @@ namespace Fracture.Tests.EditMode
                 finally { adapter.GetType().GetMethod("Shutdown").Invoke(adapter, null); }
             }
         }
+        [Test]
+        public void OfflineRegisteredCorpseAndChildCollidersLetRayThroughButImpactorStillBlocks()
+        {
+            Field(_config, "_sentinelAdhesionEnabled", true);
+            var visor = Child("Visor"); visor.transform.SetParent(_sentinel.transform, false);
+            visor.transform.localPosition = new Vector3(0, .5f, -.6f);
+            visor.AddComponent<BoxCollider>().size = Vector3.one * .3f;
+            Field(_sentinel, "_colliders", _sentinel.GetComponentsInChildren<Collider>());
+            var target = Child("M1"); target.transform.localPosition = new Vector3(0, .5f, 3);
+            target.AddComponent<BoxCollider>(); var magnetic = target.AddComponent<MagnetismBody>();
+            Field(_config, "_offlineBodies", new[] { magnetic });
+            var adapterObject = Child("Offline");
+            var driver = adapterObject.AddComponent(Type.GetType("Fracture.Offline.OfflineSimulationDriver, Fracture.Offline", true));
+            Field(driver, "_sentinels", new[] { _sentinel });
+            var input = Child("Input").AddComponent<Fracture.Gameplay.PlayerInputReader>();
+            var adapter = adapterObject.AddComponent(Type.GetType("Fracture.Offline.OfflineMagnetismComposition, Fracture.Offline", true));
+            adapter.GetType().GetMethod("Initialize").Invoke(adapter, new object[] { input, 1 });
+            try
+            {
+                var simulation = (MagnetismSimulation)adapter.GetType().GetField("_simulation", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(adapter);
+                Vector3 origin = _root.transform.position + new Vector3(0, .5f, -3);
+                UnityEngine.Physics.SyncTransforms();
+                Assert.That(simulation.TryQuery(origin, Vector3.forward, out int live, out _), Is.True);
+                Assert.That(live, Is.EqualTo(2), "El registro Offline conserva Owner y reconoce el collider hijo.");
+                Field(_sentinel, "_hasImpact", true);
+                _sentinel.Simulate(new SimulationStep(1, .02f, .02)); UnityEngine.Physics.SyncTransforms();
+                Assert.That(_sentinel.State, Is.EqualTo(SentinelState.Neutralized));
+                Assert.That(visor.layer, Is.EqualTo(_data.NeutralizedBodyLayer));
+                Assert.That(visor.GetComponent<Collider>().Raycast(new Ray(origin, Vector3.forward), out _, 10), Is.True);
+                Assert.That(simulation.TryQuery(origin, Vector3.forward, out int behind, out _), Is.True);
+                Assert.That(behind, Is.EqualTo(1));
+                var impactor = Child("Caja_06"); impactor.transform.localPosition = new Vector3(0, .5f, -1.5f);
+                impactor.AddComponent<BoxCollider>(); var blocking = impactor.AddComponent<MagnetismBody>();
+                simulation.Register(3, blocking); UnityEngine.Physics.SyncTransforms();
+                Assert.That(simulation.TryQuery(origin, Vector3.forward, out int blocked, out _), Is.True);
+                Assert.That(blocked, Is.EqualTo(3), "D-025 excluye restos; una caja viva sigue siendo el primer blanco.");
+            }
+            finally { adapter.GetType().GetMethod("Shutdown").Invoke(adapter, null); }
+        }
         [TestCase(false)] [TestCase(true)]
         public void RealOfflineAndHostAdaptersConsumeIdenticalAdhesionSamples(bool host)
         {

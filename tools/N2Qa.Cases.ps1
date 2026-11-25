@@ -5,19 +5,38 @@ function Authority-N2($Context) {if($Context.processes.ContainsKey('Host')){'Hos
 function Guardian-RowsN2($Context,[uint64]$From=0) {
     @(Rows-N2 $Context (Authority-N2 $Context) tick -FromTick $From | Where-Object {$_.ready -and (Body-N2 $_ G)})
 }
+function Guardian-InactiveN2($Context,$Before,[int]$Player,[int]$Life) {
+    # Excluir el tick ya emitido antes del Warp: las preparaciones no reescriben el JSONL.
+    $rows=@(Guardian-RowsN2 $Context ($Before.tick+1))
+    $bad=@($rows | Where-Object {$_.guardian.encounterActive -or $_.guardian.canCatchLocal -or $_.guardian.ai -eq 'Chase' -or
+        (Distance-N2 $_.guardian.position $Before.guardian.position) -gt .05 -or
+        @($_.actors | Where-Object {$_.player -eq $Player -and ($_.downed -or $_.lifeGeneration -ne $Life)}).Count -or
+        @($_.actors | Where-Object player -eq $Player).Count -ne 1})
+    Check-N2 $Context 'G1-inactivo-sin-persecucion-ni-captura' ($rows.Count -gt 0 -and $rows[-1].time-$rows[0].time -ge 1) (!$bad.Count) `
+        "ARTIFICIAL: pose cercana;solo ticks posteriores a preparacion=$($Before.tick);quietud/vida/captura;filasInvalidas=$($bad.Count)"
+}
+function Guardian-RayTargetN2($Eye,$Center) {
+    if($Eye.y -le $Center.y -or $Center.y -le .5){throw 'SIN EVIDENCIA: centro de restos fuera del segmento ojo/suelo'}
+    $scale=($Eye.y-.5)/($Eye.y-$Center.y)
+    if($scale -le 1 -or [double]::IsNaN($scale) -or [double]::IsInfinity($scale)){
+        throw 'SIN EVIDENCIA: no hay prolongacion del rayo ojo/restos sobre el suelo'
+    }
+    [pscustomobject]@{x=$Eye.x+($Center.x-$Eye.x)*$scale;y=.5;z=$Eye.z+($Center.z-$Eye.z)*$scale}
+}
 function Isolate-SentinelN2($Context,[string]$Target) {
     $s=Send-N2 $Context (Authority-N2 $Context) @{action='prepare';fixture='sentinel-park';target=$Target;
         position=@{x=$(if($Target -eq 'S1'){-9}else{-6});y=0;z=54};yaw=0}
     $b=Body-N2 $s $Target
     Check-N2 $Context "ARTIFICIAL-$Target-aislado" ($null -ne $b -and $null -ne $b.PSObject.Properties['qaIsolated']) `
-        ($null -ne $b -and $b.PSObject.Properties['qaIsolated'] -and $b.qaIsolated) `
-        'Pose mantenida del actor auxiliar;una pose puntual no detiene su patrulla;G conserva su encuentro normal'
+        ($null -ne $b -and $b.PSObject.Properties['qaIsolated'] -and ($b.qaIsolated -or $b.ai -eq 'Neutralized')) `
+        'Pose mantenida del actor auxiliar vivo;si ya esta neutralizado se omite sin revivirlo;no acredita su IA'
 }
 function Guardian-StageN2($Context,[string]$Target='G') {
     $s=Wait-N2 $Context (Authority-N2 $Context) {param($s)
         $b=Body-N2 $s $Target;$b -and ($b.ai -eq 'Neutralized' -or ($b.nav -and !$b.adhered))} 18
     Check-N2 $Context "preparacion-$Target-vivo" $true ((Body-N2 $s $Target).ai -ne 'Neutralized') 'No se revive al actor para repetir la muestra'
-    Prepare-N2 $Context sentinel $Target @(-3.5,0,39) -Yaw 0
+    # Al sur del tabique (z~38): desde C1 no se puede disparar al antiguo puesto z39.
+    Prepare-N2 $Context sentinel $Target @(-3.5,0,36) -Yaw 0
 }
 function Guardian-MassN2($Context,$Standard,$Guardian,[string]$Ability) {
     $sv=@($Standard | Where-Object {$_ -and !(Body-N2 $_ S2).kinematic})
@@ -88,14 +107,10 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
     if($Part -eq 'G1'){
         $local=Ready-N2 $Context $Role;$pos=$local.feet
         Prepare-N2 $Context sentinel G @($pos.x,0,($pos.z+1.2)) -Yaw 180
-        $before=Ready-N2 $Context $a;$g=$before.guardian
+        $before=Ready-N2 $Context $a
         $localPlayer=$local.localPlayer;$life=@($before.actors | Where-Object player -eq $localPlayer)[0].lifeGeneration
         $null=Pause-N2 $Context $Role 1
-        $rows=@(Guardian-RowsN2 $Context $before.tick)
-        $bad=@($rows | Where-Object {$_.guardian.encounterActive -or $_.guardian.canCatchLocal -or $_.guardian.ai -eq 'Chase' -or
-            (Distance-N2 $_.guardian.position $g.position) -gt .05 -or
-            @($_.actors | Where-Object {$_.player -eq $localPlayer -and ($_.downed -or $_.lifeGeneration -ne $life)}).Count})
-        Check-N2 $Context 'G1-inactivo-sin-persecucion-ni-captura' ($rows.Count -gt 0 -and $rows[-1].time-$rows[0].time -ge 1) (!$bad.Count) 'ARTIFICIAL: pose cercana al jugador;sin alterar encuentro;observa quietud/vida/captura'
+        Guardian-InactiveN2 $Context $before $localPlayer $life
         Prepare-N2 $Context sentinel G @(9,0,44) -Yaw 180
     }
     $peer=$Role
@@ -152,8 +167,10 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
     if($Part -in 'G3-impacto-G5','G4-impacto'){
         Prepare-N2 $Context sentinel S1 @(-9,0,54) -Yaw 0
         Prepare-N2 $Context sentinel G @(9,0,54) -Yaw 0
-        Move-N2 $Context $Role @(@(-3.5,36),@(0,40),@(9,40))
-        Prepare-N2 $Context body Caja_06 @(9,.5,42)
+        # Operador/caja/G alineados con el tramo diagonal de navegación (9,44)->(8,43).
+        # Reduce el error lateral del proxy interpolado, sin detener ni modificar la IA.
+        Move-N2 $Context $Role @(@(-3.5,36),@(0,40),@(5,40))
+        Prepare-N2 $Context body Caja_06 @(7,.5,42)
         Prepare-N2 $Context sentinel G @(9,0,44) -Yaw 0
         $adh=$null;if($Part -eq 'G4-impacto'){$adh=Charge-N2 $Context $Role G 1}
         $p=Shot-N2 $Context $Role Caja_06 Push
@@ -209,9 +226,15 @@ function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     $settled=Wait-N2 $Context $a {param($s) $g=Body-N2 $s G;if(!$g){return $false};$v=$g.velocity;$v.x*$v.x+$v.y*$v.y+$v.z*$v.z -lt .0025} 8
     $g=$settled.guardian;$pos=$g.position
     Check-N2 $Context 'G5-restos-capa11' $true ($g.layer -eq 11 -and $g.neutralizedLayers) "capa=$($g.layer);todosLosColliders=$($g.neutralizedLayers)"
-    # Mantener un blanco real detrás del cadáver y verificar ambos rayos del juego con entrada normal.
-    Prepare-N2 $Context body M1 @($pos.x,.5,($pos.z+2))
+    # Caja_06 era el primer impacto Offline (targetId=6), no los restos. Retirarla explícitamente.
+    Prepare-N2 $Context body Caja_06 @(-9,.5,50)
+    Move-N2 $Context $Role (,@($pos.x,($pos.z-3)))
     $local=Ready-N2 $Context $Role
+    $current=Ready-N2 $Context $a;$g=$current.guardian;$pos=$g.position
+    # Prolongar la línea ojo-centro físico de los restos hasta y=.5. El viejo blanco podía
+    # quedar al lado del cadáver en Host aunque el rayo fuese Accepted.
+    $target=Guardian-RayTargetN2 $local.eye $g.colliderCenter
+    Prepare-N2 $Context body M1 @($target.x,$target.y,$target.z)
     foreach($ability in 'Magnetism','Push'){
         $query=Send-N2 $Context $a @{action='probe';fixture='shot';ability=$ability;target='M1';player=$local.localPlayer}
         Check-N2 $Context "G5-rayo-$ability-cruza-cadaver" $query.preflight.crossesGuardian $query.preflight.ok `
@@ -221,7 +244,7 @@ function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     $null=Remove-N2 $Context $Role M1
     $ray=Shot-N2 $Context $Role M1 Push
     Check-N2 $Context 'G5-rayos-atraviesan-restos' ($ray.start -gt $Dead.tick) $true 'Push y Magnetism aceptados sobre caja detrás del cadáver (no se modifica capa ni collider)'
-    Move-N2 $Context $Role @(@($pos.x,($pos.z+1)))
+    Move-N2 $Context $Role (,@($pos.x,($pos.z+1)))
     $walk=Ready-N2 $Context $Role
     Check-N2 $Context 'G5-jugador-atraviesa-restos' $true ($walk.feet.z -gt $pos.z+.6) "pies=$($walk.feet | ConvertTo-Json -Compress);cadaver=$($pos | ConvertTo-Json -Compress)"
     $before=Ready-N2 $Context $a;$player=$walk.localPlayer
@@ -514,13 +537,16 @@ function Test-F3N2($Context) {
     $Context | Add-Member -NotePropertyName deferredClient -NotePropertyValue $true -Force  # Converge-N2 solo lo omite hasta su RequestJoin
     Start-N2 $Context Cliente -Deferred
     $null=Wait-N2 $Context Cliente {param($s) $s.joinReady} 90
+    Isolate-SentinelN2 $Context S1
+    Isolate-SentinelN2 $Context S2
     To-C1N2 $Context Host
     $null=Solve-C1N2 $Context Host
     # Orden de entrada y, enseguida, carga de S1 (Claude, 23-nov): la adhesión dura 4 s y el cliente tardaba ~5,6 s en cargar
     # sin región fija (r_F3: carga en 1278, entrada en 1692); con región fija entra antes de 2,5 s (v_All: entrada 1401, carga 1450).
     # Así la carga sigue siendo anterior a la entrada (se comprueba por tick) y vigente en el primer snapshot del cliente.
     # Un Centinela navegando al alcance del puesto; no se toca el proxy ni se prolonga la adhesión.
-    Prepare-N2 $Context sentinel S1 @(0,0,36) -Yaw 0
+    $null=Send-N2 $Context Host @{action='prepare';fixture='sentinel-unpark';target='S1'}
+    Prepare-N2 $Context sentinel S1 @(-3.5,0,36) -Yaw 0
     $null=Send-N2 $Context Cliente @{action='join';room=$Context.room}
     $adh=Charge-N2 $Context Host S1 1
     $c=Ready-N2 $Context Cliente
