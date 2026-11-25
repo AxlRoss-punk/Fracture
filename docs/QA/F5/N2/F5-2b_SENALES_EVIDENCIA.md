@@ -71,6 +71,6 @@
 | Neutralizado frente a inmóvil | PASA | PASA (S-9, S-10) |
 | UNIDO | PASA | **sin evidencia** |
 
-**Decisión de QA (Claude):** se cierra aquí el bucle del arnés. Cinco iteraciones (CH, CI, CJ, CK) movieron el corte de sitio sin que la red llegue a terminar en un solo PC con dos procesos. UNIDO en red y su legibilidad pasan a la prueba manual (guion de N2, fila M16c). CK queda en `claude/F5-N1`; `main` se queda en CJ (`17982d9`).
+**Decisión de QA (Claude):** se cierra aquí el bucle del arnés. Cinco iteraciones (CH, CI, CJ, CK) movieron el corte de sitio sin que la red llegue a terminar en un solo PC con dos procesos. UNIDO en red y su legibilidad pasan a la prueba manual (guion de N2, fila M16c). CK (solo código de QA, probado en S-10) entró en `main` con `80d26fa`.
 
 **Estado:** F5-2.b sigue **En pruebas** hasta la prueba manual de las filas M6b, M16b y M16c.
