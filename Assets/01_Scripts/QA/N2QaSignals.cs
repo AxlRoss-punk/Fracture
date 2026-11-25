@@ -1,0 +1,109 @@
+using System;
+using System.Collections;
+using System.Linq;
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.UI;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Fracture.QA
+{
+    /// <summary>CB: evidencia de la presentación local. Nunca llama presentadores ni escribe simulación.</summary>
+    internal static class N2QaSignals
+    {
+        [Serializable] internal sealed class Label
+        {
+            public string target, text, source;
+            public int sign;
+            public bool attached, active, onScreen, occluded;
+            public Color color;
+            public Vector3 viewport;
+        }
+        [Serializable] internal sealed class Highlight
+        {
+            public string owner, target;
+            public int slots;
+            public bool painted;
+        }
+        [Serializable] internal sealed class Snapshot
+        {
+            public string moment, png, camera, rayTarget, rayCollider;
+            public bool focused;
+            public int width, height;
+            public float blackFraction;
+            public Label[] labels;
+            public Highlight[] highlights;
+        }
+        internal static Transform Anchor(N2QaWorld world)
+            => EquivalenceWorld.Read<Component>(world.Config, "_anchor").transform;
+        internal static Vector3 Aim(N2QaWorld world, string target)
+            => target == "A" ? Anchor(world).position : target == "NoAfectable"
+                ? world.Feet + Vector3.forward * 2 + Vector3.down * .1f : world.Aim(target);
+        private static string Key(N2QaWorld world, Transform t)
+        {
+            if (!t) return "";
+            for (int i = 0; i < world.Bodies.Length; i++)
+                if (t == world.Bodies[i].transform || t.IsChildOf(world.Bodies[i].transform)) return "M" + (i + 1);
+            for (int i = 0; i < world.Sentinels.Length; i++)
+                if (t == world.Sentinels[i].transform || t.IsChildOf(world.Sentinels[i].transform)) return "S" + (i + 1);
+            return t == Anchor(world) || t.IsChildOf(Anchor(world)) ? "A" : "";
+        }
+        internal static Snapshot Read(N2QaWorld world, string moment)
+        {
+            // Solo cámaras activas de esta composición; una ambigüedad queda explícita, sin elegir un avatar remoto.
+            var cameras = Object.FindObjectsByType<Camera>().Where(c => c.isActiveAndEnabled
+                && c.gameObject.scene == world.Config.gameObject.scene && c.targetTexture == null).ToArray();
+            var camera = cameras.Length == 1 ? cameras[0] : null;
+            var shot = new Snapshot { moment = moment, camera = camera ? camera.name : "",
+                focused = Application.isFocused, width = Screen.width, height = Screen.height,
+                rayTarget = "", rayCollider = "" };
+            shot.labels = Object.FindObjectsByType<MagnetismSignView>(FindObjectsInactive.Include)
+                .Where(v => v.gameObject.scene == world.Config.gameObject.scene).Select(v =>
+                {
+                    var source = EquivalenceWorld.Read<MonoBehaviour>(v, "_source");
+                    var state = source as IMagneticStateSource;
+                    var label = EquivalenceWorld.Read<TMPro.TMP_Text>(v, "_label");
+                    var key = source ? Key(world, source.transform) : "";
+                    var p = camera && label ? camera.WorldToViewportPoint(label.transform.position) : Vector3.zero;
+                    bool blocked = false;
+                    if (camera && label)
+                    {
+                        var direction = label.transform.position - camera.transform.position;
+                        blocked = UnityEngine.Physics.Raycast(camera.transform.position, direction.normalized,
+                            out var hit, Mathf.Max(0, direction.magnitude - .05f), ~0, QueryTriggerInteraction.Ignore)
+                            && Key(world, hit.collider.transform) != key;
+                    }
+                    return new Label { target = key, source = source ? source.GetType().Name : "", text = label ? label.text : "",
+                        sign = state == null ? 0 : (int)state.Polarity, attached = state != null && state.IsAttached,
+                        active = v.isActiveAndEnabled && label && label.isActiveAndEnabled && label.color.a > .01f,
+                        onScreen = camera && p.z > 0 && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1,
+                        occluded = blocked, viewport = p, color = label ? label.color : Color.clear };
+                }).ToArray();
+            shot.highlights = Object.FindObjectsByType<TargetHighlighter>().Where(h => h.isActiveAndEnabled
+                && h.gameObject.scene == world.Config.gameObject.scene).Select(h =>
+                {
+                    var target = EquivalenceWorld.Read<Component>(h, "_target");
+                    var slots = EquivalenceWorld.Read<IList>(h, "_slots");
+                    var color = EquivalenceWorld.Read<Color>(h, "_highlightColor");
+                    bool painted = slots != null && slots.Count > 0;
+                    if (slots != null) foreach (var slot in slots)
+                    {
+                        var type = slot.GetType();
+                        var renderer = (Renderer)type.GetField("Renderer").GetValue(slot);
+                        var index = (int)type.GetField("Index").GetValue(slot);
+                        var block = new MaterialPropertyBlock();
+                        if (renderer) renderer.GetPropertyBlock(block, index);
+                        painted &= renderer && renderer.enabled && block.HasColor("_BaseColor")
+                            && Vector4.Distance(block.GetColor("_BaseColor"), color) < .01f;
+                    }
+                    return new Highlight { owner = h.name, target = target ? Key(world, target.transform) : "",
+                        slots = slots?.Count ?? 0, painted = painted };
+                }).ToArray();
+            if (camera && UnityEngine.Physics.Raycast(camera.transform.position, camera.transform.forward,
+                out var ray, 12, ~0, QueryTriggerInteraction.Ignore))
+            { shot.rayCollider = ray.collider.name; shot.rayTarget = Key(world, ray.collider.transform); }
+            return shot;
+        }
+    }
+}

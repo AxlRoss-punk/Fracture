@@ -1,0 +1,172 @@
+﻿# CB/F5-2.b: validar vistas locales, nunca sustituirlas por el estado del host.
+function Roles-SignalsN2($Context) {
+    if($Context.processes.ContainsKey('Host')){@('Host','Cliente')}else{@('Offline')}
+}
+function Label-SignalsN2($Row,[string]$Target) {
+    $labels=@($Row.signals.labels | Where-Object target -eq $Target)
+    if($labels.Count -eq 1){$labels[0]}
+}
+function Test-LabelSignalsN2($Row,[string]$Target,[string]$Text,[string]$Color='',[bool]$Visible=$true) {
+    $label=Label-SignalsN2 $Row $Target
+    if(!$label -or $label.text -cne $Text){return $false}
+    $sign=if($Text.StartsWith('−')){-1}elseif($Text.StartsWith('+') -or $Text.StartsWith('IMÁN FIJO +')){1}else{0}
+    $attached=$Text.Contains('UNIDO') -or $Text.Contains('INMÓVIL')
+    if($label.sign -ne $sign -or $label.attached -ne $attached){return $false}
+    if($Visible -and (!$label.active -or !$label.onScreen -or $label.occluded)){return $false}
+    if($Color){
+        $rgb=switch($Color){'+'{@(1,.45,.25)};'-'{@(.25,.8,1)};'metal'{@(1,1,1)};default{throw 'Color QA desconocido'}}
+        if([math]::Abs($label.color.r-$rgb[0]) -gt .01 -or [math]::Abs($label.color.g-$rgb[1]) -gt .01 -or
+            [math]::Abs($label.color.b-$rgb[2]) -gt .01){return $false}
+    }
+    $true
+}
+function Test-HighlightSignalsN2($Row,[string]$Target) {
+    $views=@($Row.signals.highlights)
+    if(!$views.Count -or !$Row.signals.rayCollider -or $Row.signals.rayTarget -cne $Target){return $false}
+    if($Target){
+        return @($views | Where-Object {$_.target -eq $Target -and $_.slots -gt 0 -and $_.painted}).Count -eq 1 -and
+            @($views | Where-Object {$_.target -and $_.target -ne $Target}).Count -eq 0
+    }
+    @($views | Where-Object {$_.target -or $_.slots -ne 0}).Count -eq 0
+}
+function Test-DurationSignalsN2($Frames,[string]$Target) {
+    $on=@($Frames | Where-Object {(Body-N2 $_ $Target).adhered})
+    if($on.Count -lt 3){return $false}
+    $first=Body-N2 $on[0] $Target;$last=Body-N2 $on[-1] $Target
+    $off=@($Frames | Where-Object {$s=Body-N2 $_ $Target;$s.tick -ge $first.expires -and !$s.adhered}) | Select-Object -First 1
+    if(!$off){return $false}
+    $released=Body-N2 $off $Target
+    # El reloj de la fuente local (StateTick en proxy) evita confundir el tick adelantado del cliente con el remoto.
+    if([math]::Abs(($first.expires-$first.tick)*$on[0].dt-4) -gt .3 -or
+        ($last.tick-$first.tick)*$on[0].dt -lt 3.3 -or
+        ($released.tick-$first.expires)*$off.dt -gt .3 -or $released.sign -ne 0 -or $released.ai -eq 'Neutralized') {return $false}
+    $previous=$first.tick
+    foreach($frame in $on){
+        $s=Body-N2 $frame $Target
+        $text=$(if($s.sign -gt 0){'+'}else{'−'})+' · INMÓVIL'
+        $color=if($s.sign -gt 0){'+'}else{'-'}
+        if($s.tick -lt $previous -or ($s.tick-$previous)*$frame.dt -gt .3 -or $s.expires -ne $first.expires -or
+            !(Test-LabelSignalsN2 $frame $Target $text $color $true)){return $false}
+        $previous=$s.tick
+    }
+    if(($released.tick-$previous)*$off.dt -gt .3){return $false}
+    Test-LabelSignalsN2 $off $Target '' '' $false
+}
+function Test-HudSignalsN2($Row,[bool]$Operator) {
+    $Row.hud.Contains('MAGNETISMO +') -and $Row.hud.Contains('+ 2/2') -and $Row.hud.Contains('− 0/2') -and
+        (!$Operator -or $Row.hudLimit)
+}
+function Look-SignalsN2($Context,[string]$Role,[string]$Target,[int]$Sign=1,[string]$Watch='') {
+    $action=if($Watch){'signals-watch'}else{'signals-look'}
+    $null=Send-N2 $Context $Role @{action=$action;target=$Target;sign=$Sign;reason=$Watch}
+}
+function Capture-SignalsN2($Context,[string]$Role,[string]$Moment,[switch]$Automatic) {
+    if(!$Automatic){$null=Send-N2 $Context $Role @{action='signals-capture';reason=$Moment}}
+    $deadline=[DateTime]::UtcNow.AddSeconds(12);$row=$null
+    do {
+        $row=@(Rows-N2 $Context $Role signals-capture | Where-Object {$_.detail -ceq $Moment}) | Select-Object -Last 1
+        if($row){break};Start-Sleep -Milliseconds 60
+    }while([DateTime]::UtcNow -lt $deadline)
+    Check-N2 $Context "$Role-$Moment-muestra" ($null -ne $row) ($null -ne $row) 'Captura de este Player y este momento'
+    Check-N2 $Context "$Role-$Moment-identidad" $true ($row.role -ceq $Role -and $row.qaCase -ceq 'S' -and $row.ready) `
+        "rolLocal=$($row.role);caso=$($row.qaCase);ready=$($row.ready)"
+    $expected="senales/$Moment.png"
+    $path=Join-Path (Join-Path $Context.folder $Role) $expected
+    $exists=$row.signals.png -ceq $expected -and (Test-Path -LiteralPath $path) -and (Get-Item -LiteralPath $path).Length -gt 8
+    Check-N2 $Context "$Role-$Moment-PNG" ($exists -and $row.signals.blackFraction -lt .99 -and !!$row.signals.camera) $true `
+        "png=$path;negro=$($row.signals.blackFraction);camara=$($row.signals.camera);foco=$($row.signals.focused)"
+    $hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    Check-N2 $Context "$Role-$Moment-resolucion" $true ($row.signals.width -ge 800 -and $row.signals.height -ge 450) "SHA256=$hash"
+    $row
+}
+function Assert-LabelSignalsN2($Context,[string]$Role,$Row,[string]$Target,[string]$Text,[string]$Color='',[bool]$Visible=$true) {
+    $label=Label-SignalsN2 $Row $Target
+    Check-N2 $Context "$Role-$($Row.detail)-etiqueta-$Target" ($null -ne $label) `
+        (Test-LabelSignalsN2 $Row $Target $Text $Color $Visible) ($label | ConvertTo-Json -Compress -Depth 4)
+}
+function Moment-SignalsN2($Context,[string]$Moment,[string]$Target,[string]$Text,[string]$Color='',[int]$Sign=1,[bool]$Visible=$true) {
+    foreach($role in @(Roles-SignalsN2 $Context)){Look-SignalsN2 $Context $role $Target $Sign}
+    $null=Pause-N2 $Context (Authority-N2 $Context) .35
+    foreach($role in @(Roles-SignalsN2 $Context)){
+        $row=Capture-SignalsN2 $Context $role $Moment
+        Assert-LabelSignalsN2 $Context $role $row $Target $Text $Color $Visible
+        $hudSign=if($Sign -gt 0){'+'}else{'−'}
+        Check-N2 $Context "$role-$Moment-HUD-signo" $true ($row.hud.Contains("MAGNETISMO $hudSign")) $row.hud
+    }
+}
+function Test-SignalsN2($Context,[string]$Role) {
+    $roles=@(Roles-SignalsN2 $Context);$a=Authority-N2 $Context
+    # Dos puestos separados; el observador solo orienta su entrada local. Las preparaciones se dirigen a autoridad.
+    foreach($observer in @($roles | Where-Object {$_ -ne $Role})){Move-N2 $Context $observer @(@(2,3),@(2,6))}
+    Move-N2 $Context $Role (,@(0,6))
+    Moment-SignalsN2 $Context base-metal M1 'METAL ○' metal
+    foreach($r in $roles){
+        $row=@(Rows-N2 $Context $r signals-capture | Where-Object detail -eq 'base-metal')[-1]
+        Check-N2 $Context "$r-silueta-caja" $true (Test-HighlightSignalsN2 $row M1) ($row.signals | ConvertTo-Json -Compress -Depth 5)
+        Look-SignalsN2 $Context $r NoAfectable
+    }
+    $null=Pause-N2 $Context $a .35
+    foreach($r in $roles){
+        $row=Capture-SignalsN2 $Context $r no-afectable
+        Check-N2 $Context "$r-sin-silueta-no-afectable" $true (Test-HighlightSignalsN2 $row '') ($row.signals | ConvertTo-Json -Compress -Depth 5)
+    }
+    $null=Charge-N2 $Context $Role M1 1
+    Moment-SignalsN2 $Context positiva M1 '+ · ∞' '+'
+    $null=Charge-N2 $Context $Role M2 -1
+    Moment-SignalsN2 $Context negativa M2 '− · ∞' '-' -1
+    $null=Pause-N2 $Context $a 4.5
+    Moment-SignalsN2 $Context persiste-positiva M1 '+ · ∞' '+'
+    Moment-SignalsN2 $Context persiste-negativa M2 '− · ∞' '-' -1
+    $null=Remove-N2 $Context $Role M1
+    Moment-SignalsN2 $Context retirada M1 'METAL ○' metal
+    Reset-N2 $Context $Role
+    Prepare-N2 $Context body M3 @(0,.5,11.5)
+    $null=Charge-N2 $Context $Role M1 1;$null=Charge-N2 $Context $Role M2 1
+    foreach($r in $roles){Look-SignalsN2 $Context $r M3}
+    $null=Charge-N2 $Context $Role M3 1 ChargeLimit
+    foreach($r in $roles){
+        $row=Capture-SignalsN2 $Context $r cupo
+        # El rechazo es personal; el observador debe ver el cupo compartido, no heredar el rechazo de otro jugador.
+        Check-N2 $Context "$r-HUD-habilidad-signo-cupo" $true (Test-HudSignalsN2 $row ($r -eq $Role)) $row.hud
+    }
+    Reset-N2 $Context $Role
+    Prepare-N2 $Context sentinel S1 @(0,0,15) -Yaw 0
+    foreach($r in $roles){Look-SignalsN2 $Context $r S1 1 -Watch duracion}
+    $null=Charge-N2 $Context $Role S1 1
+    foreach($r in $roles){
+        $row=Capture-SignalsN2 $Context $r duracion-adherido -Automatic
+        Assert-LabelSignalsN2 $Context $r $row S1 '+ · INMÓVIL' '+'
+    }
+    foreach($r in $roles){
+        $row=Capture-SignalsN2 $Context $r duracion-vencido -Automatic
+        Assert-LabelSignalsN2 $Context $r $row S1 '' '' $false
+        $frames=@(Rows-N2 $Context $r signals-frame | Where-Object detail -eq duracion)
+        Check-N2 $Context "$r-duracion-visible-4s" ($frames.Count -ge 3) (Test-DurationSignalsN2 $frames S1) `
+            "frames=$($frames.Count);fuente-local;tol=.3s;intervalo-visible>=3.3s;sin-neutralizacion"
+    }
+    # Contraste observado con neutralización ambiental, sin llamar métodos de neutralización.
+    Prepare-N2 $Context sentinel S1 @(-4,0,46) -Yaw 0
+    Prepare-N2 $Context sentinel S2 @(0,0,14) -Yaw 0
+    Prepare-N2 $Context body M3 @(0,.5,12)
+    foreach($r in $roles){Look-SignalsN2 $Context $r S2}
+    $null=Charge-N2 $Context $Role S2 1
+    Moment-SignalsN2 $Context antes-impacto S2 '+ · INMÓVIL' '+'
+    $null=Shot-N2 $Context $Role M3 Push
+    foreach($r in $roles){$null=Wait-N2 $Context $r {param($s) (Body-N2 $s S2).ai -eq 'Neutralized'} 6}
+    Moment-SignalsN2 $Context neutralizado S2 '' '' 1 $false
+    foreach($r in $roles){
+        $row=@(Rows-N2 $Context $r signals-capture | Where-Object detail -eq neutralizado)[-1]
+        Check-N2 $Context "$r-inmovil-distinto-neutralizado" $true ((Body-N2 $row S2).ai -eq 'Neutralized' -and
+            !(Body-N2 $row S2).adhered -and (Body-N2 $row S2).sign -eq 0) 'Antes: + · INMÓVIL; neutralizado: etiqueta vacía; impacto por caja'
+    }
+    # Rodear por x=2 la caja de impacto y S2 neutralizado, sin moverlos artificialmente.
+    foreach($r in @($Role)+@($roles | Where-Object {$_ -ne $Role})){
+        $lastX=if($r -eq $Role){-3.5}else{-2.3}
+        Move-N2 $Context $r @(@(2,8),@(2,16),@(2,20),@(-3,20),@(-3,23.4),@(-3,28),@(-1.4,29.6),@(-1.4,31.6),@($lastX,32.5))
+    }
+    Moment-SignalsN2 $Context iman-fijo A 'IMÁN FIJO + · ∞' '+'
+    $null=Solve-C1N2 $Context $Role M4
+    Moment-SignalsN2 $Context unido M4 '− · UNIDO' '-' -1
+    $null=Remove-N2 $Context $Role M4
+    Moment-SignalsN2 $Context separado M4 'METAL ○' metal
+}
