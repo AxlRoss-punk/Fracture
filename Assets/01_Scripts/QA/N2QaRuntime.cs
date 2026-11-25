@@ -237,7 +237,7 @@ namespace Fracture.QA
             }
             else if (!_finished && _signalTarget != null && _world != null && _world.Ready && _command.action != "move")
             {
-                var aim = N2QaSignals.Aim(_world, _signalTarget) - _world.Eye;
+                var aim = N2QaSignals.LookDirection(_world, _signalTarget);
                 _yaw = Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
                 _pitch = -Mathf.Atan2(aim.y, new Vector2(aim.x, aim.z).magnitude) * Mathf.Rad2Deg;
             }
@@ -301,15 +301,49 @@ namespace Fracture.QA
         private IEnumerator CaptureSignals(string moment, bool completeCommand)
         {
             _signalCapturing = true;
-            // Captura del framebuffer del Player, incluido HUD, después de presentar este frame.
-            yield return new WaitForEndOfFrame();
+            // base-metal exige apuntado propio y magnetismo en cada rol, también el observador (D-047).
+            // Esperar presentación local sin depender de que el reloj del Host haya avanzado .35 s.
+            // No esperar la silueta: su ausencia con rayo correcto debe seguir siendo FALLA de juego.
+            var deadline = Wall + 2;
+            Evidence capture = null;
             Texture2D texture = null;
+            try
+            {
+                do
+                {
+                    yield return new WaitForEndOfFrame();
+                    try
+                    {
+                        capture = Capture("signals-capture", moment);
+                        capture.signals = N2QaSignals.Read(_world, moment);
+                        if (moment == "base-metal" && Wall < deadline
+                            && (capture.signals.rayTarget != "M1" || _world.Input.SelectedAbility != AbilityKind.Magnetism))
+                            capture = null;
+                    }
+                    catch (Exception e) { capture = null; CaptureFailure(e); break; }
+                } while (capture == null);
+                if (capture == null) yield break;
+                // Al agotar la espera se conserva el rayo real; PowerShell lo clasifica SIN EVIDENCIA.
+                SaveSignalsCapture(capture, moment, ref texture);
+            }
+            finally
+            {
+                if (texture) Destroy(texture);
+                _signalCapturing = false;
+                if (completeCommand) { _busy = false; Done(); }
+            }
+        }
+        private void CaptureFailure(Exception e)
+        {
+            _failure = e.Message.StartsWith("SIN EVIDENCIA", StringComparison.Ordinal) ? e.Message : "FALLA: captura: " + e.Message;
+            Record("harness_error", _failure);
+        }
+        private void SaveSignalsCapture(Evidence e, string moment, ref Texture2D texture)
+        {
             try
             {
                 if (string.IsNullOrEmpty(moment) || moment.Length > 80 || moment.Any(c => !char.IsLetterOrDigit(c) && c != '-'))
                     throw new ArgumentException("Nombre de captura inválido.");
-                var e = Capture("signals-capture", moment);
-                e.signals = N2QaSignals.Read(_world, moment);
                 var folder = Path.Combine(_options.Output, "senales"); Directory.CreateDirectory(folder);
                 var path = Path.Combine(folder, moment + ".png");
                 if (File.Exists(path)) throw new IOException("La evidencia de señales ya existe: " + path);
@@ -325,17 +359,7 @@ namespace Fracture.QA
                 File.WriteAllText(Path.ChangeExtension(path, ".json"), json);
                 _events.WriteLine(json);
             }
-            catch (Exception e)
-            {
-                _failure = e.Message.StartsWith("SIN EVIDENCIA", StringComparison.Ordinal) ? e.Message : "FALLA: captura: " + e.Message;
-                Record("harness_error", _failure);
-            }
-            finally
-            {
-                if (texture) Destroy(texture);
-                _signalCapturing = false;
-                if (completeCommand) { _busy = false; Done(); }
-            }
+            catch (Exception error) { CaptureFailure(error); }
         }
         private void Done()
         {
