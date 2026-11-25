@@ -85,6 +85,7 @@ namespace Fracture.Offline
                 _targets.Ability, _targets.GravityAbility);
             _magnetism = GetComponent<OfflineMagnetismComposition>();
             if (_magnetism) _magnetism.Initialize(_input, checked((int)_playerId));
+            _targets.BindMagnetism(_magnetism); // D-047: silueta magnética en 1P
             _wind = GetComponent<OfflineWindComposition>();
             if (_wind) _wind.Initialize(_input, checked((int)_playerId));
             // NEXUS se adquiere en Start: sus componentes exigen OnEnable ya ejecutado (isActiveAndEnabled).

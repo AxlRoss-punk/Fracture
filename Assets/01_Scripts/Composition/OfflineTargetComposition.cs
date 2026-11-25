@@ -52,9 +52,14 @@ namespace Fracture.Offline
                 ? (System.Func<Vector3, Vector3, Component>)QueryMagneticHighlight : null);
         }
 
+        private OfflineMagnetismComposition _magnetism;
+
+        /// <summary>En las escenas el magnetismo vive junto al driver, no junto al selector: el driver lo enlaza.</summary>
+        public void BindMagnetism(OfflineMagnetismComposition magnetism) => _magnetism = magnetism;
+
         private Component QueryMagneticHighlight(Vector3 origin, Vector3 forward)
         {
-            var magnetism = GetComponent<OfflineMagnetismComposition>();
+            var magnetism = _magnetism ? _magnetism : GetComponent<OfflineMagnetismComposition>();
             return magnetism ? magnetism.QueryHighlightTarget(origin, forward) : null;
         }
 

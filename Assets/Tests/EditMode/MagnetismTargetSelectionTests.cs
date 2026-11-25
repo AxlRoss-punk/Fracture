@@ -34,7 +34,7 @@ namespace Fracture.Tests.EditMode
         private static void Field(object target, string name, object value)
             => target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);
         private static void Call(object target, string method, params object[] args)
-            => target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, args);
+            => target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Invoke(target, args);
         private Behaviour Composition(string name)
             => (Behaviour)_root.AddComponent(Type.GetType("Fracture.Offline." + name + ", Fracture.Offline", true));
         private T Data<T>() where T : ScriptableObject
@@ -196,6 +196,39 @@ namespace Fracture.Tests.EditMode
             Assert.That(highlights, Is.EqualTo(2)); Assert.That(hud, Is.Zero);
         }
 
+        // Codex CG: en las escenas el magnetismo vive junto al driver, en otro objeto; sin el enlace no hay silueta en 1P.
+        [TestCase(false)] [TestCase(true)]
+        public void BoundMagnetismOnAnotherObjectSupportsSelectionOrderAndReactivation(bool selectBeforeBind)
+        {
+            var remote = (Behaviour)Child("Magnetismo junto al driver").AddComponent(_magnetism.GetType());
+            // Trasladar la simulación sin que Shutdown la destruya.
+            Field(_magnetism, "_simulation", null);
+            Object.DestroyImmediate(_magnetism);
+            _magnetism = remote;
+            Field(_magnetism, "_simulation", _simulation);
+            Assert.That(_targets.GetComponent(_magnetism.GetType()), Is.Null);
+            var box = Box(4);
+            var expected = box.GetComponent<MagnetismBody>();
+            if (selectBeforeBind)
+            {
+                Selection.SelectMagnetism(); Refresh();
+                Assert.That(_selector.CurrentHighlightTarget, Is.Null);
+            }
+            Call(_targets, "BindMagnetism", _magnetism);
+            if (!selectBeforeBind) Selection.SelectMagnetism();
+            Refresh();
+            Assert.That(_selector.CurrentHighlightTarget, Is.SameAs(expected));
+            Assert.That(_selector.Current.Reason, Is.EqualTo(TargetQueryReason.NoTarget));
+            Call(_targets, "OnDisable");
+            Assert.That(_selector.CurrentHighlightTarget, Is.Null);
+            Call(_targets, "OnEnable");
+            Refresh();
+            Assert.That(_selector.CurrentHighlightTarget, Is.SameAs(expected));
+            Call(_magnetism, "Shutdown");
+            Refresh();
+            Assert.That(_selector.CurrentHighlightTarget, Is.Null);
+        }
+
         [TestCase(false)] [TestCase(true)]
         public void SentinelRequiresChargeOptInAndItsVisorKeepsTheCurrentState(bool acceptsAdhesion)
         {
@@ -203,7 +236,9 @@ namespace Fracture.Tests.EditMode
             var body = box.GetComponent<Rigidbody>(); body.isKinematic = true;
             var sentinel = box.AddComponent<SentinelController>();
             var agent = box.GetComponent<UnityEngine.AI.NavMeshAgent>(); agent.enabled = false;
-            var data = Data<SentinelData>();
+            // Asset real válido; no va a _assets para que TearDown no lo destruya.
+            var data = UnityEditor.AssetDatabase.LoadAssetAtPath<SentinelData>("Assets/_SO/AI/SentinelData_Default.asset");
+            Assert.That(data, Is.Not.Null, "Falta SentinelData_Default.asset");
             Field(sentinel, "_data", data); Field(sentinel, "_body", body); Field(sentinel, "_agent", agent);
             Field(sentinel, "_brain", new SentinelBrain(data, new[] { box.transform.position }));
             Field(_config, "_sentinelAdhesionEnabled", acceptsAdhesion);
@@ -223,10 +258,10 @@ namespace Fracture.Tests.EditMode
             presenter.SetState(SentinelState.Chase); Call(presenter, "LateUpdate");
             var block = new MaterialPropertyBlock();
             if (acceptsAdhesion) visor.GetPropertyBlock(block, 0); else visor.GetPropertyBlock(block);
-            Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(new Color(1f, .15f, .1f)));
+            Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(new Color(1f, .15f, .1f)).Using(UnityEngine.TestTools.Utils.ColorEqualityComparer.Instance));
             Selection.SelectWind(); Call(presenter, "LateUpdate");
             if (acceptsAdhesion) visor.GetPropertyBlock(block, 0); else visor.GetPropertyBlock(block);
-            Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(new Color(1f, .15f, .1f)));
+            Assert.That(block.GetColor("_BaseColor"), Is.EqualTo(new Color(1f, .15f, .1f)).Using(UnityEngine.TestTools.Utils.ColorEqualityComparer.Instance));
         }
 
         [Test]
