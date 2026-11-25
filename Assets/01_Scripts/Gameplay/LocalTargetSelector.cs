@@ -11,11 +11,21 @@ namespace Fracture.Gameplay
         private IManipulationWorld _world;
         private Transform _cameraPivot;
         private AbilityData _ability;
+        private Func<Vector3, Vector3, Component> _highlightQuery;
         private bool _suppressed;
         public void SetSuppressed(bool suppressed) { _suppressed = suppressed; if (suppressed) SetCurrent(default); }
         public TargetQueryResult Current { get; private set; }
         public IManipulable CurrentTarget => Current.Target;
         public event Action<TargetSelectionChanged> TargetSelectionChanged;
+        public Component CurrentHighlightTarget { get; private set; }
+        public event Action<Component> HighlightTargetChanged;
+
+        /// <summary>Consulta visual opcional (magnetismo). Conserva NoTarget para la retícula/HUD.</summary>
+        public void SetHighlightQuery(Func<Vector3, Vector3, Component> query)
+        {
+            _highlightQuery = query;
+            SetCurrent(default);
+        }
 
         public void Initialize(IManipulationWorld world, Transform cameraPivot, AbilityData ability)
         {
@@ -46,23 +56,37 @@ namespace Fracture.Gameplay
                 SetCurrent(default);
                 return;
             }
+            if (_highlightQuery != null)
+            {
+                SetCurrent(default, _highlightQuery(_cameraPivot.position, _cameraPivot.forward));
+                return;
+            }
             var query = new TargetQuery(_cameraPivot.position, _cameraPivot.forward,
                 _ability.Range, _ability.Capability);
             SetCurrent(_world.Query(query));
         }
 
         private void SetCurrent(TargetQueryResult result)
+            => SetCurrent(result, result.Target as Component);
+
+        private void SetCurrent(TargetQueryResult result, Component highlightTarget)
         {
             TargetQueryResult previous = Current;
             Current = result;
             // Mover el punto de impacto sobre el mismo cuerpo no genera eventos por frame.
             if (previous.TargetId != result.TargetId || previous.Reason != result.Reason)
                 TargetSelectionChanged?.Invoke(new TargetSelectionChanged(previous, result));
+            if (!ReferenceEquals(CurrentHighlightTarget, highlightTarget))
+            {
+                CurrentHighlightTarget = highlightTarget;
+                HighlightTargetChanged?.Invoke(highlightTarget);
+            }
         }
 
         public void ClearWorld()
         {
             _world = null;
+            _highlightQuery = null;
             SetCurrent(default);
         }
 
