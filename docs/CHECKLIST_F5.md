@@ -79,11 +79,11 @@ Producción hasta el 1-dic; integración, regresión y FPS el 2-dic; desde el 3-
 
 | ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
 |---|---|---|---|---|---|
-| F5-10.a | Guía de estilo y paleta por nivel | Claude; Codex revisión | D-049 | Pendiente | — |
-| F5-10.b | Decoración, materiales, iluminación y posprocesado de N1–N3, sin tocar colisiones ni física; ProBuilder opcional en un cambio aislado | Claude | F5-10.a | Pendiente | — |
+| F5-10.a | Guía de estilo y paleta por nivel | Claude; Codex revisión | D-049 | Completado | 2026-11-26: `docs/LevelDesign/GUIA_ESTILO_F5-10.md` (paleta común, colores reservados, acento ambiental por nivel, sin reglas falsas); Codex: 3 cambios obligatorios incorporados. |
+| F5-10.b | Decoración, materiales, iluminación y posprocesado de N1–N3, sin tocar colisiones ni física; ProBuilder opcional en un cambio aislado | Claude | F5-10.a | En pruebas | 2026-11-26 (`0e163e1`, `cf40c9e`): materiales propios, luz, VP_N1–N3 y decoración sin colliders (N1 laboratorio con anillo del experimento, N2 bobinas y pasarelas, N3 turbinas, ductos y anillo sobre NEXUS); física idéntica; EditMode 2259/2259; humo 1P/2P N1–N3 0 excepciones (`QA_Salida/F5-10/humo_b`); Codex APROBADO. Falta: recorrido observado y FPS b/c (F5-10.f). |
 | F5-10.c | Modelos Tripo: Centinela piloto; después el Guardián y el NEXUS, montados como malla visual | Usuario genera; Claude importa y monta | D-049 | Pendiente | — |
-| F5-10.d | Historia de campaña: intro, transiciones y desenlace en N3 (textos de Codex; pantallas de Claude, sin bloquear al compañero) | Codex textos; Claude montaje | D-049 | Pendiente | — |
-| F5-10.e | VFX de las habilidades y de NEXUS, con paridad Offline/Fusion y solo sobre acciones confirmadas | Codex código; Claude montaje y pruebas | D-049 | Pendiente | — |
+| F5-10.d | Historia de campaña: intro, transiciones y desenlace en N3 (textos de Codex; pantallas de Claude, sin bloquear al compañero) | Codex textos; Claude montaje | D-049 | En pruebas | 2026-11-26: `CampaignStory` (Codex) en el aviso inicial de N1–N3 y en la cuenta atrás/final de campaña, compartido 1P/2P; EditMode 2259/2259. Falta ver las transiciones en campaña 1P/2P. |
+| F5-10.e | VFX de las habilidades y de NEXUS, con paridad Offline/Fusion y solo sobre acciones confirmadas | Codex código; Claude montaje y pruebas | D-049 | En curso | 2026-11-26: encargo a Codex (entrega 1: señal mínima por habilidad, rama `codex/F5-10e-vfx`). |
 | F5-10.f | Regresión automática, recorrido observado por lote y FPS b/c en build tras el pase visual | Claude; Codex revisión final (2-dic) | F5-10.b–e | Pendiente | — |
 
 ## Controles, recorte y evidencia de cierre
