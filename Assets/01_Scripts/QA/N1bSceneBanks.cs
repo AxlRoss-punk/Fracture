@@ -12,7 +12,7 @@ namespace Fracture.QA
         }
 
         public readonly string Key, Scene, TemplateName;
-        public readonly int BodyCount, TargetCatalog, StabilizerCount;
+        public readonly int BodyCount, TargetCatalog, StabilizerCount, SentinelCount;
         public string Target => "C" + TargetCatalog;
         public readonly Point TemplatePosition, BoxB, OperatorB, BoxC, OperatorC, PlayerFall;
         public readonly bool PrepareSentinel;
@@ -22,11 +22,11 @@ namespace Fracture.QA
         public readonly Point Refuge = new Point(-2, 0, 3);
 
         private N1bSceneBank(string key, string scene, int count, int catalog, string template,
-            Point original, Point boxB, Point operatorB, bool prepare, int stabilizers = 2)
+            Point original, Point boxB, Point operatorB, bool prepare, int stabilizers = 2, int sentinels = 2)
         {
             Key = key; Scene = scene; BodyCount = count; TargetCatalog = catalog; TemplateName = template;
             TemplatePosition = original; BoxB = boxB; OperatorB = operatorB; PrepareSentinel = prepare;
-            StabilizerCount = stabilizers;
+            StabilizerCount = stabilizers; SentinelCount = sentinels;
             // Banco c en el borde norte del foso, igual en N1–N3 (Claude 25-nov): caja entera sobre Suelo_Z2_Norte
             // (z 33,25–34,25; en x=9,7 del borde este caía sola antes del empuje, F5-1fg/b) y operador al norte con
             // holgura para la cápsula de red de radio 0,5 (en x=11,6 invadía Pared_Este; Codex BX). Empuje hacia −z.
@@ -40,8 +40,9 @@ namespace Fracture.QA
             // N1 también prepara S1: patrulla Z2 y derribaba al operador del banco c (Sentinel en vez de Fall; Claude, 25-nov).
             new N1bSceneBank("N1", "N1_Experimento", 5, 1, "", default,
                 new Point(0, .55f, 8), new Point(-3, 0, 8), true),
-            new N1bSceneBank("N2", "N2_CampoMagnetico", 5, 1, "Caja_01", new Point(2, .5f, 10),
-                new Point(2, .55f, 10), new Point(2, 0, 13), true),
+            // N2: 6 cajas y 3 Centinelas desde F5-08.b (Caja_06 al final del catálogo y el Guardián, ID 1002, como S3; Claude 26-nov).
+            new N1bSceneBank("N2", "N2_CampoMagnetico", 6, 1, "Caja_01", new Point(2, .5f, 10),
+                new Point(2, .55f, 10), new Point(2, 0, 13), true, sentinels: 3),
             new N1bSceneBank("N3", "N3_AccesoNucleo", 10, 1, "Caja_W1_10", new Point(-3, .5f, 9),
                 // N3 usa hitos de viento/NEXUS; los dos estabilizadores heredados están inactivos.
                 new Point(-3, .55f, 9), new Point(-3, 0, 12), true, stabilizers: 0)

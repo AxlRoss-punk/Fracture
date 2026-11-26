@@ -179,7 +179,7 @@ namespace Fracture.QA
                 .Where(s => !Avatar || (s.TryGetComponent<NetSentinel>(out var net)
                     && net.Object && net.Object.IsValid && net.Runner == Runner))
                 .OrderBy(s => s.Id.Value).ToArray();
-            int expectedSentinels = laboratory ? 1 : 2;
+            int expectedSentinels = laboratory ? 1 : bank?.SentinelCount ?? 2;
             if (_sentinels.Length != expectedSentinels)
                 return BindPending("sentinels", "expected=" + expectedSentinels + ";actual=" + _sentinels.Length);
             if (Avatar && (_sentinels.Select(s => s.GetComponent<NetSentinel>().CatalogId).Distinct().Count() != expectedSentinels

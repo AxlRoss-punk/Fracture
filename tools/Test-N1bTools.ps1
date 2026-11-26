@@ -173,7 +173,7 @@ class Program {
             }
             var n2=N1bSceneBank.ForScene("N2_CampoMagnetico");
             var n3=N1bSceneBank.ForScene("N3_AccesoNucleo");
-            Assert.That(n2.BodyCount, Is.EqualTo(5)); Assert.That(n3.BodyCount, Is.EqualTo(10));
+            Assert.That(n2.BodyCount, Is.EqualTo(6)); Assert.That(n2.SentinelCount, Is.EqualTo(3)); Assert.That(n3.BodyCount, Is.EqualTo(10));
             Assert.That(n2.TemplateName, Is.EqualTo("Caja_01"));
             Assert.That(n3.TemplateName, Is.EqualTo("Caja_W1_10"));
             Assert.That(n2.PrepareSentinel && n3.PrepareSentinel, Is.True);
