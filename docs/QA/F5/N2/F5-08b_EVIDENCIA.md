@@ -30,12 +30,11 @@
 
 **Conclusión: cobertura acumulada de criterios superada.** Sumando j_G y k_G, con la misma build, cada criterio de G (G1–G5) pasa en los tres roles; no hubo ninguna ejecución completa limpia. Limitaciones visibles: las dos interrupciones de k_G, E8 sin soporte y S-10. No se ha demostrado ningún defecto de juego del Guardián.
 
-**Hallazgo pendiente de decisión** (no es de D-048 ni se corrige aquí): las capas 10 y 11 colisionan, y `SentinelController` acepta como impactor a un Centinela neutralizado dinámico. En j_G, S1 colocado artificialmente sobre el cuerpo de G pasa a Neutralized por `Impact, impactor=9`: es compatible con un impacto del cuerpo de G, pero la atribución está pendiente de confirmar (Codex CS no registró el contacto concreto). Afecta también a S1/S2 desde antes del Guardián. Excluirlo sería una regla nueva. Posturas: Codex (CT) propone mantenerlo como reacción en cadena ambiental y Claude coincide (encaja con «disparas al mundo»; los restos ya no bloquean habilidades, G5; sin defecto reproducido fuera del solape artificial; cambiarlo a 15 días de la entrega añade regresión). Pendiente de confirmación del usuario; mientras tanto no cambia nada.
+**Hallazgo decidido** (no es de D-048 ni se corrige aquí): las capas 10 y 11 colisionan, y `SentinelController` acepta como impactor a un Centinela neutralizado dinámico. En j_G, S1 colocado artificialmente sobre el cuerpo de G pasa a Neutralized por `Impact, impactor=9`: es compatible con un impacto del cuerpo de G, pero la atribución está pendiente de confirmar (Codex CS no registró el contacto concreto). Afecta también a S1/S2 desde antes del Guardián. Excluirlo sería una regla nueva. Posturas: Codex (CT) propone mantenerlo como reacción en cadena ambiental y Claude coincide (encaja con «disparas al mundo»; los restos ya no bloquean habilidades, G5; sin defecto reproducido fuera del solape artificial; cambiarlo a 15 días de la entrega añade regresión). **Decisión del usuario (2026-11-25): «Sí, mantener».** Se conserva el comportamiento actual, sin regla nueva ni cambio de código.
 
 Evidencia (no versionada): `QA_Salida/F5-08b/` (a_All, b_Q456, c_Q2, d_Q4a, e_G, f_All, g_G parcial, h_*, i_*, j_G, j_All, j_S, k_G); informes de Codex en `QA_Salida/Codex/f508b/`.
 
 ## Siguiente
 1. Pruebas manuales del usuario en el lote del cierre de fase (1P y 2P en N2, Z3).
-2. Confirmación del usuario sobre el hallazgo del impactor neutralizado.
 
 Plazos de D-048: candidato revisable el 30-nov y QA 1P/2P superada el 1-dic; si no, se retira.
