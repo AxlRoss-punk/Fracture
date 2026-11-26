@@ -1,5 +1,7 @@
 # F5-08.b — Guardián: evidencia
 
+**F5-08.b Completado (2026-11-26).** El usuario declara superadas las filas M21–M25 y M16d (1P y dos laptops, build `F5-08b-cq`; declaración global, sin detalle por fila: `docs/QA/F5/PRUEBAS_USUARIO_2026-11-26.md`). Plazo de D-048 cumplido: el Guardián se queda.
+
 **F5-08.b En pruebas (2026-11-25 21:20).** Codex CT aprobó los registros con cambios, ya aplicados. **Estado a 2026-11-25 21:15:** integrado en `claude/F5-N1` (`71f2387`). QA G superada en 1P, Host y Cliente con la build `F5-08b-cq`; el código de juego no cambia desde CQ, porque CR y CS solo tocan el arnés. Pendiente: revisión de Codex de los registros, después `main` y F5-08.b En pruebas.
 
 ## Código y montaje
