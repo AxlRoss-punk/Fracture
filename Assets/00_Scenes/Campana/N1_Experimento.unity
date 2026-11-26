@@ -13157,8 +13157,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 250}
-  m_SizeDelta: {x: 1100, y: 140}
+  m_AnchoredPosition: {x: 0, y: 210}
+  m_SizeDelta: {x: 1160, y: 220}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &579553858
 MonoBehaviour:
@@ -28717,7 +28717,7 @@ Light:
   serializedVersion: 13
   m_Type: 2
   m_Color: {r: 1, g: 0.62, b: 0.25, a: 1}
-  m_Intensity: 1.4
+  m_Intensity: 1
   m_Range: 7
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -39706,7 +39706,7 @@ Light:
   serializedVersion: 13
   m_Type: 2
   m_Color: {r: 1, g: 0.62, b: 0.25, a: 1}
-  m_Intensity: 1.4
+  m_Intensity: 1
   m_Range: 7
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
