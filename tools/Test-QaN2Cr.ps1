@@ -1,6 +1,6 @@
 <# CR F5-08.b: sintéticas G2/G5 y relectura acotada de i_G; no ejecuta Unity ni Players. #>
 [CmdletBinding()]
-param([string]$OutputDirectory,[string]$EvidenceRoot='D:/RV/Fracture/QA_Salida/F5-08b/i_G')
+param([string]$OutputDirectory,[string]$EvidenceRoot='D:/RV/Fracture/QA_Salida/F5-08b/i_G',[switch]$SyntheticOnly)
 $ErrorActionPreference='Stop'
 if(!$OutputDirectory -or (Test-Path -LiteralPath $OutputDirectory)){throw 'Se requiere salida nueva'}
 $null=New-Item -ItemType Directory -Path $OutputDirectory
@@ -65,6 +65,33 @@ foreach($eyeY in 1.58,1.65){foreach($centerY in .4468,.45){
     Assert-Cr ($t -gt 0 -and $t -lt 1 -and [math]::Abs($cross.z-$center.z) -lt .0001 -and
         $target.y -eq .5 -and $target.z -lt $center.z -and (Distance-N2 $eye $target) -lt 10) "G5 alineacion ojo=$eyeY centro=$centerY cruza candidato superior dentro de alcance"
 }}
+# Regresión del captor G5: geometría real de j_G y obstáculos a ambos lados.
+$feet=[pscustomobject]@{x=9.521484375;y=.08;z=42.7939453125}
+$center=[pscustomobject]@{x=9.462997436523438;y=.45;z=44.80099105834961}
+$box=[pscustomobject]@{x=9.516928672790528;y=.5;z=39.11514663696289}
+foreach($scenario in 'j_G','M1-junto-al-jugador','lateral-ocupado','ambos-ocupados','sin-M1','sin-G','NaN','infinito','sin-eje','reflejado'){
+    $f=Copy-Cr $feet;$g=Copy-Cr $center;$b=Copy-Cr $box
+    switch($scenario){
+        M1-junto-al-jugador {$b.z=42.46}
+        lateral-ocupado {$b.x=$f.x-2;$b.z=$f.z}
+        ambos-ocupados {$b.x=$f.x-2;$b.z=$f.z;$g.x=$f.x+2;$g.z=$f.z}
+        sin-M1 {$b=$null}
+        sin-G {$g=$null}
+        NaN {$g.x=[double]::NaN}
+        infinito {$b.z=[double]::PositiveInfinity}
+        sin-eje {$b.PSObject.Properties.Remove('z')}
+        reflejado {$f.x=-$f.x;$g.x=-$g.x;$b.x=-$b.x}
+    }
+    $pose=Guardian-CaptorPoseN2 $f $g $b
+    if($scenario -in 'ambos-ocupados','sin-M1','sin-G','NaN','infinito','sin-eje'){
+        Assert-Cr ($null -eq $pose) "G5 captor/$scenario rechaza preparacion sin espacio o sin geometria"
+    }else{
+        $expectedSide=if($scenario -in 'lateral-ocupado','reflejado'){1}else{-1}
+        $yaw=if($expectedSide -eq -1){90}else{270}
+        Assert-Cr ($pose -and $pose.x -eq $f.x+2*$expectedSide -and $pose.z -eq $f.z -and $pose.yaw -eq $yaw -and
+            $pose.guardianDistance -ge 2 -and $pose.boxDistance -ge 1.5) "G5 captor/$scenario elige lado libre y mira al jugador sin solapar G/M1"
+    }
+}
 $saved=@{}
 foreach($name in 'Ready-N2','Prepare-N2','Send-N2'){$saved[$name]=(Get-Item "Function:$name").ScriptBlock}
 function Ready-N2($Context,[string]$Role){
@@ -101,9 +128,13 @@ foreach($name in 'Ready-N2','Prepare-N2','Send-N2','Wait-N2','Move-N2','Charge-N
 }
 function Ready-N2($Context,[string]$Role){
     [pscustomobject]@{tick=200;localPlayer=2;guardian=$script:crBody;actors=@([pscustomobject]@{player=2;lifeGeneration=1});
+        bodies=@([pscustomobject]@{catalog=1;position=$script:crBox});
         feet=$script:crFeet;eye=[pscustomobject]@{x=$script:crFeet.x;y=1.58;z=$script:crFeet.z}}
 }
-function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position,$Yaw){$script:crCalls.Add("preparar/$Target")}
+function Prepare-N2($Context,[string]$Fixture,[string]$Target,$Position,$Yaw){
+    $script:crCalls.Add("preparar/$Target")
+    if($Target -eq 'S1'){$script:crCaptor=[pscustomobject]@{x=$Position[0];y=$Position[1];z=$Position[2];yaw=$Yaw}}
+}
 function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){
     $script:crWait++
     if($script:crWait -eq 1){
@@ -121,9 +152,15 @@ function Wait-N2($Context,[string]$Role,[scriptblock]$Until,[int]$Seconds){
 }
 function Move-N2($Context,[string]$Role,$Points){
     $script:crFeet=[pscustomobject]@{x=$Points[-1][0];y=0;z=$Points[-1][1]}
+    if($script:crScenario -eq 'bloqueado'){
+        # Jugador desplazado lateralmente: un lado toca G y el otro M1.
+        $script:crFeet.x=$script:crBody.colliderCenter.x+2;$script:crFeet.z=$script:crBody.colliderCenter.z
+        $script:crBox=[pscustomobject]@{x=$script:crFeet.x+2;y=.5;z=$script:crFeet.z}
+    }
     $script:crCalls.Add('mover')
 }
 function Send-N2($Context,[string]$Role,[hashtable]$Command){
+    if($Command.fixture -eq 'sentinel-unpark'){$script:crCalls.Add('liberar/S1')}
     if($Command.action -eq 'probe'){
         [pscustomobject]@{preflight=[pscustomobject]@{ok=($script:crScenario -ne 'rechazo');
             crossesGuardian=($script:crScenario -ne 'sin-cruce');reason='Accepted'}}
@@ -140,25 +177,32 @@ function Guardian-RowsN2($Context,[uint64]$From){
 }
 function Converge-GuardianN2($Context,[uint64]$After){$script:crCalls.Add('converger')}
 try{
-    foreach($role in 'Offline','Host','Cliente'){foreach($scenario in 'valido','sin-cruce','rechazo'){
+    foreach($role in 'Offline','Host','Cliente'){foreach($scenario in 'valido','sin-cruce','rechazo','bloqueado','sin-M1'){
         $ctx.processes=if($role -eq 'Offline'){@{}}else{@{Host=$true}}
         $script:crBody=Copy-Cr $base.guardian
         $script:crBody | Add-Member layer 11;$script:crBody | Add-Member neutralizedLayers $true
         $script:crScenario=$scenario;$script:crWait=0;$script:crCalls=New-Object 'Collections.Generic.List[string]'
+        $script:crBox=if($scenario -eq 'sin-M1'){$null}else{[pscustomobject]@{x=9;y=.5;z=39}}
+        $script:crCaptor=$null
         $script:crFeet=[pscustomobject]@{x=5;y=0;z=40};$failed=$false;$failure=''
         try{Test-GuardianRemainsN2 $ctx $role ([pscustomobject]@{tick=111})}catch{$failed=$true;$failure=$_.Exception.Message}
         Assert-Cr ($script:crCalls[0] -eq 'preparar/Caja_06' -and $script:crCalls[1] -eq 'esperar-estabilidad') "G5 $role/$scenario retira impactor antes de esperar geometria estable"
         Assert-Cr ($failed -eq ($scenario -ne 'valido') -and
-            ('cargar' -in $script:crCalls) -eq ($scenario -eq 'valido') -and
-            ('empujar' -in $script:crCalls) -eq ($scenario -eq 'valido')) "G5 $role/$scenario solo dispara tras prueba de cruce aceptada; $failure"
+            ('cargar' -in $script:crCalls) -eq ($scenario -notin 'sin-cruce','rechazo') -and
+            ('empujar' -in $script:crCalls) -eq ($scenario -notin 'sin-cruce','rechazo')) "G5 $role/$scenario solo dispara tras prueba de cruce aceptada; $failure"
         if($scenario -eq 'valido'){
             Assert-Cr ($script:crFeet.z -lt $script:crBody.colliderCenter.z-.6 -and
                 $script:crCalls[-1] -eq 'converger') "G5 $role atraviesa hacia el sur y conserva derribo, reaparicion y convergencia"
+            Assert-Cr ($script:crCaptor.x -eq $script:crFeet.x-2 -and $script:crCaptor.z -eq $script:crFeet.z -and
+                $script:crCaptor.yaw -eq 90 -and 'liberar/S1' -in $script:crCalls) "G5 $role prepara S1 en lateral libre con rumbo al jugador"
+        }else{
+            Assert-Cr ($null -eq $script:crCaptor -and 'liberar/S1' -notin $script:crCalls -and $script:crWait -eq 1) "G5 $role/$scenario corta antes de liberar S1 y esperar reaparicion"
         }
     }}
 }finally{foreach($name in $saved.Keys){Set-Item "Function:$name" $saved[$name]}}
 # Relectura: solo variantes G2-gravedad/G3-impacto-G5 autorizadas. No acredita el G5 corregido.
 $replay=New-Object 'Collections.Generic.List[object]'
+if(!$SyntheticOnly){
 foreach($role in 'Offline','Host','Cliente'){
     $a=if($role -eq 'Offline'){'Offline'}else{'Host'}
     $ctx.folder=Join-Path $EvidenceRoot "G-$role-G2-gravedad";$ctx.variant="CR-relectura-$role"
@@ -179,7 +223,8 @@ foreach($role in 'Offline','Host','Cliente'){
     $last=$history[-1];$prior=@($history | Where-Object {$last.time-$_.time -ge .24}) | Select-Object -Last 1
     Assert-Cr (Guardian-RemainsStableN2 $prior $last) "G5 $role geometria final real satisface estabilidad aunque pueda deslizar"
 }
+}
 $replay | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $out 'relectura.json') -Encoding UTF8
-@{tipo='CR-sintetico-y-relectura';pruebas=$script:crCount;resultado='PASA';nota='No acredita G5 corregido ni ejecucion Unity'} |
+@{tipo=$(if($SyntheticOnly){'CR-solo-sintetico'}else{'CR-sintetico-y-relectura'});pruebas=$script:crCount;resultado='PASA';nota='No acredita G5 corregido ni ejecucion Unity'} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'pruebas-puras.json') -Encoding UTF8
 Write-Output "PASA CR: $script:crCount comprobaciones. No verificado en Unity."

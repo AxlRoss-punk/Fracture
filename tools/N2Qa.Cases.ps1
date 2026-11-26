@@ -246,6 +246,28 @@ function Test-GuardianN2($Context,[string]$Role,[string]$Part) {
     }
     Converge-GuardianN2 $Context $adh.start {param($s) $s.guardian.adhered}
 }
+function Guardian-CaptorPoseN2($Feet,$Center,$Box) {
+    # Solo preparación G5: distancia horizontal conservadora al cadáver tumbado y a M1.
+    # Preferir el lateral hacia el centro de la sala; nunca volver a pies.z+2 (dentro de G).
+    foreach($point in @($Feet,$Center,$Box)){
+        if(!$point){return $null}
+        foreach($axis in 'x','z'){
+            if(!$point.PSObject.Properties[$axis] -or $null -eq $point.$axis -or
+                [double]::IsNaN($point.$axis) -or [double]::IsInfinity($point.$axis)){return $null}
+        }
+    }
+    $first=if($Feet.x -ge 0){-1}else{1}
+    foreach($side in $first,(-$first)){
+        $x=$Feet.x+2*$side;$z=$Feet.z
+        $dg=[math]::Sqrt([math]::Pow($x-$Center.x,2)+[math]::Pow($z-$Center.z,2))
+        $dm=[math]::Sqrt([math]::Pow($x-$Box.x,2)+[math]::Pow($z-$Box.z,2))
+        if($dg -ge 2 -and $dm -ge 1.5){
+            # Unity: +x = yaw 90; -x = yaw 270. Mira al jugador, a dos metros.
+            return [pscustomobject]@{x=$x;y=0;z=$z;yaw=$(if($side -lt 0){90}else{270});guardianDistance=$dg;boxDistance=$dm}
+        }
+    }
+    $null
+}
 function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     $a=Authority-N2 $Context
     # Retirar el impactor antes de esperar estabilidad: puede seguir empujando al cadáver.
@@ -274,9 +296,13 @@ function Test-GuardianRemainsN2($Context,[string]$Role,$Dead) {
     Check-N2 $Context 'G5-jugador-atraviesa-restos' $true ($walk.feet.z -lt $center.z-.6) "pies=$($walk.feet | ConvertTo-Json -Compress);centroCadaver=$($center | ConvertTo-Json -Compress);recorrido=norte-sur"
     $before=Ready-N2 $Context $a;$player=$walk.localPlayer
     $life=@($before.actors | Where-Object player -eq $player)[0].lifeGeneration
-    # Pose artificial del captor; el derribo/reaparición lo ejecuta la lógica normal de vida.
+    # Releer la geometría en autoridad después del paseo/empuje; M1 puede haberse desplazado.
+    # Validar antes de liberar/colocar S1: sin lado libre no se fabrica evidencia de reaparición.
+    $pose=Guardian-CaptorPoseN2 $walk.feet $before.guardian.colliderCenter (Body-N2 $before M1).position
+    Check-N2 $Context 'ARTIFICIAL-G5-captor-sin-solape' ($null -ne $pose) ($null -ne $pose) `
+        "precondicion;pose=$($pose | ConvertTo-Json -Compress);centroCadaver=$($before.guardian.colliderCenter | ConvertTo-Json -Compress);M1=$((Body-N2 $before M1).position | ConvertTo-Json -Compress);minimosHorizontales=G:2m,M1:1.5m;derribo/reaparicion por logica normal"
     $null=Send-N2 $Context $a @{action='prepare';fixture='sentinel-unpark';target='S1'}
-    Prepare-N2 $Context sentinel S1 @($walk.feet.x,0,($walk.feet.z+2)) -Yaw 180
+    Prepare-N2 $Context sentinel S1 @($pose.x,$pose.y,$pose.z) -Yaw $pose.yaw
     $null=Wait-N2 $Context $a {param($s) @($s.actors | Where-Object {$_.player -eq $player -and !$_.downed -and $_.lifeGeneration -gt $life}).Count -eq 1} 20
     $rows=@(Guardian-RowsN2 $Context $before.tick)
     $down=@($rows | Where-Object {@($_.actors | Where-Object {$_.player -eq $player -and $_.downed}).Count})
