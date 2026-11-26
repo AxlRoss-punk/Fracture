@@ -30,4 +30,6 @@ Con `F5-1fg4` (`25fb28d`), humos con un rol con foco: **N1 c Host: carga PASA**;
 - N3: con `fg3` el runner no enlazaba (tick 0) porque Bind exigía dos estabilizadores y N3 no tiene ninguno. Corregido por Codex CE (`9b9da0f`), con un diagnóstico `bind_wait`/`harness_error` por motivo; con `fg4`, N3 b Host carga PASA.
 
 ## Estado
-F5-1.f **En pruebas**: solo falta T7-rechazo-reinicio (propuesta arriba). F5-1.g **En pruebas**: T12b válida; faltan T12c 2P válida y T11, que es manual.
+**2026-11-26:** el usuario acepta T7-rechazo-reinicio como cubierto por EditMode y la guarda de conexión («acepto T7 y D1»): F5-1.f **Completado**. F5-1.g: T12c 2P válida el 26-nov (`../FPS_BC_2026-11-26.md`); solo falta T11 manual, en el guion C de `../ACTA_F5-09.md`.
+
+F5-1.f **En pruebas** (histórico): solo faltaba T7-rechazo-reinicio (propuesta arriba). F5-1.g **En pruebas**: T12b válida; faltan T12c 2P válida y T11, que es manual.

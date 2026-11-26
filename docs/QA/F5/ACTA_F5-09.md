@@ -1,6 +1,6 @@
 # F5-09 — Acta de aceptación final (tres niveles, 1P y 2P)
 
-**2026-11-26 · Preparada por Claude · estado: En curso.** El paquete está listo y probado en arranque. Faltan la demostración humana (guion de abajo) y las decisiones pendientes. Igual que en F4-06, las pruebas automáticas cuentan como **antecedente**. La jugabilidad se acepta con teclado y ratón humanos, y el cooperativo, en **dos laptops**.
+**2026-11-26 · Preparada por Claude · estado: En curso.** El paquete está listo y probado en arranque. Falta la demostración humana (guion de abajo). Igual que en F4-06, las pruebas automáticas cuentan como **antecedente**. La jugabilidad se acepta con teclado y ratón humanos, y el cooperativo, en **dos laptops**.
 
 ## Identificación
 | Campo | Valor |
@@ -20,7 +20,7 @@
 | 4 | NEXUS con dos fases ambientales | N3 1P/2P del usuario (26-nov); regresión N3 l_reg | Pendiente (parte A, final) |
 | 5 | Regresión del laboratorio (T11) | Humo automático 1P/2P, 0 errores (F5-1, F5-3g) | Pendiente (parte C) |
 | 6 | Rendimiento b/c en el ejecutable, N1–N3 | **PASA**: Offline, Host y Cliente con 0 frames > 20 ms (`FPS_BC_2026-11-26.md`) | No aplica |
-| 7 | Alcance de enemigos tras los controles | Guardián retenido (D-048 cumplido); Anulador y Recolector recortados (D-048) | Decisión D1 (abajo) |
+| 7 | Alcance de enemigos tras los controles | Guardián retenido (D-048 cumplido); Anulador y Recolector recortados (D-048) | **Aprobado** (D1, usuario, 26-nov) |
 | 8 | Paquete de entrega | Esta acta (identificación) | Pendiente (lo usa la demostración) |
 
 ## Guion de la demostración (≈ 1 h 15 min; laptop A = host, laptop B = cliente)
@@ -41,12 +41,12 @@
 1. Individual: empuja y eleva cajas, neutraliza el Centinela y gana.
 2. Cooperativo: lo mismo con A como host y B como cliente.
 
-**Qué devolverme:** Sí/No por paso (A1–A3, B1–B4, C1–C2) y lo raro que veas. Además, las decisiones de abajo.
+**Qué devolverme:** Sí/No por paso (A1–A3, B1–B4, C1–C2) y lo raro que veas.
 
-## Decisiones pendientes del usuario
-1. **T7-rechazo-reinicio (F5-1.f):** ¿lo aceptas como cubierto por la prueba unitaria y la guarda de conexión? Recomendado: sí.
-2. **D1:** ¿se da por superado el control del 27-nov? Recomendado: sí, porque los tres niveles y el Guardián pasan las pruebas en 1P y 2P.
-3. **D3:** solo cuenta si D1 falla, y hoy solo afectaría al Guardián, porque Anulador y Recolector ya están recortados.
+## Decisiones del usuario (26-nov)
+1. **T7-rechazo-reinicio (F5-1.f):** aceptado por el usuario el 26-nov.
+2. **D1:** control del 27-nov superado (usuario, 26-nov); el Guardián se queda.
+3. **D3:** no aplica.
 
 ## Resultado
 Pendiente de la demostración.
