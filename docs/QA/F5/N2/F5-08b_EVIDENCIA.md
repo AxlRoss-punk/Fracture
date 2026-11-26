@@ -27,6 +27,7 @@
 | N2 All | `F5-08b-cq`, j_All | E1–E7 y F1–F5 PASA (regresión de D-045: E3–E7, F1, F5). E8 sin soporte FALLA (caso artificial conocido desde F5-2ef, sin cambios). S: los 20 hallazgos visuales de S-10 y una interrupción intermitente de lectura en Offline |
 | N2 S | `F5-08b-cq`, j_S | Solo los 20 hallazgos visuales de S-10, sin interrupciones |
 | N2 G | `F5-08b-cq` + arnés CS (`e452b10`), k_G | Offline PASA 10/10; Cliente-G3-impacto-G5 PASA completo (captor por un lateral libre, derribo y reaparición); 482 PASA. Dos SIN intermitentes de preparación en Host: pose local/autoridad en G3-impacto-G5 y `G_Tabique_Este` tapando un tiro en G4-inmunidad. Las dos variantes pasan enteras en j_G |
+| Regresión N1, laboratorio y N3 | `F5-08b-cq`, l_reg (22:05–22:48) | N1, 10 guiones `-Teleport`: 0 FALLA y mismos recuentos que F5-3g; en T12a/b/c, `frames_*` SIN porque ninguna ventana tuvo foco (`foco=0`). T1 continuo: solo la `secuencia_eventos` Offline↔red conocida. Laboratorio y N3: humo 1P y 2P (2/2), 0 excepciones; S1/S2 de N3 en las posiciones de F5-3g |
 
 **Conclusión: cobertura acumulada de criterios superada.** Sumando j_G y k_G, con la misma build, cada criterio de G (G1–G5) pasa en los tres roles; no hubo ninguna ejecución completa limpia. Limitaciones visibles: las dos interrupciones de k_G, E8 sin soporte y S-10. No se ha demostrado ningún defecto de juego del Guardián.
 
@@ -35,6 +36,6 @@
 Evidencia (no versionada): `QA_Salida/F5-08b/` (a_All, b_Q456, c_Q2, d_Q4a, e_G, f_All, g_G parcial, h_*, i_*, j_G, j_All, j_S, k_G); informes de Codex en `QA_Salida/Codex/f508b/`.
 
 ## Siguiente
-1. Pruebas manuales del usuario en el lote del cierre de fase (1P y 2P en N2, Z3).
+1. Pruebas manuales del usuario en el lote del cierre de fase: filas M16d y M21–M25 de `GUION_PRUEBA_USUARIO_N2.md`, con la build `Builds/F5-08b-cq`.
 
 Plazos de D-048: candidato revisable el 30-nov y QA 1P/2P superada el 1-dic; si no, se retira.
