@@ -107,3 +107,5 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | CR criterios G2-gravedad y G5 tras la tercera ejecución real | script QA | después | high | 120 834 | `23f30df`; 90 comprobaciones CR PASA; G real pendiente |
 | CS pose del captor G5 y causa de S1 neutralizado | script QA | después | high | 97 846 | `e452b10`; 892 sintéticas PASA; posible defecto D-025 señalado sin corregir; relanzado por cuelgue de stdin |
 | CT revisión de registros F5-08.b y postura sobre el impactor neutralizado | registros + postura | después | medium | 24 453 | APROBADO CON CAMBIOS (aplicados); postura: mantener como reacción en cadena |
+| CU revisión del banco N2 b/c (6 cajas) | revisión pequeña | antes | medium | 12 217 | APROBADO; erró al dar por inactivo al Guardián (lo corrige CU2) |
+| CU2 revisión del banco N2 con 3 Centinelas | revisión pequeña | antes | medium | 44 031 | APROBADO; CatalogId del Guardián = 3 comprobado |
