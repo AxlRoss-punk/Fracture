@@ -73,6 +73,19 @@ Se conservan F5-01…09, F5-1.a…h, QA-ARN, F5-MAG y DOC-D039. Las subtareas F5
 | F5-3.f | Recorrido 2P, sincronización de viento/mecanismos/fases y final | Claude ejecuta; Codex arnés/revisión | F5-3.d | Completado | 2026-11-24: victoria en ambos pares con el Host operador (A, 2 intervenciones de QA en P5) y con el Cliente operador (D, sin intervenciones de QA, 05:52); campaña de red N2→N3→Final PASA (victorias forzadas por QA). Defecto de F2 en 2P corregido: P5 en x −4,9 (aprobado por el usuario; Codex BP a favor y BQ APROBADO); 1P F2 2/2 con victoria; EditMode 2102/2102 (`docs/QA/F5/N3/F5-3f_2P.md`). |
 | F5-3.g | Regresión laboratorio, b/c en ejecutable, validación N3 y prueba manual de cierre | Claude QA/build; Codex revisión; usuario | F5-3.e, F5-3.f, F5-08.a | En pruebas | 2026-11-25: build `F5-3g` (`31bc4b0`): N1 10 guiones 0 FALLA y T1 continuo con victoria; laboratorio 1P/2P, Q1 3/3 y Q2–Q6 PASA; N2 PASA salvo E8 artificial y F5 `cupo` SIN EVIDENCIA (defecto del arnés; corregido en `a998a4a`/`38ce497`, Codex BS/BT: con la build de arnés `F5-3g3`, N2 All PASA y F5 14/14); N3 humo 1P/2P y FPS b/c en el ejecutable (`docs/QA/F5/N3/F5-3g_EVIDENCIA.md`). Falta la prueba manual del usuario (`GUION_PRUEBA_USUARIO_N3.md`). D-039, puntos 8, 10–11; D-040. 2026-11-26: el usuario declara superadas sus pruebas manuales de N2 y N3 en 1P y en cooperativo en dos laptops (build `F5-08b-cq`; declaración global, sin detalle por fila; `docs/QA/F5/PRUEBAS_USUARIO_2026-11-26.md`). Solo falta b/c 2P con foco por rol (equipo en reposo). 2026-11-26: b/c en el ejecutable con foco por rol y equipo en reposo PASA (`docs/QA/F5/FPS_BC_2026-11-26.md`): N3 b/c en los tres roles. Solo falta la transición de campaña en dos equipos (F5-08.a). |
 
+## Pase visual e historia — D-049
+
+Producción hasta el 1-dic; integración, regresión y FPS el 2-dic; desde el 3-dic solo correcciones (`docs/LevelDesign/D-049_PASE_VISUAL_POSTURAS.md`).
+
+| ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
+|---|---|---|---|---|---|
+| F5-10.a | Guía de estilo y paleta por nivel | Claude; Codex revisión | D-049 | Pendiente | — |
+| F5-10.b | Decoración, materiales, iluminación y posprocesado de N1–N3, sin tocar colisiones ni física; ProBuilder opcional en un cambio aislado | Claude | F5-10.a | Pendiente | — |
+| F5-10.c | Modelos Tripo: Centinela piloto; después el Guardián y el NEXUS, montados como malla visual | Usuario genera; Claude importa y monta | D-049 | Pendiente | — |
+| F5-10.d | Historia de campaña: intro, transiciones y desenlace en N3 (textos de Codex; pantallas de Claude, sin bloquear al compañero) | Codex textos; Claude montaje | D-049 | Pendiente | — |
+| F5-10.e | VFX de las habilidades y de NEXUS, con paridad Offline/Fusion y solo sobre acciones confirmadas | Codex código; Claude montaje y pruebas | D-049 | Pendiente | — |
+| F5-10.f | Regresión automática, recorrido observado por lote y FPS b/c en build tras el pase visual | Claude; Codex revisión final (2-dic) | F5-10.b–e | Pendiente | — |
+
 ## Controles, recorte y evidencia de cierre
 
 Controles del **20 y 27-nov**, congelación **3-dic**; defectos/regresión/rendimiento/demostración del 4 al 9-dic, candidato el 9-dic (D-039, punto 8). El control del 20-nov corresponde al lote de N1/prototipo magnético; el del 27-nov a N2, transición N1→N2, progreso y viento en ambos modos. Si falla el segundo, N3 se reduce al mínimo aprobado.

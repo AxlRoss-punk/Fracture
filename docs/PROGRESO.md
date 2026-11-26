@@ -4,6 +4,8 @@
 **Checklist maestro:** `docs/CHECKLIST_MVP.md` y su copia Word  
 **Fecha:** 2026-11-14  
 **Estado real:** **MVP F0–F4 cerrado (38/38)** el 2026-11-14: F4-06 aprobada 10/10 (demostración humana en 1P y en dos laptops con el paquete de respaldo) y F4-07 completada. Respaldo (D-039, p. 10, no se sobrescribe): `Builds/Fracture_MVP_Respaldo_02f8517.zip` (39,9 MB, SHA-256 `2756218C15D306D0B6CD5024528374D91EEE5D161625D276384946EA13AD25C4`, commit `02f8517`, código de `915f6f0`). Campaña de 3 niveles (D-039) empezada: N1 en la rama `claude/F5-N1`.  
+**2026-11-26 (usuario; Claude + Codex):** D-049 aprobada: pase visual e historia hasta el 3-dic (modifica D-037; Tripo para el Centinela, el Guardián y el NEXUS; Blender descartado; producción cerrada el 1-dic). Tareas F5-10.a–f. La demostración F5-09 se hará con la build final tras el 3-dic. Postura de Codex: 26 489 tokens.
+
 **2026-11-26 (usuario; acta de Claude):** el usuario acepta T7-rechazo-reinicio (F5-1.f Completado) y D1, el control del 27-nov superado; se conserva el Guardián y D3 no aplica. No se crean agentes nuevos.
 
 **2026-11-26 (Claude):** F5-09 En curso: paquete de entrega `Builds/Fracture_F5-09_entrega_f184a3f.zip` (build `F5-08b-cu`, código `d91c27c`; arranque del .zip extraído 0 errores) y `docs/QA/F5/ACTA_F5-09.md` con un único guion de demostración (campaña 1P, campaña 2P en dos laptops y T11), que cierra también F5-08.a, F5-1.g, F5-2.g y F5-3.g. Pendiente del usuario: la demostración, D1 y T7.

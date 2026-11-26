@@ -63,6 +63,14 @@
       - no bloquea objetivos de forma permanente; las rutas y posiciones de recuperación quedan libres de sus restos.
   - **Precisión de montaje (2026-11-25, aprobada por el usuario en el chat: «ok, Caja_06 nueva»; posturas: Codex, trasladar `Caja_03` a Z3; Claude, una caja nueva):** Z3 no tiene cajas, así que la solución ambiental del Guardián usa `Caja_06`, otra unidad del tipo de caja de 10 kg que ya existe, en (9;0,5;42), al final de los catálogos. `Caja_03` sigue en Z2 como recurso de S1 y reserva del receptor. No añade sala, mecanismo ni objetivo.
   - **D1 (2026-11-26, usuario en el chat: «acepto T7 y D1»):** control del 27-nov superado; se conserva el Guardián y D3 no aplica (Anulador y Recolector ya recortados). Texto anterior: D1 y D3 seguían pendientes del usuario. La opción D2 A aprobada corresponde al supuesto de que el control del 27-nov pase; esta aprobación no declara superado el control. Si falla, retirar los tres tras los recortes anteriores sigue siendo una recomendación pendiente de aprobación.
+- D-049 (2026-11-26, aprobada por el usuario en el chat: «Sí, apruebo», con las condiciones de Codex; posturas de Claude y de Codex en `docs/LevelDesign/D-049_PASE_VISUAL_POSTURAS.md`; modifica D-037 sin cambiar alcance, reglas ni fechas de D-039): **pase visual e historia hasta el 3-dic.**
+  - Reparto:
+    - Claude: estilo, decoración, materiales, iluminación y posprocesado de N1–N3, sin tocar colisiones ni física; ProBuilder opcional en un cambio aislado.
+    - Usuario: genera en Tripo Studio el Centinela, el Guardián y el NEXUS (piloto con el Centinela; robots flotantes); Claude los monta como malla visual, sin cambiar colliders ni datos.
+    - Codex, hasta el 3-dic: textos de historia de campaña y VFX por código de las habilidades y de NEXUS, en entregas pequeñas y con paridad Offline/Fusion.
+  - Blender se descarta. El docente no permite modelos 3D de terceros.
+  - Calendario: producción cerrada el 1-dic; el 2-dic, integración, regresión, FPS y revisión final de Codex; desde el 3-dic solo correcciones y la build final para la demostración F5-09.
+  - Si hay retrasos, se sigue el orden de recorte de D-039 p. 9.
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |
 |---|---|---|---|---|---|
