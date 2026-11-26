@@ -78,6 +78,52 @@ namespace Fracture.Tests.EditMode
             Assert.That(text.text, Is.Empty);
         }
 
+        [TestCase(LevelId.None), TestCase(LevelId.N1), TestCase(LevelId.N2), TestCase(LevelId.N3)]
+        public void BriefingPrependsOptionalStoryAndKeepsTheRemainingTimeWindow(LevelId level)
+        {
+            var view = _root.AddComponent<MissionBriefingView>();
+            var text = HudText();
+            var group = _root.AddComponent<CanvasGroup>();
+            Set(view, "_text", text);
+            Set(view, "_group", group);
+            Set(view, "_storyLevel", level);
+            Set(view, "_message", "Consigna configurada");
+            Set(view, "_duration", 3f);
+            double now = 27d;
+            view.Bind(() => now, Mission(), elapsed: 1d);
+            string expected = level == LevelId.None ? "Consigna configurada"
+                : CampaignStory.Intro(level) + "\nConsigna configurada";
+            Assert.That(text.text, Is.EqualTo(expected));
+            Assert.That(group.alpha, Is.EqualTo(1f));
+            now = 28.99d;
+            view.SetMission(Mission(true));
+            Call(view, "Update");
+            Assert.That(text.text, Is.EqualTo(expected));
+            now = 29d;
+            Call(view, "Update");
+            Assert.That(text.text, Is.Empty);
+            Assert.That(group.alpha, Is.Zero);
+            view.SetMission(Mission());
+            Assert.That(text.text, Is.Empty, "Ni la historia ni los snapshots repiten el aviso.");
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void StoryBriefingClearsAtVictoryOrUnbind(bool victory)
+        {
+            var view = _root.AddComponent<MissionBriefingView>();
+            var text = HudText();
+            Set(view, "_text", text);
+            Set(view, "_storyLevel", LevelId.N1);
+            view.Bind(() => 0d, Mission());
+            Assert.That(text.text, Does.StartWith(CampaignStory.Intro(LevelId.N1) + "\n"));
+            if (victory) view.SetMission(Mission(true, true));
+            else view.Unbind();
+            Assert.That(text.text, Is.Empty);
+            view.SetMission(Mission());
+            Call(view, "Update");
+            Assert.That(text.text, Is.Empty);
+        }
+
         [Test]
         public void ControlsHideAtVictoryDisableAndClear()
         {

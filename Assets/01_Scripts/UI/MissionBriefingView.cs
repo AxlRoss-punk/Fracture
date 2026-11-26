@@ -10,6 +10,7 @@ namespace Fracture.UI
         [SerializeField] private TMPro.TMP_Text _text;
         [SerializeField] private CanvasGroup _group;
         [SerializeField, TextArea] private string _message = MissionBriefingPresentation.DefaultText;
+        [SerializeField] private LevelId _storyLevel = LevelId.None;
         [SerializeField, Min(0f)] private float _duration = 10f;
         private readonly MissionBriefingPresentation _presentation = new MissionBriefingPresentation();
         private Func<double> _simulationTime;
@@ -36,7 +37,8 @@ namespace Fracture.UI
 
         private void Present()
         {
-            if (_text) _text.text = _presentation.IsVisible ? _message : string.Empty;
+            if (_text) _text.text = !_presentation.IsVisible ? string.Empty
+                : _storyLevel == LevelId.None ? _message : CampaignStory.Intro(_storyLevel) + "\n" + _message;
             // El grupo opcional oculta también el fondo, sin desactivar esta vista.
             if (_group) _group.alpha = _presentation.IsVisible ? 1f : 0f;
         }

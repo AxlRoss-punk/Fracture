@@ -15,10 +15,12 @@ namespace Fracture.UI
             {
                 case CampaignState.VictoryCountdown:
                     int seconds = (int)Math.Ceiling(Math.Max(0d, snapshot.CountdownUntil - now));
-                    return completed + " — " + snapshot.Target.Name + " en " + seconds + "…" + repeat + " — F10: menú";
+                    string transition = CampaignStory.Transition(snapshot.Target.Id);
+                    return completed + " — " + snapshot.Target.Name + " en " + seconds + "…" + repeat + " — F10: menú"
+                        + (string.IsNullOrEmpty(transition) ? string.Empty : "\n" + transition);
                 case CampaignState.Loading: return "Cargando " + snapshot.Target.Id + "…";
                 case CampaignState.Unavailable: return completed + " — " + snapshot.Message + repeat + " — F10: menú";
-                case CampaignState.Final: return "Campaña completada" + repeat + " — F10: menú";
+                case CampaignState.Final: return CampaignStory.Ending + "\n" + "Campaña completada" + repeat + " — F10: menú";
                 default: return string.Empty;
             }
         }
