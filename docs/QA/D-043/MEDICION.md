@@ -104,3 +104,6 @@ Si un encargo en `high` rinde peor, ese tipo de trabajo vuelve a `xhigh`.
 | CO revisión de `1e5eda1` + casos G del arnés + aparcar al Guardián en E/F/S | revisión + script QA + C# QA | después | high | 284 246 | APROBADO CON CAMBIOS (aplicados); `48e7be0`; G real: defectos del arnés |
 | CP arnés G corregido tras la primera ejecución | script QA + C# QA | después | high | 148 921 | `c2981c2`; 496 sintéticas PASA; ejecución real interrumpida por la parada |
 | CQ arnés G/F3/S tras la segunda ejecución real | script QA + C# QA | después | high | 181 471 | `d2751a9`; G PASA salvo 2 criterios; F3 PASA; S como en S-10 |
+| CR criterios G2-gravedad y G5 tras la tercera ejecución real | script QA | después | high | 120 834 | `23f30df`; 90 comprobaciones CR PASA; G real pendiente |
+| CS pose del captor G5 y causa de S1 neutralizado | script QA | después | high | 97 846 | `e452b10`; 892 sintéticas PASA; posible defecto D-025 señalado sin corregir; relanzado por cuelgue de stdin |
+| CT revisión de registros F5-08.b y postura sobre el impactor neutralizado | registros + postura | después | medium | 24 453 | APROBADO CON CAMBIOS (aplicados); postura: mantener como reacción en cadena |
