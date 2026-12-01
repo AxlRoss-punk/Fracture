@@ -830,6 +830,7 @@ GameObject:
   - component: {fileID: 6851121419188623131}
   - component: {fileID: 8391233333993298427}
   - component: {fileID: 656377231340707534}
+  - component: {fileID: 273821481558610853}
   m_Layer: 10
   m_Name: Centinela_Red
   m_TagString: Untagged
@@ -1095,6 +1096,18 @@ MonoBehaviour:
   _renderers:
   - {fileID: 5706819477652321409}
   _emission: {r: 1.5, g: 0, b: 3, a: 1}
+--- !u!114 &273821481558610853
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7732033516104601936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e25cff22749c8884fb64b78575a50187, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetAbilityVfx
 --- !u!1 &8374073959196168755
 GameObject:
   m_ObjectHideFlags: 0

@@ -320,6 +320,7 @@ GameObject:
   - component: {fileID: 2009038753983577182}
   - component: {fileID: 864941665331910667}
   - component: {fileID: 4091128563280424198}
+  - component: {fileID: 4764835042290128386}
   m_Layer: 10
   m_Name: Centinela
   m_TagString: Untagged
@@ -486,6 +487,18 @@ MonoBehaviour:
   _renderers:
   - {fileID: 5539769597142565763}
   _emission: {r: 1.5, g: 0, b: 3, a: 1}
+--- !u!114 &4764835042290128386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5249360425215394040}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00ea66b689cd61746ac84d3bb031e3f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineAbilityVfx
 --- !u!1 &5751022121287519446
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fusion;
@@ -23,6 +24,7 @@ namespace Fracture.Networking.FusionAdapter
         private ulong _sequence;
         // No se reinicia con AbilityService: las identidades magnéticas sobreviven al reinicio común.
         private ulong _magneticSequence;
+        private readonly List<NetworkObject> _pushTargetCandidates = new List<NetworkObject>();
         private static bool _reportChecked, _report;
 
         [Networked] private NetworkButtons PreviousButtons { get; set; }
@@ -51,6 +53,8 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public byte WindResultReason { get; set; }
         [Networked] public uint WindResultVersion { get; set; }
         [Networked] public ulong WindResultEpoch { get; set; }
+        /// <summary>F5-10.e: objeto de la última aceptación de Empuje; se publica junto a PushReadyTick.</summary>
+        [Networked] public NetworkObject LastPushTarget { get; set; }
         private readonly NetWindResultCursor _windResults = new NetWindResultCursor();
         public event System.Action<WindReason> WindResolved;
         internal bool CanResolveInput(in NetPlayerInput input)
@@ -155,6 +159,7 @@ namespace Fracture.Networking.FusionAdapter
             _sequence = 0;
             PreviousButtons = GetInput(out NetPlayerInput input) ? input.Buttons : default;
             PushReadyTick = GravityReadyTick = LastResultTick = 0;
+            LastPushTarget = null;
             LastResultReason = 0;
             ClearPresentation();
         }
@@ -210,6 +215,25 @@ namespace Fracture.Networking.FusionAdapter
         // Tiempo en doble precisión a partir del tick (el float de SimulationTime pierde precisión). El tick
         // de Fusion (int) no se desborda en una partida de MVP; F3-02 pide un tick extendido por época.
         private double SimulationSeconds() => (double)Runner.Tick.Raw * Runner.DeltaTime;
+
+        // El resultado conserva el EntityId aplicado. Resolverlo en este Runner, sin reutilizar la retícula
+        // ni consultar otra vez la geometría. La lista se reutiliza y solo se recorre al aceptar Empuje.
+        private NetworkObject ResolvePushTarget(Fracture.Contracts.EntityId target)
+        {
+            _pushTargetCandidates.Clear();
+            Runner.GetAllNetworkObjects(_pushTargetCandidates);
+            NetworkObject resolved = null;
+            foreach (var candidate in _pushTargetCandidates)
+            {
+                if (!candidate || !candidate.IsValid) continue;
+                var body = candidate.GetComponent<Fracture.Physics.ManipulableBody>();
+                if (!body || body.Id != target) continue;
+                resolved = candidate;
+                break;
+            }
+            _pushTargetCandidates.Clear();
+            return resolved;
+        }
 
         public override void FixedUpdateNetwork()
         {
@@ -278,6 +302,8 @@ namespace Fracture.Networking.FusionAdapter
             ActionResult result = _service.Simulate(request, origin, forward, step);
             LastResultReason = (byte)result.Reason;
             LastResultTick = Runner.Tick.Raw;
+            if (kind == AbilityKind.Push && result.Accepted)
+                LastPushTarget = ResolvePushTarget(result.Target);
             PushReadyTick = Mathf.RoundToInt((float)(_service.GetState(AbilityKind.Push).ReadyAt / Runner.DeltaTime));
             GravityReadyTick = Mathf.RoundToInt((float)(_service.GetState(AbilityKind.Gravity).ReadyAt / Runner.DeltaTime));
         }

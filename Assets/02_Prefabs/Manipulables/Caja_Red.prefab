@@ -20,6 +20,7 @@ GameObject:
   - component: {fileID: 2806694613286029398}
   - component: {fileID: 3255470197063016189}
   - component: {fileID: 4990067941366207419}
+  - component: {fileID: 1869466649592268398}
   m_Layer: 8
   m_Name: Caja_Red
   m_TagString: Untagged
@@ -284,3 +285,15 @@ MonoBehaviour:
   _renderers:
   - {fileID: 2282732353933894791}
   _emission: {r: 1.5, g: 0, b: 3, a: 1}
+--- !u!114 &1869466649592268398
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4524112956771810507}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e25cff22749c8884fb64b78575a50187, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetAbilityVfx

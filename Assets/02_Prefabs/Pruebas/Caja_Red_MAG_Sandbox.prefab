@@ -22,6 +22,7 @@ GameObject:
   - component: {fileID: 4990067941366207419}
   - component: {fileID: 8159892059312660822}
   - component: {fileID: 1610983749479084082}
+  - component: {fileID: 3371014025485168761}
   m_Layer: 8
   m_Name: Caja_Red_MAG_Sandbox
   m_TagString: Untagged
@@ -316,6 +317,18 @@ MonoBehaviour:
   _Attached:
     RawValue: 0
   _ExpiresTick: 0
+--- !u!114 &3371014025485168761
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4524112956771810507}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e25cff22749c8884fb64b78575a50187, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetAbilityVfx
 --- !u!1 &5843018629518806809
 GameObject:
   m_ObjectHideFlags: 0
@@ -513,3 +526,4 @@ MonoBehaviour:
   _source: {fileID: 8159892059312660822}
   _label: {fileID: 4511387519024363878}
   _fixedAnchor: 0
+  _sentinel: 0

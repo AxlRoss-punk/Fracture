@@ -18,6 +18,8 @@ namespace Fracture.Offline
         private bool _started;
         private ulong _epoch;
         public bool IsReady => isActiveAndEnabled && _simulation != null;
+        /// <summary>Resultado autoritativo vivo; suscribirse no reproduce corrientes ya existentes.</summary>
+        public event System.Action<WindResolution> Resolved;
 
         public void Initialize(PlayerInputReader input, int player)
         {
@@ -66,7 +68,11 @@ namespace Fracture.Offline
             _simulation.Rules.SetPlayerGeneration(_player, _driver.Abilities.Generation);
             _simulation.Step(tick, delta);
         }
-        private void OnResult(WindResolution result) { if (_hud) _hud.ShowResult(result.Reason); }
+        private void OnResult(WindResolution result)
+        {
+            if (_hud) _hud.ShowResult(result.Reason);
+            Resolved?.Invoke(result);
+        }
         public WindCaptureSample CaptureSample(WindBody body, ulong tick)
             => IsReady ? _simulation.CaptureSample(body, tick) : default;
         private void OnState() { if (_hud && _simulation != null) _hud.SetState(_simulation.Rules.PlayerState(_player)); }

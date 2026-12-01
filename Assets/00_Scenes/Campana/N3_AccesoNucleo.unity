@@ -3045,6 +3045,51 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 104231067}
   m_CullTransparentMesh: 1
+--- !u!1 &104494078
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 104494080}
+  - component: {fileID: 104494079}
+  m_Layer: 0
+  m_Name: Presentacion_VFX
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &104494079
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 104494078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d105a0d4de14914438df882f0ef4545c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.AbilityVfx
+  _lineShader: {fileID: 10753, guid: 0000000000000000f000000000000000, type: 0}
+--- !u!4 &104494080
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 104494078}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &104556673
 GameObject:
   m_ObjectHideFlags: 0
@@ -26695,6 +26740,7 @@ GameObject:
   - component: {fileID: 1088194832}
   - component: {fileID: 1088194833}
   - component: {fileID: 1088194834}
+  - component: {fileID: 1088194835}
   m_Layer: 9
   m_Name: Jugador
   m_TagString: Untagged
@@ -26905,6 +26951,18 @@ MonoBehaviour:
   _bridge: {fileID: 1867188892}
   _actuator: {fileID: 1867188891}
   _s2: {fileID: 2076057087}
+--- !u!114 &1088194835
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088194822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 754fae50b31a0324cb75b18b0699ba84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineWindAbilityVfx
 --- !u!1 &1090187867
 GameObject:
   m_ObjectHideFlags: 0
@@ -53000,6 +53058,7 @@ GameObject:
   - component: {fileID: 2076057090}
   - component: {fileID: 2076057089}
   - component: {fileID: 2076057088}
+  - component: {fileID: 2076057095}
   m_Layer: 10
   m_Name: Centinela_Z3
   m_TagString: Untagged
@@ -53166,6 +53225,18 @@ Transform:
   - {fileID: 1173348101}
   m_Father: {fileID: 274083451}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2076057095
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2076057086}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00ea66b689cd61746ac84d3bb031e3f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineAbilityVfx
 --- !u!1 &2081813830
 GameObject:
   m_ObjectHideFlags: 0
@@ -54926,3 +54997,4 @@ SceneRoots:
   - {fileID: 1542600033}
   - {fileID: 1867188894}
   - {fileID: 1951191419}
+  - {fileID: 104494080}
