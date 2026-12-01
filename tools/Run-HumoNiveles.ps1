@@ -22,7 +22,9 @@ $buildPath = (Resolve-Path -LiteralPath $Build).Path
 function Measure-Log([string]$path) {
     if (!(Test-Path -LiteralPath $path)) { return [pscustomobject]@{ Exceptions = -1; Errors = -1 } }
     $exc = @(Select-String -LiteralPath $path -Pattern 'Exception' -SimpleMatch).Count
-    $err = @(Select-String -LiteralPath $path -Pattern '^(Error|.*\[Error\])').Count
+    # Además de los errores de Unity, los fallos de montaje de red que el proyecto registra como avisos
+    # (plantilla o disposición que no casa entre host y cliente).
+    $err = @(Select-String -LiteralPath $path -Pattern '^(Error|.*\[Error\])|No se pudo aplicar|requiere una entrada válida').Count
     [pscustomobject]@{ Exceptions = $exc; Errors = $err }
 }
 
@@ -38,7 +40,7 @@ foreach ($scene in $Scenes) {
 
     $dir2 = Join-Path $out "$scene`_2P"
     & (Join-Path $toolsDir 'Start-CoopLab.ps1') -Build $buildPath -JoinDelay 6 -Seconds $Seconds -OutputDirectory $dir2 `
-        -HostArguments @('-fracture-scene', $scene) | Out-Null
+        -HostArguments @('-fracture-scene', $scene) -ClientArguments @('-fracture-scene', $scene) | Out-Null
     foreach ($role in 'host', 'client') {
         $m = Measure-Log (Join-Path $dir2 "$role.log")
         $playing = (Test-Path (Join-Path $dir2 "$role.log")) -and (Select-String -LiteralPath (Join-Path $dir2 "$role.log") -Pattern '\[Sesión\] Playing' -Quiet)

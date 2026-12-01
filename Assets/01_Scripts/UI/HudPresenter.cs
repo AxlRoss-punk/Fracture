@@ -12,6 +12,7 @@ namespace Fracture.UI
         [SerializeField] private ReticleView _reticle;
         [SerializeField] private ActionMessageView _message;
         [SerializeField] private ObjectiveView _objective;
+        [SerializeField] private NextStepView _nextStep;
         [SerializeField] private InteractionPromptView _interaction;
         [SerializeField] private PlayerStatusView _status;
         private Func<double> _simulationTime;
@@ -19,6 +20,7 @@ namespace Fracture.UI
         public void SetMission(MissionSnapshot snapshot)
         {
             if (_objective) _objective.Show(snapshot);
+            if (_nextStep) _nextStep.Show(snapshot);
             if (_status) _status.SetMission(snapshot);
         }
         public void SetLife(PlayerLifeSnapshot snapshot) { if (_status) _status.SetLife(snapshot); }
@@ -37,6 +39,7 @@ namespace Fracture.UI
             if (_gravity) _gravity.Configure(gravityCooldown);
             if (_message) _message.Clear();
             if (_objective) _objective.Clear();
+            if (_nextStep) _nextStep.ClearMission();
             if (_interaction) _interaction.Clear();
             if (_status) _status.Clear();
         }
@@ -86,6 +89,7 @@ namespace Fracture.UI
             SetTarget(default);
             if (_message) _message.Clear();
             if (_objective) _objective.Clear();
+            if (_nextStep) _nextStep.ClearMission();
             if (_interaction) _interaction.Clear();
             if (_status) _status.Clear();
         }

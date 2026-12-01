@@ -8,19 +8,31 @@ namespace Fracture.UI
     public sealed class MagnetismHudView : MonoBehaviour
     {
         [SerializeField] private TMPro.TMP_Text _text;
+        [SerializeField] private NextStepView _nextStep;
         private bool _available;
         private AbilityKind _selected;
         private MagneticPolarity _sign = MagneticPolarity.Positive;
         private MagnetismState _state;
         private string _message = string.Empty;
 
-        public void SetAvailable(bool available) { _available = available; if (!available) _message = string.Empty; Render(); }
+        public void SetAvailable(bool available)
+        {
+            _available = available;
+            if (!available)
+            {
+                _message = string.Empty;
+                if (_nextStep) _nextStep.ClearMechanism();
+            }
+            Render();
+        }
         public void SetSelection(AbilityKind selected, MagneticPolarity sign)
         { _selected = selected; _sign = sign; Render(); }
         public void SetState(MagnetismState state)
         {
             if (state.Positive == 0 && state.Negative == 0) _message = string.Empty;
-            _state = state; Render();
+            _state = state;
+            if (_available && _nextStep) _nextStep.SetMechanism(state);
+            Render();
         }
         public void ShowResult(MagneticReason reason) { _message = Message(reason); Render(); }
         private void Render()

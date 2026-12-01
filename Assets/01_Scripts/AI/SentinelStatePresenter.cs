@@ -35,13 +35,14 @@ namespace Fracture.AI
             if (_properties == null) _properties = new MaterialPropertyBlock();
             if (!_externalPresentation) _controller.StateChanged += OnStateChanged;
             SetKind(_externalPresentation ? _kind : _controller.Data.Kind);
-            SetState(_externalPresentation ? SentinelState.Patrol : _controller.State);
+            SetState(_externalPresentation ? _state : _controller.State);
         }
 
         private void OnStateChanged(SentinelStateChanged change) => SetState(change.Current);
 
         /// <summary>Estado presentado, igual en Offline y en proxies Fusion (lo usa la locomoción visual).</summary>
         public SentinelState State => !_externalPresentation && _controller ? _controller.State : _state;
+        public SentinelKind Kind => !_externalPresentation && _controller ? _controller.Data.Kind : _kind;
 
         public void SetState(SentinelState state) { _state = state; Render(state); }
 
