@@ -71,6 +71,11 @@
   - Blender se descarta. El docente no permite modelos 3D de terceros.
   - Calendario: producción cerrada el 1-dic; el 2-dic, integración, regresión, FPS y revisión final de Codex; desde el 3-dic solo correcciones y la build final para la demostración F5-09.
   - Si hay retrasos, se sigue el orden de recorte de D-039 p. 9.
+- D-050 (2026-12-01, aprobada por el usuario en el chat: «Sí, apruebo»; posturas de Claude y de Codex y versión conjunta en `docs/LevelDesign/F5-10_DESGASTE_PROPUESTA.md`; dentro de D-049, sin cambiar alcance, reglas, colisiones, física ni red): **N1–N3 como zona de guerra con identidad propia de cada física.**
+  - Orden: primero una composición reconocible por nivel (N1 laboratorio de pruebas cinéticas arrasado; N2 planta de electroimanes en cobre desaturado y luz cálida; N3 conductos reventados), después un desgaste localizado común (impactos, hollín, grietas, brechas falsas cerradas y escombros fuera de las rutas).
+  - Sin humo, brasas ni parpadeo; como mucho, niebla suave en N3. Sin ProBuilder ni herramientas nuevas; Tripo no condiciona el cierre.
+  - Las marcas son previas: los disparos del jugador no dejan agujeros. Colores reservados intactos. Validación: humo 1P/2P por nivel, recorrido observado y FPS b/c (F5-10.f, 2-dic).
+
 ## Propuestas pendientes de aprobación
 | ID | Fecha | Cambio propuesto | Motivo | Riesgo | Aprobado (sí/no) |
 |---|---|---|---|---|---|
