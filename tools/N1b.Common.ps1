@@ -42,8 +42,15 @@ function Stop-N1b {
 }
 function Read-N1b([string]$Folder,[string]$Role) {
     $path=Join-Path $Folder "$Role.state.json"
-    if (!(Test-Path -LiteralPath $path)) { return $null }
-    try { Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+    # El juego reemplaza el archivo cada 250 ms (File.Replace): una lectura puede caer en el reemplazo y fallar.
+    # Reintentar unas veces evita falsos FALLA en los veredictos que leen el estado una sola vez (1-dic).
+    for ($i=0; $i -lt 10; $i++) {
+        if (Test-Path -LiteralPath $path) {
+            try { $s=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json; if ($null -ne $s) { return $s } } catch {}
+        }
+        Start-Sleep -Milliseconds 30
+    }
+    return $null
 }
 function Wait-N1b([string]$Folder,[string]$Role,[scriptblock]$Until,[int]$Timeout=120) {
     $deadline=[DateTime]::UtcNow.AddSeconds($Timeout)
