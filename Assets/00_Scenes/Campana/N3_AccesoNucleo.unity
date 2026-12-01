@@ -38719,9 +38719,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.UI::Fracture.UI.MissionBriefingView
   _text: {fileID: 993065349}
   _group: {fileID: 579553859}
-  _message: "Misi\xF3n: activa los 2 estabilizadores (en cualquier orden) y llega
-    a la salida norte. El Centinela te derriba si te alcanza: ev\xEDtalo o \xFAsalo
-    contra el entorno"
+  _message: "Misi\xF3n: habilita el acceso, sella las 2 rejillas de refrigeraci\xF3n,
+    det\xE9n a NEXUS golpe\xE1ndola con objetos del entorno y llega a la salida norte.
+    El Centinela te derriba si te alcanza: ev\xEDtalo o \xFAsalo contra el entorno"
   _storyLevel: 3
   _duration: 14
 --- !u!225 &579553859
