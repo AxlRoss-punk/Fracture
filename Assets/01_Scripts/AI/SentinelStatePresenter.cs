@@ -11,6 +11,8 @@ namespace Fracture.AI
         [SerializeField] private bool _externalPresentation;
         [SerializeField, Tooltip("Armadura o marcador exclusivo del Guardián, separado del visor y del signo magnético.")]
         private GameObject _guardianMarker;
+        [SerializeField, Tooltip("Malla visual exclusiva del Centinela común (F5-10.c); se oculta en el Guardián. Sin collider.")]
+        private GameObject _sentinelVisual;
         private SentinelState _state;
         private SentinelKind _kind;
         private MaterialPropertyBlock _properties;
@@ -40,6 +42,7 @@ namespace Fracture.AI
         {
             _kind = kind;
             if (_guardianMarker) _guardianMarker.SetActive(kind == SentinelKind.Guardian);
+            if (_sentinelVisual) _sentinelVisual.SetActive(kind != SentinelKind.Guardian);
         }
 
         // El resaltador restaura colores capturados; el visor conserva siempre el estado actual.

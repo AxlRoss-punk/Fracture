@@ -209,5 +209,19 @@ namespace Fracture.Tests.EditMode
             Assert.That(guardian.IsAdhered, Is.False);
             presenter.SetKind(SentinelKind.Sentinel); Assert.That(marker.activeSelf, Is.False);
         }
+        [Test]
+        public void SentinelVisualIsHiddenOnlyForTheGuardian()
+        {
+            var guardian = Actor(_guardian); guardian.enabled = false;
+            var marker = Child("Armadura pesada"); marker.transform.SetParent(guardian.transform, false);
+            var visual = Child("Visual_Centinela"); visual.transform.SetParent(guardian.transform, false);
+            var presenter = guardian.gameObject.AddComponent<SentinelStatePresenter>();
+            Set(presenter, "_guardianMarker", marker); Set(presenter, "_sentinelVisual", visual); Set(presenter, "_externalPresentation", true);
+            presenter.SetKind(SentinelKind.Guardian);
+            Assert.That(visual.activeSelf, Is.False, "El Guardián no muestra la malla del Centinela común.");
+            Assert.That(marker.activeSelf, Is.True);
+            presenter.SetKind(SentinelKind.Sentinel);
+            Assert.That(visual.activeSelf, Is.True); Assert.That(marker.activeSelf, Is.False);
+        }
     }
 }

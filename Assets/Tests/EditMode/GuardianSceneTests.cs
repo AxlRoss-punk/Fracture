@@ -32,6 +32,28 @@ namespace Fracture.Tests.EditMode
             Assert.That(marker.GetComponentsInChildren<Collider>(true), Is.Empty, "El marcador es solo presentación.");
         }
 
+        // F5-10.c: AbilityVfx y el resaltado toman el primer Renderer activo; debe ser el cuerpo visible de cada tipo.
+        [TestCase("Assets/02_Prefabs/Enemigos/Centinela.prefab"), TestCase("Assets/02_Prefabs/Enemigos/Centinela_Red.prefab")]
+        public void FirstActiveRendererIsTheVisibleBodyOfEachKind(string path)
+        {
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+            try
+            {
+                var presenter = instance.GetComponent<SentinelStatePresenter>();
+                using (var serialized = new SerializedObject(presenter))
+                {
+                    var visual = serialized.FindProperty("_sentinelVisual").objectReferenceValue as GameObject;
+                    Assert.That(visual, Is.Not.Null, "Malla del Centinela común conectada.");
+                    Assert.That(visual.GetComponentsInChildren<Collider>(true), Is.Empty, "La malla es solo presentación.");
+                    presenter.SetKind(SentinelKind.Guardian);
+                    Assert.That(instance.GetComponentInChildren<Renderer>().name, Is.EqualTo("Cuerpo"));
+                    presenter.SetKind(SentinelKind.Sentinel);
+                    Assert.That(instance.GetComponentInChildren<Renderer>().gameObject, Is.EqualTo(visual));
+                }
+            }
+            finally { Object.DestroyImmediate(instance); }
+        }
+
         [TestCase("N1_Experimento"), TestCase("N3_AccesoNucleo"), Category("Escena")]
         public void OtherCampaignLevelsKeepTheirTwoOriginalSentinelsAndNoGuardian(string level)
         {
