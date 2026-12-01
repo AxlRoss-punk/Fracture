@@ -63268,8 +63268,8 @@ MonoBehaviour:
     NexusImpact: 
     AwaitConfirmation: 
   _n3:
-    First: "Habilita el acceso: suspende y carga una caja; imp\xFAlsala con Viento
-      hacia el receptor"
+    First: "Habilita el acceso: carga una caja con Magnetismo \u2212 (4) y, desde
+      detr\xE1s, l\xE1nzala con Viento (5) hacia el im\xE1n +"
     Second: "Sella las dos rejillas de refrigeraci\xF3n con cajas"
     Remaining: "Det\xE9n NEXUS: golpea la banda superior con objetos del entorno"
     OpenMechanism: 
@@ -67781,7 +67781,7 @@ RectTransform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1009182355}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 1.1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -67789,7 +67789,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 1.3}
+  m_AnchoredPosition: {x: 0, y: 2.9}
   m_SizeDelta: {x: 4, y: 1}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1009182357
@@ -108035,7 +108035,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: 2100000, guid: ecb858ac93b09e645ab7b2e08df7c6c8, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

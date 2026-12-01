@@ -25,7 +25,7 @@ namespace Fracture.UI
                 };
                 case GuidanceLevel.N3: return new NextStepTexts
                 {
-                    First = "Habilita el acceso: suspende y carga una caja; impúlsala con Viento hacia el receptor",
+                    First = "Habilita el acceso: carga una caja con Magnetismo − (4) y, desde detrás, lánzala con Viento (5) hacia el imán +",
                     Second = "Sella las dos rejillas de refrigeración con cajas",
                     Remaining = "Detén NEXUS: golpea la banda superior con objetos del entorno",
                     NexusCooling = "Sella las dos rejillas de refrigeración con cajas",

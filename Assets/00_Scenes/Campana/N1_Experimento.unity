@@ -101380,8 +101380,8 @@ MonoBehaviour:
     NexusImpact: 
     AwaitConfirmation: 
   _n3:
-    First: "Habilita el acceso: suspende y carga una caja; imp\xFAlsala con Viento
-      hacia el receptor"
+    First: "Habilita el acceso: carga una caja con Magnetismo \u2212 (4) y, desde
+      detr\xE1s, l\xE1nzala con Viento (5) hacia el im\xE1n +"
     Second: "Sella las dos rejillas de refrigeraci\xF3n con cajas"
     Remaining: "Det\xE9n NEXUS: golpea la banda superior con objetos del entorno"
     OpenMechanism: 
