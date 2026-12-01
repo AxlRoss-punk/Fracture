@@ -35,6 +35,9 @@ namespace Fracture.AI
 
         private void OnStateChanged(SentinelStateChanged change) => SetState(change.Current);
 
+        /// <summary>Estado presentado, igual en Offline y en proxies Fusion (lo usa la locomoción visual).</summary>
+        public SentinelState State => !_externalPresentation && _controller ? _controller.State : _state;
+
         public void SetState(SentinelState state) { _state = state; Render(state); }
 
         /// <summary>Presentación local del tipo de catálogo, también en proxies; no modifica física ni IA.</summary>

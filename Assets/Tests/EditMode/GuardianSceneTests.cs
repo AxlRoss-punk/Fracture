@@ -45,8 +45,12 @@ namespace Fracture.Tests.EditMode
                     var visual = serialized.FindProperty("_sentinelVisual").objectReferenceValue as GameObject;
                     Assert.That(visual, Is.Not.Null, "Malla del Centinela común conectada.");
                     Assert.That(visual.GetComponentsInChildren<Collider>(true), Is.Empty, "La malla es solo presentación.");
+                    var marker = serialized.FindProperty("_guardianMarker").objectReferenceValue as GameObject;
                     presenter.SetKind(SentinelKind.Guardian);
-                    Assert.That(instance.GetComponentInChildren<Renderer>().name, Is.EqualTo("Cuerpo"));
+                    var guardianBody = instance.GetComponentInChildren<Renderer>();
+                    Assert.That(guardianBody, Is.InstanceOf<SkinnedMeshRenderer>(), "Malla Tripo del Guardián primero.");
+                    Assert.That(guardianBody.transform.IsChildOf(marker.transform), Is.True);
+                    Assert.That(marker.GetComponentsInChildren<Collider>(true), Is.Empty);
                     presenter.SetKind(SentinelKind.Sentinel);
                     Assert.That(instance.GetComponentInChildren<Renderer>().gameObject, Is.EqualTo(visual));
                 }
