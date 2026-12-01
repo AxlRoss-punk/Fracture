@@ -223,5 +223,39 @@ namespace Fracture.Tests.EditMode
             presenter.SetKind(SentinelKind.Sentinel);
             Assert.That(visual.activeSelf, Is.True); Assert.That(marker.activeSelf, Is.False);
         }
+
+        [Test]
+        public void VisorFollowsGuardianHeadAndReturnsForCommonSentinel()
+        {
+            var guardian = Actor(_guardian); guardian.enabled = false;
+            var marker = Child("Armadura pesada"); marker.transform.SetParent(guardian.transform, false);
+            var anchor = Child("Visor_Ancla"); anchor.transform.SetParent(marker.transform, false);
+            anchor.transform.localPosition = new Vector3(.05f, 1.4f, .6f);
+            anchor.transform.localRotation = Quaternion.Euler(80f, 10f, 0f);
+            var visorObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder); visorObject.name = "Visor";
+            visorObject.transform.SetParent(guardian.transform, false);
+            visorObject.transform.localPosition = new Vector3(0f, 1.425f, .455f);
+            visorObject.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var presenter = guardian.gameObject.AddComponent<SentinelStatePresenter>();
+            Set(presenter, "_visor", visorObject.GetComponent<Renderer>()); Set(presenter, "_guardianMarker", marker);
+            Set(presenter, "_guardianVisorAnchor", anchor.transform); Set(presenter, "_externalPresentation", true);
+            var lateUpdate = typeof(SentinelStatePresenter).GetMethod("LateUpdate",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            // EditMode no ejecuta el ciclo de vida: OnEnable prepara el bloque de propiedades y captura la pose.
+            typeof(SentinelStatePresenter).GetMethod("OnEnable",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(presenter, null);
+
+            presenter.SetKind(SentinelKind.Guardian);
+            lateUpdate.Invoke(presenter, null);
+            Assert.That(Vector3.Distance(visorObject.transform.position, anchor.transform.position), Is.LessThan(1e-4f),
+                "El visor acompaña la cabeza animada del Guardián.");
+            Assert.That(Quaternion.Angle(visorObject.transform.rotation, anchor.transform.rotation), Is.LessThan(.01f));
+
+            presenter.SetKind(SentinelKind.Sentinel);
+            lateUpdate.Invoke(presenter, null);
+            Assert.That(Vector3.Distance(visorObject.transform.localPosition, new Vector3(0f, 1.425f, .455f)), Is.LessThan(1e-4f),
+                "El Centinela común recupera el visor del prefab.");
+            Assert.That(Quaternion.Angle(visorObject.transform.localRotation, Quaternion.Euler(90f, 0f, 0f)), Is.LessThan(.01f));
+        }
     }
 }

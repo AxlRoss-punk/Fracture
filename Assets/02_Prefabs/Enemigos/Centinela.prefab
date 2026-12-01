@@ -1,5 +1,36 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3102813384397657227
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5913170180814551943}
+  m_Layer: 0
+  m_Name: Visor_Ancla
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5913170180814551943
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3102813384397657227}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.19366762, y: -0.9195739, z: -0.33672914, w: -0.059077978}
+  m_LocalPosition: {x: 0.05129571, y: 0.027346361, z: -0.015316969}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6477231021581934819}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3254922549635612415
 GameObject:
   m_ObjectHideFlags: 0
@@ -460,6 +491,7 @@ MonoBehaviour:
   _externalPresentation: 0
   _guardianMarker: {fileID: 3803241765559179296}
   _sentinelVisual: {fileID: 1658280389030716381}
+  _guardianVisorAnchor: {fileID: 5913170180814551943}
 --- !u!114 &864941665331910667
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -772,7 +804,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 6607804874090535400, guid: 0cc582ef07033a8498a40a8519aa1989, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5913170180814551943}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0cc582ef07033a8498a40a8519aa1989, type: 3}
       insertIndex: -1
@@ -813,6 +848,11 @@ Animator:
 --- !u!137 &2304254819168419635 stripped
 SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: -7085772712499935688, guid: 0cc582ef07033a8498a40a8519aa1989, type: 3}
+  m_PrefabInstance: {fileID: 166664857851721995}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6477231021581934819 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6607804874090535400, guid: 0cc582ef07033a8498a40a8519aa1989, type: 3}
   m_PrefabInstance: {fileID: 166664857851721995}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2000175390951284364

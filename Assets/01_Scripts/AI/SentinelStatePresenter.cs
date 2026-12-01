@@ -13,6 +13,11 @@ namespace Fracture.AI
         private GameObject _guardianMarker;
         [SerializeField, Tooltip("Malla visual exclusiva del Centinela común (F5-10.c); se oculta en el Guardián. Sin collider.")]
         private GameObject _sentinelVisual;
+        [SerializeField, Tooltip("Opcional: punto de la cabeza animada del Guardián que el visor sigue (F5-10.c). Solo visual.")]
+        private Transform _guardianVisorAnchor;
+        private Vector3 _visorLocalPosition;
+        private Quaternion _visorLocalRotation;
+        private bool _visorPoseCaptured;
         private SentinelState _state;
         private SentinelKind _kind;
         private MaterialPropertyBlock _properties;
@@ -46,10 +51,34 @@ namespace Fracture.AI
             _kind = kind;
             if (_guardianMarker) _guardianMarker.SetActive(kind == SentinelKind.Guardian);
             if (_sentinelVisual) _sentinelVisual.SetActive(kind != SentinelKind.Guardian);
+            CaptureVisorPose();
+            // Fuera del Guardián, el visor vuelve a su pose de prefab sobre la esfera.
+            if (_visor && kind != SentinelKind.Guardian)
+                _visor.transform.SetLocalPositionAndRotation(_visorLocalPosition, _visorLocalRotation);
+        }
+
+        private void CaptureVisorPose()
+        {
+            if (_visorPoseCaptured || !_visor) return;
+            _visorLocalPosition = _visor.transform.localPosition;
+            _visorLocalRotation = _visor.transform.localRotation;
+            _visorPoseCaptured = true;
         }
 
         // El resaltador restaura colores capturados; el visor conserva siempre el estado actual.
-        private void LateUpdate() => Render(_externalPresentation ? _state : _controller.State);
+        private void LateUpdate()
+        {
+            FollowGuardianHead();
+            Render(_externalPresentation ? _state : _controller.State);
+        }
+
+        // Tras animar (orden 200), el visor acompaña la cabeza para no quedarse flotando delante del cuerpo.
+        private void FollowGuardianHead()
+        {
+            if (_kind != SentinelKind.Guardian || !_visor || !_guardianVisorAnchor
+                || !_guardianVisorAnchor.gameObject.activeInHierarchy) return;
+            _visor.transform.SetPositionAndRotation(_guardianVisorAnchor.position, _guardianVisorAnchor.rotation);
+        }
 
         private void Render(SentinelState state)
         {
