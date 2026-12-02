@@ -29,7 +29,7 @@ MonoBehaviour:
     AbilityIds: 01000000
     Modules: []
     PickupMessage: Componente A recogido
-    GrantMessage: 'Dispositivo ensamblado: Empuje y Gravedad'
+    GrantMessage: "Dispositivo ensamblado: 1 Empuje y 2 Gravedad \xB7 clic: usar sobre el objeto apuntado"
     NextStepText: Recoge el componente A del dispositivo (E)
     LockedText: 
   - Id: 1002
@@ -40,7 +40,7 @@ MonoBehaviour:
     AbilityIds: 02000000
     Modules: []
     PickupMessage: Componente B recogido
-    GrantMessage: 'Dispositivo ensamblado: Empuje y Gravedad'
+    GrantMessage: "Dispositivo ensamblado: 1 Empuje y 2 Gravedad \xB7 clic: usar sobre el objeto apuntado"
     NextStepText: Recoge el componente B del dispositivo (E)
     LockedText: 
   - Id: 2001
@@ -51,7 +51,7 @@ MonoBehaviour:
     AbilityIds: 03000000
     Modules: []
     PickupMessage: 
-    GrantMessage: "N\xFAcleo magn\xE9tico: Magnetismo (3)"
+    GrantMessage: "N\xFAcleo magn\xE9tico: Magnetismo \xB7 3 positivo, 4 negativo \xB7 clic carga, clic derecho retira"
     NextStepText: "Recoge el n\xFAcleo magn\xE9tico (E)"
     LockedText: 
   - Id: 3001
@@ -62,6 +62,6 @@ MonoBehaviour:
     AbilityIds: 04000000
     Modules: []
     PickupMessage: 
-    GrantMessage: "N\xFAcleo de viento: Viento (5)"
+    GrantMessage: "N\xFAcleo de viento: 5 Viento \xB7 clic crea una corriente que arrastra el objeto apuntado"
     NextStepText: "Recoge el n\xFAcleo de viento (E)"
     LockedText: 
