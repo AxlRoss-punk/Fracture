@@ -12,29 +12,39 @@ namespace Fracture.UI
         private double _shownAt;
         private bool _visible;
         private bool _storyVisible;
+        private bool _deviceVisible;
+        private string _shownMessage;
+        private string _interruptedStory;
+        private float _interruptedDuration;
         private float _shownDuration;
         private ActionResult? _deferredResult;
         private double _deferredAt;
         public bool IsVisible => _visible;
         public bool IsStoryVisible => _visible && _storyVisible;
+        public bool IsDeviceVisible => _visible && _deviceVisible;
 
         public void Show(ActionResult result, double presentationTime)
         {
             string message = HudPresentation.Message(result.Reason);
             // Una confirmación o un duplicado no borra el rechazo que sigue visible.
             if (message.Length == 0) return;
-            // Conserva el tiempo de lectura de la historia; al terminar solo queda el rechazo más reciente y vigente.
-            if (_storyVisible) { _deferredResult = result; _deferredAt = presentationTime; return; }
+            // Historia y dispositivo conservan su lectura; solo se reproduce el último rechazo si sigue vigente.
+            if (_storyVisible || _deviceVisible) { _deferredResult = result; _deferredAt = presentationTime; return; }
             _deferredResult = null;
             ShowFor(message, presentationTime, _duration);
         }
 
-        /// <summary>Aviso directo (p. ej. concesión del dispositivo): responde a una acción del jugador y sustituye a la historia visible.</summary>
+        /// <summary>Aviso del dispositivo: interrumpe la historia y reserva su lectura restante para después.</summary>
         public void ShowText(string message, double presentationTime)
         {
             if (string.IsNullOrWhiteSpace(message)) return;
-            _deferredResult = null;
+            if (_storyVisible)
+            {
+                _interruptedDuration = Mathf.Max(0f, (float)(_shownAt + _shownDuration - presentationTime));
+                _interruptedStory = _interruptedDuration > 0f ? _shownMessage : null;
+            }
             ShowFor(message, presentationTime, Mathf.Max(2.5f, message.Length * 0.055f));
+            _deviceVisible = true;
         }
 
         private void ShowFor(string message, double presentationTime, float duration)
@@ -42,6 +52,8 @@ namespace Fracture.UI
             _shownAt = presentationTime;
             _visible = true;
             _storyVisible = false;
+            _deviceVisible = false;
+            _shownMessage = message;
             _shownDuration = duration;
             if (_text) _text.text = message;
             Render(presentationTime);
@@ -57,8 +69,16 @@ namespace Fracture.UI
             {
                 var deferred = _deferredResult;
                 double deferredAt = _deferredAt;
+                string interrupted = _interruptedStory;
+                float remaining = _interruptedDuration;
                 Clear();
-                if (deferred.HasValue && presentationTime - deferredAt < _duration)
+                if (!string.IsNullOrEmpty(interrupted))
+                {
+                    ShowStoryFor(interrupted, presentationTime, remaining);
+                    _deferredResult = deferred;
+                    _deferredAt = deferredAt;
+                }
+                else if (deferred.HasValue && presentationTime - deferredAt < _duration)
                 { Show(deferred.Value, deferredAt); Render(presentationTime); }
             }
         }
@@ -67,6 +87,10 @@ namespace Fracture.UI
         {
             _visible = false;
             _storyVisible = false;
+            _deviceVisible = false;
+            _shownMessage = null;
+            _interruptedStory = null;
+            _interruptedDuration = 0f;
             _deferredResult = null;
             if (_text) _text.text = string.Empty;
             if (_group) _group.alpha = 0f;
@@ -75,15 +99,27 @@ namespace Fracture.UI
         public void ShowStory(string message, double presentationTime)
         {
             if (string.IsNullOrEmpty(message)) return;
-            _shownAt = presentationTime;
-            _visible = _storyVisible = true;
             _deferredResult = null;
             // La frase narrativa necesita más lectura que un rechazo de habilidad.
-            _shownDuration = Mathf.Max(4f, message.Length * 0.055f);
+            ShowStoryFor(message, presentationTime, Mathf.Max(4f, message.Length * 0.055f));
+        }
+
+        private void ShowStoryFor(string message, double presentationTime, float duration)
+        {
+            _shownAt = presentationTime;
+            _visible = _storyVisible = true;
+            _deviceVisible = false;
+            _shownMessage = message;
+            _shownDuration = duration;
             if (_text) _text.text = message;
             Render(presentationTime);
         }
 
-        public void ClearStory() { if (_storyVisible) Clear(); }
+        public void ClearStory()
+        {
+            _interruptedStory = null;
+            _interruptedDuration = 0f;
+            if (_storyVisible) Clear();
+        }
     }
 }

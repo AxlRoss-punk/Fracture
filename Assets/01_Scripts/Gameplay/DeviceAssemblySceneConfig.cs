@@ -19,6 +19,7 @@ namespace Fracture.Gameplay
         public DeviceAssemblyCatalog Catalog => _catalog ?? (_data ? _catalog = _data.CreateCatalog() : null);
         public LevelId Level => _level;
         public bool BlockingEnabled => _data && _data.BlockingEnabled;
+        public AudioClip GetFeedbackClip(DeviceFeedbackKind kind) => _data ? _data.GetFeedbackClip(kind) : null;
         public DeviceAssemblySnapshot Snapshot => _owner != null ? _snapshot
             : new DeviceAssemblySnapshot(BlockingEnabled ? Catalog : null, _level, 0, BlockingEnabled,
                 BlockingEnabled ? Catalog.InitialPieces(_level) : null);

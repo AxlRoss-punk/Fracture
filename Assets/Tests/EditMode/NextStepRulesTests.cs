@@ -18,6 +18,41 @@ namespace Fracture.Tests.EditMode
                 Is.EqualTo(!first ? texts.First : !second ? texts.Second : texts.Exit));
         }
 
+        [TestCase(false, false), TestCase(false, true), TestCase(true, false), TestCase(true, true)]
+        public void N1MissingDeviceAlwaysExplainsReturnFromZ2RegardlessOfObjectiveProgress(bool first, bool second)
+        {
+            var rules = DeviceTestData.Rules();
+            var texts = NextStepTexts.ForLevel(GuidanceLevel.N1);
+            foreach (var state in new[] { rules.Snapshot, CollectFirstPiece() })
+            {
+                string hint = NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(first, second), device: state);
+                Assert.That(hint, Is.EqualTo(texts.DeviceReturn));
+                Assert.That(hint, Does.Contain("zona inicial del laboratorio"));
+                Assert.That(hint, Does.Contain("paso sur"));
+                Assert.That(hint.Length, Is.LessThanOrEqualTo(100));
+            }
+
+            DeviceAssemblySnapshot CollectFirstPiece()
+            { DeviceTestData.Collect(rules, 1001); return rules.Snapshot; }
+        }
+
+        [TestCase(null), TestCase(""), TestCase(" ")]
+        public void N1ScenesWithoutReturnTextUseDefaultUntilAssemblyThenResumeMission(string missing)
+        {
+            var rules = DeviceTestData.Rules();
+            var texts = NextStepTexts.ForLevel(GuidanceLevel.N1); texts.DeviceReturn = missing;
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(true, false), device: rules.Snapshot),
+                Is.EqualTo(NextStepTexts.ForLevel(GuidanceLevel.N1).DeviceReturn));
+            texts.DeviceReturn = "Texto de retorno configurado";
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(false, false), device: rules.Snapshot),
+                Is.EqualTo(texts.DeviceReturn));
+            DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002);
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(false, false), device: rules.Snapshot),
+                Is.EqualTo(texts.EncounterHint));
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(true, false), device: rules.Snapshot),
+                Is.EqualTo(texts.Second));
+        }
+
         [TestCase(false, false, false), TestCase(false, false, true)]
         [TestCase(false, true, false), TestCase(false, true, true)]
         [TestCase(true, false, false), TestCase(true, false, true)]

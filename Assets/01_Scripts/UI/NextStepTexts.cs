@@ -10,6 +10,8 @@ namespace Fracture.UI
     {
         public string First, Second, Remaining, OpenMechanism, SecondWithoutMechanism, Exit;
         public string NexusCooling, NexusTransition, NexusImpact, AwaitConfirmation;
+        public string EncounterHint;
+        public string DeviceReturn;
 
         public static NextStepTexts ForLevel(GuidanceLevel level)
         {
@@ -17,6 +19,7 @@ namespace Fracture.UI
             {
                 case GuidanceLevel.N2: return new NextStepTexts
                 {
+                    EncounterHint = "Suspende y carga − la misma pieza: inferior o apoyo lateral. Backspace restablece piezas magnéticas.",
                     First = "Activa el estabilizador A del ensamblaje (oeste)",
                     Second = "Cruza la compuerta y activa el estabilizador B del generador (fondo, oeste)",
                     SecondWithoutMechanism = "Activa el estabilizador B del generador (tras la compuerta, fondo, oeste)",
@@ -36,6 +39,8 @@ namespace Fracture.UI
                 };
                 default: return new NextStepTexts
                 {
+                    DeviceReturn = "Recoge las piezas del dispositivo en la zona inicial del laboratorio: vuelve por el paso sur.",
+                    EncounterHint = "Prepara el tiro con la caja; o suspende y empuja al Centinela al foso; o rodea al oeste. Activa A.",
                     First = "Activa el estabilizador A (laboratorio, oeste)",
                     Second = "Activa el estabilizador B",
                     Exit = "Ve a la salida"

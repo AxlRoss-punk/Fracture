@@ -67,7 +67,7 @@ namespace Fracture.Tests.EditMode
             var mission = new MissionSnapshot(new ObjectiveSnapshot(new ObjectiveId(1), false, 0),
                 new ObjectiveSnapshot(new ObjectiveId(2), false, 0), 0, false, 0);
             var texts = NextStepTexts.ForLevel(GuidanceLevel.N1);
-            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, mission, device: rules.Snapshot), Is.EqualTo("Recoge A"));
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, mission, device: rules.Snapshot), Is.EqualTo(texts.DeviceReturn));
             Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, mission, device: DeviceAssemblySnapshot.Unrestricted),
                 Is.EqualTo(NextStepRules.Evaluate(GuidanceLevel.N1, texts, mission)));
             var victory = new MissionSnapshot(mission.First, mission.Second, 1, true, 1);

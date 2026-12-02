@@ -19,12 +19,19 @@ namespace Fracture.Offline
         private AbilityService _abilities;
         private PlayerLife _life;
         private MissionDirector _mission;
+        private OfflineSimulationDriver _deviceDriver;
+        private DeviceAssemblySceneConfig _device;
+        private readonly DeviceAudioCursor _deviceAudio = new DeviceAudioCursor();
 
         private void Update()
         {
             if (_driver == null || _driver.Abilities == null) return;
-            if (_abilities == _driver.Abilities && _life == _driver.Life && _mission == _driver.Mission) return;
+            if (_deviceDriver == _driver && _abilities == _driver.Abilities && _life == _driver.Life && _mission == _driver.Mission) return;
             Unsubscribe();
+            _deviceDriver = _driver;
+            _device = DeviceAssemblySceneConfig.FindFor(_driver.gameObject.scene);
+            _deviceAudio.Observe(_driver.DeviceSnapshot, OnDeviceCue);
+            _deviceDriver.DeviceChanged += OnDevice;
             _abilities = _driver.Abilities;
             _life = _driver.Life;
             _mission = _driver.Mission;
@@ -52,9 +59,14 @@ namespace Fracture.Offline
         private void OnDowned(PlayerDowned _) => ProvisionalSounds.Play(SoundCue.Down);
         private void OnRespawned(PlayerRespawned _) => ProvisionalSounds.Play(SoundCue.Respawn);
         private void OnCompleted(MissionCompleted _) => ProvisionalSounds.Play(SoundCue.Victory);
+        private void OnDevice(DeviceAssemblySnapshot state) => _deviceAudio.Observe(state, OnDeviceCue);
+        private void OnDeviceCue(DeviceFeedbackKind kind)
+            => ProvisionalSounds.PlayDevice(kind, _device ? _device.GetFeedbackClip(kind) : null);
 
         private void Unsubscribe()
         {
+            if (_deviceDriver != null) _deviceDriver.DeviceChanged -= OnDevice;
+            _deviceDriver = null; _device = null; _deviceAudio.Clear();
             if (_abilities != null) _abilities.AbilityResolved -= OnAbility;
             if (_life != null) { _life.PlayerDowned -= OnDowned; _life.PlayerRespawned -= OnRespawned; }
             if (_mission != null) { _mission.ObjectiveStateChanged -= OnObjective; _mission.MissionCompleted -= OnCompleted; }

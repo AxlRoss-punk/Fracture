@@ -34,6 +34,10 @@ namespace Fracture.Gameplay
         }
         [SerializeField, Tooltip("Desactivar devuelve todos los permisos desde el inicio. Se lee al iniciar la sesión.")]
         private bool _blockingEnabled = true;
+        [SerializeField, Tooltip("Opcional: null = silencio. Solo recogidas vivas, sin reproducir historia.")]
+        private AudioClip _pieceCollectedClip;
+        [SerializeField] private AudioClip _assembledClip;
+        [SerializeField] private AudioClip _abilityInstalledClip;
         [SerializeField] private LevelEntry[] _levels =
         {
             new LevelEntry { Level = LevelId.N1 },
@@ -56,6 +60,17 @@ namespace Fracture.Gameplay
                 NextStepText = "Recoge el núcleo de viento (E)" }
         };
         public bool BlockingEnabled => _blockingEnabled;
+        // Los clips son presentación local: no forman parte de la firma ni del estado replicado.
+        public AudioClip GetFeedbackClip(DeviceFeedbackKind kind)
+        {
+            switch (kind)
+            {
+                case DeviceFeedbackKind.PieceCollected: return _pieceCollectedClip;
+                case DeviceFeedbackKind.Assembled: return _assembledClip;
+                case DeviceFeedbackKind.AbilityInstalled: return _abilityInstalledClip;
+                default: return null;
+            }
+        }
         public DeviceAssemblyCatalog CreateCatalog()
         {
             if (_levels == null || _pieces == null) throw new ArgumentException("Faltan tablas del dispositivo.");
