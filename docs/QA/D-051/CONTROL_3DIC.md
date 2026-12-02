@@ -29,7 +29,7 @@ Build candidata a congelación: **`Builds/F5-11c8`** (= `main` `8c0196e`; incluy
 | 15a | 1P | N1: tira Caja_03 al foso o déjala fuera del alcance | La caja se recupera y el encuentro sigue siendo resoluble (foso ya comprobado por Claude: PASA, vuelve a su sitio en 2 s) |
 | 15b | 1P | N2: Backspace con alguien o algo encima del origen de una pieza | La recuperación espera y la pieza vuelve al despejarlo, sin solaparse (comprobado por Claude: PASA) |
 | 15c | 1P/2P | N1 y N2: tras una persecución, aléjate | El Centinela vuelve a su patrulla completa (1P ya comprobado por Claude: PASA, `QA_Salida/F5/D051/patrulla_tras_persecucion.md`; falta 2P) |
-| 15d | 1P | N2: entra en Z3, que G se cierre, y vuelve | No quedas encerrado. Claude: con G cerrada no hay vuelta a pie (Z3 queda sellada); la salida es mantener R (vuelve al checkpoint). **Decide si eso te vale** |
+| 15d | 1P | N2: entra en Z3, que G se cierre, y vuelve | No quedas encerrado. Claude: con G cerrada no hay vuelta a pie (Z3 queda sellada); la salida es mantener R (vuelve al checkpoint). **ACEPTADO por el usuario (2-dic):** Z3 de solo ida; la salida hacia atrás es mantener R. Sin cambios |
 | 15e | 1P/2P | Desde el punto de observación de N1 (al sur del paso oeste) y de N2 (noroeste), con la cámara Offline y la de red | Se leen amenaza, recurso y destino (rótulo «Estabilizador Oeste»), sin que te detecten en patrulla normal |
 | 15f | 2P | T1 continuo con el cliente recogiendo las piezas (Claude, con arnés) | HECHO: 22 PASA, 0 FALLA (`T1_prologo_inv_cont`) |
 
