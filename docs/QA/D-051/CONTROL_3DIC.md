@@ -1,6 +1,6 @@
 # Control del 3-dic — D-051 (dispositivo, encuentros, historia)
 
-Build candidata a congelación: **`Builds/F5-11c4`** (= `main` d85cbc0). Copia la carpeta entera a los dos equipos. Dos equipos con la **misma** build (host y cliente). Anota PASA/FALLA y una línea por fila.
+Build candidata a congelación: **`Builds/F5-11c4`** (= `main`). Paquete listo para copiar: `Builds/Fracture_F5-11c4_control_f78bd93.zip` (46 MB; extraído arranca N1 1P/2P sin errores); descomprímelo en los dos equipos. Dos equipos con la **misma** build (host y cliente). Anota PASA/FALLA y una línea por fila.
 
 ## Dispositivo (obligatorio; si falla, se retira y el dispositivo vuelve a estar montado desde el inicio)
 
