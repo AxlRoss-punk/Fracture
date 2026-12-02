@@ -26,6 +26,14 @@ Build: la última `Builds/F5-11cN` que indique Claude. Dos equipos con la **mism
 | 13 | 1P | N2 Z2: lo mismo con la pieza del apoyo lateral (M5) | Se captura y abre |
 | 14 | 1P | N2 Z2: activa A y resuelve el receptor sin neutralizar | Sin encierro; Z3 accesible |
 | 15 | 2P | El cliente ejecuta 9 y 13 mientras el host observa a cubierto | Mismo resultado en ambos |
+| 15a | 1P | N1: tira Caja_03 al foso o déjala fuera del alcance | La caja se recupera (vuelve a su sitio) y el encuentro sigue siendo resoluble |
+| 15b | 1P | N2: Backspace con alguien o algo encima del origen de una pieza | La recuperación espera y la pieza vuelve al despejarlo, sin solaparse |
+| 15c | 1P/2P | N1 y N2: tras una persecución, aléjate | El Centinela vuelve a su patrulla completa |
+| 15d | 1P | N2: entra en Z3, que G se cierre, y vuelve | Puedes regresar sin quedar encerrado |
+| 15e | 1P/2P | Desde el punto de observación de N1 (al sur del paso oeste) y de N2 (noroeste), con la cámara Offline y la de red | Se leen amenaza, recurso y destino (rótulo «Estabilizador Oeste»), sin que te detecten en patrulla normal |
+| 15f | 2P | T1 continuo con el cliente recogiendo las piezas (Claude, con arnés) | Sin FALLA nuevos frente a la referencia |
+
+**Si falla cualquiera de las filas 9–15f, se corrige o se revierte la unidad (b) antes del cierre del 5-dic.**
 
 ## Historia (c)
 
