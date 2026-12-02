@@ -14,6 +14,8 @@ namespace Fracture.UI
         [SerializeField, Min(0f)] private float _duration = 10f;
         private readonly MissionBriefingPresentation _presentation = new MissionBriefingPresentation();
         private Func<double> _simulationTime;
+        public LevelId StoryLevel => _storyLevel;
+        public bool IsVisible => isActiveAndEnabled && _presentation.IsVisible;
 
         public void Bind(Func<double> simulationTime, MissionSnapshot snapshot, double elapsed = 0d)
         {

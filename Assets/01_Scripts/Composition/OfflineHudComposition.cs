@@ -25,6 +25,7 @@ namespace Fracture.Offline
         private OfflineCampaignAdapter _campaign;
         private string _focusedName;
         private ObjectiveSnapshot _focusedState;
+        private OfflineCampaignStoryAdapter _story;
 
         private void OnEnable()
         {
@@ -47,7 +48,9 @@ namespace Fracture.Offline
                 _targets.Ability.Cooldown, _targets.GravityAbility.Cooldown);
             ClearGuidance();
             if (_mission && Available(_briefing))
-                _briefing.Bind(() => _driver ? _driver.SimulationTime : 0d, _mission.Snapshot);
+                _briefing.Bind(() => _driver ? _driver.SimulationTime : 0d, _mission.Snapshot, _mission.Snapshot.MissionTime);
+            if (_mission)
+                _story = new OfflineCampaignStoryAdapter(_hud, _briefing, _mission, _driver.Campaign, gameObject.scene);
             _abilities.AbilityResolved += OnResolved;
             _abilities.AbilityStateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelected;
@@ -131,6 +134,7 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            _story?.Dispose(); _story = null;
             if (_campaign)
             {
                 _campaign.Unsubscribe(OnCampaign);
