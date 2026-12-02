@@ -19,6 +19,8 @@ namespace Fracture.Offline
         private int _player;
         private ulong _sequence;
         public bool IsReady => isActiveAndEnabled && _simulation != null;
+        /// <summary>Resultado autoritativo vivo; enlazar una vista no reproduce historia.</summary>
+        public event System.Action<MagneticResolution> Resolved;
         public MagnetismState State => _simulation != null ? _simulation.Rules.State : default;
         private bool CanUseDevice
         {
@@ -94,7 +96,8 @@ namespace Fracture.Offline
             // No reconstruir el tiempo con tick * delta: Offline acumula sus deltas.
             _simulation.Step(new SimulationStep(tick, delta, _clock.SimulationTime));
         }
-        private void OnResult(MagneticResolution result) { if (_hud) _hud.ShowResult(result.Reason); }
+        private void OnResult(MagneticResolution result)
+        { if (_hud) _hud.ShowResult(result.Reason); Resolved?.Invoke(result); }
         private void OnDevice(DeviceAssemblySnapshot state) { if (_hud) _hud.SetDevice(state); }
         private WindCaptureSample ReadCaptureWind(WindBody body, ulong tick)
         {
