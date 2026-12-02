@@ -6,20 +6,20 @@
 | Campo | Valor |
 |---|---|
 | Código del paquete | `main` = `34adb30` local (último cambio de contenido `6d8f20b`; después solo documentos) |
-| Paquete Windows | `Builds/Fracture_F5-11c4_control_f78bd93.zip`: 46,4 MB, 224 archivos, sin `DoNotShip` ni `.log`. **Incluye el App ID: no publicarlo.** SHA-256 `051087145EF1AE45D144D462F4C2C010E0957D360414D3F37B8582DD81736668`. Es candidato a congelación (5-dic); el anterior `Fracture_F5-09_entrega_f184a3f.zip` queda superado |
-| Build de origen | `Builds/F5-11c4` (EditMode 2555/2555; incluye dispositivo por piezas, encuentros rediseñados e historia de D-051) |
+| Paquete Windows | `Builds/Fracture_F5-11c8_control_8c0196e.zip`: 46,4 MB, 222 archivos (los mismos que c4; solo faltan dos entradas de carpeta vacías), sin `DoNotShip` ni `.log`. **Incluye el App ID: no publicarlo.** SHA-256 `3FF56E4F0A369AE7CB9451F7EA41E4DDFF7DE7372C789C57740DF7EF12952B95`. Candidato a congelación (cierre del 8-dic, D-052); supera a `Fracture_F5-11c4_control_f78bd93.zip` y a `Fracture_F5-09_entrega_f184a3f.zip` |
+| Build de origen | `Builds/F5-11c8` (`8c0196e`; EditMode 2612/2612; D-051 más el pulido del arma de D-052) |
 | Motor / red | Unity 6000.5.6f1 · URP · Photon Fusion 2 (Host Mode, región `sa`) |
 | Arranque del .zip extraído | Humo N1 1P/2P 0 errores y 0 excepciones (`QA_Salida/F5/D051/humo_zip`) |
 
 ## Criterios de F5-09
 | # | Criterio | Antecedente verificado | Demostración humana |
 |---|---|---|---|
-| 1 | Menú → N1 → N2 → N3 → pantalla final, en 1P | Q456 8/8 y Q2 PASA con `F5-11c4` (2-dic); N1 1P del usuario (F5-1); N2/N3 1P del usuario por atajo (26-nov) | Pendiente (parte A) |
-| 2 | Lo mismo en 2P, con transiciones autoritativas del host | Q2 PASA en Host y Cliente con `F5-11c4`; T1 con cliente recolector 20/0 y 22/0; N2/N3 2P del usuario por atajo (26-nov) | Pendiente (parte B) |
+| 1 | Menú → N1 → N2 → N3 → pantalla final, en 1P | Q456 8/8 y Q2 PASA con `F5-11c8` (2-dic); N1 1P del usuario (F5-1); N2/N3 1P del usuario por atajo (26-nov) | Pendiente (parte A) |
+| 2 | Lo mismo en 2P, con transiciones autoritativas del host | Q2 PASA en Host y Cliente con `F5-11c8`; T1 con cliente recolector 20/0 (c5) y 22/0 (c4); N2/N3 2P del usuario por atajo (26-nov) | Pendiente (parte B) |
 | 3 | Checkpoints, reanudación al inicio del último nivel y recuperación (R, reconexión) | Q4/Q5/Q6 de Q456; M17 y N24 del usuario (reentrada del cliente) | Pendiente (partes A y B) |
 | 4 | NEXUS con dos fases ambientales | N3 1P/2P del usuario (26-nov); regresión N3 l_reg | Pendiente (parte A, final) |
 | 5 | Regresión del laboratorio (T11) | Humo automático 1P/2P, 0 errores (F5-1, F5-3g) | Pendiente (parte C) |
-| 6 | Rendimiento b/c en el ejecutable, N1–N3 | **PASA** hasta `F5-10c4` (`FPS_BC_2026-12-01.md`); medición con `F5-11c4` en curso (2-dic) | No aplica |
+| 6 | Rendimiento b/c en el ejecutable, N1–N3 | **PASA** con `F5-11c6`/`c8`, 85/0 por escena (`FPS_BC_2026-12-02.md`) | No aplica |
 | 7 | Alcance de enemigos tras los controles | Guardián retenido (D-048 cumplido); Anulador y Recolector recortados (D-048) | **Aprobado** (D1, usuario, 26-nov) |
 | 8 | Paquete de entrega | Esta acta (identificación) | Pendiente (lo usa la demostración) |
 

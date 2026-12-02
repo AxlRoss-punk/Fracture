@@ -1,6 +1,6 @@
 # Control del 3-dic — D-051 (dispositivo, encuentros, historia)
 
-Build candidata a congelación: **`Builds/F5-11c4`** (= `main`). Paquete listo para copiar: `Builds/Fracture_F5-11c4_control_f78bd93.zip` (46 MB; extraído arranca N1 1P/2P sin errores); descomprímelo en los dos equipos. Dos equipos con la **misma** build (host y cliente). Anota PASA/FALLA y una línea por fila.
+Build candidata a congelación: **`Builds/F5-11c8`** (= `main` `8c0196e`; incluye el pulido del arma de D-052). Paquete listo para copiar: `Builds/Fracture_F5-11c8_control_8c0196e.zip` (46,4 MB; SHA-256 `3FF56E4F0A369AE7CB9451F7EA41E4DDFF7DE7372C789C57740DF7EF12952B95`; extraído arranca N1 1P/2P sin errores); descomprímelo en los dos equipos. El zip de c4 queda superado. Dos equipos con la **misma** build (host y cliente). Anota PASA/FALLA y una línea por fila.
 
 ## Dispositivo (obligatorio; si falla, se retira y el dispositivo vuelve a estar montado desde el inicio)
 
@@ -33,7 +33,17 @@ Build candidata a congelación: **`Builds/F5-11c4`** (= `main`). Paquete listo p
 | 15e | 1P/2P | Desde el punto de observación de N1 (al sur del paso oeste) y de N2 (noroeste), con la cámara Offline y la de red | Se leen amenaza, recurso y destino (rótulo «Estabilizador Oeste»), sin que te detecten en patrulla normal |
 | 15f | 2P | T1 continuo con el cliente recogiendo las piezas (Claude, con arnés) | HECHO: 22 PASA, 0 FALLA (`T1_prologo_inv_cont`) |
 
-**Si falla cualquiera de las filas 9–15f, se corrige o se revierte la unidad (b) antes del cierre del 5-dic.**
+**Si falla cualquiera de las filas 9–15f, se corrige o se revierte la unidad (b) antes de la congelación (cierre del 8-dic, D-052).**
+
+## Arma en primera persona (D-052)
+
+| # | Modo | Qué hacer | PASA si |
+|---|---|---|---|
+| 17 | 1P/2P | Camina, corre y quédate quieto con el arma montada | Respiración suave en reposo y balanceo mayor al correr; la mira no se mueve |
+| 18 | 1P/2P | Usa 1/2 (y 3/4/5 en N2/N3) sobre un objeto válido y luego sobre nada o sin permiso | Pulso solo cuando la acción se acepta; ninguno al fallar o con BLOQUEADO |
+| 19 | 1P/2P | Cambia de habilidad (1–5) | El emisor cambia al color de la habilidad y se apaga si está bloqueada |
+| 20 | 1P/2P | Recoge una pieza; el cliente entra tarde | La pieza nueva encaja una vez; quien entra tarde no ve encajes antiguos |
+| 21 | 1P/2P | Deja que te derribe el Centinela | El arma baja y vuelve al levantarte |
 
 ## Historia (c)
 
@@ -41,6 +51,8 @@ Build candidata a congelación: **`Builds/F5-11c4`** (= `main`). Paquete listo p
 
 Sonidos: los ganchos existen (pieza recogida / ensamblado / núcleo instalado) pero sin clip; se asignan al final.
 
-## Ya comprobado automáticamente por Claude (build F5-11c4, mismo PC)
+## Ya comprobado automáticamente por Claude (build F5-11c8, mismo PC)
 
-T1 preparado y T12a 52 PASA/0 FALLA; cliente recolector T1 preparado 20/0 y continuo 22/0; Q2 campaña N1→N2 2P PASA (salida de host y de cliente); Q1/Q4/Q5/Q6 8/8 PASA (2 ciclos); humo N1–N3 1P/2P 0 errores; patrulla tras persecución N1/N2 1P PASA. Nada de esto sustituye la prueba con dos equipos.
+Con c8 (2-dic): EditMode 2612/2612; Q2 campaña N1→N2 2P PASA; Q1/Q4/Q5/Q6 8/8 PASA (2 ciclos); humo N1–N3 1P/2P 0 errores; FPS b/c N1–N3 PASA, 85/0 por escena (`docs/QA/F5/FPS_BC_2026-12-02.md`). Con c5 (mismo juego, mismo arma): T1 preparado 52/0, T12a 52/0, cliente recolector 20/0. Arma en Play N1: respiración 2 mm, marcha 6 mm, cámara fija, emisor Empuje→Gravedad.
+
+Antes, con c4: T1 preparado y T12a 52 PASA/0 FALLA; cliente recolector T1 preparado 20/0 y continuo 22/0; Q2 campaña N1→N2 2P PASA (salida de host y de cliente); Q1/Q4/Q5/Q6 8/8 PASA (2 ciclos); humo N1–N3 1P/2P 0 errores; patrulla tras persecución N1/N2 1P PASA. Nada de esto sustituye la prueba con dos equipos.
