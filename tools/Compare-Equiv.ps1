@@ -293,15 +293,67 @@ function Get-EquivWaitPlan([string]$Case) {
 }
 function New-EquivClock($Rows, $Actor, [string]$Case) {
     if (@($Rows | Where-Object { $_.event -eq 'stage_wait_snapshot' -and $_.actor -eq $Actor -and $_.value -eq 'timeout' }).Count) { return $null }
-    $plan=Get-EquivWaitPlan $Case
-    $waits=@($Rows | Where-Object { $_.event -eq 'stage_wait' -and $_.actor -eq $Actor })
+    $routeNames=@('route_wait','route_departure','route_window')
+    $hasRoute=@($Rows | Where-Object { $_.event -in $routeNames -and $_.actor -eq $Actor }).Count -gt 0
+    $continuous=$Case -ceq 'T1' -and @($Rows | Where-Object {
+        $_.event -eq 'run_start' -and $_.detail -cmatch '(^|;)teleport=False(;|$)' }).Count -eq 1
+    if ($hasRoute -and !$continuous) { return $null }
+    $plan=[Collections.Generic.List[object]]::new()
+    if ($continuous) {
+        if (@($Rows | Where-Object event -in @('qa_teleport','qa_body_place')).Count) { return $null }
+        # T1 continuo pausa el guion al caminar y al esperar ventanas observadas. Su B dura
+        # 2 s y NO emite stage_wait/B. Exigir el catálogo completo evita deducir esperas de
+        # eventos de juego o de filas perdidas. Los límites son los del arnés, no tolerancias.
+        $stages=[ordered]@{C1=0;rodeo_Z1=3;Z2=8;C2_impacto=12;rodeo_Z2=14;A=18;CP1=20;C3=22;rodeo_Z3=24;B=25;salida=27}
+        $clocks=@($Rows | Where-Object { $_.event -eq 'qa_clock' -and $_.actor -eq $Actor })
+        if ($clocks.Count -ne $stages.Count) { return $null }
+        $index=0
+        foreach ($stage in $stages.Keys) {
+            $clock=$clocks[$index]
+            $logical=Get-EquivField $clock 'logical_t'; $dt=Get-EquivField $clock 'source_dt'
+            if ($clock.target -cne $stage -or $clock.value -cne [string]$index -or
+                (Get-EquivSourceEpoch $clock) -ne '0' -or $null -eq $logical -or $null -eq $dt -or $dt -le 0 -or
+                [math]::Abs($logical-$stages[$stage]) -gt 2*$dt) { return $null }
+            ++$index
+            if ($stage -eq 'C2_impacto') { $plan.Add(@{Name='route_departure';Stage=$stage;Logical=$stages[$stage];Limit=16;Crossing=$false}) }
+            if ($stage -eq 'B') { $plan.Add(@{Name='route_wait';Stage=$stage;Logical=$stages[$stage];Limit=21;Crossing=$true}) }
+            $plan.Add(@{Name='route_wait';Stage=$stage;Logical=$stages[$stage];Limit=12;Crossing=$false})
+            if ($stage -eq 'C2_impacto') { $plan.Add(@{Name='stage_wait';Stage=$stage;Logical=$stages[$stage];Limit=16;Crossing=$false}) }
+            if ($stage -eq 'C3') {
+                # El apuntado puede cerrar y reabrir la ventana. Cada par debe estar completo;
+                # el plazo de 21 s es absoluto desde el primer waiting, incluso al reabrirse.
+                $windows=@($Rows | Where-Object { $_.event -eq 'route_window' -and $_.actor -eq $Actor })
+                if (!$windows.Count -or $windows.Count % 2) { return $null }
+                for ($j=0; $j -lt $windows.Count/2; ++$j) {
+                    $plan.Add(@{Name='route_window';Stage=$stage;Logical=$stages[$stage];Limit=21;Crossing=$false})
+                }
+            }
+        }
+    } else {
+        $preparedPlan=Get-EquivWaitPlan $Case
+        foreach ($stage in $preparedPlan.Keys) {
+            $limit=16; if ($stage -in @('B','A_despues_B','salida_evasion')) { $limit=21 }
+            $plan.Add(@{Name='stage_wait';Stage=$stage;Logical=$preparedPlan[$stage];Limit=$limit;Crossing=$false})
+        }
+    }
+    $waits=@($Rows | Where-Object { $_.actor -eq $Actor -and
+        ($_.event -eq 'stage_wait' -or ($continuous -and $_.event -in $routeNames)) })
     if ($waits.Count -ne 2*$plan.Count) { return $null }
     $intervals=[Collections.Generic.List[object]]::new(); $n=0
-    foreach ($stage in $plan.Keys) {
+    $windowStart=$null
+    foreach ($spec in $plan) {
+        $stage=$spec.Stage
         $start=$waits[$n++]; $ready=$waits[$n++]
-        if ($start.target -cne $stage -or $ready.target -cne $stage -or
+        if ($start.event -cne $spec.Name -or $ready.event -cne $spec.Name -or
+            $start.target -cne $stage -or $ready.target -cne $stage -or
             $start.value -cne 'waiting' -or $ready.value -cne 'ready' -or
             (Get-EquivSourceEpoch $start) -ne '0' -or (Get-EquivSourceEpoch $ready) -ne '0') { return $null }
+        if ($continuous -and $spec.Name -eq 'route_wait') {
+            foreach ($row in @($start,$ready)) {
+                $crossing=$row.detail -cmatch '(^|;)phase=cruce_S2(;|$)'
+                if ($crossing -ne $spec.Crossing -or (!$spec.Crossing -and $row.detail -match '(^|;)phase=')) { return $null }
+            }
+        }
         $first=Get-EquivField $start 'source_tick'; $last=Get-EquivField $ready 'source_tick'
         $dt=Get-EquivField $ready 'source_dt'
         if ($null -eq $dt) {
@@ -310,12 +362,30 @@ function New-EquivClock($Rows, $Actor, [string]$Case) {
         }
         $seconds=Get-EquivField $ready 'wait_s'; $zero=Get-EquivField $start 'wait_s'
         $logical=Get-EquivField $ready 'logical_t'; $begin=Get-EquivField $start 'logical_t'
-        $limit=16; if ($stage -in @('B','A_despues_B','salida_evasion')) { $limit=21 }
+        $limit=$spec.Limit
+        $logicalLimit=2*$dt
+        if ($continuous -and $spec.Name -eq 'route_window' -and $null -ne $windowStart) {
+            # C3 puede avanzar antes de volver a bloquearse, hasta ShotDelay=.3. Ese tiempo
+            # activo NO se resta: la corroboración de anclajes inferior también lo conserva.
+            $logicalLimit+=.3
+        }
         if ($null -eq $first -or $null -eq $last -or $null -eq $seconds -or $null -eq $logical -or $null -eq $begin -or
-            $null -eq $zero -or $zero -ne 0 -or $dt -le 0 -or $first -ne [math]::Floor($first) -or
+            $null -eq $zero -or $zero -ne 0 -or $dt -le 0 -or $first -lt 0 -or $first -ne [math]::Floor($first) -or
             $last -ne [math]::Floor($last) -or $last -lt $first -or $seconds -lt 0 -or $seconds -ge $limit -or
             [math]::Abs(($last-$first)*$dt-$seconds) -gt 2*$dt -or
-            [math]::Abs($logical-$plan[$stage]) -gt 2*$dt -or [math]::Abs($logical-$begin) -gt 1e-6) { return $null }
+            [math]::Abs($logical-$spec.Logical) -gt $logicalLimit -or [math]::Abs($logical-$begin) -gt 1e-6) { return $null }
+        if ($continuous) {
+            $startDt=Get-EquivField $start 'source_dt'
+            if ($null -eq $startDt) {
+                if ($start.detail -match '(^|;)source_dt=') { return $null }
+                $startDt=Convert-EquivNumber $start.dt
+            }
+            if ([math]::Abs($startDt-$dt) -gt 1e-7) { return $null }
+            if ($spec.Name -eq 'route_window') {
+                if ($null -eq $windowStart) { $windowStart=$first }
+                if (($last-$windowStart)*$dt -ge $limit) { return $null }
+            }
+        }
         if ($intervals.Count -and $first -lt $intervals[-1].End) { return $null }
         $intervals.Add([pscustomobject]@{Start=$first;End=$last;Dt=$dt;Seconds=$seconds;Logical=$logical})
     }
@@ -436,6 +506,12 @@ function Get-EquivSequenceComparison($A, $B, $ActorA, $ActorB, [bool]$NetworkPai
     $caseA=$A[0].scenario; if ($caseA -eq 'Quieto') { $caseA=$A[0].peer }
     $caseB=$B[0].scenario; if ($caseB -eq 'Quieto') { $caseB=$B[0].peer }
     $knownEligible=!$NetworkPair -and $caseA -ceq $caseB -and $caseA -ne 'Quieto'
+    $continuousA=@($A | Where-Object { $_.event -eq 'route_wait' -and $_.actor -eq $ActorA }).Count -gt 0
+    $continuousB=@($B | Where-Object { $_.event -eq 'route_wait' -and $_.actor -eq $ActorB }).Count -gt 0
+    if ($knownEligible -and $caseA -eq 'T1' -and $continuousA -ne $continuousB) {
+        $knownEligible=$false
+        $normalization.Add('Modalidades T1 preparado/continuo distintas')
+    }
     $clockA=$null; $clockB=$null
     if ($knownEligible) {
         $clockA=New-EquivClock $A $ActorA $caseA
@@ -470,7 +546,11 @@ function Get-EquivSequenceComparison($A, $B, $ActorA, $ActorB, [bool]$NetworkPai
     }
     if (!$timing.Count) { return (Result 'PASA' 'Orden, identidad, epoca y tiempos dentro de tolerancia') }
     if ($knownEligible -and $prepared) {
-        return (Result 'CONOCIDA' ($caseA+' preparado: desfase de arranque medido y esperas stage_wait completas. Orden/identidad/epoca iguales y reloj de origen con residual <=0.05 s; desfase_logico_max_s='+$preparedDelta.ToString('R',[Globalization.CultureInfo]::InvariantCulture)+'; no certifica duracion ni recorrido continuo. '+($timing -join ' | ')))
+        $criterion=$caseA+' preparado: desfase de arranque medido y esperas stage_wait completas.'
+        if ($caseA -eq 'T1' -and $continuousA -and $continuousB) {
+            $criterion='T1 continuo: desfase de arranque medido y esperas de recorrido/ventana completas.'
+        }
+        return (Result 'CONOCIDA' ($criterion+' Orden/identidad/epoca iguales y reloj de origen con residual <=0.05 s; desfase_logico_max_s='+$preparedDelta.ToString('R',[Globalization.CultureInfo]::InvariantCulture)+'; no certifica duracion ni recorrido continuo. '+($timing -join ' | ')))
     }
     Result 'FALLA' ("Tolerancia_s=$tau; "+($timing -join ' | ')+ '; normalizacion: '+($normalization -join ' | '))
 }

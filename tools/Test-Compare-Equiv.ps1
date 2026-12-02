@@ -230,6 +230,131 @@ foreach ($r in $preparedC) {
 Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'CONOCIDA' 'cliente usa tick original y confirmaciones, no llegada'
 ($preparedC | Where-Object event -eq 'neutralized').detail='relay=host'
 Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'FALLA' 'cliente sin origen no es conocido'
+# D-052: T1 continuo tiene once llegadas, partida de S1, tiro y cruce de S2.
+# Relojes de 50/64 Hz, orígenes distintos y transporte independiente del tick fuente.
+function Continuous-T1([string]$Role,[double]$Departure=2,[double]$Crossing=3,[double]$Aim=0,
+    [int]$Reopen=0,[double]$Dt=.02,[int]$StartTick=137) {
+    $rows=[Collections.Generic.List[object]]::new(); $actor='local'
+    if ($Role -eq 'Cliente') { $actor='peer' }
+    function Event($Name,$Target,$Value,[double]$Elapsed,$Detail='',$Actor='') {
+        $tick=$StartTick+[math]::Round($Elapsed/$Dt)
+        $arrival=$tick; if ($Role -eq 'Cliente') { $arrival+=17 }
+        $rows.Add([pscustomobject]@{role=$Role;scenario=$(if ($Role -eq 'Cliente') {'Quieto'} else {'T1'});
+            peer=$(if ($Role -eq 'Cliente') {'T1'} else {'Quieto'});epoch='0';event=$Name;target=$Target;value=$Value;
+            actor=$Actor;tick=[string]$arrival;dt=$Dt.ToString('R',[Globalization.CultureInfo]::InvariantCulture);
+            t=($Elapsed+$(if ($Role -eq 'Cliente') {3} else {0})).ToString('R',[Globalization.CultureInfo]::InvariantCulture);
+            seq=[string]($rows.Count+1);type='event';detail=($Detail+";source_tick=$tick;source_epoch=0;source_dt="+
+            $Dt.ToString('R',[Globalization.CultureInfo]::InvariantCulture))})
+    }
+    $time=0.0; $logical=0.0; $index=0
+    Event 'run_start' '' '1' 0 'teleport=False;duration=51'
+    foreach ($leg in @(@('C1',3),@('rodeo_Z1',5),@('Z2',4),@('C2_impacto',2),@('rodeo_Z2',4),
+        @('A',2),@('CP1',2),@('C3',2),@('rodeo_Z3',1),@('B',2),@('salida',5))) {
+        $stage=$leg[0]
+        Event 'qa_clock' $stage ([string]$index) $time "logical_t=$logical;elapsed_s=$time" $actor
+        $gates=@()
+        if ($stage -eq 'C2_impacto') { $gates+=,@('route_departure',$Departure,'') }
+        if ($stage -eq 'B') { $gates+=,@('route_wait',$Crossing,'phase=cruce_S2;') }
+        $gates+=,@('route_wait',1,'')
+        if ($stage -eq 'C2_impacto') { $gates+=,@('stage_wait',1,'') }
+        if ($stage -eq 'C3') { foreach ($i in 0..$Reopen) { $gates+=,@('route_window',$Aim,'') } }
+        $active=0.0; $seenWindow=$false
+        foreach ($gate in $gates) {
+            if ($gate[0] -eq 'route_window') {
+                if ($seenWindow) { $time+=.125; $active+=.125 }
+                $seenWindow=$true
+            }
+            $gateLogical=$logical+$active
+            Event $gate[0] $stage 'waiting' $time ($gate[2]+"wait_s=0;logical_t=$gateLogical") $actor
+            if ($stage -eq 'salida') {
+                # Victoria durante el recorrido: descontar solo la parte anterior al evento.
+                Event 'victory_confirmed' '' '1' ($time+.5) '' $actor
+                Event 'victory' '' '1' ($time+.5)
+            }
+            $time+=[double]$gate[1]
+            Event $gate[0] $stage 'ready' $time ($gate[2]+"wait_s=$($gate[1]);logical_t=$gateLogical") $actor
+        }
+        if ($stage -eq 'C2_impacto') { Event 'neutralized' 'S1' '1' ($time+.42) }
+        if ($stage -in @('A','B')) {
+            Event 'objective_confirmed' $stage '1' ($time+1)
+            Event 'objective' $stage '1' ($time+1)
+        }
+        $time+=[double]$leg[1]-$active; $logical+=[double]$leg[1]; ++$index
+    }
+    $rows.ToArray()
+}
+$continuousA=@(Continuous-T1 'Offline')
+$continuousB=@(Continuous-T1 'Host' 5 8 1 -Dt .015625 -StartTick 822)
+$continuousC=@(Continuous-T1 'Cliente' 5 8 1 -Dt .015625 -StartTick 822)
+Assert-Equal (Compare-EquivSequence $continuousA $continuousB 'local' 'local' $false) 'CONOCIDA' 'T1 continuo descuenta solo esperas completas medidas a 50/64 Hz'
+Assert-Equal (Compare-EquivSequence $continuousA $continuousC 'local' 'peer' $false) 'CONOCIDA' 'T1 continuo cliente usa confirmaciones y tick fuente con desfase de llegada'
+$clock=New-EquivClock $continuousA 'local' 'T1'
+Assert-Equal $clock.Waits.Count 15 'T1 continuo conserva once llegadas y cuatro ventanas'
+Assert-Equal (Get-EquivPreparedEventTime $continuousA @($continuousA | Where-Object event -eq 'victory')[0] 'local' $clock) 27 'victoria durante llegada descuenta solo prefijo de salida'
+$reopened=@(Continuous-T1 'Host' 5 8 1 -Reopen 2 -Dt .015625 -StartTick 822)
+Assert-Equal (Compare-EquivSequence $continuousA $reopened 'local' 'local' $false) 'CONOCIDA' 'C3 puede reabrirse con todos los pares medidos'
+$row=@($reopened | Where-Object { $_.event -eq 'route_window' -and $_.value -eq 'ready' })[-1].PSObject.Copy()
+$row.event='neutralized'; $row.target='S1'; $row.value='1'; $row.actor=''
+Assert-Equal (Get-EquivPreparedEventTime $reopened $row 'local' (New-EquivClock $reopened 'local' 'T1')) 22.25 'C3 conserva tiempo activo entre reaperturas'
+$tooLate=@(Continuous-T1 'Host' 5 8 1 -Reopen 3 -Dt .015625 -StartTick 822)
+Assert-Equal ($null -eq (New-EquivClock $tooLate 'local' 'T1')) $true 'no inventar reapertura C3 posterior al umbral de disparo'
+$expired=@(Continuous-T1 'Host' 5 8 8 -Reopen 2)
+Assert-Equal ($null -eq (New-EquivClock $expired 'local' 'T1')) $true 'C3 conserva limite absoluto de 21 s al reabrirse'
+Assert-Equal (Compare-EquivSequence $continuousA @(Prepared-T1 'Host' 5 8) 'local' 'local' $false) 'FALLA' 'T1 continuo no se compara como preparado'
+$placed=@(Continuous-T1 'Host' 5 8 1)
+$row=$placed[0].PSObject.Copy(); $row.event='qa_body_place'; $placed+=,$row
+Assert-Equal (Compare-EquivSequence $continuousA $placed 'local' 'local' $false) 'FALLA' 'colocacion artificial no recibe criterio de continuo'
+foreach ($mutation in @('sin_llegada','sin_ready','duplicado','timeout','solapamiento','duracion_falsa',
+    'tick_conflictivo','dt_conflictivo','epoca','sin_anclaje','anclaje_falso','anclaje_fuera_plan',
+    'sin_confirmacion_A','sin_confirmacion_victoria','residual','identidad','orden','captura_extra',
+    'otra_etapa','fase_cruce','preparado','otro_caso')) {
+    $test=@(Continuous-T1 'Host' 5 8 1 -Dt .015625 -StartTick 822)
+    $waiting=@($test | Where-Object event -eq 'route_wait')[0]
+    $ready=@($test | Where-Object event -eq 'route_wait')[1]
+    switch ($mutation) {
+        'sin_llegada' { $test=@($test | Where-Object { $_.event -ne 'route_wait' -or $_.target -ne 'C1' }) }
+        'sin_ready' { $test=@($test | Where-Object { $_ -ne $ready }) }
+        'duplicado' { $test+=,$ready.PSObject.Copy() }
+        'timeout' { $ready.value='timeout' }
+        'solapamiento' { $ready.detail='wait_s=10;logical_t=0;source_tick=1462' }
+        'duracion_falsa' { $ready.detail=$ready.detail.Replace('wait_s=1;','wait_s=2;') }
+        'tick_conflictivo' { $ready.detail+=';source_tick=1' }
+        'dt_conflictivo' { $waiting.detail+=';source_dt=.02' }
+        'epoca' { $ready.detail=$ready.detail.Replace('source_epoch=0','source_epoch=1') }
+        'sin_anclaje' { $test=@($test | Where-Object { $_.event -ne 'qa_clock' -or $_.target -ne 'CP1' }) }
+        'anclaje_falso' { ($test | Where-Object { $_.event -eq 'qa_clock' -and $_.target -eq 'CP1' }).detail='logical_t=20;elapsed_s=20;source_tick=9999;source_dt=.015625' }
+        'anclaje_fuera_plan' { ($test | Where-Object { $_.event -eq 'qa_clock' -and $_.target -eq 'CP1' }).target='otro' }
+        'sin_confirmacion_A' { $test=@($test | Where-Object { $_.event -ne 'objective_confirmed' -or $_.target -ne 'A' }) }
+        'sin_confirmacion_victoria' { $test=@($test | Where-Object event -ne 'victory_confirmed') }
+        'residual' { $row=@($test | Where-Object event -eq 'neutralized')[0]; $tick=(Get-EquivField $row 'source_tick')+4; $row.detail="source_tick=$tick" }
+        'identidad' { ($test | Where-Object event -eq 'neutralized').target='S2' }
+        'orden' { $r=@($test | Where-Object event -eq 'objective'); $r[0].target='B'; $r[1].target='A' }
+        'captura_extra' { $row=$ready.PSObject.Copy(); $row.event='downed'; $row.actor='local'; $row.value='1'; $test+=,$row }
+        'otra_etapa' { $ready.target='Z2' }
+        'fase_cruce' { ($test | Where-Object { $_.event -eq 'route_wait' -and $_.target -eq 'B' -and $_.value -eq 'ready' } | Select-Object -First 1).detail=($test | Where-Object { $_.event -eq 'route_wait' -and $_.target -eq 'B' -and $_.value -eq 'ready' } | Select-Object -First 1).detail.Replace('phase=cruce_S2;','') }
+        'preparado' { $test[0].detail=$test[0].detail.Replace('teleport=False','teleport=True') }
+        'otro_caso' { foreach ($row in $test) { $row.scenario='T12a' } }
+    }
+    Assert-Equal (Compare-EquivSequence $continuousA $test 'local' 'local' $false) 'FALLA' "T1 continuo guarda $mutation"
+}
+$test=@(Continuous-T1 'Cliente' 5 8 1 -Dt .015625 -StartTick 822)
+($test | Where-Object event -eq 'neutralized').detail='relay=host'
+Assert-Equal (Compare-EquivSequence $continuousA $test 'local' 'peer' $false) 'FALLA' 'continuo cliente sin tick fuente no hereda reloj de llegada'
+foreach ($steps in @(3,4)) {
+    $test=@(Continuous-T1 'Host' 5 8 1 -Dt .015625 -StartTick 822)
+    $row=@($test | Where-Object { $_.event -eq 'objective_confirmed' -and $_.target -eq 'A' })[0]
+    $tick=(Get-EquivField $row 'source_tick')+$steps; $row.detail="source_tick=$tick"
+    $expected='CONOCIDA'; if ($steps -eq 4) { $expected='FALLA' }
+    Assert-Equal (Compare-EquivSequence $continuousA $test 'local' 'local' $false) $expected "objetivo residual $($steps*.015625) s conserva umbral 0.05"
+}
+$test=@(Continuous-T1 'Host' 5 8 1 -Dt .015625 -StartTick 822)
+$end=@($test | Where-Object { $_.event -eq 'route_wait' -and $_.target -eq 'salida' -and $_.value -eq 'ready' })[0]
+$tick=(Get-EquivField $end 'source_tick')+4
+($test | Where-Object event -eq 'victory_confirmed').detail="source_tick=$tick"
+Assert-Equal (Compare-EquivSequence $continuousA $test 'local' 'local' $false) 'FALLA' 'victoria retrasada despues de llegada no se descuenta como recorrido'
+$late=@(Continuous-T1 'Cliente' 5 8 1 -Dt .015625 -StartTick 822)
+($late | Where-Object event -eq 'neutralized').tick=[string]([int]($late | Where-Object event -eq 'neutralized').tick+40)
+Assert-Equal (Compare-EquivSequence $continuousB $late 'local' 'peer' $true) 'FALLA' 'Host-Cliente conserva tolerancia de observacion de red'
 # Reloj general: tres esperas de T2 y desfase de arranque autoritativo; llegada independiente.
 function Prepared-T2([string]$Role,[double]$Wait,[int]$StartTick=1000) {
     function Event($Name,$Target,$Value,[double]$Elapsed,$Detail='',$Actor='') {
