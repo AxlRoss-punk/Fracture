@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7559e1bb841606c41ad946b01d5f7acf, type: 3}
+  m_Name: DeviceAssemblyData_Campana
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.DeviceAssemblyData
+  _blockingEnabled: 1
+  _levels:
+  - Level: 1
+    Previous: 0
+  - Level: 2
+    Previous: 1
+  - Level: 3
+    Previous: 2
+  _pieces:
+  - Id: 1001
+    DisplayName: Componente A
+    Level: 1
+    RequiredForAssembly: 1
+    InheritOnLaterLevels: 1
+    AbilityIds: 01000000
+    Modules: []
+    PickupMessage: Componente A recogido
+    GrantMessage: 'Dispositivo ensamblado: Empuje y Gravedad'
+    NextStepText: Recoge el componente A del dispositivo (E)
+    LockedText: 
+  - Id: 1002
+    DisplayName: Componente B
+    Level: 1
+    RequiredForAssembly: 1
+    InheritOnLaterLevels: 1
+    AbilityIds: 02000000
+    Modules: []
+    PickupMessage: Componente B recogido
+    GrantMessage: 'Dispositivo ensamblado: Empuje y Gravedad'
+    NextStepText: Recoge el componente B del dispositivo (E)
+    LockedText: 
+  - Id: 2001
+    DisplayName: "N\xFAcleo magn\xE9tico"
+    Level: 2
+    RequiredForAssembly: 1
+    InheritOnLaterLevels: 1
+    AbilityIds: 03000000
+    Modules: []
+    PickupMessage: 
+    GrantMessage: "N\xFAcleo magn\xE9tico: Magnetismo (3)"
+    NextStepText: "Recoge el n\xFAcleo magn\xE9tico (E)"
+    LockedText: 
+  - Id: 3001
+    DisplayName: "N\xFAcleo de viento"
+    Level: 3
+    RequiredForAssembly: 1
+    InheritOnLaterLevels: 1
+    AbilityIds: 04000000
+    Modules: []
+    PickupMessage: 
+    GrantMessage: "N\xFAcleo de viento: Viento (5)"
+    NextStepText: "Recoge el n\xFAcleo de viento (E)"
+    LockedText: 
