@@ -18,20 +18,24 @@ namespace Fracture.QA
         public readonly bool PrepareSentinel;
         // Se aplica respecto de la pose observada de S1; la caída está dentro de Zona_Caida.
         public readonly Point PreparationOffset = new Point(-4, 0, 0);
-        public readonly Point SentinelFall = new Point(8, -4, 30);
+        // Dentro de Zona_Caida de cada escena: N1/N2 (8, −5, 30); N3 la movió al ducto (9, −5, 24) en F5-10.g.
+        public readonly Point SentinelFall;
         public readonly Point Refuge = new Point(-2, 0, 3);
 
         private N1bSceneBank(string key, string scene, int count, int catalog, string template,
-            Point original, Point boxB, Point operatorB, bool prepare, int stabilizers = 2, int sentinels = 2)
+            Point original, Point boxB, Point operatorB, bool prepare, int stabilizers = 2, int sentinels = 2,
+            Point? sentinelFall = null, Point? boxC = null, Point? operatorC = null, Point? playerFall = null)
         {
             Key = key; Scene = scene; BodyCount = count; TargetCatalog = catalog; TemplateName = template;
             TemplatePosition = original; BoxB = boxB; OperatorB = operatorB; PrepareSentinel = prepare;
             StabilizerCount = stabilizers; SentinelCount = sentinels;
-            // Banco c en el borde norte del foso, igual en N1–N3 (Claude 25-nov): caja entera sobre Suelo_Z2_Norte
+            SentinelFall = sentinelFall ?? new Point(8, -4, 30);
+            // Banco c en el borde norte del foso, igual en N1/N2 (Claude 25-nov): caja entera sobre Suelo_Z2_Norte
             // (z 33,25–34,25; en x=9,7 del borde este caía sola antes del empuje, F5-1fg/b) y operador al norte con
             // holgura para la cápsula de red de radio 0,5 (en x=11,6 invadía Pared_Este; Codex BX). Empuje hacia −z.
-            BoxC = new Point(8, .55f, 33.75f); OperatorC = new Point(8, 0, 35.2f);
-            PlayerFall = new Point(8, 0, 30);
+            // N3 (F5-10.g): ducto circular centrado en (9, 24), radio ≈2; mismo patrón, caja a 0,25 m del borde norte (z 26).
+            BoxC = boxC ?? new Point(8, .55f, 33.75f); OperatorC = operatorC ?? new Point(8, 0, 35.2f);
+            PlayerFall = playerFall ?? new Point(8, 0, 30);
         }
 
         // N1 conserva su objetivo lógico C1 y todas las poses anteriores.
@@ -45,7 +49,8 @@ namespace Fracture.QA
                 new Point(2, .55f, 10), new Point(2, 0, 13), true, sentinels: 3),
             new N1bSceneBank("N3", "N3_AccesoNucleo", 10, 1, "Caja_W1_10", new Point(-3, .5f, 9),
                 // N3 usa hitos de viento/NEXUS; los dos estabilizadores heredados están inactivos.
-                new Point(-3, .55f, 9), new Point(-3, 0, 12), true, stabilizers: 0)
+                new Point(-3, .55f, 9), new Point(-3, 0, 12), true, stabilizers: 0, sentinelFall: new Point(9, -4, 24),
+                boxC: new Point(9, .55f, 26.75f), operatorC: new Point(9, 0, 28.2f), playerFall: new Point(9, 0, 24))
         };
 
         public static N1bSceneBank ForScene(string scene) => Array.Find(Banks, b => b.Scene == scene);
