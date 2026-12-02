@@ -277,6 +277,10 @@ namespace Fracture.QA
     {
         public readonly string Scenario;
         public readonly EquivalenceSequence.Leg[] Legs;
+        public EquivalenceDevicePrologue DevicePrologue { get; private set; }
+        public bool PreparingDevice => DevicePrologue != null && !DevicePrologue.Ready;
+        public void RequireDevicePrologue(bool? collector = null)
+            => DevicePrologue = new EquivalenceDevicePrologue(collector ?? Scenario != "Quieto");
         public float Yaw, Pitch;
         public Vector2 Move;
         public double Time { get; private set; }
@@ -290,7 +294,7 @@ namespace Fracture.QA
         public bool Continuous { get; }
         public double ShotDelay => Continuous && Legs[Index].Name == "C3" ? .3 : Legs[Index].FireAt;
         // Duración de una pulsación QA; no cuenta como un segundo uso.
-        public bool AbilityHeld => Continuous && Failure == null && !Finished
+        public bool AbilityHeld => !PreparingDevice && Continuous && Failure == null && !Finished
             && _heldIndex == Index && _sampleTime < _heldUntil;
         public string Failure { get; private set; }
         public EquivalenceContinuousOutcome Outcome { get; } = new EquivalenceContinuousOutcome();
@@ -379,10 +383,12 @@ namespace Fracture.QA
             double end = 0;
             for (int i = 0; i <= Index; ++i) end += Legs[i].Seconds;
             ResumeAt(Legs[Index].Retry ? end + 1e-5 : Time + .02);
+            if (DevicePrologue != null) RequireDevicePrologue(DevicePrologue.Collector);
         }
 
         public double Clock(in SimulationStep step)
         {
+            if (PreparingDevice) return _offset;
             if (double.IsNaN(_epoch)) _epoch = step.Time;
             if (!double.IsNaN(_waitingAt))
             {
@@ -463,6 +469,10 @@ namespace Fracture.QA
 
         public PlayerInputFrame Sample(in SimulationStep step)
         {
+            if (PreparingDevice)
+                return new PlayerInputFrame(Failure == null ? Move : Vector2.zero, Yaw, Pitch, false,
+                    false, _jumps, abilitySequence: _shots,
+                    interactHeld: Failure == null && DevicePrologue.Interact);
             if (_sampled && _tick == step.Tick) return _last;
             double begin = Clock(step);
             var leg = Legs[Index];
