@@ -36,6 +36,7 @@ namespace Fracture.Networking.FusionAdapter
         private AbilityKind _selected = (AbilityKind)(-1);
         private FusionCampaignAdapter _campaign;
         private CampaignSnapshot _campaignSnapshot;
+        private readonly NetCampaignStoryAdapter _story = new NetCampaignStoryAdapter();
 
         private void BindCampaign()
         {
@@ -183,7 +184,6 @@ namespace Fracture.Networking.FusionAdapter
 
         private void PresentMission(MissionSnapshot snapshot)
         {
-            _presenter.SetMission(snapshot);
             if (!_briefingOffered && Available(_briefing))
             {
                 _briefingOffered = true;
@@ -193,6 +193,7 @@ namespace Fracture.Networking.FusionAdapter
                     _briefing.Bind(() => Now, snapshot, snapshot.MissionTime);
             }
             if (Available(_briefing)) _briefing.SetMission(snapshot);
+            _story.Present(_presenter, _briefing, _campaignSnapshot, snapshot, _runner);
             if (Available(_controls)) _controls.Show(snapshot);
             if (_markers != null)
                 foreach (ObjectiveMarkerView marker in _markers)
@@ -225,6 +226,7 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Unbind()
         {
+            _story.Unbind();
             if (_presenter != null) _presenter.Unbind();
             _bound = false;
             ClearGuidance();

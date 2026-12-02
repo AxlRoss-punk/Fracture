@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 using UnityEngine;
 
@@ -16,9 +17,52 @@ namespace Fracture.UI
         [SerializeField] private InteractionPromptView _interaction;
         [SerializeField] private PlayerStatusView _status;
         private Func<double> _simulationTime;
+        private CampaignStoryPresentation _story;
+        private MissionBriefingView _storyBriefing;
+        private ulong _storyEpoch;
+        private bool _storyCompleted;
+        private static Guid _storyRun;
+        private static readonly HashSet<string> StoryHistory = new HashSet<string>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStoryHistory() { _storyRun = Guid.Empty; StoryHistory.Clear(); }
+
+        public void BindStory(LevelId level, Guid run, MissionBriefingView briefing, MissionSnapshot initial)
+        {
+            _story = null; _storyBriefing = null;
+            if (_message) _message.ClearStory();
+            if (level == LevelId.None) return; // El briefing del laboratorio conserva su comportamiento.
+            if (run != _storyRun) { _storyRun = run; StoryHistory.Clear(); }
+            // Guid.Empty cubre escenas directas/QA hasta la siguiente sesión de Play o llegada de campaña.
+            ISet<string> history = StoryHistory;
+            _story = new CampaignStoryPresentation(level, history);
+            _storyBriefing = briefing;
+            _storyEpoch = initial.Epoch;
+            _storyCompleted = initial.IsCompleted;
+            string entryId = level + ".briefing";
+            if ((!history.Add(entryId) || initial.ActivatedCount > 0) && briefing)
+                briefing.Unbind();
+            _story.ObserveMission(initial);
+        }
+
+        public void SetStoryReceiver(ulong epoch, bool active)
+        { _story?.ObserveReceiver(epoch, active); ClearStoryOnEpoch(); }
+        public void SetStoryNexus(NexusSnapshot snapshot)
+        { _story?.ObserveNexus(snapshot); ClearStoryOnEpoch(); }
+
+        private void ClearStoryOnEpoch()
+        {
+            if (_story == null || _story.Epoch == _storyEpoch) return;
+            _storyEpoch = _story.Epoch;
+            if (_message) _message.ClearStory();
+            if (_storyBriefing) _storyBriefing.Unbind();
+        }
 
         public void SetMission(MissionSnapshot snapshot)
         {
+            _storyCompleted = snapshot.IsCompleted;
+            _story?.ObserveMission(snapshot);
+            ClearStoryOnEpoch();
             if (_objective) _objective.Show(snapshot);
             if (_nextStep) _nextStep.Show(snapshot);
             if (_status) _status.SetMission(snapshot);
@@ -78,11 +122,16 @@ namespace Fracture.UI
             if (_push) _push.Render(now);
             if (_gravity) _gravity.Render(now);
             if (_message) _message.Render(Time.unscaledTimeAsDouble);
+            if (_story != null && _message && _story.TryTake(
+                (_message.IsVisible && (!_storyCompleted || _message.IsStoryVisible))
+                || (_storyBriefing && _storyBriefing.IsVisible), out string story, combine: _storyCompleted))
+                _message.ShowStory(story, Time.unscaledTimeAsDouble);
             if (_status) _status.Render(now);
         }
 
         public void Unbind()
         {
+            _story = null; _storyBriefing = null; _storyEpoch = 0;
             _simulationTime = null;
             if (_push) { _push.SetState(default); _push.SetSelected(false); _push.Render(0); }
             if (_gravity) { _gravity.SetState(default); _gravity.SetSelected(false); _gravity.Render(0); }

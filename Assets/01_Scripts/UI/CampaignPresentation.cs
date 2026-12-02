@@ -20,7 +20,10 @@ namespace Fracture.UI
                         + (string.IsNullOrEmpty(transition) ? string.Empty : "\n" + transition);
                 case CampaignState.Loading: return "Cargando " + snapshot.Target.Id + "…";
                 case CampaignState.Unavailable: return completed + " — " + snapshot.Message + repeat + " — F10: menú";
-                case CampaignState.Final: return CampaignStory.Ending + "\n" + "Campaña completada" + repeat + " — F10: menú";
+                case CampaignState.Final:
+                    string ending = CampaignStory.EndingFor(snapshot.Current.Id);
+                    return (string.IsNullOrEmpty(ending) ? string.Empty : ending + "\n")
+                        + "Campaña completada" + repeat + " — F10: menú";
                 default: return string.Empty;
             }
         }
