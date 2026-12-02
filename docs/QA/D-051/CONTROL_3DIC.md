@@ -1,6 +1,6 @@
 # Control del 3-dic — D-051 (dispositivo, encuentros, historia)
 
-Build: la última `Builds/F5-11cN` que indique Claude. Dos equipos con la **misma** build (host y cliente). Anota PASA/FALLA y una línea por fila.
+Build candidata a congelación: **`Builds/F5-11c4`** (= `main` d85cbc0). Copia la carpeta entera a los dos equipos. Dos equipos con la **misma** build (host y cliente). Anota PASA/FALLA y una línea por fila.
 
 ## Dispositivo (obligatorio; si falla, se retira y el dispositivo vuelve a estar montado desde el inicio)
 
@@ -28,10 +28,10 @@ Build: la última `Builds/F5-11cN` que indique Claude. Dos equipos con la **mism
 | 15 | 2P | El cliente ejecuta 9 y 13 mientras el host observa a cubierto | Mismo resultado en ambos |
 | 15a | 1P | N1: tira Caja_03 al foso o déjala fuera del alcance | La caja se recupera (vuelve a su sitio) y el encuentro sigue siendo resoluble |
 | 15b | 1P | N2: Backspace con alguien o algo encima del origen de una pieza | La recuperación espera y la pieza vuelve al despejarlo, sin solaparse |
-| 15c | 1P/2P | N1 y N2: tras una persecución, aléjate | El Centinela vuelve a su patrulla completa |
+| 15c | 1P/2P | N1 y N2: tras una persecución, aléjate | El Centinela vuelve a su patrulla completa (1P ya comprobado por Claude: PASA, `QA_Salida/F5/D051/patrulla_tras_persecucion.md`; falta 2P) |
 | 15d | 1P | N2: entra en Z3, que G se cierre, y vuelve | Puedes regresar sin quedar encerrado |
 | 15e | 1P/2P | Desde el punto de observación de N1 (al sur del paso oeste) y de N2 (noroeste), con la cámara Offline y la de red | Se leen amenaza, recurso y destino (rótulo «Estabilizador Oeste»), sin que te detecten en patrulla normal |
-| 15f | 2P | T1 continuo con el cliente recogiendo las piezas (Claude, con arnés) | Sin FALLA nuevos frente a la referencia |
+| 15f | 2P | T1 continuo con el cliente recogiendo las piezas (Claude, con arnés) | HECHO: 22 PASA, 0 FALLA (`T1_prologo_inv_cont`) |
 
 **Si falla cualquiera de las filas 9–15f, se corrige o se revierte la unidad (b) antes del cierre del 5-dic.**
 
@@ -40,3 +40,7 @@ Build: la última `Builds/F5-11cN` que indique Claude. Dos equipos con la **mism
 | 16 | 1P/2P | Recorrido menú → N1 → N2 → N3 → final | Cada frase aparece una vez, legible, sin tapar avisos del dispositivo |
 
 Sonidos: los ganchos existen (pieza recogida / ensamblado / núcleo instalado) pero sin clip; se asignan al final.
+
+## Ya comprobado automáticamente por Claude (build F5-11c4, mismo PC)
+
+T1 preparado y T12a 52 PASA/0 FALLA; cliente recolector T1 preparado 20/0 y continuo 22/0; Q2 campaña N1→N2 2P PASA (salida de host y de cliente); Q1/Q4/Q5/Q6 8/8 PASA (2 ciclos); humo N1–N3 1P/2P 0 errores; patrulla tras persecución N1/N2 1P PASA. Nada de esto sustituye la prueba con dos equipos.
