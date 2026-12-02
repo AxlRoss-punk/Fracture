@@ -54,6 +54,7 @@ namespace Fracture.QA
         private NetworkRunner _callbackRunner;
         private FusionSessionGateway _gateway;
         private EquivalenceInputSequence _plan;
+        private N1bDevicePreparation _devicePreparation;
         private Command _command = new Command();
         private Status _status = new Status();
         private SimulationStep _step;
@@ -105,6 +106,7 @@ namespace Fracture.QA
             Application.logMessageReceived += Log;
             SceneManager.sceneLoaded += SceneLoaded;
             FpsProbe.QaReady = () => _world != null && Loading && !_done
+                && _devicePreparation != null && _devicePreparation.Started && _cycle >= 0
                 && (!_runner || NetPlayer.All.Count(p => p && p.Object && p.Object.IsValid && p.Runner == _runner) == 2);
             Row("boot", "", "", "", Vector3.zero, Application.unityVersion);
         }
@@ -265,6 +267,7 @@ namespace Fracture.QA
         {
             _command = command; _done = false; _begin = Wall; _failure = "";
             _plan = null; _inputs.Clear(); _placedCycle = _cycle = _loadPhase = -1; _fallPlaced = false;
+            _devicePreparation = null;
             Row("command", "", command.target, command.action, new Vector3(command.x, command.y, command.z),
                 "scheduled_tick=" + command.tick + ";peer=" + command.peer);
             if (Array.IndexOf(new[] { "idle", "plan", "place", "body", "snapshot", "prepare_load", "load", "shot", "gravity", "interact", "retry", "leave" }, command.action) < 0)
@@ -283,9 +286,7 @@ namespace Fracture.QA
                 if (!_world.Authority || _bank == null || !_bank.PrepareSentinel)
                 { Fail("preparacion_no_disponible"); return; }
                 command.target = "S1"; _preparationPlaced = _preparationFall = false;
-                var sentinel = _world.QaTarget("S1").position;
-                _world.QaPlace(new Vector3(sentinel.x + _bank.PreparationOffset.X,
-                    _bank.PreparationOffset.Y, sentinel.z + _bank.PreparationOffset.Z));
+                RequireLoadDevice(collector: true);
             }
             if (command.action == "plan")
             {
@@ -307,10 +308,37 @@ namespace Fracture.QA
                 { Fail("banco_sin_preparar"); return; }
                 _load = new N1bLoadEvidence(); _windowBegin = double.NaN; _windowEnded = false; _loadVerdict = "";
                 _loadPresenceValid = true;
+                // El cliente no concede permisos localmente: espera su propia réplica antes de medir.
+                RequireLoadDevice(collector: _world.Authority);
                 Row("load_bank", "", command.target, _bank.Key, V(_bank.BoxB),
                     "scene=" + _bank.Scene + ";catalog="
                     + _world.QaCatalog(_world.QaTarget(command.target).GetComponent<ManipulableBody>()) + ";template=" + _bank.TemplateName);
             }
+        }
+        private void RequireLoadDevice(bool collector)
+        {
+            var level = _bank.Key == "N1" ? LevelId.N1 : _bank.Key == "N2" ? LevelId.N2 : LevelId.N3;
+            _devicePreparation = new N1bDevicePreparation(level, collector);
+        }
+        private bool PrepareLoadDevice(in SimulationStep step)
+        {
+            if (_devicePreparation == null || _devicePreparation.Started) return true;
+            var source = _devicePreparation.Input;
+            _world.PrepareDevice(source, step);
+            if (source.Failure != null) { Fail(source.Failure); return false; }
+            if (!_devicePreparation.TryStart(step, Wall, _command.tick, _command.action == "prepare_load")) return false;
+            _command.tick = _devicePreparation.ScheduledTick;
+            Row("load_preparation", "local", "", "ready", _world.QaFeet,
+                "action=" + _command.action + ";source_tick=" + step.Tick);
+            if (_command.action == "prepare_load")
+            {
+                // La pose artificial y el disparo conservan su preparación original, después del montaje.
+                var sentinel = _world.QaTarget("S1").position;
+                _world.QaPlace(new Vector3(sentinel.x + _bank.PreparationOffset.X,
+                    _bank.PreparationOffset.Y, sentinel.z + _bank.PreparationOffset.Z));
+            }
+            // En load se conserva el tick común Host/Cliente, incluso con una réplica tardía.
+            return true;
         }
         private async void Leave()
         {
@@ -330,7 +358,14 @@ namespace Fracture.QA
             if (_world == null || _done) return default;
             if (_inputs.TryGetValue(step.Tick, out var cached)) return cached;
             PlayerInputFrame frame;
-            if (_plan != null)
+            if (_devicePreparation != null && !_devicePreparation.Started)
+            {
+                var source = _devicePreparation.Input;
+                _world.PrepareDevice(source, step, observe: false);
+                if (source.Failure != null) { Fail(source.Failure); return default; }
+                frame = source.Sample(step);
+            }
+            else if (_plan != null)
             {
                 _world.Prepare(_plan, step, true, place: false);
                 frame = _plan.SampleProjected(step);
@@ -382,6 +417,7 @@ namespace Fracture.QA
             if (_world == null) return;
             _step = step; _world.RefreshServices();
             if (_done) return;
+            if (!PrepareLoadDevice(step)) return;
             if (_plan != null) _world.Prepare(_plan, step, true);
             if (Loading)
             {
@@ -410,6 +446,13 @@ namespace Fracture.QA
             if (_world == null) return;
             _step = step; _world.Consumed(input, player);
             string actor = _world.Actor(player);
+            if (_devicePreparation != null && !_devicePreparation.Started)
+            {
+                Row("device_input_consumed", actor, _devicePreparation.Input.DevicePrologue.Target.ToString(), "",
+                    new Vector3(input.Move.x, 0, input.Move.y), "E=" + input.InteractHeld
+                    + ";yaw=" + N(input.Yaw) + ";pitch=" + N(input.Pitch) + ";source_tick=" + step.Tick);
+                return;
+            }
             if (_plan != null) _world.PrepareConsumedInput(input, player, _plan, true);
             if (input.AbilityPressed || input.InteractHeld || input.RetryHeld)
             {
@@ -446,10 +489,10 @@ namespace Fracture.QA
                 if (reached) { _world.QaPlace(new Vector3(-2, 0, 3)); Done(); }
                 else if (_plan.Finished) Fail("plan_sin_hito");
             }
-            if (!_done && _command.action == "prepare_load")
+            if (!_done && _command.action == "prepare_load" && _devicePreparation?.Started == true)
             {
                 if (_preparationPlaced && _preparationFall) Done();
-                else if (Elapsed > 10) Fail("preparacion_sin_caida_S1");
+                else if (_devicePreparation.Elapsed(Wall) > 10) Fail("preparacion_sin_caida_S1");
             }
             if (!_done && _plan == null && !Loading && _command.action != "leave"
                 && _command.action != "prepare_load" && Elapsed >= _command.seconds) Done();
@@ -462,7 +505,7 @@ namespace Fracture.QA
         {
             _observed[name + ":" + actor + ":" + target] = value;
             Row(name, actor, target, value, pos, detail);
-            if (_command.action == "prepare_load" && !_done)
+            if (_command.action == "prepare_load" && !_done && _devicePreparation?.Started == true)
             {
                 if (name == "ability_result" && actor == "local")
                 {
@@ -630,6 +673,7 @@ namespace Fracture.QA
             _inputs.Clear(); _observed.Clear();
             _velocities.Clear(); _applications.Clear();
             _bodies = null;
+            _devicePreparation = null;
         }
         private void OnDestroy()
         {

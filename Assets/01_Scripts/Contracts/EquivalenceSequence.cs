@@ -279,8 +279,8 @@ namespace Fracture.QA
         public readonly EquivalenceSequence.Leg[] Legs;
         public EquivalenceDevicePrologue DevicePrologue { get; private set; }
         public bool PreparingDevice => DevicePrologue != null && !DevicePrologue.Ready;
-        public void RequireDevicePrologue(bool? collector = null)
-            => DevicePrologue = new EquivalenceDevicePrologue(collector ?? Scenario != "Quieto");
+        public void RequireDevicePrologue(bool? collector = null, LevelId level = LevelId.N1)
+            => DevicePrologue = new EquivalenceDevicePrologue(collector ?? Scenario != "Quieto", level);
         public float Yaw, Pitch;
         public Vector2 Move;
         public double Time { get; private set; }
@@ -383,7 +383,7 @@ namespace Fracture.QA
             double end = 0;
             for (int i = 0; i <= Index; ++i) end += Legs[i].Seconds;
             ResumeAt(Legs[Index].Retry ? end + 1e-5 : Time + .02);
-            if (DevicePrologue != null) RequireDevicePrologue(DevicePrologue.Collector);
+            if (DevicePrologue != null) RequireDevicePrologue(DevicePrologue.Collector, DevicePrologue.Level);
         }
 
         public double Clock(in SimulationStep step)
