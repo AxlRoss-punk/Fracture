@@ -24,6 +24,16 @@ namespace Fracture.Offline
         [SerializeField] private BoxCollider _playableVolume;
         [SerializeField] private BoxCollider[] _fallZones = new BoxCollider[0];
         public AbilityService Abilities { get; private set; }
+        private DeviceAssemblySceneConfig _device;
+        private DeviceAssemblyRules _deviceRules;
+        public DeviceAssemblySnapshot DeviceSnapshot => _deviceRules?.Snapshot ?? DeviceAssemblySnapshot.Unrestricted;
+        public event System.Action<DeviceAssemblySnapshot> DeviceChanged;
+        /// <summary>Extensión de autoridad para adaptadores nuevos; conserva pose, secuencia y paso del conductor.</summary>
+        public event System.Action<PlayerInputFrame, SimulationStep, Vector3, Vector3> AdditionalAbilityRequested;
+        public bool IsAbilityGranted(AbilityKind kind) => DeviceSnapshot.Allows(kind);
+        public bool CanUseAbility(AbilityKind kind) => Abilities != null && Abilities.IsActive && IsAbilityGranted(kind)
+            && (Life == null || Life.State == PlayerLifeState.Active) && (!_mission || !_mission.Snapshot.IsCompleted)
+            && (!Campaign || !Campaign.BlocksGameplay);
         public InteractionService Interactions { get; private set; }
         public PlayerLife Life { get; private set; }
         public RetrySnapshot Retry => _retry?.Snapshot ?? default;
@@ -86,6 +96,14 @@ namespace Fracture.Offline
             }
             Abilities = new AbilityService(new PlayerId(_playerId), _targets.World,
                 _targets.Ability, _targets.GravityAbility);
+            _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+            if (_device)
+            {
+                _deviceRules = _device.CreateRules();
+                _deviceRules.SnapshotChanged += OnDeviceChanged;
+                _device.Bind(this, _deviceRules.Snapshot, CollectDevice);
+            }
+            OnDeviceChanged(DeviceSnapshot);
             _magnetism = GetComponent<OfflineMagnetismComposition>();
             if (_magnetism) _magnetism.Initialize(_input, checked((int)_playerId));
             _targets.BindMagnetism(_magnetism); // D-047: silueta magnética en 1P
@@ -120,6 +138,20 @@ namespace Fracture.Offline
         }
 
         private static bool Available(Behaviour component) => component && component.enabled && component.gameObject.activeInHierarchy;
+        private DevicePickupReason CollectDevice(DevicePickupRequest request)
+        {
+            if (_deviceRules == null || Interactions == null || request.Player != Interactions.Player
+                || request.Generation != Interactions.Generation) return DevicePickupReason.Obsolete;
+            _deviceRules.ObservePlayer(Interactions.Player, Interactions.Generation, Interactions.IsActive);
+            return _deviceRules.TryCollect(request);
+        }
+        private void OnDeviceChanged(DeviceAssemblySnapshot state)
+        {
+            Abilities?.SetDevicePermissions(state);
+            if (_input) _input.SetDevicePermissions(state);
+            if (_device) _device.Publish(this, state);
+            DeviceChanged?.Invoke(state);
+        }
         private static bool ValidVolume(BoxCollider volume) => volume && volume.enabled && volume.gameObject.activeInHierarchy;
         private bool ValidFallZones()
         {
@@ -160,6 +192,8 @@ namespace Fracture.Offline
                     var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
                     Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
                 }
+                else if (input.AbilityPressed && input.SelectedAbility != AbilityKind.Wind && CanUseAbility(input.SelectedAbility))
+                    AdditionalAbilityRequested?.Invoke(input, step, _targets.CameraPivot.position, _targets.CameraPivot.forward);
                 Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position,
                     _targets.CameraPivot.forward, step);
             }
@@ -303,6 +337,7 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            if (_device) _device.Release(this);
             if (_nexus) _nexus.Shutdown();
             if (_wind) _wind.Shutdown();
             if (_magnetism) _magnetism.Shutdown();
@@ -333,6 +368,8 @@ namespace Fracture.Offline
 
         private void OnEnable()
         {
+            if (_device && _deviceRules != null)
+            { _device.Bind(this, _deviceRules.Snapshot, CollectDevice); OnDeviceChanged(DeviceSnapshot); }
             if (_started && _nexus && Abilities != null) _nexusPending = true;
             if (_wind && Abilities != null) _wind.Initialize(_input, checked((int)_playerId));
             if (_magnetism && Abilities != null) _magnetism.Initialize(_input, checked((int)_playerId));
@@ -341,6 +378,7 @@ namespace Fracture.Offline
 
         private void OnDestroy()
         {
+            if (_deviceRules != null) _deviceRules.SnapshotChanged -= OnDeviceChanged;
             if (_mission) _mission.MissionCompleted -= OnMissionCompleted;
             if (Life != null) Life.SnapshotChanged -= OnLifeChanged;
         }

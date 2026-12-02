@@ -25,6 +25,14 @@ namespace Fracture.UI
             if (message.Length == 0) return;
             // Conserva el tiempo de lectura de la historia; al terminar solo queda el rechazo más reciente y vigente.
             if (_storyVisible) { _deferredResult = result; _deferredAt = presentationTime; return; }
+            ShowText(message, presentationTime);
+        }
+
+        /// <summary>Aviso directo (p. ej. concesión del dispositivo): responde a una acción del jugador y sustituye a la historia visible.</summary>
+        public void ShowText(string message, double presentationTime)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            _deferredResult = null;
             _shownAt = presentationTime;
             _visible = true;
             _storyVisible = false;

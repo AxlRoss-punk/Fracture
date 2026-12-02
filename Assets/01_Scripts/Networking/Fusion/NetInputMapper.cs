@@ -1,4 +1,5 @@
 using Fracture.Contracts;
+using System.Collections.Generic;
 
 namespace Fracture.Networking.FusionAdapter
 {
@@ -13,6 +14,10 @@ namespace Fracture.Networking.FusionAdapter
         private ulong _scriptedTick;
         private NetPlayerInput _scriptedLast;
         private AbilityKind _selection;
+        private readonly HashSet<AbilityKind> _additionalAbilities = new HashSet<AbilityKind>();
+        public void RegisterAbility(AbilityKind kind) { if (kind != AbilityKind.None) _additionalAbilities.Add(kind); }
+        private static bool BuiltIn(AbilityKind kind) => kind == AbilityKind.Push || kind == AbilityKind.Gravity
+            || kind == AbilityKind.Magnetism || kind == AbilityKind.Wind;
 
         public static SimulationStep ScriptedStep(IScriptedPlayerInput source, ulong simulationTick,
             ulong inputTick, float deltaTime)
@@ -29,8 +34,7 @@ namespace Fracture.Networking.FusionAdapter
             int lifeGeneration, bool abilityHeld)
         {
             var input = MapScripted(frame, capturing, tick, lifeGeneration);
-            bool known = frame.SelectedAbility == AbilityKind.Push || frame.SelectedAbility == AbilityKind.Gravity
-                || frame.SelectedAbility == AbilityKind.Magnetism || frame.SelectedAbility == AbilityKind.Wind;
+            bool known = BuiltIn(frame.SelectedAbility) || _additionalAbilities.Contains(frame.SelectedAbility);
             input.Buttons.Set(NetPlayerInput.ButtonFire,
                 input.Buttons.IsSet(NetPlayerInput.ButtonFire) || (capturing && known && abilityHeld));
             return input;
@@ -51,14 +55,13 @@ namespace Fracture.Networking.FusionAdapter
         public NetPlayerInput Map(PlayerInputFrame frame, bool capturing)
         {
             bool magnetic = frame.SelectedAbility == AbilityKind.Magnetism;
-            bool known = frame.SelectedAbility == AbilityKind.Push || frame.SelectedAbility == AbilityKind.Gravity
-                || magnetic || frame.SelectedAbility == AbilityKind.Wind;
+            bool known = BuiltIn(frame.SelectedAbility) || _additionalAbilities.Contains(frame.SelectedAbility);
             if (!capturing) ClearEdges();
             if (_selection != frame.SelectedAbility) { _shots = 0; _shot = false; }
             _selection = frame.SelectedAbility;
             if (!capturing || !magnetic) { _removals = _resets = 0; _removal = _reset = false; }
             var input = new NetPlayerInput { Move = capturing ? frame.Move : default, Yaw = frame.Yaw, Pitch = frame.Pitch,
-                Capturing = capturing };
+                Capturing = capturing, AdditionalAbility = known && !BuiltIn(frame.SelectedAbility) ? frame.SelectedAbility : AbilityKind.None };
             input.Buttons.Set(NetPlayerInput.ButtonJump, Pulse(capturing && frame.JumpPressed, ref _jumps, ref _jump));
             if (!known) { _shots = 0; _shot = false; }
             input.Buttons.Set(NetPlayerInput.ButtonFire, Pulse(capturing && known && frame.AbilityPressed, ref _shots, ref _shot));

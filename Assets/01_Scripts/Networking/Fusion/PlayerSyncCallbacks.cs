@@ -33,6 +33,7 @@ namespace Fracture.Networking.FusionAdapter
         private readonly float? _forcedYaw, _forcedPitch;
         private bool _gravitySelected;
         private readonly PlayerInputReader _input;
+        private readonly DeviceAssemblySceneConfig _device;
         private readonly NetInputMapper _inputMapper = new NetInputMapper();
         private NetPlayer _local;
         private bool _inputAllowed = true, _completed, _captureOnResume = true;
@@ -113,6 +114,12 @@ namespace Fracture.Networking.FusionAdapter
             bool enableAutoMag = true)
         {
             _input = input;
+            _device = _input ? DeviceAssemblySceneConfig.FindFor(_input.gameObject.scene) : null;
+            if (_device) _device.SnapshotChanged += OnDevice;
+            OnDevice(_device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted);
+            if (_device && _device.BlockingEnabled)
+                for (int i = 0; i < _device.Catalog.Count; ++i)
+                    foreach (var kind in _device.Catalog[i].Abilities) _inputMapper.RegisterAbility(kind);
             if (_input) _input.SetMagnetismAvailable(Fracture.Physics.MagnetismSceneConfig.FindFor(_input.gameObject.scene) != null);
             LocalSelectedAbility = AbilityKind.Push;
             _layout = layout;
@@ -320,6 +327,8 @@ namespace Fracture.Networking.FusionAdapter
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
+            if (runner.IsServer && NetMissionState.Current)
+                NetMissionState.Current.RemoveDevicePlayer(new PlayerId(checked((ulong)player.PlayerId)));
             if (_autoMag != null && runner.IsServer)
                 NetMagnetismWorld.ForRunner(runner)?.ReportQaSnapshot("salida_jugador=" + player);
             _pendingPlayers.Remove(player);
@@ -339,6 +348,7 @@ namespace Fracture.Networking.FusionAdapter
             var step = NetInputMapper.ScriptedStep(_input != null ? _input.ScriptedInput : null,
                 (ulong)runner.Tick.Raw, (ulong)runner.InputTick.Raw, runner.DeltaTime);
             PlayerInputFrame frame = _input != null ? _input.ConsumeFrame(step) : default;
+            if (_input && _input.IsAbilityAvailable(frame.SelectedAbility)) _inputMapper.RegisterAbility(frame.SelectedAbility);
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
             var data = _input != null && _input.ScriptedInput != null
                 ? _inputMapper.MapScriptedHeld(frame, _input.IsCapturing, step.Tick,
@@ -346,6 +356,8 @@ namespace Fracture.Networking.FusionAdapter
                     _input.ScriptedInput is IScriptedAbilityHold hold && hold.AbilityHeld)
                 : _inputMapper.Map(frame, _input != null && _input.IsCapturing);
             data.LifeGeneration = life != null ? life.LifeGeneration : 0;
+            data.DeviceEpoch = _device ? _device.Snapshot.Epoch : 0;
+            data.DevicePieceId = _local ? _local.GetComponent<NetAbilities>()?.FocusDevicePiece ?? 0 : 0;
             Campaign?.StampInput(ref data, _local);
             _gravitySelected = frame.SelectedAbility == AbilityKind.Gravity;
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
@@ -360,8 +372,8 @@ namespace Fracture.Networking.FusionAdapter
             if (_autoRetry) data.Buttons.Set(NetPlayerInput.ButtonRetry, true);
             if (_forcedYaw.HasValue) data.Yaw = _forcedYaw.Value;
             if (_forcedPitch.HasValue) data.Pitch = _forcedPitch.Value;
-            LocalSelectedAbility = !_autoFire && frame.SelectedAbility != AbilityKind.None
-                ? frame.SelectedAbility : _gravitySelected ? AbilityKind.Gravity : AbilityKind.Push;
+            LocalSelectedAbility = !_autoFire
+                ? (_input ? _input.SelectedAbility : frame.SelectedAbility) : _gravitySelected ? AbilityKind.Gravity : AbilityKind.Push;
             if (_autoFire) data.Buttons.Set(NetPlayerInput.ButtonMagnetism, false);
             data.Buttons.Set(NetPlayerInput.ButtonGravity, _gravitySelected);
             input.Set(data);
@@ -462,10 +474,13 @@ namespace Fracture.Networking.FusionAdapter
             _hostRunner = null;
             _input?.SetGameplayEnabled(false, releaseCursor: true);
             _input?.SetMagnetismAvailable(false);
+            if (_device) _device.SnapshotChanged -= OnDevice;
+            _input?.SetDevicePermissions(DeviceAssemblySnapshot.Unrestricted);
             if (_autoMag != null && _input && ReferenceEquals(_input.ScriptedInput, _autoMag)) _input.ScriptedInput = null;
             LocalSelectedAbility = AbilityKind.Push;
         }
         public void OnConnectedToServer(NetworkRunner runner) { }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_input) _input.SetDevicePermissions(state); }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)
         {

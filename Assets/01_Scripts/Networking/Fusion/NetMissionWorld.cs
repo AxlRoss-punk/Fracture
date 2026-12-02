@@ -93,6 +93,7 @@ namespace Fracture.Networking.FusionAdapter
             _restartTick = step.Tick;
             IsRestarting = true;
             RestartStarted?.Invoke();
+            if (NetMissionState.Current) NetMissionState.Current.ResetDeviceForRestart();
             _director.RestartMission(step.Time); // Relevo A5: cero segundos al reiniciar, aun con ticks globales altos.
             _hasTick = false; // la sesión nueva empieza con relojes limpios
             RestartCount++;

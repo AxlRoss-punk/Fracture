@@ -1,8 +1,13 @@
+using Fracture.Contracts;
+
 namespace Fracture.Networking.FusionAdapter
 {
     /// <summary>Validación compartida por despacho y cierre del lote; sin dependencias del runner.</summary>
     public static class NetWindInputPolicy
     {
+        public static bool CanActivate(NetPlayerInput input, DeviceAssemblySnapshot device, AbilityKind kind)
+            => input.DeviceEpoch == device.Epoch && device.Allows(kind)
+                && input.TrySelection(out var selection) && selection == kind;
         public static bool CanAct(NetPlayerInput input, bool active, bool ready, bool completed, bool restarting,
             int lifeGeneration, ulong campaignEpoch) => active && ready && !completed && !restarting
                 && input.Capturing && input.MatchesContext(lifeGeneration, campaignEpoch);

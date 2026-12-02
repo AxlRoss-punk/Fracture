@@ -37,6 +37,7 @@ namespace Fracture.Networking.FusionAdapter
         private FusionCampaignAdapter _campaign;
         private CampaignSnapshot _campaignSnapshot;
         private readonly NetCampaignStoryAdapter _story = new NetCampaignStoryAdapter();
+        private DeviceAssemblySceneConfig _device;
 
         private void BindCampaign()
         {
@@ -65,7 +66,13 @@ namespace Fracture.Networking.FusionAdapter
             BuildTeammatePanel();
         }
 
-        private void OnEnable() => ClearGuidance();
+        private void OnEnable()
+        {
+            ClearGuidance();
+            _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+            if (_device) _device.SnapshotChanged += OnDevice;
+        }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_bound && _presenter) _presenter.SetDevice(state); }
 
         private void BuildTeammatePanel()
         {
@@ -128,6 +135,7 @@ namespace Fracture.Networking.FusionAdapter
                 _presenter.Bind(() => Now, abilities != null ? abilities.PushCooldown : _pushCooldown,
                     abilities != null ? abilities.GravityCooldown : _gravityCooldown);
                 _bound = true;
+                OnDevice(_device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted);
                 OnCampaign(_campaignSnapshot);
                 _selected = (AbilityKind)(-1);
                 _lastResultTick = abilities != null ? abilities.LastResultTick : 0; // sin mensajes históricos
@@ -161,7 +169,13 @@ namespace Fracture.Networking.FusionAdapter
                     _presenter.ShowResult(new ActionResult(default, (ActionReason)abilities.LastResultReason, default, (ulong)Mathf.Max(0, _lastResultTick)));
                 }
                 // R-04: aviso de E con el progreso individual de este jugador (D-024)
-                if (abilities.FocusObjective != 0)
+                if (abilities.FocusDevicePiece != 0 && _device)
+                {
+                    ulong piece = abilities.FocusDevicePiece;
+                    _presenter.SetInteraction(_device.Catalog?.Find(piece)?.Name ?? "Pieza",
+                        new ObjectiveSnapshot(DeviceAssemblySnapshot.InteractionId(piece), _device.Snapshot.HasPiece(piece), 0f));
+                }
+                else if (abilities.FocusObjective != 0)
                     _presenter.SetInteraction(FindStabilizerName(abilities.FocusObjective),
                         new ObjectiveSnapshot(new ObjectiveId((ulong)abilities.FocusObjective), abilities.FocusActivated, abilities.FocusProgress));
                 else _presenter.SetInteraction(string.Empty, default);
@@ -235,6 +249,8 @@ namespace Fracture.Networking.FusionAdapter
 
         private void OnDisable()
         {
+            if (_device) _device.SnapshotChanged -= OnDevice;
+            _device = null;
             if (_campaign != null) _campaign.SnapshotChanged -= OnCampaign;
             _campaign = null; _campaignSnapshot = default;
             Unbind();

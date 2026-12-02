@@ -52,6 +52,8 @@ namespace Fracture.Offline
             if (_mission)
                 _story = new OfflineCampaignStoryAdapter(_hud, _briefing, _mission, _driver.Campaign, gameObject.scene);
             _abilities.AbilityResolved += OnResolved;
+            _driver.DeviceChanged += OnDevice;
+            OnDevice(_driver.DeviceSnapshot);
             _abilities.AbilityStateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelected;
             _selector.TargetSelectionChanged += OnTarget;
@@ -82,6 +84,7 @@ namespace Fracture.Offline
         private void OnCampaign(CampaignSnapshot snapshot) { if (_hud) _hud.SetCampaign(snapshot); }
         private void OnCampaignMessage(string message) { if (_hud) _hud.SetCampaignMessage(message); }
         private void OnResolved(ActionResult result) { if (_hud) _hud.ShowResult(result); }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_hud) _hud.SetDevice(state); }
         private void OnLife(PlayerLifeSnapshot snapshot) { if (_hud) _hud.SetLife(snapshot); }
         private void OnRetry(RetrySnapshot snapshot) { if (_hud) _hud.SetRetry(snapshot); }
         private void OnState(AbilityState state) { if (_hud) _hud.SetState(state); }
@@ -135,6 +138,7 @@ namespace Fracture.Offline
         private void OnDisable()
         {
             _story?.Dispose(); _story = null;
+            if (_driver) _driver.DeviceChanged -= OnDevice;
             if (_campaign)
             {
                 _campaign.Unsubscribe(OnCampaign);

@@ -6,11 +6,13 @@ namespace Fracture.UI
     public static class NextStepRules
     {
         public static string Evaluate(GuidanceLevel level, NextStepTexts texts, MissionSnapshot? mission,
-            MagnetismState? mechanism = null, NexusSnapshot? nexus = null)
+            MagnetismState? mechanism = null, NexusSnapshot? nexus = null, DeviceAssemblySnapshot? device = null)
         {
             if (texts == null || !mission.HasValue || mission.Value.Count == 0 || mission.Value.IsCompleted)
                 return string.Empty;
             MissionSnapshot state = mission.Value;
+            string assembly = device.HasValue ? DevicePresentation.NextStep(device.Value) : string.Empty;
+            if (assembly.Length > 0) return assembly;
             if (state.ExitOpen) return texts.Exit ?? string.Empty;
             if (!state.First.IsActivated) return texts.First ?? string.Empty;
 

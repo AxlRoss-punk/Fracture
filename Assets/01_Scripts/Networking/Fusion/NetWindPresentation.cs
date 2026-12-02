@@ -14,8 +14,12 @@ namespace Fracture.Networking.FusionAdapter
         private NetWindWorld _world;
         private NetAbilities _abilities;
         private ulong _epoch;
+        private DeviceAssemblySceneConfig _device;
         private void OnEnable()
         {
+            _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+            if (_device) _device.SnapshotChanged += OnDevice;
+            OnDevice(_device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted);
             if (_hud) _hud.SetAvailable(false);
             if (_input) _input.SelectedAbilityChanged += OnSelection;
         }
@@ -46,6 +50,7 @@ namespace Fracture.Networking.FusionAdapter
             { _epoch = _world.Epoch; _hud.SetAvailable(true, _input ? _input.WindSelectionLabel : string.Empty); }
             _hud.SetState(_world.PlayerState(_abilities.Object.InputAuthority.PlayerId));
         }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_hud) _hud.SetDevice(state); }
         private void OnResult(WindReason reason)
         {
             if (_hud && _world && _abilities && _abilities.WindResultEpoch == _world.Epoch) _hud.ShowResult(reason);
@@ -61,6 +66,8 @@ namespace Fracture.Networking.FusionAdapter
         }
         private void OnDisable()
         {
+            if (_device) _device.SnapshotChanged -= OnDevice;
+            _device = null;
             if (_input) _input.SelectedAbilityChanged -= OnSelection;
             Unbind();
         }

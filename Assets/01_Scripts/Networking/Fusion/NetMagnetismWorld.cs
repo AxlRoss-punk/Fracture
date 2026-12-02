@@ -41,10 +41,12 @@ namespace Fracture.Networking.FusionAdapter
             public readonly MagneticAction Action;
             public readonly MagneticPolarity Sign;
             public readonly int LifeGeneration;
+            public readonly ulong DeviceEpoch;
             public Pending(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
             {
                 Source = source; Sequence = sequence; Action = action; Sign = sign;
                 var life = source.GetComponent<NetLife>(); LifeGeneration = life ? life.LifeGeneration : 0;
+                DeviceEpoch = source.DeviceSnapshot.Epoch;
             }
         }
         public static NetMagnetismWorld ForRunner(NetworkRunner runner)
@@ -116,7 +118,8 @@ namespace Fracture.Networking.FusionAdapter
                 var source = request.Source;
                 if (!source || source.Object == null || !source.Object.IsValid) continue;
                 var life = source.GetComponent<NetLife>();
-                if (!source.CanUseMagnetism || (life ? life.LifeGeneration : 0) != request.LifeGeneration)
+                if (!source.CanUseMagnetism || source.DeviceSnapshot.Epoch != request.DeviceEpoch
+                    || (life ? life.LifeGeneration : 0) != request.LifeGeneration)
                 { source.CompleteMagnetism(MagneticReason.Unavailable); continue; }
                 int target = 0;
                 source.GetMagnetismAim(out var origin, out var forward);

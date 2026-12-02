@@ -8,6 +8,9 @@ namespace Fracture.UI
     {
         [SerializeField] private TMPro.TMP_Text _text;
         private readonly WindPresentation _presentation = new WindPresentation();
+        private string _locked = string.Empty;
+        public void SetDevice(DeviceAssemblySnapshot state)
+        { _locked = DevicePresentation.LockedText(state, AbilityKind.Wind); Render(); }
         public void SetAvailable(bool available, string selectionLabel = "")
         {
             _presentation.Available = available; _presentation.SelectionLabel = selectionLabel;
@@ -16,7 +19,7 @@ namespace Fracture.UI
         public void SetSelection(AbilityKind kind) { _presentation.Selected = kind; Render(); }
         public void SetState(WindPlayerSnapshot state) { _presentation.State = state; Render(); }
         public void ShowResult(WindReason reason) { _presentation.Result = reason; Render(); }
-        private void Render() { if (_text) _text.text = _presentation.Text; }
+        private void Render() { if (_text) _text.text = _locked.Length > 0 ? "5 Viento · " + _locked : _presentation.Text; }
         private void OnDisable() { if (_text) _text.text = string.Empty; }
     }
 }

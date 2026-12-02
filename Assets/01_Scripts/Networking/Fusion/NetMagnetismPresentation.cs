@@ -12,8 +12,12 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private MagnetismHudView _hud;
         private NetMagnetismWorld _world;
         private NetAbilities _abilities;
+        private DeviceAssemblySceneConfig _device;
         private void OnEnable()
         {
+            _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+            if (_device) _device.SnapshotChanged += OnDevice;
+            OnDevice(_device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted);
             if (_hud) _hud.SetAvailable(false);
             if (!_input) return;
             _input.SelectedAbilityChanged += OnSelection;
@@ -39,6 +43,7 @@ namespace Fracture.Networking.FusionAdapter
             }
         }
         private void OnState(MagnetismState state) { if (_hud) _hud.SetState(state); }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_hud) _hud.SetDevice(state); }
         private void OnResult(MagneticReason reason) { if (_hud) _hud.ShowResult(reason); }
         private void OnSelection(AbilityKind kind) { if (_hud) _hud.SetSelection(kind, _input ? _input.SelectedPolarity : MagneticPolarity.Positive); }
         private void OnSign(MagneticPolarity sign) => OnSelection(_input.SelectedAbility);
@@ -51,6 +56,8 @@ namespace Fracture.Networking.FusionAdapter
         }
         private void OnDisable()
         {
+            if (_device) _device.SnapshotChanged -= OnDevice;
+            _device = null;
             if (_input) { _input.SelectedAbilityChanged -= OnSelection; _input.MagneticPolarityChanged -= OnSign; }
             Unbind();
         }

@@ -10,13 +10,16 @@ namespace Fracture.Contracts
         public ulong Generation { get; }
         public SimulationStep Step { get; }
         public bool Held { get; }
+        public DevicePickupIntent DevicePickup { get; }
 
-        public ValidatedInteraction(PlayerId player, ulong generation, SimulationStep step, bool held)
+        public ValidatedInteraction(PlayerId player, ulong generation, SimulationStep step, bool held,
+            DevicePickupIntent devicePickup = default)
         {
             Player = player;
             Generation = generation;
             Step = step;
             Held = held;
+            DevicePickup = devicePickup;
         }
     }
 }
