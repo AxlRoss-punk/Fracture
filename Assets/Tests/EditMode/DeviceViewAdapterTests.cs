@@ -30,13 +30,13 @@ namespace Fracture.Tests.EditMode
             camera.transform.SetPositionAndRotation(new Vector3(2, 3, 4), Quaternion.Euler(5, 25, 0));
             var weapon = Child("Dispositivo_Vista", camera.transform);
             var rest = new Vector3(.24f, -.2f, .42f); weapon.transform.localPosition = rest;
-            var view = weapon.AddComponent<DeviceMotionView>();
+            var view = weapon.AddComponent<DeviceMotionView>(); Call(view, "OnEnable");
             view.SetMotion(Vector3.forward * 7, false); view.Confirm(); Call(view, "LateUpdate");
             Assert.That(weapon.transform.localPosition, Is.Not.EqualTo(rest));
             Assert.That(camera.transform.position, Is.EqualTo(new Vector3(2, 3, 4)));
             Assert.That(Quaternion.Angle(camera.transform.rotation, Quaternion.Euler(5, 25, 0)), Is.LessThan(.001f));
-            view.enabled = false; Assert.That(weapon.transform.localPosition, Is.EqualTo(rest));
-            view.enabled = true; view.ResetPresentation(); Assert.That(weapon.transform.localPosition, Is.EqualTo(rest));
+            view.enabled = false; Call(view, "OnDisable"); Assert.That(weapon.transform.localPosition, Is.EqualTo(rest));
+            view.enabled = true; Call(view, "OnEnable"); view.ResetPresentation(); Assert.That(weapon.transform.localPosition, Is.EqualTo(rest));
         }
         [Test]
         public void ViewAssetProvidesUsableDefaults()
@@ -57,7 +57,7 @@ namespace Fracture.Tests.EditMode
             var view = weapon.AddComponent<DeviceAssemblyView>();
             Set(view, "_source", config);
             Set(view, "_pieces", new[] { new DeviceAssemblyView.PieceVisual { PieceId = 1001, Visual = piece } });
-            weapon.SetActive(true); return view;
+            weapon.SetActive(true); Call(view, "OnEnable"); return view;
         }
         [Test]
         public void PickupStartsSnapAndDuplicateSnapshotDoesNotRestartIt()
@@ -87,12 +87,12 @@ namespace Fracture.Tests.EditMode
             var rest = piece.transform.localPosition; var scale = piece.transform.localScale;
             var rules = DeviceTestData.Rules(); DeviceTestData.Collect(rules, 1001); config.Publish(owner, rules.Snapshot);
             Assert.That(piece.transform.localScale, Is.Not.EqualTo(scale));
-            view.enabled = false; view.enabled = true;
+            view.enabled = false; Call(view, "OnDisable"); view.enabled = true; Call(view, "OnEnable");
             Assert.That(piece.activeSelf, Is.True); Assert.That(piece.transform.localPosition, Is.EqualTo(rest));
             Assert.That(piece.transform.localScale, Is.EqualTo(scale));
-            rules.RestartLevel(11); config.Publish(owner, rules.Snapshot);
+            rules.RestartLevel(11); rules.ObservePlayer(new PlayerId(1), 1, true); config.Publish(owner, rules.Snapshot);
             Assert.That(piece.activeSelf, Is.False); Assert.That(piece.transform.localScale, Is.EqualTo(scale));
-            DeviceTestData.Collect(rules, 1001); config.Publish(owner, rules.Snapshot);
+            Assert.That(DeviceTestData.Collect(rules, 1001), Is.EqualTo(DevicePickupReason.Accepted)); config.Publish(owner, rules.Snapshot);
             Assert.That(piece.transform.localScale, Is.Not.EqualTo(scale));
         }
         [Test]
@@ -109,14 +109,14 @@ namespace Fracture.Tests.EditMode
                 var block = new MaterialPropertyBlock(); block.SetColor(color, Color.red); block.SetFloat(other, .7f);
                 emitter.SetPropertyBlock(block);
                 var go = Child("Vista_emisor"); go.SetActive(false);
-                var view = go.AddComponent<DeviceEmitterView>(); Set(view, "_emitters", new Renderer[] { emitter }); go.SetActive(true);
+                var view = go.AddComponent<DeviceEmitterView>(); Set(view, "_emitters", new Renderer[] { emitter }); go.SetActive(true); Call(view, "OnEnable");
                 view.Present(AbilityKind.Gravity, default, 2f); emitter.GetPropertyBlock(block);
                 var expected = new AbilityVfxCue(AbilityKind.Gravity, Vector3.zero).Color;
                 Assert.That(block.GetColor(color), Is.EqualTo(expected)); Assert.That(block.GetColor(emission), Is.EqualTo(expected * 2f));
                 Assert.That(block.GetFloat(other), Is.EqualTo(.7f)); Assert.That(emitter.sharedMaterial, Is.SameAs(material));
                 view.Present(AbilityKind.Gravity, DeviceTestData.Rules().Snapshot, 2f); emitter.GetPropertyBlock(block);
                 Assert.That(block.GetColor(color), Is.EqualTo(Color.black));
-                view.enabled = false; emitter.GetPropertyBlock(block);
+                view.enabled = false; Call(view, "OnDisable"); emitter.GetPropertyBlock(block);
                 Assert.That(block.GetColor(color), Is.EqualTo(Color.red)); Assert.That(block.GetFloat(other), Is.EqualTo(.7f));
             }
             finally { Object.DestroyImmediate(material); }

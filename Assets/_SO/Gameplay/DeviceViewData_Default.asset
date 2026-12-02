@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 92d30e96b014c6846ae3d2c7c6f05741, type: 3}
+  m_Name: DeviceViewData_Default
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.DeviceViewData
+  _settings:
+    WalkSpeed: 4.5
+    RunSpeed: 7
+    VelocityResponse: 12
+    WalkFrequency: 1.6
+    RunFrequency: 2.2
+    WalkPosition: {x: 0.006, y: 0.004, z: 0.002}
+    RunPosition: {x: 0.01, y: 0.007, z: 0.003}
+    WalkRotation: {x: 0.4, y: 0.3, z: 0.6}
+    RunRotation: {x: 0.7, y: 0.5, z: 1}
+    BreathFrequency: 0.45
+    BreathPosition: {x: 0.001, y: 0.002, z: 0}
+    BreathRotation: {x: 0.15, y: 0, z: 0.1}
+    PulseSeconds: 0.22
+    PulsePosition: {x: 0, y: 0.003, z: -0.025}
+    PulseRotation: {x: -2, y: 0, z: 0.4}
+    LowerSeconds: 0.2
+    DownedPosition: {x: 0, y: -0.18, z: -0.05}
+    DownedRotation: {x: 20, y: 0, z: -8}
+    SnapSeconds: 0.22
+    SnapOffset: {x: 0, y: -0.025, z: 0.015}
+    SnapStartScale: 0.65
+    EmissionIntensity: 1.4

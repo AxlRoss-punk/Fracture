@@ -11986,10 +11986,18 @@ PrefabInstance:
       propertyPath: _source
       value: 
       objectReference: {fileID: 514461442}
+    - target: {fileID: 757756533250298452, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      propertyPath: _viewData
+      value: 
+      objectReference: {fileID: 11400000, guid: e85041ca6ecfa784ea9d05d0d97965fc, type: 2}
     - target: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
       propertyPath: m_Name
       value: Dispositivo_Vista
       objectReference: {fileID: 0}
+    - target: {fileID: 3101701574768642676, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: dc7b2e8241a647f4e8b5b2ff943a3970, type: 2}
     - target: {fileID: 4084304623958498573, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.24
@@ -12033,13 +12041,75 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 157109180}
+    - targetCorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 157109179}
+    - targetCorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 157109178}
   m_SourcePrefab: {fileID: 100100000, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
 --- !u!4 &157109175 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4084304623958498573, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
   m_PrefabInstance: {fileID: 157109174}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &157109176 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3101701574768642676, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+  m_PrefabInstance: {fileID: 157109174}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &157109177 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+  m_PrefabInstance: {fileID: 157109174}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &157109178
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157109177}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27d63427854d44740a76dade3c1527be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.OfflineDeviceView
+  _driver: {fileID: 1088194825}
+  _input: {fileID: 1088194827}
+  _view: {fileID: 157109180}
+  _emitter: {fileID: 157109179}
+--- !u!114 &157109179
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157109177}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9716a7be608adf4c8f9b83580c9f367, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.DeviceEmitterView
+  _emitters:
+  - {fileID: 157109176}
+--- !u!114 &157109180
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157109177}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a667e03d88f3da04f98619e6187e1802, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.DeviceMotionView
+  _data: {fileID: 11400000, guid: e85041ca6ecfa784ea9d05d0d97965fc, type: 2}
 --- !u!1 &157707403
 GameObject:
   m_ObjectHideFlags: 0
@@ -63769,6 +63839,9 @@ MonoBehaviour:
     NexusTransition: 
     NexusImpact: 
     AwaitConfirmation: 
+    EncounterHint: Prepara el tiro con la caja; o suspende y empuja al Centinela
+      al foso; o rodea al oeste. Activa A.
+    DeviceReturn: zona inicial; si avanzaste, vuelve por el paso sur
   _n2:
     First: Activa el estabilizador A del ensamblaje (oeste)
     Second: Cruza la compuerta y activa el estabilizador B del generador (fondo,
@@ -63783,6 +63856,9 @@ MonoBehaviour:
     NexusTransition: 
     NexusImpact: 
     AwaitConfirmation: 
+    EncounterHint: "Suspende y carga \u2212 la misma pieza: inferior o apoyo lateral.
+      Backspace restablece piezas magn\xE9ticas."
+    DeviceReturn: 
   _n3:
     First: "Habilita el acceso: carga una caja con Magnetismo \u2212 (4) y, desde
       detr\xE1s, l\xE1nzala con Viento (5) hacia el im\xE1n +"
@@ -63796,6 +63872,8 @@ MonoBehaviour:
       banda superior"
     NexusImpact: Golpea la banda superior de NEXUS con objetos del entorno
     AwaitConfirmation: "Espera la confirmaci\xF3n de los objetivos de NEXUS"
+    EncounterHint: 
+    DeviceReturn: 
   _nexusSource: {fileID: 1867188893}
 --- !u!114 &932156073
 MonoBehaviour:
@@ -76132,7 +76210,7 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 28
+  m_fontSize: 25.55
   m_fontSizeBase: 28
   m_fontWeight: 400
   m_enableAutoSizing: 1
@@ -91374,13 +91452,50 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 930019831995393990, guid: 859409b4d7b6f1f459274304ba4d3710, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1344892224}
   m_SourcePrefab: {fileID: 100100000, guid: 859409b4d7b6f1f459274304ba4d3710, type: 3}
 --- !u!4 &1344892222 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6022714596818131096, guid: 859409b4d7b6f1f459274304ba4d3710, type: 3}
   m_PrefabInstance: {fileID: 1344892221}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1344892223 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 930019831995393990, guid: 859409b4d7b6f1f459274304ba4d3710, type: 3}
+  m_PrefabInstance: {fileID: 1344892221}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1344892224
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1344892223}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1346967436
 GameObject:
   m_ObjectHideFlags: 0
@@ -137530,10 +137645,18 @@ PrefabInstance:
       propertyPath: _source
       value: 
       objectReference: {fileID: 514461442}
+    - target: {fileID: 757756533250298452, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      propertyPath: _viewData
+      value: 
+      objectReference: {fileID: 11400000, guid: e85041ca6ecfa784ea9d05d0d97965fc, type: 2}
     - target: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
       propertyPath: m_Name
       value: Dispositivo_Vista
       objectReference: {fileID: 0}
+    - target: {fileID: 3101701574768642676, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: dc7b2e8241a647f4e8b5b2ff943a3970, type: 2}
     - target: {fileID: 4084304623958498573, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.24
@@ -137577,13 +137700,73 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2042162569}
+    - targetCorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2042162568}
+    - targetCorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2042162567}
   m_SourcePrefab: {fileID: 100100000, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
 --- !u!4 &2042162564 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4084304623958498573, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
   m_PrefabInstance: {fileID: 2042162563}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &2042162565 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3101701574768642676, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+  m_PrefabInstance: {fileID: 2042162563}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2042162566 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2097013888377164884, guid: b6fbf101bdb250547bab67e406fc47d4, type: 3}
+  m_PrefabInstance: {fileID: 2042162563}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2042162567
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2042162566}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71605507849eb994082ed31ed4af2d78, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetDeviceView
+  _view: {fileID: 2042162569}
+  _emitter: {fileID: 2042162568}
+--- !u!114 &2042162568
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2042162566}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9716a7be608adf4c8f9b83580c9f367, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.DeviceEmitterView
+  _emitters:
+  - {fileID: 2042162565}
+--- !u!114 &2042162569
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2042162566}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a667e03d88f3da04f98619e6187e1802, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.DeviceMotionView
+  _data: {fileID: 11400000, guid: e85041ca6ecfa784ea9d05d0d97965fc, type: 2}
 --- !u!1 &2044895273
 GameObject:
   m_ObjectHideFlags: 0
