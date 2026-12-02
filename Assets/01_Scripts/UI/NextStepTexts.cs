@@ -39,7 +39,8 @@ namespace Fracture.UI
                 };
                 default: return new NextStepTexts
                 {
-                    DeviceReturn = "Recoge las piezas del dispositivo en la zona inicial del laboratorio: vuelve por el paso sur.",
+                    // Sufijo de la pista de la pieza: también se lee en la zona de aparición, no solo desde Z2.
+                    DeviceReturn = "zona inicial; si avanzaste, vuelve por el paso sur",
                     EncounterHint = "Prepara el tiro con la caja; o suspende y empuja al Centinela al foso; o rodea al oeste. Activa A.",
                     First = "Activa el estabilizador A (laboratorio, oeste)",
                     Second = "Activa el estabilizador B",

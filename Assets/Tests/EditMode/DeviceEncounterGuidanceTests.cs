@@ -15,9 +15,9 @@ namespace Fracture.Tests.EditMode
         {
             var rules = DeviceTestData.Rules(); var texts = NextStepTexts.ForLevel(GuidanceLevel.N1);
             var phase = Mission(false, secondAlreadyActive);
-            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, phase, device: rules.Snapshot), Is.EqualTo("Recoge A"));
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, phase, device: rules.Snapshot), Does.StartWith("Recoge A ·"));
             DeviceTestData.Collect(rules, 1001);
-            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, phase, device: rules.Snapshot), Is.EqualTo("Recoge B"));
+            Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, phase, device: rules.Snapshot), Does.StartWith("Recoge B ·"));
             DeviceTestData.Collect(rules, 1002);
             string hint = NextStepRules.Evaluate(GuidanceLevel.N1, texts, phase, device: rules.Snapshot);
             Assert.That(hint, Does.Contain("Activa A").And.Contain("caja").And.Contain("suspende")

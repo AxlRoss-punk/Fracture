@@ -26,8 +26,8 @@ namespace Fracture.Tests.EditMode
             foreach (var state in new[] { rules.Snapshot, CollectFirstPiece() })
             {
                 string hint = NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(first, second), device: state);
-                Assert.That(hint, Is.EqualTo(texts.DeviceReturn));
-                Assert.That(hint, Does.Contain("zona inicial del laboratorio"));
+                Assert.That(hint, Does.StartWith("Recoge").And.EndWith(" · " + texts.DeviceReturn));
+                Assert.That(hint, Does.Contain("zona inicial"));
                 Assert.That(hint, Does.Contain("paso sur"));
                 Assert.That(hint.Length, Is.LessThanOrEqualTo(100));
             }
@@ -42,10 +42,10 @@ namespace Fracture.Tests.EditMode
             var rules = DeviceTestData.Rules();
             var texts = NextStepTexts.ForLevel(GuidanceLevel.N1); texts.DeviceReturn = missing;
             Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(true, false), device: rules.Snapshot),
-                Is.EqualTo(NextStepTexts.ForLevel(GuidanceLevel.N1).DeviceReturn));
+                Is.EqualTo("Recoge A · " + NextStepTexts.ForLevel(GuidanceLevel.N1).DeviceReturn));
             texts.DeviceReturn = "Texto de retorno configurado";
             Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(false, false), device: rules.Snapshot),
-                Is.EqualTo(texts.DeviceReturn));
+                Is.EqualTo("Recoge A · " + texts.DeviceReturn));
             DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002);
             Assert.That(NextStepRules.Evaluate(GuidanceLevel.N1, texts, Mission(false, false), device: rules.Snapshot),
                 Is.EqualTo(texts.EncounterHint));
