@@ -14,11 +14,11 @@ namespace Fracture.QA
         private double _previous;
         private int _epoch = -1;
 
-        public void Observe(int epoch, in Fracture.Contracts.SimulationStep step)
+        public void Observe(int epoch, in Fracture.Contracts.SimulationStep step, bool measuring = true)
         {
             if (_epoch != epoch) { _epoch = epoch; _previous = step.Time; return; }
             if (step.Time <= _previous) return;
-            Time += step.Time - _previous;
+            if (measuring) Time += step.Time - _previous;
             _previous = step.Time;
         }
     }

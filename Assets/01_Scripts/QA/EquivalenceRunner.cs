@@ -60,6 +60,7 @@ namespace Fracture.QA
             _config = config; _source = new EquivalenceInputSequence(config.Scenario,
                 EquivalenceSequence.Duration(config.PeerScenario) + EquivalenceSequence.WaitBudget(config.PeerScenario) + 1
                 + ContinuousBudget(config.PeerScenario), continuous: !config.Teleport);
+            _source.RequireDevicePrologue();
             _step = new SimulationStep(0, Time.fixedDeltaTime, 0);
             _started = Time.realtimeSinceStartup;
             _bindStarted = _started;
@@ -116,6 +117,8 @@ namespace Fracture.QA
                 if (!world.Bind()) { world.Dispose(); return; }
                 if (world.Runner && NetPlayer.All.Count < 2 && !CampaignQaCommandLine.Current.Solo) { world.Dispose(); return; }
                 _world = world;
+                // Si ambos roles tienen guion, recoge el host. Con host Quieto recoge el cliente.
+                if (!world.Authority && _config.PeerScenario != "Quieto") _source.RequireDevicePrologue(false);
                 if (_csv == null)
                 {
                     Directory.CreateDirectory(_config.Output);
@@ -124,6 +127,7 @@ namespace Fracture.QA
                         world.Role, SceneManager.GetActiveScene().name);
                     Emit("run_start", "", "", "1", Vector3.zero, "teleport=" + _config.Teleport
                         + ";duration=" + EquivalenceCsv.N(DeclaredDuration)
+                        + ";device_prologue=required;clock=after_device"
                         + ";unity=" + Application.unityVersion + ";platform=" + Application.platform);
                 }
                 _ready = true;
@@ -191,7 +195,7 @@ namespace Fracture.QA
         {
             if (!_ready || _finished || _world.Retired) return;
             _step = step;
-            _observationClock.Observe(_epoch, step);
+            _observationClock.Observe(_epoch, step, !_source.PreparingDevice);
             _world.RefreshServices();
             _world.Prepare(_source, step, _config.Teleport);
             // En continuo el cliente navega con su propia entrada y sus snapshots. El host observa
@@ -206,13 +210,14 @@ namespace Fracture.QA
         {
             if (!_ready || _finished) return;
             _step = step;
-            _observationClock.Observe(_epoch, step);
+            _observationClock.Observe(_epoch, step, !_source.PreparingDevice);
             _world.Consumed(input, player);
             string actor = _world.Actor(player);
             // El reloj remoto empieza al recibir su primera entrada, no al cargar el host.
             if (actor == "peer" && _peer == null)
             {
                 _peer = new EquivalenceInputSequence(_config.PeerScenario, continuous: !_config.Teleport);
+                _peer.RequireDevicePrologue(_config.Scenario == "Quieto" && _config.PeerScenario != "Quieto");
                 _peer.Clock(step);
                 Emit("peer_epoch", "peer", "", "1", Vector3.zero, _config.PeerScenario);
             }
@@ -233,10 +238,15 @@ namespace Fracture.QA
             // los errores de un mundo vigente siguen llegando a Stop(false, ...).
             if (!_world.CanCapture) return;
             _step = step;
-            _observationClock.Observe(_epoch, step);
+            _observationClock.Observe(_epoch, step, !_source.PreparingDevice);
             try
             {
                 _source.Clock(step);
+                if (_source.PreparingDevice)
+                {
+                    if (_source.Failure != null) Stop(false, _source.Failure);
+                    return;
+                }
                 // R retira los NetworkObjects antes de este callback. Cambiar de época antes
                 // de capturar evita leer propiedades tejidas de Centinelas ya despawned.
                 if (_world.Avatar && NetMissionState.Current
@@ -281,7 +291,7 @@ namespace Fracture.QA
 
         private void LateUpdate()
         {
-            if (!_ready || _finished || _csv == null || Time.unscaledDeltaTime <= 0) return;
+            if (!_ready || _finished || _source.PreparingDevice || _csv == null || Time.unscaledDeltaTime <= 0) return;
             _csv.Row(_epoch, _observationClock.Time, _step.Tick, Time.unscaledDeltaTime, "frame", "frame", value: EquivalenceCsv.N(1d / Time.unscaledDeltaTime),
                 detail: "focus=" + (Application.isFocused ? "1" : "0") + ";wall=" + EquivalenceCsv.N(Time.realtimeSinceStartupAsDouble));
         }

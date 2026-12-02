@@ -60,6 +60,8 @@ namespace Fracture.QA
         private Transform _pivot;
         private AbilityData _push;
         private RaycastManipulationWorld _queryWorld;
+        private DeviceAssemblySceneConfig _device;
+        private readonly Dictionary<ulong, BoxCollider> _deviceTargets = new Dictionary<ulong, BoxCollider>();
         private bool _observed;
         private bool _networkBound;
         private NetMissionState _boundMission;
@@ -252,7 +254,7 @@ namespace Fracture.QA
         // El reloj peer independiente no decide en qué tick se expone al jugador.
         public void PrepareConsumedInput(in PlayerInputFrame input, ulong id, EquivalenceInputSequence source, bool teleport)
         {
-            if (!teleport || !Authority || source == null || source.Finished) return;
+            if (!teleport || !Authority || source == null || source.PreparingDevice || source.Finished) return;
             var leg = source.Legs[source.Index];
             int actorKey = Actor(id) == "local" ? -1 : checked((int)id);
             if (input.InteractHeld && !source.StageBlocked && (leg.Target == "B" || leg.Name == "A_despues_B")
@@ -414,11 +416,80 @@ namespace Fracture.QA
         /// <summary>Solo la autoridad coloca cuerpos; el cliente nunca modifica snapshots ni física.</summary>
         public void Prepare(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote = null, bool place = true)
         {
+            // Ni el reloj proyectado ni las colocaciones QA pueden saltarse la recogida real.
+            if (source.PreparingDevice)
+            {
+                PrepareDevice(source, step, remote, observe: place);
+                if (source.PreparingDevice) return;
+            }
             if (teleport && !place)
             {
                 using (source.ProjectClock(step)) PrepareCurrent(source, step, teleport, remote, place);
             }
             else PrepareCurrent(source, step, teleport, remote, place);
+        }
+
+        private void PrepareDevice(EquivalenceInputSequence source, in SimulationStep step, NetPlayer remote, bool observe)
+        {
+            source.Move = Vector2.zero;
+            if (source.Failure != null) return;
+            if (!_device) _device = DeviceAssemblySceneConfig.FindFor(_boundScene);
+            if (!_device || !_device.BlockingEnabled) { source.Fail("dispositivo_sin_bloqueo_o_configuracion"); return; }
+            var state = _device.Snapshot;
+            if (_deviceTargets.Count == 0)
+            {
+                foreach (ulong id in new[] { EquivalenceDevicePrologue.FirstPiece, EquivalenceDevicePrologue.SecondPiece })
+                {
+                    var pieces = Object.FindObjectsByType<DevicePiecePickup>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                        .Where(p => p.gameObject.scene == _boundScene && p.PieceId == id).ToArray();
+                    if (pieces.Length != 1) { source.Fail("recogible_dispositivo_ausente_o_duplicado:" + id); return; }
+                    var visual = pieces[0].transform.Find("Visual");
+                    var box = visual ? visual.GetComponent<BoxCollider>() : null;
+                    if (!box) { source.Fail("collider_visual_dispositivo_ausente:" + id); return; }
+                    _deviceTargets.Add(id, box);
+                }
+            }
+            var prologue = source.DevicePrologue;
+            Transform player = remote ? remote.transform : Player;
+            string actor = remote ? "peer" : "local";
+            Vector3 feet = Feet(player);
+            bool arrived = prologue.Target != 0 && EquivalenceDevicePrologue.Arrived(feet,
+                EquivalenceDevicePrologue.Approach(DeviceAim(prologue.Target)));
+            if (observe)
+            {
+                string snapshot = state.Epoch + ":" + state.HasPiece(1001) + ":" + state.HasPiece(1002)
+                    + ":" + state.IsAssembled;
+                string key = "device_snapshot:" + actor;
+                if (!_states.TryGetValue(key, out string previous) || previous != snapshot)
+                {
+                    _states[key] = snapshot;
+                    _emit("device_snapshot", actor, "N1", snapshot, feet,
+                        "blocking=1;push=" + state.Allows(AbilityKind.Push) + ";gravity=" + state.Allows(AbilityKind.Gravity)
+                        + ";observation=" + (Authority ? "authority" : "replicated") + ";source_tick=" + step.Tick);
+                }
+                string transition = prologue.Observe(state, step, arrived);
+                if (transition != null)
+                    _emit("device_prologue", actor, prologue.Target.ToString(), transition, feet,
+                        "device_epoch=" + state.Epoch + ";preparation_s=" + EquivalenceCsv.N(prologue.Elapsed)
+                        + ";collector=" + prologue.Collector + ";source_tick=" + step.Tick);
+                if (prologue.Failure != null) { source.Fail(prologue.Failure); return; }
+            }
+            if (prologue.Ready || prologue.Target == 0) return;
+            Vector3 aim = DeviceAim(prologue.Target);
+            Vector3 destination = EquivalenceDevicePrologue.Approach(aim);
+            bool walking = !prologue.Interact && !EquivalenceDevicePrologue.Arrived(feet, destination);
+            source.Move = walking ? EquivalenceContinuousRoute.Steering(feet, destination) : Vector2.zero;
+            Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
+            Vector3 direction = walking ? destination - feet : aim - eye;
+            source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            source.Pitch = walking ? 0 : -Mathf.Atan2(direction.y,
+                new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
+        }
+
+        private Vector3 DeviceAim(ulong id)
+        {
+            var collider = _deviceTargets[id];
+            return collider.transform.TransformPoint(collider.center);
         }
 
         private void PrepareCurrent(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote, bool place)

@@ -14,6 +14,67 @@ namespace Fracture.Tests.EditMode
     /// <summary>LOS real del YAML de N1; no sustituye la prueba de recorrido/IA en build.</summary>
     public sealed class EquivalenceRouteSceneTests
     {
+        [TestCase(-2f, .35f, 1.8f, 1.65f), TestCase(-2f, .5f, 2f, 1.68f), TestCase(2f, .5f, 2f, 1.68f)]
+        public void DevicePrologueWalksToBothVisualCollidersAndAimsInsideInteractionRange(
+            float spawnX, float radius, float height, float eyeHeight)
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            try
+            {
+                var config = DeviceAssemblySceneConfig.FindFor(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+                Assert.That(config && config.BlockingEnabled, Is.True, "El prólogo se acredita con bloqueo activo.");
+                var pickups = Object.FindObjectsByType<DevicePiecePickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                // Leer los puertos serializados sin añadir dependencia del assembly Offline.
+                var driver = Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b && b.GetType().FullName == "Fracture.Offline.OfflineSimulationDriver");
+                var serializedDriver = new SerializedObject(driver);
+                var query = (RaycastInteractionWorld)serializedDriver.FindProperty("_interactionWorld").objectReferenceValue;
+                Assert.That(query && query.IsConfigured, Is.True);
+                for (Transform parent = query.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                var interactionData = (InteractionData)serializedDriver.FindProperty("_interactionData").objectReferenceValue;
+                Assert.That(interactionData && interactionData.IsValid, Is.True);
+                Vector3 start = new Vector3(spawnX, 0, 3);
+                foreach (ulong id in new[] { EquivalenceDevicePrologue.FirstPiece, EquivalenceDevicePrologue.SecondPiece })
+                {
+                    var pickup = pickups.Single(p => p.PieceId == id);
+                    var collider = pickup.transform.Find("Visual").GetComponent<BoxCollider>();
+                    Assert.That(collider && collider.enabled && collider.gameObject.activeInHierarchy, Is.True);
+                    UnityEngine.Physics.SyncTransforms();
+                    Vector3 aim = collider.transform.TransformPoint(collider.center);
+                    Assert.That(aim.y, Is.GreaterThan(pickup.transform.position.y + .5f), "No apuntar al suelo/pivote.");
+                    Vector3 destination = EquivalenceDevicePrologue.Approach(aim);
+                    Vector3 delta = destination - start;
+                    float sweepRadius = radius + .08f;
+                    Vector3 bottom = start + Vector3.up * (sweepRadius + .08f);
+                    Vector3 top = start + Vector3.up * (height - sweepRadius + .08f);
+                    foreach (var hit in UnityEngine.Physics.CapsuleCastAll(bottom, top, sweepRadius,
+                        delta.normalized, delta.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (hit.collider is CharacterController) continue;
+                        Assert.Fail(id + ": " + start + " -> " + destination + ";bloqueo=" + hit.collider.name);
+                    }
+                    Vector3 eye = destination + Vector3.up * eyeHeight;
+                    var result = query.Query(new InteractionQuery(eye, aim - eye, interactionData.Range));
+                    Assert.That(result.IsValid, Is.True, id + ": " + result.Reason);
+                    Assert.That(result.Target, Is.SameAs(pickup));
+                    start = destination;
+                }
+                // El recorrido continuo ya no empieza en el spawn: sale de la segunda pieza.
+                Vector3 firstStage = EquivalenceContinuousRoute.Waypoints("C1")[0];
+                Vector3 toFirstStage = firstStage - start;
+                float routeRadius = radius + .08f;
+                foreach (var hit in UnityEngine.Physics.CapsuleCastAll(
+                    start + Vector3.up * (routeRadius + .08f),
+                    start + Vector3.up * (height - routeRadius + .08f), routeRadius,
+                    toFirstStage.normalized, toFirstStage.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.collider is CharacterController) continue;
+                    Assert.Fail("prólogo -> C1;bloqueo=" + hit.collider.name);
+                }
+            }
+            finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+        }
+
         [TestCase(.35f, 1.8f), TestCase(.5f, 2f)]
         public void ContinuousT1SegmentsClearStaticWallsWithBothCapsules(float radius, float height)
         {
