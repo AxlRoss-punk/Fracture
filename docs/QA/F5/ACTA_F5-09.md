@@ -1,27 +1,29 @@
 # F5-09 — Acta de aceptación final (tres niveles, 1P y 2P)
 
-**2026-11-26 · Preparada por Claude · estado: En curso.** El paquete está listo y probado en arranque. Falta la demostración humana (guion de abajo). Igual que en F4-06, las pruebas automáticas cuentan como **antecedente**. La jugabilidad se acepta con teclado y ratón humanos, y el cooperativo, en **dos laptops**.
+**2026-11-26 · Preparada por Claude · estado: En curso. Actualizada el 2026-12-02 al paquete candidato de D-051.** El paquete está listo y probado en arranque. Falta la demostración humana (guion de abajo). Igual que en F4-06, las pruebas automáticas cuentan como **antecedente**. La jugabilidad se acepta con teclado y ratón humanos, y el cooperativo, en **dos laptops**.
 
 ## Identificación
 | Campo | Valor |
 |---|---|
-| Código del paquete | `d91c27c` (último cambio de código; desde ahí solo cambian documentos). `main` = `f184a3f`, en local |
-| Paquete Windows | `Builds/Fracture_F5-09_entrega_f184a3f.zip`: 40,2 MB, sin `DoNotShip` ni `.log`. **Incluye el App ID: no publicarlo.** SHA-256 `49A48AC83E4B3DBE7DE12328B5EB3DD00BFC90DF159F49EC770C420554DCF06A` |
-| Build de origen | `Builds/F5-08b-cu` (EditMode 2229/2229) |
+| Código del paquete | `main` = `34adb30` local (último cambio de contenido `6d8f20b`; después solo documentos) |
+| Paquete Windows | `Builds/Fracture_F5-11c4_control_f78bd93.zip`: 46,4 MB, 224 archivos, sin `DoNotShip` ni `.log`. **Incluye el App ID: no publicarlo.** SHA-256 `051087145EF1AE45D144D462F4C2C010E0957D360414D3F37B8582DD81736668`. Es candidato a congelación (5-dic); el anterior `Fracture_F5-09_entrega_f184a3f.zip` queda superado |
+| Build de origen | `Builds/F5-11c4` (EditMode 2555/2555; incluye dispositivo por piezas, encuentros rediseñados e historia de D-051) |
 | Motor / red | Unity 6000.5.6f1 · URP · Photon Fusion 2 (Host Mode, región `sa`) |
-| Arranque del .zip extraído fuera del proyecto | Vivo 30 s, 0 errores y 0 excepciones (`QA_Salida/F5-09_zip_arranque.log`, sin versionar) |
+| Arranque del .zip extraído | Humo N1 1P/2P 0 errores y 0 excepciones (`QA_Salida/F5/D051/humo_zip`) |
 
 ## Criterios de F5-09
 | # | Criterio | Antecedente verificado | Demostración humana |
 |---|---|---|---|
-| 1 | Menú → N1 → N2 → N3 → pantalla final, en 1P | Q456 8/8 y Q2 PASA con `cu`; N1 1P del usuario (F5-1); N2/N3 1P del usuario por atajo (26-nov) | Pendiente (parte A) |
-| 2 | Lo mismo en 2P, con transiciones autoritativas del host | Q2 PASA en Host y Cliente con `cu`; N2/N3 2P del usuario por atajo (26-nov) | Pendiente (parte B) |
+| 1 | Menú → N1 → N2 → N3 → pantalla final, en 1P | Q456 8/8 y Q2 PASA con `F5-11c4` (2-dic); N1 1P del usuario (F5-1); N2/N3 1P del usuario por atajo (26-nov) | Pendiente (parte A) |
+| 2 | Lo mismo en 2P, con transiciones autoritativas del host | Q2 PASA en Host y Cliente con `F5-11c4`; T1 con cliente recolector 20/0 y 22/0; N2/N3 2P del usuario por atajo (26-nov) | Pendiente (parte B) |
 | 3 | Checkpoints, reanudación al inicio del último nivel y recuperación (R, reconexión) | Q4/Q5/Q6 de Q456; M17 y N24 del usuario (reentrada del cliente) | Pendiente (partes A y B) |
 | 4 | NEXUS con dos fases ambientales | N3 1P/2P del usuario (26-nov); regresión N3 l_reg | Pendiente (parte A, final) |
 | 5 | Regresión del laboratorio (T11) | Humo automático 1P/2P, 0 errores (F5-1, F5-3g) | Pendiente (parte C) |
-| 6 | Rendimiento b/c en el ejecutable, N1–N3 | **PASA**: Offline, Host y Cliente con 0 frames > 20 ms (`FPS_BC_2026-11-26.md`) | No aplica |
+| 6 | Rendimiento b/c en el ejecutable, N1–N3 | **PASA** hasta `F5-10c4` (`FPS_BC_2026-12-01.md`); medición con `F5-11c4` en curso (2-dic) | No aplica |
 | 7 | Alcance de enemigos tras los controles | Guardián retenido (D-048 cumplido); Anulador y Recolector recortados (D-048) | **Aprobado** (D1, usuario, 26-nov) |
 | 8 | Paquete de entrega | Esta acta (identificación) | Pendiente (lo usa la demostración) |
+
+**Sesión única del 3-dic (recomendada):** con las dos laptops, haz primero el control de D-051 (`docs/QA/D-051/CONTROL_3DIC.md`, filas 1–16) y, si pasa, sigue con las partes A–C de abajo. Muchas filas se solapan: la parte A cubre la fila 16 (historia) y la 7 (N2/N3 y Continuar); la parte B cubre las filas 2, 4 y 8. Con el dispositivo, en N1 hay que recoger primero los componentes A y B (E) para tener Empuje y Gravedad.
 
 ## Guion de la demostración (≈ 1 h 15 min; laptop A = host, laptop B = cliente)
 **Preparación (A y B):** copia el `.zip` a las dos laptops y descomprímelo en una ruta corta, **fuera** del proyecto (por ejemplo `C:\Fracture`). Abre siempre `Fracture.exe` con doble clic, **sin** `-fracture-scene`: así la campaña guarda el progreso. Si algo sale raro, copia `%USERPROFILE%\AppData\LocalLow\AxlRoss\FRACTURE\Player.log` **antes** de volver a abrir el juego.
