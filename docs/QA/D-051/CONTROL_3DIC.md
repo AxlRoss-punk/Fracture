@@ -26,10 +26,10 @@ Build candidata a congelación: **`Builds/F5-11c4`** (= `main`). Paquete listo p
 | 13 | 1P | N2 Z2: lo mismo con la pieza del apoyo lateral (M5) | Se captura y abre |
 | 14 | 1P | N2 Z2: activa A y resuelve el receptor sin neutralizar | Sin encierro; Z3 accesible |
 | 15 | 2P | El cliente ejecuta 9 y 13 mientras el host observa a cubierto | Mismo resultado en ambos |
-| 15a | 1P | N1: tira Caja_03 al foso o déjala fuera del alcance | La caja se recupera (vuelve a su sitio) y el encuentro sigue siendo resoluble |
-| 15b | 1P | N2: Backspace con alguien o algo encima del origen de una pieza | La recuperación espera y la pieza vuelve al despejarlo, sin solaparse |
+| 15a | 1P | N1: tira Caja_03 al foso o déjala fuera del alcance | La caja se recupera y el encuentro sigue siendo resoluble (foso ya comprobado por Claude: PASA, vuelve a su sitio en 2 s) |
+| 15b | 1P | N2: Backspace con alguien o algo encima del origen de una pieza | La recuperación espera y la pieza vuelve al despejarlo, sin solaparse (comprobado por Claude: PASA) |
 | 15c | 1P/2P | N1 y N2: tras una persecución, aléjate | El Centinela vuelve a su patrulla completa (1P ya comprobado por Claude: PASA, `QA_Salida/F5/D051/patrulla_tras_persecucion.md`; falta 2P) |
-| 15d | 1P | N2: entra en Z3, que G se cierre, y vuelve | Puedes regresar sin quedar encerrado |
+| 15d | 1P | N2: entra en Z3, que G se cierre, y vuelve | No quedas encerrado. Claude: con G cerrada no hay vuelta a pie (Z3 queda sellada); la salida es mantener R (vuelve al checkpoint). **Decide si eso te vale** |
 | 15e | 1P/2P | Desde el punto de observación de N1 (al sur del paso oeste) y de N2 (noroeste), con la cámara Offline y la de red | Se leen amenaza, recurso y destino (rótulo «Estabilizador Oeste»), sin que te detecten en patrulla normal |
 | 15f | 2P | T1 continuo con el cliente recogiendo las piezas (Claude, con arnés) | HECHO: 22 PASA, 0 FALLA (`T1_prologo_inv_cont`) |
 
