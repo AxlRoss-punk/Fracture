@@ -45,6 +45,11 @@ namespace Fracture.Gameplay
         public MagneticPolarity SelectedPolarity { get; private set; } = MagneticPolarity.Positive;
         public bool MagnetismAvailable => _selection.MagnetismAvailable;
         public bool WindAvailable => _selection.WindAvailable;
+        public void SetDevicePermissions(DeviceAssemblySnapshot state)
+        { _selection.SetPermissions(state); DiscardPendingActions(); }
+        public bool IsAbilityAvailable(AbilityKind kind) => _selection.IsAvailable(kind);
+        public void SetAbilityAvailable(AbilityKind kind, bool available) => _selection.SetAvailable(kind, available);
+        public void SelectAbility(AbilityKind kind) => _selection.Select(kind);
         public string WindSelectionLabel => _windSelectionAction?.GetBindingDisplayString() ?? string.Empty;
         public bool SetWindAvailable(bool available, string binding = null)
         {
@@ -140,7 +145,7 @@ namespace Fracture.Gameplay
             _lookAction.Enable();
             _jumpAction.Enable();
             _sprintAction.Enable();
-            if (_selection.WindAvailable && _windSelectionAction == null)
+            if (_windBinding != null && _windSelectionAction == null)
                 _selection.SetWindAvailable(ConfigureWindBinding());
             _focused = Application.isFocused;
             SetCursorCaptured(_focused && _gameplayEnabled);
@@ -273,8 +278,11 @@ namespace Fracture.Gameplay
             bool selected = true;
             switch (frame.SelectedAbility)
             {
-                case AbilityKind.Push: _selection.SelectPrevious(); break;
-                case AbilityKind.Gravity: _selection.SelectNext(); break;
+                case AbilityKind.Push:
+                case AbilityKind.Gravity:
+                    selected = _selection.IsAvailable(frame.SelectedAbility);
+                    if (selected) _selection.Select(frame.SelectedAbility);
+                    break;
                 case AbilityKind.Magnetism:
                     selected = _selection.MagnetismAvailable;
                     if (selected) SelectMagnetism(frame.MagneticPolarity);
@@ -283,7 +291,10 @@ namespace Fracture.Gameplay
                     selected = _selection.WindAvailable;
                     if (selected) _selection.SelectWind();
                     break;
-                default: selected = false; break;
+                default:
+                    selected = _selection.IsAvailable(frame.SelectedAbility);
+                    if (selected) _selection.Select(frame.SelectedAbility);
+                    break;
             }
             _scriptedRetry = frame.RetryHeld;
             // R sigue operativa en derribo/victoria. Los demás controles respetan el bloqueo del juego.

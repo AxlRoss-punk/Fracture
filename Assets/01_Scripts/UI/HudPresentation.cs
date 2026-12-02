@@ -21,6 +21,7 @@ namespace Fracture.UI
 
         public static string Interaction(string displayName, ObjectiveSnapshot state)
             => !state.Id.IsValid ? string.Empty : state.IsActivated ? "Activado"
+                : DeviceAssemblySnapshot.IsPieceObjective(state.Id) ? "E — Recoger " + displayName
                 : "Mantén E — " + displayName + " — "
                     + Mathf.FloorToInt(Mathf.Clamp01(state.Progress) * 100f) + "%";
 
@@ -49,6 +50,7 @@ namespace Fracture.UI
                 case ActionReason.ExcessiveMass: return "Demasiado pesado";
                 case ActionReason.NoTarget: return "Sin objetivo";
                 case ActionReason.MissingCapability: return "No se puede manipular";
+                case ActionReason.AbilityLocked: return "BLOQUEADO — recoge las piezas del dispositivo";
                 default: return string.Empty;
             }
         }

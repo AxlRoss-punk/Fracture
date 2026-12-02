@@ -12,7 +12,8 @@ namespace Fracture.Contracts
         OutOfRange,
         InactivePlayer,
         Obsolete,
-        UnknownObjective
+        UnknownObjective,
+        AlreadyCollected
     }
 
     public readonly struct InteractionResult

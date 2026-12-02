@@ -33,6 +33,12 @@ namespace Fracture.Networking.FusionAdapter
         public ulong CampaignOperation;
         public LevelId CampaignLevel;
         public NetworkBool CampaignReady;
+        // Eco de la foto observada. E solicita esta pieza; el host vuelve a consultar su propio rayo.
+        public ulong DeviceEpoch;
+        public ulong DevicePieceId;
+        // Canal de selección para adaptadores nuevos. None conserva los botones históricos 1..5.
+        public AbilityKind AdditionalAbility;
+        public DevicePickupIntent DevicePickup => new DevicePickupIntent(DevicePieceId, DeviceEpoch);
         public bool MatchesLife(int generation) => LifeGeneration == generation;
         public bool MatchesContext(int generation, ulong epoch) => MatchesLife(generation) && CampaignEpoch == epoch;
 
@@ -41,6 +47,12 @@ namespace Fracture.Networking.FusionAdapter
         {
             bool gravity = Buttons.IsSet(ButtonGravity), magnetic = Buttons.IsSet(ButtonMagnetism), wind = Buttons.IsSet(ButtonWind);
             kind = AbilityKind.None;
+            if (AdditionalAbility != AbilityKind.None)
+            {
+                if (gravity || magnetic || wind || Buttons.IsSet(ButtonMagneticNegative)
+                    || Buttons.IsSet(ButtonMagneticRemove) || Buttons.IsSet(ButtonMagneticReset)) return false;
+                kind = AdditionalAbility; return true;
+            }
             if ((gravity ? 1 : 0) + (magnetic ? 1 : 0) + (wind ? 1 : 0) > 1) return false;
             if (!magnetic && (Buttons.IsSet(ButtonMagneticNegative) || Buttons.IsSet(ButtonMagneticRemove)
                 || Buttons.IsSet(ButtonMagneticReset))) return false;

@@ -17,6 +17,11 @@ namespace Fracture.UI
             string message = HudPresentation.Message(result.Reason);
             // Una confirmación o un duplicado no borra el rechazo que sigue visible.
             if (message.Length == 0) return;
+            ShowText(message, presentationTime);
+        }
+        public void ShowText(string message, double presentationTime)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
             _shownAt = presentationTime;
             _visible = true;
             if (_text) _text.text = message;

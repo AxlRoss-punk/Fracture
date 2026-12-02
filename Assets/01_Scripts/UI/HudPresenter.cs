@@ -15,7 +15,24 @@ namespace Fracture.UI
         [SerializeField] private NextStepView _nextStep;
         [SerializeField] private InteractionPromptView _interaction;
         [SerializeField] private PlayerStatusView _status;
+        [Serializable] public sealed class DeviceAbilitySlot { public AbilityKind Ability; public AbilitySlotView View; }
+        [SerializeField] private DeviceAbilitySlot[] _additionalAbilities = Array.Empty<DeviceAbilitySlot>();
+        private readonly DeviceMessageCursor _deviceMessages = new DeviceMessageCursor();
+        private ulong _deviceEpoch;
         private Func<double> _simulationTime;
+        public void SetDevice(DeviceAssemblySnapshot state)
+        {
+            if (_deviceEpoch != state.Epoch && _message) _message.Clear();
+            _deviceEpoch = state.Epoch;
+            if (_push) _push.SetPermission(state.Allows(AbilityKind.Push), DevicePresentation.LockedText(state, AbilityKind.Push));
+            if (_gravity) _gravity.SetPermission(state.Allows(AbilityKind.Gravity), DevicePresentation.LockedText(state, AbilityKind.Gravity));
+            if (_additionalAbilities != null) foreach (var slot in _additionalAbilities)
+                if (slot != null && slot.View) slot.View.SetPermission(state.Allows(slot.Ability), DevicePresentation.LockedText(state, slot.Ability));
+            if (_nextStep) _nextStep.SetDevice(state);
+            string message = _deviceMessages.Observe(state);
+            if (_message && message.Length > 0) _message.ShowText(message, Time.unscaledTimeAsDouble);
+            Render();
+        }
 
         public void SetMission(MissionSnapshot snapshot)
         {
@@ -35,6 +52,8 @@ namespace Fracture.UI
         public void Bind(Func<double> simulationTime, float pushCooldown, float gravityCooldown)
         {
             _simulationTime = simulationTime ?? throw new ArgumentNullException(nameof(simulationTime));
+            _deviceMessages.Clear();
+            SetDevice(DeviceAssemblySnapshot.Unrestricted);
             if (_push) _push.Configure(pushCooldown);
             if (_gravity) _gravity.Configure(gravityCooldown);
             if (_message) _message.Clear();
@@ -55,6 +74,8 @@ namespace Fracture.UI
         {
             if (_push) _push.SetSelected(kind == AbilityKind.Push);
             if (_gravity) _gravity.SetSelected(kind == AbilityKind.Gravity);
+            if (_additionalAbilities != null) foreach (var slot in _additionalAbilities)
+                if (slot != null && slot.View) slot.View.SetSelected(slot.Ability == kind);
             // Evita mostrar la validez de la habilidad anterior hasta la siguiente consulta.
             SetTarget(default);
         }
@@ -77,15 +98,22 @@ namespace Fracture.UI
             double now = _simulationTime();
             if (_push) _push.Render(now);
             if (_gravity) _gravity.Render(now);
+            if (_additionalAbilities != null) foreach (var slot in _additionalAbilities)
+                if (slot != null && slot.View) slot.View.Render(now);
             if (_message) _message.Render(Time.unscaledTimeAsDouble);
             if (_status) _status.Render(now);
         }
 
         public void Unbind()
         {
+            _deviceMessages.Clear();
+            SetDevice(DeviceAssemblySnapshot.Unrestricted);
+            if (_nextStep) _nextStep.ClearDevice();
             _simulationTime = null;
             if (_push) { _push.SetState(default); _push.SetSelected(false); _push.Render(0); }
             if (_gravity) { _gravity.SetState(default); _gravity.SetSelected(false); _gravity.Render(0); }
+            if (_additionalAbilities != null) foreach (var slot in _additionalAbilities)
+                if (slot != null && slot.View) { slot.View.SetState(default); slot.View.SetSelected(false); slot.View.Render(0); }
             SetTarget(default);
             if (_message) _message.Clear();
             if (_objective) _objective.Clear();

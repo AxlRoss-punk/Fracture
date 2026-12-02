@@ -41,6 +41,7 @@ namespace Fracture.Offline
             _simulation.StateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelection;
             if (!_input.SetWindAvailable(true, config.Data.Settings.SelectionBinding)) { Shutdown(); return; }
+            _driver.DeviceChanged += OnDevice; OnDevice(_driver.DeviceSnapshot);
             if (_hud) _hud.SetAvailable(true, _input.WindSelectionLabel);
             OnState(); OnSelection(_input.SelectedAbility);
         }
@@ -48,7 +49,8 @@ namespace Fracture.Offline
         {
             if (!IsReady) return;
             // Prioridad del reset del banco: sus piezas no reciben viento en este paso, aun con retorno bloqueado.
-            if (input.SelectedAbility == AbilityKind.Magnetism && input.MagnetismResetPressed)
+            if (_driver.CanUseAbility(AbilityKind.Magnetism)
+                && input.SelectedAbility == AbilityKind.Magnetism && input.MagnetismResetPressed)
             {
                 var magnetic = GetComponent<OfflineMagnetismComposition>();
                 var config = MagnetismSceneConfig.FindFor(gameObject.scene);
@@ -57,6 +59,7 @@ namespace Fracture.Offline
                         if (body) body.GetComponent<WindBody>()?.BeginReturn();
             }
             if (input.SelectedAbility != AbilityKind.Wind || !input.AbilityPressed) return;
+            if (!_driver.CanUseAbility(AbilityKind.Wind)) return;
             _simulation.Rules.SetPlayerGeneration(_player, _driver.Abilities.Generation);
             _simulation.Enqueue(_player, input.AbilitySequence, _simulation.Rules.Epoch,
                 _driver.Abilities.Generation, origin, forward);
@@ -73,12 +76,14 @@ namespace Fracture.Offline
             if (_hud) _hud.ShowResult(result.Reason);
             Resolved?.Invoke(result);
         }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_hud) _hud.SetDevice(state); }
         public WindCaptureSample CaptureSample(WindBody body, ulong tick)
             => IsReady ? _simulation.CaptureSample(body, tick) : default;
         private void OnState() { if (_hud && _simulation != null) _hud.SetState(_simulation.Rules.PlayerState(_player)); }
         private void OnSelection(AbilityKind kind) { if (_hud) _hud.SetSelection(kind); }
         public void Shutdown()
         {
+            if (_driver) _driver.DeviceChanged -= OnDevice;
             if (_input)
             {
                 _input.SelectedAbilityChanged -= OnSelection;

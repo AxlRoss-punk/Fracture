@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 
 namespace Fracture.Gameplay
@@ -8,20 +9,38 @@ namespace Fracture.Gameplay
     {
         public AbilityKind Selected { get; private set; } = AbilityKind.Push;
         public event Action<AbilityKind> SelectedAbilityChanged;
-        public bool MagnetismAvailable { get; private set; }
-        public bool WindAvailable { get; private set; }
+        private readonly List<AbilityKind> _configured = new List<AbilityKind> { AbilityKind.Push, AbilityKind.Gravity };
+        private DeviceAssemblySnapshot _permissions;
+        public bool MagnetismAvailable => IsAvailable(AbilityKind.Magnetism);
+        public bool WindAvailable => IsAvailable(AbilityKind.Wind);
+        public bool IsAvailable(AbilityKind kind) => _configured.Contains(kind) && _permissions.Allows(kind);
+
+        public void SetPermissions(DeviceAssemblySnapshot permissions)
+        { _permissions = permissions; ValidateSelection(); }
+        /// <summary>Los adaptadores futuros registran su AbilityKind sin ampliar esta regla.</summary>
+        public void SetAvailable(AbilityKind kind, bool available)
+        {
+            if (kind == AbilityKind.None) return;
+            if (available && !_configured.Contains(kind)) _configured.Add(kind);
+            else if (!available) _configured.Remove(kind);
+            ValidateSelection();
+        }
+        private void ValidateSelection()
+        {
+            if (IsAvailable(Selected)) return;
+            foreach (var kind in _configured) if (IsAvailable(kind)) { Change(kind); return; }
+            Change(AbilityKind.None);
+        }
 
         public void SetWindAvailable(bool available)
         {
-            WindAvailable = available;
-            if (!available && Selected == AbilityKind.Wind) SelectPrevious();
+            SetAvailable(AbilityKind.Wind, available);
         }
         public void SelectWind() { if (WindAvailable) Select(AbilityKind.Wind); }
 
         public void SetMagnetismAvailable(bool available)
         {
-            MagnetismAvailable = available;
-            if (!available && Selected == AbilityKind.Magnetism) SelectPrevious();
+            SetAvailable(AbilityKind.Magnetism, available);
         }
 
         public void SelectMagnetism()
@@ -32,7 +51,11 @@ namespace Fracture.Gameplay
         public void SelectPrevious() => Select(AbilityKind.Push);
         public void SelectNext() => Select(AbilityKind.Gravity);
 
-        private void Select(AbilityKind kind)
+        public void Select(AbilityKind kind)
+        {
+            if (IsAvailable(kind)) Change(kind);
+        }
+        private void Change(AbilityKind kind)
         {
             if (Selected == kind)
                 return;

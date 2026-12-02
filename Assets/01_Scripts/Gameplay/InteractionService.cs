@@ -48,7 +48,7 @@ namespace Fracture.Gameplay
 
         /// <summary>El parámetro de generación procede del conductor, nunca concede permiso remoto.</summary>
         public InteractionResult Simulate(in PlayerInputFrame input, ulong generation,
-            Vector3 origin, Vector3 forward, in SimulationStep step)
+            Vector3 origin, Vector3 forward, in SimulationStep step, DevicePickupIntent? devicePickup = null)
         {
             if (generation != Generation) return new InteractionResult(default, InteractionReason.Obsolete);
             if (!IsActive) return new InteractionResult(default, InteractionReason.InactivePlayer);
@@ -80,7 +80,11 @@ namespace Fracture.Gameplay
                 return Publish(new InteractionResult(CurrentFocus.Id, InteractionReason.Interrupted,
                     CurrentFocus.GetState(Player).Progress));
             }
-            var interaction = new ValidatedInteraction(Player, Generation, step, true);
+            // Offline resuelve la identidad desde el mismo rayo validado. Fusion siempre aporta la intención
+            // observada por el cliente; ni una identidad ni una época se corrigen a favor de una solicitud vieja.
+            DevicePickupIntent intent = devicePickup ?? (CurrentFocus is IDevicePieceInteractable piece
+                ? new DevicePickupIntent(piece.PieceId, piece.DeviceEpoch) : default);
+            var interaction = new ValidatedInteraction(Player, Generation, step, true, intent);
             return Publish(CurrentFocus.TryInteract(interaction));
         }
 

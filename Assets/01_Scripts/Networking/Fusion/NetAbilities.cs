@@ -21,6 +21,8 @@ namespace Fracture.Networking.FusionAdapter
         private NetPlayer _player;
         private AbilityService _service;
         private InteractionService _interaction;
+        private DeviceAssemblySceneConfig _device;
+        public DeviceAssemblySnapshot DeviceSnapshot => _device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted;
         private ulong _sequence;
         // No se reinicia con AbilityService: las identidades magnéticas sobreviven al reinicio común.
         private ulong _magneticSequence;
@@ -40,6 +42,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public int LastResultTick { get; set; }
         /// <summary>R-04: estabilizador enfocado y progreso individual de E (D-024); 0 = sin foco.</summary>
         [Networked] public int FocusObjective { get; set; }
+        [Networked] public ulong FocusDevicePiece { get; set; }
         [Networked] public float FocusProgress { get; set; }
         [Networked] public NetworkBool FocusActivated { get; set; }
         public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
@@ -57,15 +60,18 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public NetworkObject LastPushTarget { get; set; }
         private readonly NetWindResultCursor _windResults = new NetWindResultCursor();
         public event System.Action<WindReason> WindResolved;
+        public event System.Action<AbilityKind, ulong, SimulationStep, Vector3, Vector3> AdditionalAbilityRequested;
+        public bool CanResolveAbility(in NetPlayerInput input, AbilityKind kind) => CanResolveInput(input)
+            && NetWindInputPolicy.CanActivate(input, DeviceSnapshot, kind);
         internal bool CanResolveInput(in NetPlayerInput input)
         {
             var life = GetComponent<NetLife>();
             return HasStateAuthority && Runner.IsForward && _player && InputCanAct(input, life);
         }
-        internal bool CanResolveWind(in NetPlayerInput input) => CanResolveInput(input)
-            && input.TrySelection(out var kind) && kind == AbilityKind.Wind;
+        internal bool CanResolveWind(in NetPlayerInput input) => CanResolveAbility(input, AbilityKind.Wind);
         private bool InputCanAct(in NetPlayerInput input, NetLife life)
-            => NetWindInputPolicy.CanAct(input, _service != null && _service.IsActive && (life == null || !life.IsDowned),
+            => input.DeviceEpoch == DeviceSnapshot.Epoch
+                && NetWindInputPolicy.CanAct(input, _service != null && _service.IsActive && (life == null || !life.IsDowned),
                 _player.CampaignReady,
                 (NetMissionState.Current != null && NetMissionState.Current.Completed)
                     || (NetMissionWorld.Instance != null && NetMissionWorld.Instance.IsHostReady
@@ -76,6 +82,7 @@ namespace Fracture.Networking.FusionAdapter
         internal void CompleteWind(WindReason reason, ulong epoch)
         { WindResultReason = (byte)reason; WindResultEpoch = epoch; ++WindResultVersion; }
         internal bool CanUseMagnetism => _service != null && _service.IsActive
+            && DeviceSnapshot.Allows(AbilityKind.Magnetism)
             && (NetMissionState.Current == null || !NetMissionState.Current.Completed);
         internal void GetMagnetismAim(out Vector3 origin, out Vector3 forward)
         {
@@ -106,6 +113,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             _service?.SetActive(active);
             _interaction?.SetActive(active);
+            ObserveDevicePlayer();
             // Relevo 2 R2-04: el dominio ya borró el foco; publicar el bloqueo incluso sin otro input.
             if (!active) { AwaitingActionRelease = true; ClearPresentation(); }
         }
@@ -115,6 +123,7 @@ namespace Fracture.Networking.FusionAdapter
             TargetReason = (byte)TargetQueryReason.NoTarget;
             TargetObject = null;
             FocusObjective = 0;
+            FocusDevicePiece = 0;
             FocusProgress = 0f;
             FocusActivated = false;
         }
@@ -122,6 +131,7 @@ namespace Fracture.Networking.FusionAdapter
         public override void Spawned()
         {
             _player = GetComponent<NetPlayer>();
+            _device = NetMissionWorld.Instance ? DeviceAssemblySceneConfig.FindFor(NetMissionWorld.Instance.gameObject.scene) : null;
             if (!_reportChecked)
             {
                 _reportChecked = true;
@@ -143,6 +153,7 @@ namespace Fracture.Networking.FusionAdapter
         private void CreateServices(PlayerId player, NetPhysicsWorld world)
         {
             _service = new AbilityService(player, world.World, _push, _gravity);
+            _service.SetDevicePermissions(DeviceSnapshot);
             _interaction = NetMissionWorld.Instance != null ? NetMissionWorld.Instance.CreateService(player) : null;
             _service.AbilityResolved += result =>
             {
@@ -154,6 +165,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || _service == null) return;
             SetLifeActive(false);
+            if (NetMissionState.Current) NetMissionState.Current.RemoveDevicePlayer(_service.State.Player);
             CreateServices(_service.State.Player, NetPhysicsWorld.Instance);
             SetLifeActive(false); // una pose inicial ocupada mantiene bloqueada también la generación nueva
             _sequence = 0;
@@ -167,23 +179,31 @@ namespace Fracture.Networking.FusionAdapter
         private void SimulateMission(in NetPlayerInput input)
         {
             if (_interaction == null) return;
+            ObserveDevicePlayer();
             Vector3 origin = transform.position + Vector3.up * _eyeHeight;
             Vector3 forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward;
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             // E mantenida; el host mide el tiempo y el progreso (D-024). Sin E se cancela el progreso.
             var frame = new PlayerInputFrame(Vector2.zero, _player.Yaw, _player.Pitch, false, false, 0,
                 interactHeld: input.Buttons.IsSet(NetPlayerInput.ButtonInteract));
-            _interaction.Simulate(frame, _interaction.Generation, origin, forward, step);
+            _interaction.Simulate(frame, _interaction.Generation, origin, forward, step,
+                input.DevicePickup);
             IInteractable focus = _interaction.CurrentFocus;
+            FocusDevicePiece = focus is IDevicePieceInteractable piece ? piece.PieceId : 0;
             if (focus == null) { FocusObjective = 0; FocusProgress = 0f; FocusActivated = false; }
             else
             {
                 ObjectiveSnapshot state = focus.GetState(_interaction.Player);
-                FocusObjective = (int)focus.Id.Value;
+                FocusObjective = FocusDevicePiece != 0 ? 0 : (int)focus.Id.Value;
                 FocusProgress = state.Progress;
                 FocusActivated = state.IsActivated;
             }
             // Relevo A1 (D-017): NetMissionState evalúa la salida tras resolver todas las vidas en AfterTick.
+        }
+        private void ObserveDevicePlayer()
+        {
+            if (_interaction != null && NetMissionState.Current && NetMissionState.Current.Runner == Runner)
+                NetMissionState.Current.ObserveDevicePlayer(_interaction.Player, _interaction.Generation, _interaction.IsActive);
         }
 
         // R-04: el host consulta lo mismo que validaría un disparo (habilidad elegida, alcance y capacidad).
@@ -193,7 +213,8 @@ namespace Fracture.Networking.FusionAdapter
             // Relevo 2 R2-04: un jugador inactivo no puede volver a publicar una retícula válida.
             if (!_service.IsActive || world == null || !world.IsReady)
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
-            if (!input.TrySelection(out var selection) || selection == AbilityKind.Wind)
+            if (!input.TrySelection(out var selection) || !DeviceSnapshot.Allows(selection)
+                || (selection != AbilityKind.Push && selection != AbilityKind.Gravity && selection != AbilityKind.Magnetism))
             { TargetReason = (byte)TargetQueryReason.NoTarget; TargetObject = null; return; }
             if (selection == AbilityKind.Magnetism)
             {
@@ -238,6 +259,7 @@ namespace Fracture.Networking.FusionAdapter
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority || _service == null || !Runner.IsForward) return;
+            _service.SetDevicePermissions(DeviceSnapshot);
             if (!NetNexusWorld.ForRunner(Runner))
                 NetPhysicsWorld.Instance.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
             bool hasInput = GetInput(out NetPlayerInput input);
@@ -260,6 +282,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!InputCanAct(input, life))
             { AwaitingActionRelease = true; ClearPresentation(); return; }
             SimulateMission(input);
+            _service.SetDevicePermissions(DeviceSnapshot);
             UpdateTarget(input);
             bool skip = NetWindInputPolicy.SkipActions(input, AwaitingActionRelease, out bool waiting);
             AwaitingActionRelease = waiting;
@@ -284,7 +307,7 @@ namespace Fracture.Networking.FusionAdapter
             {
                 if (!(fire || remove || reset)) return;
                 var magnetism = NetMagnetismWorld.ForRunner(Runner);
-                if (!CanUseMagnetism || magnetism == null) { CompleteMagnetism(MagneticReason.Unavailable); return; }
+                if (!CanResolveAbility(input, AbilityKind.Magnetism) || magnetism == null) { CompleteMagnetism(MagneticReason.Unavailable); return; }
                 magnetism.Queue(this, ++_magneticSequence, reset ? MagneticAction.Reset : remove ? MagneticAction.Remove : MagneticAction.Charge,
                     input.Buttons.IsSet(NetPlayerInput.ButtonMagneticNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive);
                 if (reset) NetWindWorld.ForRunner(Runner)?.PrepareMagneticReset(this, input);
@@ -299,6 +322,11 @@ namespace Fracture.Networking.FusionAdapter
             var command = new CommandId(new PlayerId(checked((ulong)Object.InputAuthority.PlayerId)), ++_sequence, _service.Generation);
             var request = new AbilityRequest(command, kind, forward);
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
+            if (kind != AbilityKind.Push && kind != AbilityKind.Gravity)
+            {
+                if (CanResolveAbility(input, kind)) AdditionalAbilityRequested?.Invoke(kind, command.Sequence, step, origin, forward);
+                return;
+            }
             ActionResult result = _service.Simulate(request, origin, forward, step);
             LastResultReason = (byte)result.Reason;
             LastResultTick = Runner.Tick.Raw;

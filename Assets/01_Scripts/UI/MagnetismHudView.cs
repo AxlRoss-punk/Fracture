@@ -14,6 +14,9 @@ namespace Fracture.UI
         private MagneticPolarity _sign = MagneticPolarity.Positive;
         private MagnetismState _state;
         private string _message = string.Empty;
+        private string _locked = string.Empty;
+        public void SetDevice(DeviceAssemblySnapshot state)
+        { _locked = DevicePresentation.LockedText(state, AbilityKind.Magnetism); Render(); }
 
         public void SetAvailable(bool available)
         {
@@ -38,7 +41,7 @@ namespace Fracture.UI
         private void Render()
         {
             if (!_text) return;
-            _text.text = !_available ? string.Empty
+            _text.text = _locked.Length > 0 ? "3/4 Magnetismo · " + _locked : !_available ? string.Empty
                 : (_selected == AbilityKind.Magnetism ? "MAGNETISMO " + Sign(_sign) : "3/4 Magnetismo")
                     + "    + " + _state.Positive + "/" + _state.Capacity + "    − " + _state.Negative + "/" + _state.Capacity
                     + (_state.AccessEnabled ? "    ACCESO HABILITADO · COMPUERTA ABIERTA"

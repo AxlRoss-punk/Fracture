@@ -19,6 +19,9 @@ namespace Fracture.UI
         private MissionSnapshot? _mission;
         private MagnetismState? _mechanism;
         private NexusSnapshot? _nexusState;
+        private DeviceAssemblySnapshot? _device;
+        public void SetDevice(DeviceAssemblySnapshot state) { _device = state; Render(); }
+        public void ClearDevice() { _device = null; Render(); }
 
         public void Show(MissionSnapshot state) { _mission = state; Render(); }
         public void SetMechanism(MagnetismState state) { _mechanism = state; Render(); }
@@ -43,7 +46,7 @@ namespace Fracture.UI
         {
             if (!_text || !isActiveAndEnabled) return;
             NextStepTexts texts = _level == GuidanceLevel.N2 ? _n2 : _level == GuidanceLevel.N3 ? _n3 : _n1;
-            string message = NextStepRules.Evaluate(_level, texts, _mission, _mechanism, _nexusState);
+            string message = NextStepRules.Evaluate(_level, texts, _mission, _mechanism, _nexusState, _device);
             if (_text.text != message) _text.text = message;
         }
 

@@ -1,4 +1,5 @@
 using Fracture.Contracts;
+using Fracture.Gameplay;
 using Fusion;
 using UnityEngine;
 
@@ -26,6 +27,18 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public int MilestoneCount { get; set; }
         [Networked] public byte MilestoneMask { get; set; }
         [Networked, Capacity(MissionMilestone.Capacity)] public NetworkArray<ulong> MilestoneIds => default;
+        [Networked] public ulong DeviceEpoch { get; set; }
+        [Networked] public LevelId DeviceLevel { get; set; }
+        [Networked] public NetworkBool DeviceBlocking { get; set; }
+        [Networked] public ulong DeviceCatalogSignature { get; set; }
+        [Networked] public int DevicePieceCount { get; set; }
+        [Networked, Capacity(DeviceAssemblyCatalog.Capacity)] public NetworkArray<ulong> DevicePieces => default;
+        private DeviceAssemblySceneConfig _device;
+        private DeviceAssemblyRules _deviceRules;
+        private readonly DeviceAssemblyReplica _deviceReplica = new DeviceAssemblyReplica();
+        private ulong _shownDeviceEpoch;
+        private int _shownDeviceCount = -1;
+        private bool _deviceMismatchReported;
         private readonly MissionCollectionReplica _collectionReplica = new MissionCollectionReplica();
 
         private bool _report;
@@ -37,6 +50,8 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Spawned()
         {
+            _deviceReplica.Clear(); _shownDeviceEpoch = 0; _shownDeviceCount = -1; _deviceMismatchReported = false;
+            _deviceRules = null;
             Current = this;
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
@@ -48,6 +63,56 @@ namespace Fracture.Networking.FusionAdapter
                 // Relevo A5: MissionSession usa una época propia, incluso en la primera carga.
                 world.PrepareNewSession((double)Runner.Tick.Raw * Runner.DeltaTime);
             }
+            _device = world ? DeviceAssemblySceneConfig.FindFor(world.gameObject.scene) : null;
+            if (_device)
+            {
+                if (HasStateAuthority)
+                {
+                    _deviceRules = _device.CreateRules();
+                    _deviceRules.SnapshotChanged += PublishDevice;
+                    _device.Bind(this, _deviceRules.Snapshot, CollectDevice);
+                    PublishDevice(_deviceRules.Snapshot);
+                }
+                else _device.Bind(this, _device.Snapshot, null);
+            }
+            else if (HasStateAuthority) PublishDevice(DeviceAssemblySnapshot.Unrestricted);
+        }
+
+        private DevicePickupReason CollectDevice(DevicePickupRequest request)
+            => HasStateAuthority && Runner.IsForward && _deviceRules != null
+                ? _deviceRules.TryCollect(request) : DevicePickupReason.Unavailable;
+        internal void ObserveDevicePlayer(PlayerId player, ulong generation, bool active)
+        { if (HasStateAuthority && _deviceRules != null) _deviceRules.ObservePlayer(player, generation, active); }
+        internal void RemoveDevicePlayer(PlayerId player) { if (HasStateAuthority) _deviceRules?.RemovePlayer(player); }
+        internal void ResetDeviceForRestart()
+        {
+            if (HasStateAuthority && _deviceRules != null)
+                _deviceRules.RestartLevel(DeviceAssemblySceneConfig.NextEpoch(_deviceRules.Snapshot.Epoch));
+        }
+        private void PublishDevice(DeviceAssemblySnapshot snapshot)
+        {
+            if (!HasStateAuthority) return;
+            DeviceEpoch = snapshot.Epoch; DeviceLevel = snapshot.Level; DeviceBlocking = snapshot.BlockingEnabled;
+            DeviceCatalogSignature = snapshot.Catalog?.Signature ?? 0; DevicePieceCount = snapshot.Count;
+            for (int i = 0; i < DeviceAssemblyCatalog.Capacity; ++i) DevicePieces.Set(i, i < snapshot.Count ? snapshot[i] : 0);
+            if (_device) _device.Publish(this, snapshot);
+        }
+        private void PresentDevice()
+        {
+            if (!_device || HasStateAuthority || DeviceEpoch == 0
+                || (_shownDeviceEpoch == DeviceEpoch && _shownDeviceCount == DevicePieceCount)) return;
+            if (DevicePieceCount < 0 || DevicePieceCount > DeviceAssemblyCatalog.Capacity) return;
+            var pieces = new ulong[DevicePieceCount];
+            for (int i = 0; i < pieces.Length; ++i) pieces[i] = DevicePieces[i];
+            if (DeviceLevel != _device.Level || !_deviceReplica.TryApply(DeviceBlocking ? _device.Catalog : null, DeviceLevel, DeviceEpoch,
+                DeviceBlocking, DeviceCatalogSignature, pieces))
+            {
+                _device.Publish(this, new DeviceAssemblySnapshot(null, DeviceLevel, DeviceEpoch, true, null));
+                if (!_deviceMismatchReported) Debug.LogError("[Red] Catálogo del dispositivo incompatible con el host; usar la misma build y datos.", this);
+                _deviceMismatchReported = true; return;
+            }
+            _shownDeviceEpoch = DeviceEpoch; _shownDeviceCount = DevicePieceCount;
+            _device.Publish(this, _deviceReplica.Snapshot);
         }
 
         private void Publish(NetMissionWorld world)
@@ -125,6 +190,9 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (_deviceRules != null) _deviceRules.SnapshotChanged -= PublishDevice;
+            if (_device) _device.Release(this);
+            _deviceRules = null; _device = null;
             if (Current == this) Current = null;
             if (_hostWorld != null) _hostWorld.RestartStarted -= CloseAdmission;
             _hostWorld = null;
@@ -132,6 +200,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Render()
         {
+            PresentDevice();
             NetMissionWorld world = NetMissionWorld.Instance;
             if (world == null) return;
             if (_report) Report();

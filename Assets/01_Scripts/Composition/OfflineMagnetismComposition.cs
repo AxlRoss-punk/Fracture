@@ -15,13 +15,24 @@ namespace Fracture.Offline
         private PlayerInputReader _input;
         private MagnetismSimulation _simulation;
         private ISimulationClock _clock;
+        private OfflineSimulationDriver _driver;
         private int _player;
         private ulong _sequence;
         public bool IsReady => isActiveAndEnabled && _simulation != null;
         public MagnetismState State => _simulation != null ? _simulation.Rules.State : default;
+        private bool CanUseDevice
+        {
+            get
+            {
+                if (_driver) return _driver.CanUseAbility(AbilityKind.Magnetism);
+                var device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+                return !device || device.Snapshot.Allows(AbilityKind.Magnetism);
+            }
+        }
 
         public Component QueryHighlightTarget(Vector3 origin, Vector3 forward)
-            => IsReady && _simulation.TryQuery(origin, forward, out _, out _, out var target) ? target : null;
+            => IsReady && CanUseDevice
+                && _simulation.TryQuery(origin, forward, out _, out _, out var target) ? target : null;
 
         public void Initialize(PlayerInputReader input, int player)
         {
@@ -38,6 +49,7 @@ namespace Fracture.Offline
             }
             _input = input; _player = player;
             _clock = GetComponent<OfflineSimulationDriver>();
+            _driver = GetComponent<OfflineSimulationDriver>();
             _simulation = new MagnetismSimulation(config, ReadCaptureWind);
             var bodies = config.OfflineBodies;
             // isActiveAndEnabled sigue en falso hasta el OnEnable de cada caja; desde el Awake/OnEnable del driver
@@ -58,12 +70,14 @@ namespace Fracture.Offline
             _input.SelectedAbilityChanged += OnSelection;
             _input.MagneticPolarityChanged += OnSign;
             _input.SetMagnetismAvailable(true);
+            if (_driver) { _driver.DeviceChanged += OnDevice; OnDevice(_driver.DeviceSnapshot); }
             if (_hud) { _hud.SetAvailable(true); _hud.SetState(_simulation.Rules.State); }
             OnSelection(_input.SelectedAbility);
         }
         public void Submit(in PlayerInputFrame input, Vector3 origin, Vector3 forward)
         {
             if (!IsReady || input.SelectedAbility != AbilityKind.Magnetism) return;
+            if (!CanUseDevice) return;
             MagneticAction action = input.MagnetismResetPressed ? MagneticAction.Reset
                 : input.MagnetismRemovePressed ? MagneticAction.Remove : MagneticAction.Charge;
             if (!input.AbilityPressed && !input.MagnetismRemovePressed && !input.MagnetismResetPressed) return;
@@ -81,6 +95,7 @@ namespace Fracture.Offline
             _simulation.Step(new SimulationStep(tick, delta, _clock.SimulationTime));
         }
         private void OnResult(MagneticResolution result) { if (_hud) _hud.ShowResult(result.Reason); }
+        private void OnDevice(DeviceAssemblySnapshot state) { if (_hud) _hud.SetDevice(state); }
         private WindCaptureSample ReadCaptureWind(WindBody body, ulong tick)
         {
             var wind = GetComponent<OfflineWindComposition>();
@@ -91,6 +106,8 @@ namespace Fracture.Offline
         private void OnSign(MagneticPolarity sign) => OnSelection(_input.SelectedAbility);
         public void Shutdown()
         {
+            if (_driver) _driver.DeviceChanged -= OnDevice;
+            _driver = null;
             if (_input)
             {
                 _input.SelectedAbilityChanged -= OnSelection;

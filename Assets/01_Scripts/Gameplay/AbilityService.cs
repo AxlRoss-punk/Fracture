@@ -20,13 +20,22 @@ namespace Fracture.Gameplay
         private double _lastTime;
         public ulong Generation { get; private set; } = 1;
         public bool IsActive { get; private set; } = true;
+        private DeviceAssemblySnapshot _device;
+        public bool IsGranted(AbilityKind kind) => _device.Allows(kind);
+        public void SetDevicePermissions(DeviceAssemblySnapshot state)
+        {
+            bool changed = false;
+            foreach (var kind in _data.Keys) if (_device.Allows(kind) != state.Allows(kind)) { changed = true; break; }
+            _device = state;
+            if (changed) foreach (var kind in _data.Keys) AbilityStateChanged?.Invoke(GetState(kind));
+        }
         // Compatibilidad con el consumidor de F1-03; UI multihabilidad usa GetState por tipo.
         public AbilityState State => GetState(_defaultKind);
         public AbilityState GetState(AbilityKind kind)
         {
             if (!_readyAt.TryGetValue(kind, out double readyAt))
                 throw new ArgumentException("Habilidad no configurada.", nameof(kind));
-            return new AbilityState(_player, kind, readyAt, Generation, IsActive);
+            return new AbilityState(_player, kind, readyAt, Generation, IsActive, IsGranted(kind));
         }
         public event Action<ActionResult> AbilityResolved;
         public event Action<AbilityState> AbilityStateChanged;
@@ -81,6 +90,7 @@ namespace Fracture.Gameplay
             _lastSequence = id.Sequence;
             if (!IsActive)
                 return ActionReason.Downed;
+            if (_data.ContainsKey(request.Kind) && !IsGranted(request.Kind)) return ActionReason.AbilityLocked;
             if (step.DeltaTime <= 0f || (_hasStep && (step.Tick < _lastTick || step.Time < _lastTime)))
                 return ActionReason.Invalid;
             _hasStep = true;
