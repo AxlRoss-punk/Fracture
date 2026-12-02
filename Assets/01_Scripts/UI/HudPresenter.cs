@@ -147,7 +147,7 @@ namespace Fracture.UI
                 if (slot != null && slot.View) slot.View.Render(now);
             if (_message) _message.Render(Time.unscaledTimeAsDouble);
             if (_story != null && _message && _story.TryTake(
-                (_message.IsVisible && (!_storyCompleted || _message.IsStoryVisible))
+                (_message.IsVisible && (!_storyCompleted || _message.IsStoryVisible || _message.IsDeviceVisible))
                 || (_storyBriefing && _storyBriefing.IsVisible), out string story, combine: _storyCompleted))
                 _message.ShowStory(story, Time.unscaledTimeAsDouble);
             if (_status) _status.Render(now);

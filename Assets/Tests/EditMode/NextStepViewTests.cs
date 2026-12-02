@@ -96,6 +96,7 @@ namespace Fracture.Tests.EditMode
         {
             Set(_view, "_level", level);
             var texts = NextStepTexts.ForLevel(level); texts.EncounterHint = null; // Escena guardada antes del campo nuevo.
+            texts.DeviceReturn = null;
             Set(_view, level == GuidanceLevel.N1 ? "_n1" : "_n2", texts);
             EnableView();
             var rules = DeviceTestData.Rules(deviceLevel);
@@ -104,6 +105,8 @@ namespace Fracture.Tests.EditMode
                 new ObjectiveSnapshot(new ObjectiveId(2), false, 0), 1));
             _view.SetMechanism(new MagnetismState(0, 0, 3, 0));
             Assert.That(_label.text, Does.Contain("Recoge"));
+            if (level == GuidanceLevel.N1)
+                Assert.That(_label.text, Does.Contain("vuelve por el paso sur"));
             if (deviceLevel == LevelId.N1) { DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002); }
             else DeviceTestData.Collect(rules, 2001);
             _hud.SetDevice(rules.Snapshot);

@@ -12,7 +12,13 @@ namespace Fracture.UI
                 return string.Empty;
             MissionSnapshot state = mission.Value;
             string assembly = device.HasValue ? DevicePresentation.NextStep(device.Value) : string.Empty;
-            if (assembly.Length > 0) return assembly;
+            if (assembly.Length > 0)
+            {
+                if (level == GuidanceLevel.N1 && device.Value.Level == LevelId.N1)
+                    return string.IsNullOrWhiteSpace(texts.DeviceReturn)
+                        ? NextStepTexts.ForLevel(level).DeviceReturn : texts.DeviceReturn;
+                return assembly;
+            }
             if (state.ExitOpen) return texts.Exit ?? string.Empty;
             if (!state.First.IsActivated)
             {

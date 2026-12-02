@@ -168,6 +168,108 @@ namespace Fracture.Tests.EditMode
             Assert.That(_text.text, Is.Empty);
         }
 
+        [Test]
+        public void DeviceNoticesResumeInterruptedStoryWithItsRemainingReadingTime()
+        {
+            _message.ShowStory("Historia.", 0d); // Cuatro segundos, uno leído.
+            _message.ShowText("Pieza recogida", 1d);
+            _message.ShowText("Ensamblado", 2d);
+            _message.Render(4.49d);
+            Assert.That(_text.text, Is.EqualTo("Ensamblado"));
+            Assert.That(_message.IsDeviceVisible, Is.True);
+            _message.Render(4.5d);
+            Assert.That(_message.IsDeviceVisible, Is.False);
+            Assert.That(_message.IsStoryVisible, Is.True);
+            Assert.That(_text.text, Is.EqualTo("Historia."));
+            _message.Render(7.49d);
+            Assert.That(_text.text, Is.EqualTo("Historia."));
+            _message.Render(7.51d);
+            Assert.That(_message.IsVisible, Is.False);
+            Assert.That(_text.text, Is.Empty);
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void DeviceNoticeDefersOnlyTheLatestRejectionWithItsOriginalExpiry(bool fresh)
+        {
+            _message.ShowText("Ensamblado", 0d);
+            _message.Show(new ActionResult(default, ActionReason.Cooldown, default, 1), 0.1d);
+            _message.Show(new ActionResult(default, ActionReason.NoTarget, default, 2), fresh ? 2.4d : 0.2d);
+            _message.Show(new ActionResult(default, ActionReason.Accepted, default, 3), 2.41d);
+            _message.Show(new ActionResult(default, ActionReason.DuplicateOrObsolete, default, 3), 2.42d);
+            _message.Render(2.49d);
+            Assert.That(_text.text, Is.EqualTo("Ensamblado"));
+            _message.Render(2.5d);
+            Assert.That(_text.text, Is.EqualTo(fresh ? "Sin objetivo" : string.Empty));
+            _message.Render(3.61d);
+            Assert.That(_message.IsVisible, Is.False, "El rechazo no reinicia su duración al salir de la espera.");
+        }
+
+        [TestCase(false), TestCase(true)]
+        public void StoryGrantRejectionAndVictoryKeepDeviceReadingThenEveryStoryConsequence(bool storyAlreadyVisible)
+        {
+            var rules = DeviceTestData.Rules();
+            ulong epoch = rules.Snapshot.Epoch;
+            var initial = CampaignStoryMilestoneTests.Mission(LevelId.N1, epoch: epoch);
+            _hud.SetDevice(rules.Snapshot);
+            _hud.BindStory(LevelId.N1, Guid.NewGuid(), null, initial);
+            _hud.SetMission(CampaignStoryMilestoneTests.Mission(LevelId.N1, 1, 2, epoch));
+            if (storyAlreadyVisible) Call(_hud, "Render");
+            DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002, 2);
+            _hud.SetDevice(rules.Snapshot);
+            Assert.That(_text.text, Is.EqualTo("Ensamblado"));
+            _hud.ShowResult(new ActionResult(default, ActionReason.NoTarget, default, 1));
+            _hud.SetMission(CampaignStoryMilestoneTests.Mission(LevelId.N1, 3, 3, epoch).WithSession(4, true, 5d));
+            Call(_hud, "Render");
+            Assert.That(_text.text, Is.EqualTo("Ensamblado"), "Ni el rechazo ni la victoria pueden sustituir el aviso.");
+            Assert.That(_message.IsDeviceVisible, Is.True);
+
+            // Avanza los vencimientos sin esperas ni depender del reloj de EditMode.
+            Set(_message, "_deferredAt", Time.unscaledTimeAsDouble - 100d);
+            ExpireMessage();
+            Assert.That(_text.text, Does.Contain("Estabilizador A activo."));
+            if (storyAlreadyVisible)
+            {
+                Assert.That(_text.text, Does.Not.Contain("Estabilizador B activo."));
+                ExpireMessage();
+            }
+            Assert.That(_text.text, Does.Contain("Estabilizador B activo."));
+            ExpireMessage();
+            Assert.That(_text.text, Is.Empty, "No se repite la historia ni reaparece el rechazo caducado.");
+        }
+
+        [TestCase("mission"), TestCase("receiver"), TestCase("nexus"), TestCase("device"), TestCase("unbind")]
+        public void EpochChangeOrUnbindDiscardsTheStorySuspendedByDevice(string reset)
+        {
+            var rules = DeviceTestData.Rules();
+            ulong epoch = rules.Snapshot.Epoch;
+            _hud.SetDevice(rules.Snapshot);
+            _hud.BindStory(LevelId.N1, Guid.NewGuid(), null,
+                CampaignStoryMilestoneTests.Mission(LevelId.N1, epoch: epoch));
+            _hud.SetMission(CampaignStoryMilestoneTests.Mission(LevelId.N1, 1, 2, epoch));
+            Call(_hud, "Render");
+            Assert.That(_text.text, Does.StartWith("Estabilizador A"));
+            DeviceTestData.Collect(rules, 1001);
+            _hud.SetDevice(rules.Snapshot);
+            Assert.That(_text.text, Is.EqualTo("A recogida"));
+            switch (reset)
+            {
+                case "mission": _hud.SetMission(CampaignStoryMilestoneTests.Mission(LevelId.N1, epoch: epoch + 1)); break;
+                case "receiver": _hud.SetStoryReceiver(epoch + 1, false); break;
+                case "nexus": _hud.SetStoryNexus(CampaignStoryMilestoneTests.Nexus(epoch: epoch + 1)); break;
+                case "device": rules.RestartLevel(epoch + 1); _hud.SetDevice(rules.Snapshot); break;
+                default: _hud.Unbind(); break;
+            }
+            ExpireMessage();
+            Assert.That(_text.text, Is.Empty);
+            Assert.That(_message.IsVisible, Is.False);
+        }
+
+        private void ExpireMessage()
+        {
+            Set(_message, "_shownAt", Time.unscaledTimeAsDouble - 100d);
+            Call(_hud, "Render");
+        }
+
         [TestCase(LevelId.N1), TestCase(LevelId.N2), TestCase(LevelId.N3)]
         public void OfflineCompositionAndFusionAdapterUseTheSameExistingMessageView(LevelId level)
         {
