@@ -1,8 +1,27 @@
 using System;
 using System.Collections.Generic;
+using Fracture.Contracts;
 
 namespace Fracture.QA
 {
+    /// <summary>Separa la recogida del plazo de preparación y del calentamiento FPS.</summary>
+    public sealed class N1bDevicePreparation
+    {
+        public EquivalenceInputSequence Input { get; } = new EquivalenceInputSequence("Quieto");
+        private double _started = double.NaN;
+        public bool Started => !double.IsNaN(_started);
+        public int ScheduledTick { get; private set; }
+        public N1bDevicePreparation(LevelId level, bool collector) => Input.RequireDevicePrologue(collector, level);
+        public bool TryStart(in SimulationStep step, double wall, int requestedTick, bool prepareSentinel)
+        {
+            if (Started || Input.Failure != null || !Input.DevicePrologue.Ready) return false;
+            ScheduledTick = prepareSentinel ? checked((int)step.Tick + 32) : requestedTick;
+            _started = wall;
+            return true;
+        }
+        public double Elapsed(double wall) => Started ? Math.Max(0, wall - _started) : 0;
+    }
+
     /// <summary>Contabilidad QA: nunca decide reglas de juego. Una entrada no demuestra un efecto.</summary>
     public sealed class N1bLoadEvidence
     {

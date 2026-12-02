@@ -429,16 +429,18 @@ namespace Fracture.QA
             else PrepareCurrent(source, step, teleport, remote, place);
         }
 
-        private void PrepareDevice(EquivalenceInputSequence source, in SimulationStep step, NetPlayer remote, bool observe)
+        // También lo usa N1b sin ejecutar etapas ni colocaciones del guion de equivalencia.
+        public void PrepareDevice(EquivalenceInputSequence source, in SimulationStep step, NetPlayer remote = null, bool observe = true)
         {
             source.Move = Vector2.zero;
             if (source.Failure != null) return;
             if (!_device) _device = DeviceAssemblySceneConfig.FindFor(_boundScene);
             if (!_device || !_device.BlockingEnabled) { source.Fail("dispositivo_sin_bloqueo_o_configuracion"); return; }
             var state = _device.Snapshot;
-            if (_deviceTargets.Count == 0)
+            var prologue = source.DevicePrologue;
+            foreach (ulong id in prologue.PickupIds)
             {
-                foreach (ulong id in new[] { EquivalenceDevicePrologue.FirstPiece, EquivalenceDevicePrologue.SecondPiece })
+                if (!_deviceTargets.ContainsKey(id))
                 {
                     var pieces = Object.FindObjectsByType<DevicePiecePickup>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                         .Where(p => p.gameObject.scene == _boundScene && p.PieceId == id).ToArray();
@@ -449,7 +451,6 @@ namespace Fracture.QA
                     _deviceTargets.Add(id, box);
                 }
             }
-            var prologue = source.DevicePrologue;
             Transform player = remote ? remote.transform : Player;
             string actor = remote ? "peer" : "local";
             Vector3 feet = Feet(player);
@@ -463,7 +464,7 @@ namespace Fracture.QA
                 if (!_states.TryGetValue(key, out string previous) || previous != snapshot)
                 {
                     _states[key] = snapshot;
-                    _emit("device_snapshot", actor, "N1", snapshot, feet,
+                    _emit("device_snapshot", actor, state.Level.ToString(), snapshot, feet,
                         "blocking=1;push=" + state.Allows(AbilityKind.Push) + ";gravity=" + state.Allows(AbilityKind.Gravity)
                         + ";observation=" + (Authority ? "authority" : "replicated") + ";source_tick=" + step.Tick);
                 }
