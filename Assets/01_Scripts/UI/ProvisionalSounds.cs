@@ -1,9 +1,11 @@
 using System;
+using Fracture.Contracts;
 using UnityEngine;
 
 namespace Fracture.UI
 {
-    public enum SoundCue { Click, Invalid, Push, Gravity, Activate, Down, Respawn, Victory }
+    public enum SoundCue { Click, Invalid, Push, Gravity, Activate, Down, Respawn, Victory,
+        DevicePieceCollected, DeviceAssembled, DeviceAbilityInstalled }
 
     /// <summary>
     /// Sonidos provisionales del MVP (F4-03): un clip corto por evento, sintetizado por código con
@@ -17,6 +19,7 @@ namespace Fracture.UI
         private static AudioSource _source;
         private static float _lastPlayTime = -1f;
         private static SoundCue _lastCue;
+        private static SoundCue _lastThrottledCue;
 
         /// <summary>Volumen general (0-1). Provisional: sin menú de opciones todavía.</summary>
         public static float Volume { get; set; } = 0.45f;
@@ -27,14 +30,37 @@ namespace Fracture.UI
         public static void Play(SoundCue cue)
         {
             // Evita duplicar el mismo sonido en el mismo instante (p. ej. host que ve su propio evento dos veces).
-            if (_lastPlayTime >= 0f && cue == _lastCue && Time.unscaledTime - _lastPlayTime < 0.05f) return;
+            if (_lastPlayTime >= 0f && cue == _lastThrottledCue && Time.unscaledTime - _lastPlayTime < 0.05f) return;
             _lastPlayTime = Time.unscaledTime;
+            _lastThrottledCue = cue;
             _lastCue = cue;
             ++PlayedCount;
             if (Application.isBatchMode) return;
             AudioSource source = EnsureSource();
             if (source == null) return;
             source.PlayOneShot(GetClip(cue), Volume);
+        }
+
+        /// <summary>
+        /// Clips opcionales del dispositivo. Null es silencio; la unicidad la decide DeviceAudioCursor,
+        /// sin la ventana temporal de Play: dos piezas aceptadas en un frame son dos eventos distintos.
+        /// </summary>
+        public static void PlayDevice(DeviceFeedbackKind kind, AudioClip clip)
+        {
+            if (clip == null) return;
+            SoundCue cue;
+            switch (kind)
+            {
+                case DeviceFeedbackKind.PieceCollected: cue = SoundCue.DevicePieceCollected; break;
+                case DeviceFeedbackKind.Assembled: cue = SoundCue.DeviceAssembled; break;
+                case DeviceFeedbackKind.AbilityInstalled: cue = SoundCue.DeviceAbilityInstalled; break;
+                default: return;
+            }
+            _lastCue = cue;
+            ++PlayedCount;
+            if (Application.isBatchMode) return;
+            AudioSource source = EnsureSource();
+            if (source != null) source.PlayOneShot(clip, Volume);
         }
 
         private static AudioSource EnsureSource()

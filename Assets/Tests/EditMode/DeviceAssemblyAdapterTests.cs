@@ -260,10 +260,71 @@ namespace Fracture.Tests.EditMode
             Assert.That(view.JustAssembled, Is.False);
             DeviceTestData.Collect(_rules, 1002); presenter.SetDevice(_rules.Snapshot); slot.Render(0);
             Assert.That(slot.IsLocked, Is.False); Assert.That(view.JustAssembled, Is.True); Assert.That(flash.activeSelf, Is.True);
-            Assert.That(messageLabel.text, Is.EqualTo("Dispositivo ensamblado: Empuje y Gravedad"));
+            Assert.That(messageLabel.text, Is.EqualTo(_rules.Snapshot.Catalog.Find(1002).GrantMessage));
             Call(view, "OnDisable"); Call(view, "OnEnable"); Assert.That(view.JustAssembled, Is.False); Assert.That(b.activeSelf, Is.True);
             _rules.RestartLevel(_rules.Snapshot.Epoch + 1); Assert.That(a.activeSelf, Is.False); Assert.That(b.activeSelf, Is.False);
             presenter.SetDevice(_rules.Snapshot); Assert.That(messageLabel.text, Is.Empty);
+        }
+
+        [TestCase(DeviceFeedbackKind.PieceCollected, "_pieceCollectedClip")]
+        [TestCase(DeviceFeedbackKind.Assembled, "_assembledClip")]
+        [TestCase(DeviceFeedbackKind.AbilityInstalled, "_abilityInstalledClip")]
+        public void OptionalAudioClipsResolveThroughTheConfigWithoutChangingTheCatalogSignature(DeviceFeedbackKind kind, string field)
+        {
+            ulong signature = _data.CreateCatalog().Signature;
+            Assert.That(_config.GetFeedbackClip(kind), Is.Null);
+            int played = ProvisionalSounds.PlayedCount;
+            ProvisionalSounds.PlayDevice(kind, _config.GetFeedbackClip(kind));
+            Assert.That(ProvisionalSounds.PlayedCount, Is.EqualTo(played), "Null debe permanecer en silencio.");
+            var clip = AudioClip.Create("D051 prueba", 64, 1, 44100, false); _assets.Add(clip);
+            Set(_data, field, clip);
+            Assert.That(_config.GetFeedbackClip(kind), Is.SameAs(clip));
+            Assert.That(_data.CreateCatalog().Signature, Is.EqualTo(signature));
+            Set(_config, "_data", null); Assert.That(_config.GetFeedbackClip(kind), Is.Null);
+        }
+
+        [TestCase(false)] [TestCase(true)]
+        public void ExistingAudioAdaptersConsumeConfirmedEventsAndDetachWithoutReplayingOnRebind(bool fusion)
+        {
+            var events = new List<DeviceFeedbackKind>();
+            var audioType = fusion
+                ? Type.GetType("Fracture.Networking.FusionAdapter.NetFeedbackAudio, Fracture.Networking.Fusion", true)
+                : Offline("OfflineFeedbackAudio");
+            var audio = (Behaviour)Child("Audio").AddComponent(audioType);
+            Component driver = null; Type missionType = null; FieldInfo current = null; object previousCurrent = null;
+            if (fusion)
+            {
+                missionType = Type.GetType("Fracture.Networking.FusionAdapter.NetMissionState, Fracture.Networking.Fusion", true);
+                current = missionType.GetField("<Current>k__BackingField", BindingFlags.NonPublic | BindingFlags.Static);
+                previousCurrent = current.GetValue(null);
+                // Solo prueba el enlace de presentación; no lee ninguna propiedad Networked ni simula Fusion.
+                current.SetValue(null, _root.AddComponent(missionType));
+            }
+            else
+            {
+                driver = _root.AddComponent(Offline("OfflineSimulationDriver"));
+                Set(driver, "_deviceRules", _rules);
+                Set(driver, "<Abilities>k__BackingField", new AbilityService(new PlayerId(1), new CountingWorld(), Asset<AbilityData>()));
+                Set(audio, "_driver", driver);
+            }
+            try
+            {
+                Call(audio, "Update");
+                var cursor = (DeviceAudioCursor)audioType.GetField("_deviceAudio", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(audio);
+                DeviceTestData.Collect(_rules, 1001);
+                if (!fusion) Call(driver, "OnDeviceChanged", _rules.Snapshot);
+                cursor.Observe(_rules.Snapshot, events.Add);
+                Assert.That(events, Is.Empty, "El adaptador ya consumió el evento confirmado.");
+                Call(audio, "OnDisable"); cursor.Observe(_rules.Snapshot, events.Add);
+                DeviceTestData.Collect(_rules, 1002);
+                if (!fusion) Call(driver, "OnDeviceChanged", _rules.Snapshot);
+                cursor.Observe(_rules.Snapshot, events.Add);
+                Assert.That(events, Does.Contain(DeviceFeedbackKind.PieceCollected), "Desactivar debe retirar la suscripción.");
+                events.Clear(); Call(audio, "Update"); cursor.Observe(_rules.Snapshot, events.Add);
+                Assert.That(events, Is.Empty, "Reconectar toma una base silenciosa.");
+                Call(audio, "OnDisable");
+            }
+            finally { if (current != null) current.SetValue(null, previousCurrent); }
         }
         private sealed class CountingWorld : IManipulationWorld
         {

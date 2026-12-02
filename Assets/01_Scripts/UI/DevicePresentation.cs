@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Fracture.Contracts;
 
 namespace Fracture.UI
@@ -52,6 +54,44 @@ namespace Fracture.UI
                 }
             _previous = state; _observed = true;
             return message;
+        }
+    }
+
+    /// <summary>
+    /// Eventos locales derivados exclusivamente de fotos confirmadas. La primera foto, una nueva época
+    /// o un cambio de catálogo/nivel son una base silenciosa. Conserva los IDs vistos ante fotos repetidas.
+    /// </summary>
+    public sealed class DeviceAudioCursor
+    {
+        private bool _observed, _assembled;
+        private DeviceAssemblySnapshot _previous;
+        private readonly HashSet<ulong> _collected = new HashSet<ulong>();
+        private readonly HashSet<ulong> _installed = new HashSet<ulong>();
+
+        public void Clear()
+        { _observed = false; _previous = default; _collected.Clear(); _installed.Clear(); _assembled = false; }
+
+        public void Observe(DeviceAssemblySnapshot state, Action<DeviceFeedbackKind> emit)
+        {
+            bool live = _observed && _previous.Epoch != 0 && state.Epoch == _previous.Epoch
+                && state.Level == _previous.Level && state.BlockingEnabled && _previous.BlockingEnabled
+                && state.Catalog != null && _previous.Catalog != null
+                && state.Catalog.Signature == _previous.Catalog.Signature;
+            if (!live) { _collected.Clear(); _installed.Clear(); _assembled = state.IsAssembled; }
+            _previous = state; _observed = true;
+            for (int i = 0; i < state.Count; ++i)
+                if (_collected.Add(state[i]) && live) emit(DeviceFeedbackKind.PieceCollected);
+            if (live && !_assembled && state.IsAssembled) emit(DeviceFeedbackKind.Assembled);
+            _assembled |= state.IsAssembled;
+            if (state.Catalog == null) return;
+            for (int i = 0; i < state.Catalog.Count; ++i)
+            {
+                var piece = state.Catalog[i];
+                // Cada pieza que concede una habilidad se instala una vez al entrar en vigor su concesión.
+                // En N1 ambas concesiones se difieren hasta reunir las dos piezas.
+                if (piece.Abilities.Length > 0 && state.IsGranted(piece) && _installed.Add(piece.Id) && live)
+                    emit(DeviceFeedbackKind.AbilityInstalled);
+            }
         }
     }
 }

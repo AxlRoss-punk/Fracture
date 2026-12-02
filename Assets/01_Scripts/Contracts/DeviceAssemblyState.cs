@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace Fracture.Contracts
 {
+    public enum DeviceFeedbackKind { PieceCollected, Assembled, AbilityInstalled }
+
     /// <summary>Datos copiados del asset. Las identidades no dependen del orden de las tablas.</summary>
     public sealed class DevicePieceDefinition
     {
