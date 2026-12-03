@@ -13,6 +13,7 @@ namespace Fracture.Tests.EditMode
             Assert.That(DevicePresentation.LockedText(rules.Snapshot, AbilityKind.Push), Does.Contain("A"));
             Assert.That(DevicePresentation.NextStep(rules.Snapshot), Is.EqualTo("Recoge A"));
             DeviceTestData.Collect(rules, 1001);
+            Assert.That(DevicePresentation.LockedText(rules.Snapshot, AbilityKind.Push), Is.Empty);
             Assert.That(DevicePresentation.LockedText(rules.Snapshot, AbilityKind.Gravity), Does.Contain("B"));
             Assert.That(DevicePresentation.NextStep(rules.Snapshot), Is.EqualTo("Recoge B"));
             DeviceTestData.Collect(rules, 1002);
@@ -24,11 +25,33 @@ namespace Fracture.Tests.EditMode
         {
             var rules = DeviceTestData.Rules(); var cursor = new DeviceMessageCursor();
             Assert.That(cursor.Observe(rules.Snapshot), Is.Empty);
-            DeviceTestData.Collect(rules, 1001); Assert.That(cursor.Observe(rules.Snapshot), Is.EqualTo("A recogida"));
+            DeviceTestData.Collect(rules, 1001); Assert.That(cursor.Observe(rules.Snapshot), Is.EqualTo("A instalado: Empuje (1)"));
             Assert.That(cursor.Observe(rules.Snapshot), Is.Empty);
             DeviceTestData.Collect(rules, 1002); Assert.That(cursor.Observe(rules.Snapshot), Is.EqualTo("Ensamblado"));
             Assert.That(new DeviceMessageCursor().Observe(rules.Snapshot), Is.Empty);
             rules.RestartLevel(11); Assert.That(cursor.Observe(rules.Snapshot), Is.Empty);
+        }
+        [Test]
+        public void BAloneStillGuidesToAAndCollectingAThenAnnouncesAssembly()
+        {
+            var rules = DeviceTestData.Rules(); var cursor = new DeviceMessageCursor(); cursor.Observe(rules.Snapshot);
+            DeviceTestData.Collect(rules, 1002);
+            Assert.That(cursor.Observe(rules.Snapshot), Is.EqualTo("B recogida"));
+            Assert.That(DevicePresentation.LockedText(rules.Snapshot, AbilityKind.Gravity), Does.Contain("A"));
+            Assert.That(DevicePresentation.NextStep(rules.Snapshot), Is.EqualTo("Recoge A"));
+            DeviceTestData.Collect(rules, 1001);
+            Assert.That(cursor.Observe(rules.Snapshot), Is.EqualTo("Ensamblado"));
+        }
+        [Test]
+        public void GuidancePrefersMissingImmediateRequiredToolEvenWhenItHasAHigherId()
+        {
+            var catalog = new DeviceAssemblyCatalog(new[] { new DeviceLevelDefinition(LevelId.N1) }, new[] {
+                new DevicePieceDefinition(1, "B", LevelId.N1, true, new[] { AbilityKind.Gravity }),
+                new DevicePieceDefinition(2, "A", LevelId.N1, true, new[] { AbilityKind.Push }, grantOnPickup: true) });
+            var state = new DeviceAssemblySnapshot(catalog, LevelId.N1, 10, true, null);
+            Assert.That(state.FirstMissingRequired().Id, Is.EqualTo(2));
+            Assert.That(DevicePresentation.NextStep(state), Is.EqualTo("Recoge A (E)"));
+            Assert.That(DevicePresentation.LockedText(state, AbilityKind.Push), Is.EqualTo("BLOQUEADO — recoge A"));
         }
         [TestCase(LevelId.N2, 2001UL, "Magnetismo (3)")] [TestCase(LevelId.N3, 3001UL, "Viento (5)")]
         public void CoreNotificationsUseTheirPieceText(LevelId level, ulong id, string text)

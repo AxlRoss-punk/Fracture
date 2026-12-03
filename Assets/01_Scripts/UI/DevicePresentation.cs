@@ -14,7 +14,7 @@ namespace Fracture.UI
                 {
                     var piece = state.Catalog[i];
                     if (!piece.Grants(kind)) continue;
-                    if (piece.Required)
+                    if (piece.Required && !piece.GrantOnPickup)
                         for (int j = 0; j < state.Catalog.Count; ++j)
                         {
                             var requirement = state.Catalog[j];
@@ -43,6 +43,7 @@ namespace Fracture.UI
         {
             string message = string.Empty;
             if (_observed && _previous.Epoch != 0 && state.Epoch == _previous.Epoch && state.BlockingEnabled && state.Catalog != null)
+            {
                 for (int i = 0; i < state.Count; ++i)
                 {
                     ulong id = state[i];
@@ -52,6 +53,17 @@ namespace Fracture.UI
                     string next = state.IsGranted(piece) ? piece.GrantMessage : piece.PickupMessage;
                     if (!string.IsNullOrWhiteSpace(next)) message = next;
                 }
+                // B puede haberse recogido antes que A, o ambas llegar en la misma foto de Fusion.
+                // Al completar el conjunto prima el aviso de la concesión diferida sobre el de A.
+                if (!_previous.IsAssembled && state.IsAssembled)
+                    for (int i = 0; i < state.Catalog.Count; ++i)
+                    {
+                        var piece = state.Catalog[i];
+                        if (piece.Level == state.Level && piece.Required && !piece.GrantOnPickup
+                            && state.IsGranted(piece) && !string.IsNullOrWhiteSpace(piece.GrantMessage))
+                        { message = piece.GrantMessage; break; }
+                    }
+            }
             _previous = state; _observed = true;
             return message;
         }
@@ -88,7 +100,7 @@ namespace Fracture.UI
             {
                 var piece = state.Catalog[i];
                 // Cada pieza que concede una habilidad se instala una vez al entrar en vigor su concesión.
-                // En N1 ambas concesiones se difieren hasta reunir las dos piezas.
+                // GrantOnPickup permite instalar A antes de completar el ensamblaje de N1.
                 if (piece.Abilities.Length > 0 && state.IsGranted(piece) && _installed.Add(piece.Id) && live)
                     emit(DeviceFeedbackKind.AbilityInstalled);
             }

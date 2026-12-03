@@ -8,14 +8,15 @@ namespace Fracture.Tests.EditMode
 {
     internal static class DeviceTestData
     {
-        public static DeviceAssemblyCatalog Catalog() => new DeviceAssemblyCatalog(new[]
+        public static DeviceAssemblyCatalog Catalog(bool grantOnPickup = true) => new DeviceAssemblyCatalog(new[]
         {
             new DeviceLevelDefinition(LevelId.N1), new DeviceLevelDefinition(LevelId.N2, LevelId.N1),
             new DeviceLevelDefinition(LevelId.N3, LevelId.N2)
         }, new[]
         {
             new DevicePieceDefinition(1001, "A", LevelId.N1, true, new[] { AbilityKind.Push },
-                pickupMessage: "A recogida", grantMessage: "Ensamblado", nextStepText: "Recoge A"),
+                pickupMessage: "A recogida", grantMessage: "A instalado: Empuje (1)", nextStepText: "Recoge A",
+                grantOnPickup: grantOnPickup),
             new DevicePieceDefinition(1002, "B", LevelId.N1, true, new[] { AbilityKind.Gravity },
                 pickupMessage: "B recogida", grantMessage: "Ensamblado", nextStepText: "Recoge B"),
             new DevicePieceDefinition(2001, "Núcleo magnético", LevelId.N2, true, new[] { AbilityKind.Magnetism }, grantMessage: "Magnetismo (3)"),
@@ -36,12 +37,14 @@ namespace Fracture.Tests.EditMode
     public sealed class DeviceAssemblyRulesTests
     {
         [TestCase(1001UL, 1002UL)] [TestCase(1002UL, 1001UL)]
-        public void N1RequiresBothPiecesInEitherOrderForBothAbilities(ulong first, ulong second)
+        public void N1GrantsPushOnAAndRequiresBothPiecesInEitherOrderForAssembly(ulong first, ulong second)
         {
             var rules = DeviceTestData.Rules(); int changes = 0; rules.SnapshotChanged += _ => ++changes;
             Assert.That(rules.Snapshot.IsAssembled, Is.False);
             Assert.That(DeviceTestData.Collect(rules, first), Is.EqualTo(DevicePickupReason.Accepted));
-            foreach (var kind in new[] { AbilityKind.Push, AbilityKind.Gravity, AbilityKind.Magnetism, AbilityKind.Wind })
+            Assert.That(rules.Snapshot.IsAssembled, Is.False);
+            Assert.That(rules.Snapshot.Allows(AbilityKind.Push), Is.EqualTo(first == 1001));
+            foreach (var kind in new[] { AbilityKind.Gravity, AbilityKind.Magnetism, AbilityKind.Wind })
                 Assert.That(rules.Snapshot.Allows(kind), Is.False);
             Assert.That(DeviceTestData.Collect(rules, second, 2), Is.EqualTo(DevicePickupReason.Accepted));
             Assert.That(rules.Snapshot.IsAssembled, Is.True);
@@ -49,6 +52,46 @@ namespace Fracture.Tests.EditMode
             Assert.That(rules.Snapshot.Allows(AbilityKind.Gravity), Is.True);
             Assert.That(rules.Snapshot.Allows(AbilityKind.Magnetism), Is.False);
             Assert.That(changes, Is.EqualTo(2));
+        }
+        [TestCase(false, false, false, false, false, 1001UL)]
+        [TestCase(true, false, true, false, false, 1002UL)]
+        [TestCase(false, true, false, false, false, 1001UL)]
+        [TestCase(true, true, true, true, true, 0UL)]
+        public void N1TruthTableMatchesAuthorityAndReplica(bool a, bool b, bool push, bool gravity, bool assembled, ulong next)
+        {
+            var rules = DeviceTestData.Rules();
+            if (a) DeviceTestData.Collect(rules, 1001);
+            if (b) DeviceTestData.Collect(rules, 1002);
+            var state = rules.Snapshot; var replica = new DeviceAssemblyReplica();
+            var catalog = DeviceTestData.Catalog(); // otra composición reconstruye el catálogo desde los mismos datos
+            Assert.That(replica.TryApply(catalog, state.Level, state.Epoch, true, state.Catalog.Signature,
+                Enumerable.Range(0, state.Count).Select(i => state[i]).ToArray()), Is.True);
+            foreach (var snapshot in new[] { state, replica.Snapshot })
+            {
+                Assert.That(snapshot.HasPiece(1001), Is.EqualTo(a));
+                Assert.That(snapshot.HasPiece(1002), Is.EqualTo(b));
+                Assert.That(snapshot.IsGranted(snapshot.Catalog.Find(1001)), Is.EqualTo(push));
+                Assert.That(snapshot.IsGranted(snapshot.Catalog.Find(1002)), Is.EqualTo(gravity));
+                Assert.That(snapshot.Allows(AbilityKind.Push), Is.EqualTo(push));
+                Assert.That(snapshot.Allows(AbilityKind.Gravity), Is.EqualTo(gravity));
+                Assert.That(snapshot.IsAssembled, Is.EqualTo(assembled));
+                Assert.That(snapshot.FirstMissingRequired()?.Id ?? 0, Is.EqualTo(next));
+            }
+        }
+        [Test]
+        public void RequiredPiecesStillDeferGrantsByDefaultAndGrantPolicyIsPartOfTheSignature()
+        {
+            var deferred = DeviceTestData.Catalog(grantOnPickup: false); var immediate = DeviceTestData.Catalog();
+            Assert.That(deferred.Find(1002).GrantOnPickup, Is.False);
+            Assert.That(deferred.Signature, Is.Not.EqualTo(immediate.Signature));
+            var rules = new DeviceAssemblyRules(deferred, LevelId.N1, 10);
+            rules.ObservePlayer(new PlayerId(1), 1, true); DeviceTestData.Collect(rules, 1001);
+            Assert.That(rules.Snapshot.Allows(AbilityKind.Push), Is.False);
+            var replica = new DeviceAssemblyReplica();
+            Assert.That(replica.TryApply(deferred, LevelId.N1, 10, true, immediate.Signature, new[] { 1001UL }), Is.False);
+            Assert.That(replica.TryApply(immediate, LevelId.N1, 10, true, immediate.Signature, new[] { 1001UL }), Is.True);
+            Assert.That(replica.Snapshot.Allows(AbilityKind.Push), Is.True);
+            Assert.That(replica.Snapshot.Allows(AbilityKind.Gravity), Is.False);
         }
         [Test]
         public void SimultaneousPickupHasOneAcceptanceOneRejectionAndOnePublication()
@@ -80,6 +123,11 @@ namespace Fracture.Tests.EditMode
             Assert.That(DeviceTestData.Collect(rules, piece, generation: 1), Is.EqualTo(DevicePickupReason.Obsolete));
             Assert.That(rules.Snapshot.HasPiece(piece), Is.True); Assert.That(rules.Snapshot.Epoch, Is.EqualTo(before.Epoch));
             Assert.That(rules.Snapshot.Count, Is.EqualTo(before.Count));
+            if (level == LevelId.N1)
+            {
+                Assert.That(rules.Snapshot.Allows(AbilityKind.Push), Is.True);
+                Assert.That(rules.Snapshot.Allows(AbilityKind.Gravity), Is.False);
+            }
         }
         [TestCase(LevelId.N1, 1001UL, AbilityKind.Push)]
         [TestCase(LevelId.N2, 2001UL, AbilityKind.Magnetism)]
@@ -93,6 +141,10 @@ namespace Fracture.Tests.EditMode
             rules.RestartLevel(old + 1); rules.ObservePlayer(new PlayerId(1), 1, true);
             Assert.That(rules.Snapshot.HasPiece(piece), Is.False); Assert.That(rules.Snapshot.Allows(revoked), Is.False);
             foreach (ulong inherited in DeviceTestData.Catalog().InitialPieces(level)) Assert.That(rules.Snapshot.HasPiece(inherited), Is.True);
+            Assert.That(rules.Snapshot.HasPiece(1001), Is.EqualTo(level != LevelId.N1));
+            Assert.That(rules.Snapshot.HasPiece(1002), Is.EqualTo(level != LevelId.N1));
+            Assert.That(rules.Snapshot.Allows(AbilityKind.Push), Is.EqualTo(level != LevelId.N1));
+            Assert.That(rules.Snapshot.Allows(AbilityKind.Gravity), Is.EqualTo(level != LevelId.N1));
             Assert.That(DeviceTestData.Collect(rules, piece, epoch: old), Is.EqualTo(DevicePickupReason.Obsolete));
             Assert.That(DeviceTestData.Collect(rules, piece), Is.EqualTo(DevicePickupReason.Accepted));
         }
@@ -108,7 +160,9 @@ namespace Fracture.Tests.EditMode
             var ids = Enumerable.Range(0, state.Count).Select(i => state[i]).ToArray();
             Assert.That(replica.TryApply(state.Catalog, state.Level, state.Epoch, true, state.Catalog.Signature, ids), Is.True);
             Assert.That(replica.Snapshot.Count, Is.EqualTo(count));
-            Assert.That(replica.Snapshot.Allows(AbilityKind.Push), Is.EqualTo(count == 2));
+            Assert.That(replica.Snapshot.Allows(AbilityKind.Push), Is.EqualTo(count > 0));
+            Assert.That(replica.Snapshot.Allows(AbilityKind.Gravity), Is.EqualTo(count == 2));
+            Assert.That(replica.Snapshot.IsAssembled, Is.EqualTo(count == 2));
             Assert.That(changes, Is.Zero);
         }
         [TestCase(AbilityKind.Push)] [TestCase(AbilityKind.Gravity)] [TestCase(AbilityKind.Magnetism)]
@@ -190,7 +244,11 @@ namespace Fracture.Tests.EditMode
             selection.SetMagnetismAvailable(true); selection.SetWindAvailable(true); selection.SetPermissions(rules.Snapshot);
             selection.SelectPrevious(); selection.SelectNext(); selection.SelectMagnetism(); selection.SelectWind();
             Assert.That(selection.Selected, Is.EqualTo(AbilityKind.None)); Assert.That(changes, Is.EqualTo(1));
-            DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002); selection.SetPermissions(rules.Snapshot);
+            DeviceTestData.Collect(rules, 1001); selection.SetPermissions(rules.Snapshot);
+            Assert.That(selection.Selected, Is.EqualTo(AbilityKind.Push));
+            selection.Select(AbilityKind.Gravity); selection.SelectNext(); selection.SelectPrevious();
+            Assert.That(selection.Selected, Is.EqualTo(AbilityKind.Push));
+            DeviceTestData.Collect(rules, 1002); selection.SetPermissions(rules.Snapshot);
             Assert.That(selection.Selected, Is.EqualTo(AbilityKind.Push)); selection.SelectNext();
             Assert.That(selection.Selected, Is.EqualTo(AbilityKind.Gravity)); selection.SelectWind();
             Assert.That(selection.Selected, Is.EqualTo(AbilityKind.Gravity));

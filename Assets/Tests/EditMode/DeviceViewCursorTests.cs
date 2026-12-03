@@ -119,5 +119,19 @@ namespace Fracture.Tests.EditMode
             Assert.That(DeviceEmitterView.ColorFor(kind, DeviceTestData.Rules().Snapshot), Is.EqualTo(Color.black));
             Assert.That(DeviceEmitterView.ColorFor(AbilityKind.None, default), Is.EqualTo(Color.black));
         }
+        [TestCase(false, false)] [TestCase(true, false)] [TestCase(false, true)] [TestCase(true, true)]
+        public void PartialWeaponLightsOnlyGrantedAbilitiesAndFullRestartTurnsBothOff(bool a, bool b)
+        {
+            var rules = DeviceTestData.Rules();
+            if (a) DeviceTestData.Collect(rules, 1001);
+            if (b) DeviceTestData.Collect(rules, 1002);
+            Assert.That(DeviceEmitterView.ColorFor(AbilityKind.Push, rules.Snapshot),
+                Is.EqualTo(a ? new AbilityVfxCue(AbilityKind.Push, Vector3.zero).Color : Color.black));
+            Assert.That(DeviceEmitterView.ColorFor(AbilityKind.Gravity, rules.Snapshot),
+                Is.EqualTo(a && b ? new AbilityVfxCue(AbilityKind.Gravity, Vector3.zero).Color : Color.black));
+            rules.RestartLevel(11);
+            Assert.That(DeviceEmitterView.ColorFor(AbilityKind.Push, rules.Snapshot), Is.EqualTo(Color.black));
+            Assert.That(DeviceEmitterView.ColorFor(AbilityKind.Gravity, rules.Snapshot), Is.EqualTo(Color.black));
+        }
     }
 }

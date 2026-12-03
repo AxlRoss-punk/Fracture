@@ -25,17 +25,19 @@ MonoBehaviour:
     DisplayName: Componente A
     Level: 1
     RequiredForAssembly: 1
+    GrantOnPickup: 1
     InheritOnLaterLevels: 1
     AbilityIds: 01000000
     Modules: []
     PickupMessage: Componente A recogido
-    GrantMessage: "Dispositivo ensamblado: 1 Empuje y 2 Gravedad \xB7 clic: usar sobre el objeto apuntado"
+    GrantMessage: "Componente A instalado: 1 Empuje · clic: usar sobre el objeto apuntado"
     NextStepText: Recoge el componente A del dispositivo (E)
     LockedText: 
   - Id: 1002
     DisplayName: Componente B
     Level: 1
     RequiredForAssembly: 1
+    GrantOnPickup: 0
     InheritOnLaterLevels: 1
     AbilityIds: 02000000
     Modules: []
@@ -47,6 +49,7 @@ MonoBehaviour:
     DisplayName: "N\xFAcleo magn\xE9tico"
     Level: 2
     RequiredForAssembly: 1
+    GrantOnPickup: 0
     InheritOnLaterLevels: 1
     AbilityIds: 03000000
     Modules: []
@@ -58,6 +61,7 @@ MonoBehaviour:
     DisplayName: "N\xFAcleo de viento"
     Level: 3
     RequiredForAssembly: 1
+    GrantOnPickup: 0
     InheritOnLaterLevels: 1
     AbilityIds: 04000000
     Modules: []

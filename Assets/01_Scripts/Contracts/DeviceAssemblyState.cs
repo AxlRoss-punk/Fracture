@@ -12,6 +12,7 @@ namespace Fracture.Contracts
         public string Name { get; }
         public LevelId Level { get; }
         public bool Required { get; }
+        public bool GrantOnPickup { get; }
         public bool InheritOnLaterLevels { get; }
         public string PickupMessage { get; }
         public string GrantMessage { get; }
@@ -24,11 +25,13 @@ namespace Fracture.Contracts
 
         public DevicePieceDefinition(ulong id, string name, LevelId level, bool required,
             AbilityKind[] abilities = null, string[] modules = null, bool inheritOnLaterLevels = true,
-            string pickupMessage = "", string grantMessage = "", string nextStepText = "", string lockedText = "")
+            string pickupMessage = "", string grantMessage = "", string nextStepText = "", string lockedText = "",
+            bool grantOnPickup = false)
         {
             if (id == 0 || id > long.MaxValue || string.IsNullOrWhiteSpace(name) || level == LevelId.None)
                 throw new ArgumentException("Pieza sin identidad estable, nombre o nivel.");
             Id = id; Name = name; Level = level; Required = required;
+            GrantOnPickup = grantOnPickup;
             InheritOnLaterLevels = inheritOnLaterLevels;
             _abilities = abilities == null ? Array.Empty<AbilityKind>() : (AbilityKind[])abilities.Clone();
             _modules = modules == null ? Array.Empty<string>() : (string[])modules.Clone();
@@ -117,6 +120,7 @@ namespace Fracture.Contracts
                 add(piece.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)); add(piece.Name);
                 add(((int)piece.Level).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 add(piece.Required ? "required" : "optional"); add(piece.InheritOnLaterLevels ? "inherit" : "local");
+                add(piece.GrantOnPickup ? "grant-on-pickup" : "grant-on-assembly");
                 var abilities = piece.Abilities; Array.Sort(abilities);
                 foreach (var kind in abilities) add(((int)kind).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 var modules = piece.Modules; Array.Sort(modules, StringComparer.Ordinal);
@@ -153,7 +157,7 @@ namespace Fracture.Contracts
         }
         public bool IsAssembled => IsLevelAssembled(Level);
         public bool IsGranted(DevicePieceDefinition piece) => piece != null && HasPiece(piece.Id)
-            && (!piece.Required || IsLevelAssembled(piece.Level));
+            && (piece.GrantOnPickup || !piece.Required || IsLevelAssembled(piece.Level));
         public bool Allows(AbilityKind kind)
         {
             if (kind == AbilityKind.None) return false;
@@ -173,9 +177,16 @@ namespace Fracture.Contracts
         }
         public DevicePieceDefinition FirstMissingRequired()
         {
+            DevicePieceDefinition first = null;
             if (BlockingEnabled && Catalog != null) for (int i = 0; i < Catalog.Count; ++i)
-                if (Catalog[i].Level == Level && Catalog[i].Required && !HasPiece(Catalog[i].Id)) return Catalog[i];
-            return null;
+            {
+                var piece = Catalog[i];
+                if (piece.Level != Level || !piece.Required || HasPiece(piece.Id)) continue;
+                // Primero la herramienta que permite alcanzar el resto; los empates conservan el orden por ID.
+                if (piece.GrantOnPickup) return piece;
+                if (first == null) first = piece;
+            }
+            return first;
         }
         public static ObjectiveId InteractionId(ulong pieceId) => new ObjectiveId((1UL << 63) | pieceId);
         public static bool IsPieceObjective(ObjectiveId id) => (id.Value & (1UL << 63)) != 0;
