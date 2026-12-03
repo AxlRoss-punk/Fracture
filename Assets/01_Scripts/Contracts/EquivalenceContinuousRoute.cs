@@ -84,7 +84,7 @@ namespace Fracture.QA
             }
         }
 
-        /// <summary>La llegada exige altura y 0,25 s asentado. Repetir el mismo tick es inocuo.</summary>
+        /// <summary>La llegada final exige altura y 0,25 s asentado. Repetir el mismo tick es inocuo.</summary>
         public bool Observe(int index, string stage, Vector3 feet, in SimulationStep step)
         {
             if (_stage != index)
@@ -92,7 +92,12 @@ namespace Fracture.QA
                 _stage = index; _waypoint = 0; _route = Waypoints(stage); _settledSince = double.NaN;
             }
             Vector3 delta = Destination - feet;
-            while (_waypoint < _route.Length - 1 && Horizontal(delta) <= .12f && Math.Abs(delta.y) <= .18f)
+            // C1 puede dejar Caja_02 bajo el punto (0,0,13.4). Es un paso de tránsito:
+            // permitir salir al oeste desde encima evita detenerse esperando un suelo ocupado.
+            // 1,8 m cubren la diagonal del cubo de 1 m y la piel de ambas cápsulas.
+            // Solo aquí: el umbral, los demás apoyos y la llegada final conservan su altura.
+            while (_waypoint < _route.Length - 1 && Horizontal(delta) <= .12f
+                && (Math.Abs(delta.y) <= .18f || (stage == "rodeo_Z1" && _waypoint == 2 && feet.y >= 0 && feet.y <= 1.8f)))
                 delta = _route[++_waypoint] - feet;
             // Mantener el botón al despegar evita depender del poll de entrada de Fusion.
             // Al ganar altura se suelta; nunca genera un segundo flanco mientras permanece pulsado.

@@ -341,8 +341,10 @@ namespace Fracture.Tests.EditMode
             finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
         }
 
-        [TestCase(.35f, 1.8f, .02f), TestCase(.5f, 2f, 1f / 64)]
-        public void ContinuousCentralThresholdIsCrossedWithNormalJumpAndBothCapsules(float radius, float height, float dt)
+        [TestCase(.35f, 1.8f, .02f, 0f), TestCase(.5f, 2f, 1f / 64, 0f)]
+        [TestCase(.35f, 1.8f, .02f, 60f), TestCase(.5f, 2f, 1f / 64, 60f)]
+        public void ContinuousCentralThresholdIsCrossedWithNormalJumpAndBothCapsules(float radius, float height, float dt,
+            float settleSeconds)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             var previousMode = UnityEngine.Physics.simulationMode;
@@ -370,11 +372,22 @@ namespace Fracture.Tests.EditMode
                 var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
                 var service = new AbilityService(new PlayerId(1), world, push);
                 UnityEngine.Physics.SyncTransforms();
+                for (int i = 0; i * dt < settleSeconds; ++i) UnityEngine.Physics.Simulate(dt);
+                // Mantener cerrado el SentinelGate 1002: el rodeo no puede depender de entrar en SalaB.
+                var gate = Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b && b.name == "Barrera_SalaB"
+                        && b.GetType().FullName == "Fracture.Networking.FusionAdapter.SentinelGate");
+                using (var serialized = new SerializedObject(gate))
+                    Assert.That(serialized.FindProperty("_sentinelEntityId").intValue, Is.EqualTo(1002));
+                var barrier = gate.GetComponentInChildren<BoxCollider>();
+                Assert.That(barrier.enabled && barrier.gameObject.activeInHierarchy, Is.True);
                 Vector3 eye = EquivalenceSequence.FirstBoxFeet + Vector3.up * (radius == .5f ? 1.68f : 1.65f);
                 Vector3 aim = EquivalenceContinuousRoute.AimPoint("C1", firstBox.GetComponentInChildren<Collider>().bounds);
                 var request = new AbilityRequest(new CommandId(new PlayerId(1), 1, 1), AbilityKind.Push, (aim - eye).normalized);
                 Assert.That(service.Simulate(request, eye, (aim - eye).normalized, new SimulationStep(1, dt, 0)).Accepted, Is.True);
-                for (int i = 0; i * dt < 3; ++i) UnityEngine.Physics.Simulate(dt);
+                // C1 dispara a los 2,2 s de sus 3 s; el rodeo empieza unos 0,8 s después.
+                // Esperar 3 s tras el empuje ocultaba la pose de Caja_02 al iniciar el cruce.
+                for (int i = 0; i * dt < .8f; ++i) UnityEngine.Physics.Simulate(dt);
                 var actor = new GameObject("QA_cruce_umbral");
                 var controller = actor.AddComponent<CharacterController>();
                 controller.radius = radius; controller.height = height; controller.center = Vector3.up * height * .5f;
@@ -408,6 +421,9 @@ namespace Fracture.Tests.EditMode
                 Assert.That(arrived, Is.True, "Destino=" + route.Destination + ";pies=" + actor.transform.position);
                 Assert.That(maxHeight, Is.GreaterThan(.9f));
                 Assert.That(jumps, Is.EqualTo(1));
+                Assert.That(Mathf.Abs(actor.transform.position.y), Is.LessThanOrEqualTo(.18f));
+                Assert.That(source.Failure, Is.Null);
+                Assert.That(barrier.enabled && barrier.gameObject.activeInHierarchy, Is.True);
             }
             finally
             {
