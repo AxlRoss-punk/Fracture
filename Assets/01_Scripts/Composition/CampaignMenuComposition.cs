@@ -17,6 +17,8 @@ namespace Fracture.Offline
         [SerializeField] private CampaignFeatureData _features;
         [SerializeField] private CampaignSaveData _manualSaves;
         [SerializeField] private WeaponRecipeData _recipes;
+        [SerializeField] private PlayerHealthData _health;
+        [SerializeField] private PlayerHazardData[] _healthHazards = new PlayerHazardData[0];
         [SerializeField] private string _qaSavePrefix;
 
         private void Awake()
@@ -35,6 +37,16 @@ namespace Fracture.Offline
                 {
                     if (!_features) throw new System.ArgumentException("Falta el perfil del menú D058.");
                     var profile = _features.CreateProfile();
+                    if (profile.Uses(CampaignSystems.Health))
+                    {
+                        if (!_health || _healthHazards == null) throw new System.ArgumentException("Menú Health sin balance y catálogo de peligros.");
+                        ulong healthSignature = _health.CombineSignature(14695981039346656037UL);
+                        foreach (var hazard in _healthHazards)
+                            healthSignature = hazard ? hazard.CombineSignature(healthSignature) : throw new System.ArgumentException("Peligro de menú sin datos.");
+                        bool signed = false;
+                        foreach (var stamp in profile.Catalogs) if (stamp.Id == "health") signed = stamp.Signature == healthSignature;
+                        if (!signed) throw new System.ArgumentException("Firma health del menú incompatible.");
+                    }
                     if (!profile.Uses(CampaignSystems.ManualSaves))
                     {
                         if (_manualSaves) throw new System.ArgumentException("El catálogo manual exige ManualSaves activo.");
@@ -52,11 +64,18 @@ namespace Fracture.Offline
                     bool Validate(CampaignSaveDocument d, out string error)
                     {
                         if (!rules.Validate(d, out error)) return false;
+                        if (profile.Uses(CampaignSystems.Health) && d.LevelEntry == null)
+                        { error = "Health requiere la foto durable de entrada al nivel."; return false; }
+                        if (d.LevelEntry != null && !WeaponInventoryValidation.IsValid(recipes, d.LevelEntry.Inventory))
+                        { error = "Inventario de entrada incompatible."; return false; }
                         if (WeaponInventoryValidation.IsValid(recipes, d.Station.Inventory)) return true;
                         error = "Inventario incompatible con las recetas."; return false;
                     }
                     var saves = CampaignSaveFiles.Open(_campaignData.CampaignId, Validate, _qaSavePrefix);
-                    var loaded = saves.Load();
+                    if (profile.Uses(CampaignSystems.Health)) saves.ConfigureGameOverRecovery(exhausted => rules.NewCampaign(
+                        System.Guid.NewGuid(), checked(System.Math.Max(exhausted.Revision, CampaignSaveQueue.ReservedRevision) + 1),
+                        checked(exhausted.Run.WorldEpoch + 1)));
+                    var loaded = saves.LoadForContinue();
                     CampaignSaveDocument importCandidate = null;
                     if (loaded.Status == CampaignSaveReadStatus.Missing)
                     {

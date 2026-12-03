@@ -21,6 +21,58 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private BaseShotFeedbackView _baseShotFeedback;
         [SerializeField] private EnergyHudView _energy;
         [SerializeField] private CampaignSaveStatusView _saves;
+        [SerializeField] private PlayerHealthView _health;
+        private NetLife _healthOwn, _healthCompanion;
+        private NetSaveAdapter _healthSaves;
+        internal static void ValidateHealth(UnityEngine.SceneManagement.Scene scene)
+        {
+            NetHud found = null;
+            foreach (var root in scene.GetRootGameObjects()) foreach (var hud in root.GetComponentsInChildren<NetHud>(true))
+            {
+                if (found || !hud.isActiveAndEnabled || !hud._presenter || !hud._health || !hud._health.isActiveAndEnabled || !hud._health.IsConfigured)
+                    throw new System.ArgumentException("Health requiere un NetHud activo con PlayerHealthView/TMP configurado.");
+                found = hud;
+            }
+            if (!found) throw new System.ArgumentException("Falta NetHud para Health.");
+        }
+        private void BindHealth()
+        {
+            var mission = NetMissionState.Current;
+            if (!mission || mission.Features == null || !mission.Features.Profile.Uses(CampaignSystems.Health)) return;
+            if (!_health || !_health.isActiveAndEnabled || !_health.IsConfigured)
+            { mission.RejectResourceConfiguration("Health requiere PlayerHealthView activo en NetHud."); return; }
+            var own = _local ? _local.GetComponent<NetLife>() : null;
+            NetLife mate = null;
+            foreach (var life in NetLife.All)
+                if (life && life != own && life.Runner == _runner && life.Object && life.Object.IsValid) { mate = life; break; }
+            if (own == _healthOwn && mate == _healthCompanion && mission.Saves == _healthSaves) return;
+            UnbindHealth();
+            _healthOwn = own; _healthCompanion = mate; _healthSaves = mission.Saves;
+            if (_healthOwn) _healthOwn.HealthChanged += PresentHealth;
+            if (_healthCompanion) _healthCompanion.HealthChanged += PresentHealth;
+            if (_healthSaves) _healthSaves.RecoveryChanged += PresentHealth;
+            if (_health) _health.Bind(() => Now);
+            if (_presenter) _presenter.SetHealthMode(true);
+            PresentHealth();
+        }
+        private void PresentHealth()
+        {
+            if (!_health || !_healthOwn || !_healthOwn.Object || !_healthOwn.Object.IsValid || !_healthSaves) return;
+            _health.Present(new PlayerHealthHudSnapshot(_healthOwn.HealthSnapshot, _healthOwn.IsDowned,
+                _healthCompanion && _healthCompanion.Object && _healthCompanion.Object.IsValid ? _healthCompanion.HealthSnapshot : default,
+                _healthCompanion && _healthCompanion.IsDowned, _healthSaves.TeamLives, _healthSaves.Recovery,
+                _healthSaves.RecoveryCause, _healthSaves.RecoveryLevel, _healthSaves.RecoveryUntil, _healthSaves.RecoveryWriteFailed,
+                _healthSaves.RecoveryDestination));
+        }
+        private void UnbindHealth()
+        {
+            if (_healthOwn) _healthOwn.HealthChanged -= PresentHealth;
+            if (_healthCompanion) _healthCompanion.HealthChanged -= PresentHealth;
+            if (_healthSaves) _healthSaves.RecoveryChanged -= PresentHealth;
+            _healthOwn = null; _healthCompanion = null; _healthSaves = null;
+            if (_health) _health.Clear();
+            if (_presenter) _presenter.SetHealthMode(false);
+        }
         private NetSaveAdapter _saveSource;
         private void BindSaves()
         {
@@ -150,6 +202,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             NetAbilities abilities = _local.GetComponent<NetAbilities>();
             NetLife life = _local.GetComponent<NetLife>();
+            BindHealth();
             if (!_bound)
             {
                 // R-03: recargas con los datos de balance reales del avatar (no constantes duplicadas).
@@ -289,6 +342,7 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Unbind()
         {
+            UnbindHealth();
             if (_saveSource && _saves) _saveSource.Unsubscribe(_saves.Present);
             _saveSource = null;
             if (_inventory) _inventory.Unbind();

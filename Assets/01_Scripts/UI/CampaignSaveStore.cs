@@ -39,6 +39,23 @@ namespace Fracture.UI
         private readonly string[] _keys;
         private readonly bool _canWrite;
         private readonly object _gate = new object();
+        private Func<CampaignSaveDocument, CampaignSaveDocument> _gameOverRecovery;
+        public void ConfigureGameOverRecovery(Func<CampaignSaveDocument, CampaignSaveDocument> createNew)
+            => _gameOverRecovery = createNew ?? throw new ArgumentNullException(nameof(createNew));
+        /// <summary>Menú B5: una salida durante la escritura nunca vuelve a ofrecer la foto avanzada agotada.</summary>
+        public CampaignSaveLoadResult LoadForContinue()
+        {
+            lock (_gate)
+            {
+                var loaded = LoadCore();
+                if (_gameOverRecovery == null || !_canWrite || CampaignSaveQueue.HasPendingWrites
+                    || loaded.Status != CampaignSaveReadStatus.Valid || loaded.Document.Run.Lives > 0) return loaded;
+                var fresh = _gameOverRecovery(loaded.Document);
+                if (!TrySave(fresh, out string message))
+                    return CampaignSaveLoadResult.Unavailable(CampaignSaveReadStatus.IoFailure, message);
+                return LoadCore();
+            }
+        }
         public CampaignSaveStore(ICampaignSaveSlotStorage storage, CampaignSaveValidator validate,
             bool isLocalAuthority, string prefix = DefaultPrefix)
         {

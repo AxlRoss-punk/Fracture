@@ -30,7 +30,7 @@ namespace Fracture.Missions
                 Array.ConvertAll(rewarded, r => r.Value), recoveries, previous?.ImportedFromV1 ?? false, completed,
                 previous?.ImportedLevel ?? LevelId.None);
             return new CampaignSaveDocument(revision, station, new CampaignRunSnapshot(session.Run.RunId,
-                session.Run.WorldEpoch, session.Run.Revision, session.Run.Lives, session.Run.Recovery, id));
+                session.Run.WorldEpoch, session.Run.Revision, session.Run.Lives, session.Run.Recovery, id), session.EntryFor(profile.Level));
         }
         public static EnergyWorldSnapshot EnergyWorld(CampaignStationSnapshot station, EnergyObjectDefinition[] catalog)
         {

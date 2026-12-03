@@ -9,13 +9,17 @@ namespace Fracture.Contracts
         public ulong Revision { get; }
         public CampaignStationSnapshot Station { get; }
         public CampaignRunSnapshot Run { get; }
-        public CampaignSaveDocument(ulong revision, CampaignStationSnapshot station, CampaignRunSnapshot run)
+        public CampaignStationSnapshot LevelEntry { get; }
+        public CampaignSaveDocument(ulong revision, CampaignStationSnapshot station, CampaignRunSnapshot run,
+            CampaignStationSnapshot levelEntry = null)
         {
             if (revision == 0 || station == null || run.RunId != station.RunId || run.WorldEpoch == 0
                 || run.LastSaveId != station.SaveId || station.Revision > revision || run.Revision > revision
                 || (run.Lives == 0) != (run.Recovery == CampaignRecoveryPhase.GameOver))
                 throw new ArgumentException("Documento de campaña incoherente.");
-            Revision = revision; Station = station; Run = run;
+            if (levelEntry != null && (levelEntry.Level != station.Level || levelEntry.RunId != run.RunId
+                || levelEntry.Revision > revision)) throw new ArgumentException("Entrada de nivel incoherente.");
+            Revision = revision; Station = station; Run = run; LevelEntry = levelEntry;
         }
     }
 

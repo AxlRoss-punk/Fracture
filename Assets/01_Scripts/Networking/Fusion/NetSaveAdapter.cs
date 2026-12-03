@@ -22,6 +22,45 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public int TeamLives { get; set; }
         [Networked] public CampaignRecoveryPhase Recovery { get; set; }
         [Networked] public NetworkBool RestoreReady { get; set; }
+        [Networked] public ulong RecoveryId { get; set; }
+        [Networked] public CampaignRecoveryCause RecoveryCause { get; set; }
+        [Networked] public float RecoveryUntil { get; set; }
+        [Networked] public LevelId RecoveryLevel { get; set; }
+        [Networked] public ulong RecoveryStationId { get; set; }
+        [Networked] public NetworkBool RecoveryWriteFailed { get; set; }
+        public CampaignRecoveryTransaction HealthRecovery { get; private set; }
+        public bool FullRestartRequested { get; private set; }
+        private bool _entryCaptured;
+        public string RecoveryDestination
+        {
+            get
+            {
+                if (_config) foreach (var data in _config.Data.Stations) if (data.StationId == RecoveryStationId) return data.StationName;
+                return "";
+            }
+        }
+        private bool RequestHealthRestart()
+        {
+            var campaign = FusionCampaignAdapter.ForRunner(Runner);
+            if (BlocksGameplay || _session.Latest == null || campaign == null || campaign.LoadPending) return false;
+            FullRestartRequested = true; return true;
+        }
+        internal bool ResolveHealthRecovery(in SimulationStep step)
+        {
+            if (!HasStateAuthority || !Runner.IsForward || HealthRecovery == null) return false;
+            ObservePlayers(); var states = new List<PlayerLifeState>();
+            foreach (var player in _players)
+            {
+                // ActivePlayers también excluye la desconexión cuyo Despawned esté aún pendiente.
+                bool connected = false; foreach (var peer in Runner.ActivePlayers) if (peer == player.Object.InputAuthority) connected = true;
+                if (connected && player.CampaignReady && player.GetComponent<NetLife>()) states.Add(player.GetComponent<NetLife>().State);
+            }
+            bool began = HealthRecovery.Begin(_session, states.ToArray(), FullRestartRequested, _config.Level,
+                FusionCampaignAdapter.ForRunner(Runner).LoadPending, step.Time, PersistRun, _queue.Enqueue);
+            FullRestartRequested = false;
+            if (began) { FusionSessionGateway.Active.CloseAdmission(); Publish(); }
+            return HealthRecovery.Rules.Pending;
+        }
         private NetMissionState _owner;
         private CampaignSaveSceneConfig _config;
         private CampaignSaveSession _session;
@@ -43,6 +82,7 @@ namespace Fracture.Networking.FusionAdapter
                 _config.CapturePlayerPoses(_restoredAnchor), (playerId - 1) & 1, NetSpawnSelection.IsFree, out pose);
         }
         public event Action<string, int> StatusChanged;
+        public event Action RecoveryChanged;
         public CampaignSaveSession Session => _session;
         public Func<bool> FullRestartHandler { get; set; }
         public bool RequestFullRestart()
@@ -71,6 +111,14 @@ namespace Fracture.Networking.FusionAdapter
             if (_session.Rules.Content.MaxEnergy != settings.Capacity || _session.Rules.Content.InitialEnergy != settings.Initial)
                 throw new ArgumentException("Balance de guardado distinto a B2.");
             _queue = campaign.SaveQueue; _session.EnterEpoch(owner.Features.WorldEpoch);
+            if (owner.Features.Profile.Uses(CampaignSystems.Health))
+            {
+                if (_session.Rules.Content.MaxLives != 3) throw new ArgumentException("Health requiere tres vidas iniciales.");
+                if (_config.Data.Campaign.RestartDuringCountdown != RestartDuringCountdown.RestartsLevel)
+                    throw new ArgumentException("Health requiere prioridad de R durante el aviso de victoria.");
+                HealthRecovery = new CampaignRecoveryTransaction(owner.HealthConfig.Settings.GameOverSeconds);
+                FullRestartHandler = RequestHealthRestart;
+            }
             owner.Features.RegisterRestoreParticipant(this);
             foreach (var station in _config.Stations) station.Bind(owner.Features.RunId, owner.Features.WorldEpoch,
                 () => owner.Features.AdmissionOpen && !BlocksGameplay);
@@ -103,11 +151,19 @@ namespace Fracture.Networking.FusionAdapter
             if (!_owner || !HasStateAuthority || !Runner.IsForward) return true;
             if (!_session.RestorePending)
             {
+                if (HealthRecovery != null && !_config.WorldReady(Enemies())) return false;
+                if (!_entryCaptured && HealthRecovery != null && _session.Run.Recovery == CampaignRecoveryPhase.Playing)
+                {
+                    _session.SetLevelEntry(Capture(_session.Rules.Content.FindStart(_config.Level)).Station);
+                    _entryCaptured = true;
+                }
                 if (_session.Latest == null)
                 {
                     if (!_config.WorldReady(Enemies())) return false;
                     _session.SetInitialStation(Capture(_session.Rules.Content.FindStart(_config.Level)));
                 }
+                if (HealthRecovery != null && _restoredAnchor == 0 && _session.Run.Recovery == CampaignRecoveryPhase.Playing)
+                    _restoredAnchor = _session.Rules.Content.FindStart(_config.Level).StationId;
                 RestoreReady = true;
                 return true;
             }
@@ -126,7 +182,7 @@ namespace Fracture.Networking.FusionAdapter
                 var intent = _owner.Features.Context(new CommandId(actor, checked(step.Tick + 1), generation));
                 var restore = new CampaignRestoreRules(_session.Rules, _session.Run.RunId);
                 var companion = _players.Count > 1 ? _players[1] : null;
-                if (!restore.TryPlan(intent, _session.Run, _session.RestoreDocument, actor, generation, actor, generation, 1,
+                if (!restore.TryPlan(intent, _session.Run, _session.RestoreDocument, actor, generation, actor, generation, _owner.HealthConfig ? _owner.HealthConfig.Settings.Maximum : 1,
                     out _plan, out string error, companion ? PlayerIdFor(companion) : default,
                     companion ? companion.GetComponent<NetAbilities>().InteractionGeneration : 0))
                     throw new InvalidOperationException(error);
@@ -139,7 +195,7 @@ namespace Fracture.Networking.FusionAdapter
             _owner.Features.ResumeAfterRestore(); RestoreReady = true;
             foreach (var station in _config.Stations) station.Bind(_owner.RunId, _owner.WorldEpoch,
                 () => _owner.Features.AdmissionOpen && !BlocksGameplay);
-            _plan = null; Publish(); return true;
+            _entryCaptured = true; _plan = null; Publish(); return true;
         }
         private static PlayerId PlayerIdFor(NetPlayer player) => new PlayerId(checked((ulong)player.Object.InputAuthority.PlayerId));
         public bool PrepareRestore(in CampaignRestoreRequest request, out string diagnostic)
@@ -170,6 +226,7 @@ namespace Fracture.Networking.FusionAdapter
         }
         public void ApplyRestore(in CampaignRestoreRequest request)
         {
+            if (_owner.HealthConfig) FusionCampaignAdapter.ForRunner(Runner).Health.RestoreRoles(_owner.HealthConfig.Settings.Maximum);
             foreach (var body in Bodies()) body.RestoreCanonical();
             _config.ApplyWorld(_plan.Station, Enemies());
             foreach (var body in NetMagnetismBody.All)
@@ -201,7 +258,19 @@ namespace Fracture.Networking.FusionAdapter
         internal void EndStep(in SimulationStep step, bool restartAccepted)
         {
             if (!_owner || !HasStateAuthority || !Runner.IsForward) return;
-            while (_queue.TryTake(out var result)) _session.Confirm(result.Document, result.Success);
+            while (_queue.TryTake(out var result))
+            {
+                bool replacement = HealthRecovery?.ObserveWritten(result.Document, result.Success) ?? false;
+                if (!replacement) _session.Confirm(result.Document, result.Success);
+            }
+            if (HealthRecovery?.Rules.Pending == true)
+            {
+                if (HealthRecovery.CanLoad(step.Time))
+                {
+                    if (HealthRecovery.Rules.IsGameOver) RestartAfterGameOver(); else if (!_session.RestorePending) RequestStationRestore();
+                }
+                Publish(); return;
+            }
             if (!restartAccepted && _config.Level == LevelId.N3 && _owner.Completed)
             { var completed = _session.MarkCompleted(); if (completed != null) _queue.Enqueue(completed); }
             ObservePlayers(); var present = Array.ConvertAll(_players.ToArray(), p => PlayerIdFor(p));
@@ -235,9 +304,13 @@ namespace Fracture.Networking.FusionAdapter
         }
         public bool RestartAfterGameOver()
         {
-            if (!HasStateAuthority || !Runner.IsForward || _session.Run.Recovery != CampaignRecoveryPhase.GameOver) return false;
+            var fresh = HealthRecovery?.Replacement;
+            if (!HasStateAuthority || !Runner.IsForward || _session.Run.Recovery != CampaignRecoveryPhase.GameOver
+                || fresh == null || !HealthRecovery.Durable) return false;
             ulong epoch = checked(_owner.Features.WorldEpoch + 1);
-            if (!FusionCampaignAdapter.ForRunner(Runner).RequestStationLoad(LevelId.N1, epoch, newRun: true)) return false;
+            var campaign = FusionCampaignAdapter.ForRunner(Runner);
+            if (!campaign.RequestStationLoad(LevelId.N1, epoch, newRun: true, fresh.Station.LaunchRunId)) return false;
+            campaign.ResumeNewCampaign(fresh);
             RestoreReady = false; _owner.Features.InvalidateWorld(epoch); return true;
         }
         private void Publish()
@@ -245,6 +318,12 @@ namespace Fracture.Networking.FusionAdapter
             StationId = _session.ConfirmedStation; ConfirmedRevision = _session.ConfirmedRevision;
             NoticeRevision = _session.NoticeRevision; WriteSucceeded = _session.LastWriteSucceeded;
             TeamLives = _session.Run.Lives; Recovery = _session.Run.Recovery;
+            RecoveryId = HealthRecovery?.Rules.RecoveryId ?? 0;
+            RecoveryCause = HealthRecovery?.Rules.Cause ?? CampaignRecoveryCause.None;
+            RecoveryUntil = (float)(HealthRecovery?.Rules.Until ?? 0);
+            RecoveryLevel = _session.RestoreDocument?.Station.Level ?? LevelId.None;
+            RecoveryStationId = _session.RestoreDocument?.Station.StationId ?? 0;
+            RecoveryWriteFailed = HealthRecovery?.WriteFailed ?? false;
         }
         public void Subscribe(Action<string, int> listener)
         { StatusChanged += listener; listener?.Invoke(Message, TeamLives); }
@@ -262,9 +341,20 @@ namespace Fracture.Networking.FusionAdapter
         }
         public override void Render()
         {
-            if (!_owner || (_shownNotice == NoticeRevision && _shownLives == TeamLives)) return;
+            if (!_owner) return;
+            if (_shownRecovery != RecoveryId || _shownRecoveryPhase != Recovery || _shownRecoveryFailed != (bool)RecoveryWriteFailed
+                || _shownRecoveryUntil != RecoveryUntil || _shownLives != TeamLives)
+            {
+                _shownRecovery = RecoveryId; _shownRecoveryPhase = Recovery; _shownRecoveryFailed = RecoveryWriteFailed;
+                _shownRecoveryUntil = RecoveryUntil; RecoveryChanged?.Invoke();
+            }
+            if (_shownNotice == NoticeRevision && _shownLives == TeamLives) return;
             _shownNotice = NoticeRevision; _shownLives = TeamLives; StatusChanged?.Invoke(Message, TeamLives);
         }
+        private ulong _shownRecovery;
+        private CampaignRecoveryPhase _shownRecoveryPhase;
+        private bool _shownRecoveryFailed;
+        private float _shownRecoveryUntil;
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             if (_config && hasState) foreach (var station in _config.Stations) station.Release();

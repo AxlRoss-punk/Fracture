@@ -16,6 +16,13 @@ namespace Fracture.Missions
             diagnostic = "Guardado incompatible con el contenido.";
             if (document == null) return false;
             var s = document.Station; var run = document.Run;
+            if (document.LevelEntry != null)
+            {
+                var entry = document.LevelEntry;
+                if (Content.FindStart(entry.Level)?.StationId != entry.StationId
+                    || !Validate(new CampaignSaveDocument(document.Revision, entry, new CampaignRunSnapshot(run.RunId,
+                        run.WorldEpoch, run.Revision, run.Lives, run.Recovery, entry.SaveId)), out diagnostic)) return false;
+            }
             if (s.CampaignId != Content.CampaignId || s.ContentVersion != Content.ContentVersion
                 || s.ProfileSignature != Content.ProfileSignature || run.Lives > Content.MaxLives) return false;
             var profile = Content.FindStation(s.StationId);
@@ -138,9 +145,30 @@ namespace Fracture.Missions
                     new CampaignRoleEnergy(CampaignPlayerRole.Companion, Content.InitialEnergy) },
                 partRecoveries: recoveries, importedFromV1: true, importedLevel: level);
             document = new CampaignSaveDocument(1, station,
-                new CampaignRunSnapshot(runKey, 1, 1, Content.MaxLives, CampaignRecoveryPhase.Playing, saveId));
+                new CampaignRunSnapshot(runKey, 1, 1, Content.MaxLives, CampaignRecoveryPhase.Playing, saveId), station);
             if (Validate(document, out diagnostic)) return true;
             document = null; return false;
+        }
+
+        /// <summary>N1 real vacía, sin importación v1. Se publica antes de cargar tras game over.</summary>
+        public CampaignSaveDocument NewCampaign(Guid runId, ulong revision, ulong epoch)
+        {
+            var start = Content.FindStart(LevelId.N1) ?? throw new ArgumentException("Falta entrada N1.");
+            var definitions = Content.Parts; var parts = new WeaponPartSnapshot[definitions.Length];
+            var recoveries = new CampaignPartRecovery[definitions.Length];
+            for (int i = 0; i < definitions.Length; ++i)
+            { parts[i] = new WeaponPartSnapshot(definitions[i].Id, 1, WeaponPartState.Available, definitions[i].Locations[0]);
+                recoveries[i] = new CampaignPartRecovery(definitions[i].Id, 0, 0); }
+            ulong key = CampaignActionContext.RunKey(runId); string id = Guid.NewGuid().ToString("N");
+            var station = new CampaignStationSnapshot(id, Content.CampaignId, Content.ContentVersion, Content.ProfileSignature,
+                key, revision, LevelId.N1, start.StationId, start.Id, runId, new AbilityPermissionSnapshot(AbilityPermissionMask.None, 1),
+                new WeaponInventorySnapshot(1, InstalledWeapons.None, parts),
+                new[] { new CampaignRoleEnergy(CampaignPlayerRole.Host, Content.InitialEnergy),
+                    new CampaignRoleEnergy(CampaignPlayerRole.Companion, Content.InitialEnergy) }, partRecoveries: recoveries);
+            var result = new CampaignSaveDocument(revision, station, new CampaignRunSnapshot(key, epoch, 1,
+                Content.MaxLives, CampaignRecoveryPhase.Playing, id), station);
+            if (!Validate(result, out string diagnostic)) throw new ArgumentException(diagnostic);
+            return result;
         }
 
         private static bool Subset(ulong[] saved, ulong[] allowed)

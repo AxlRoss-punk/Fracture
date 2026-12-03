@@ -70,14 +70,15 @@ namespace Fracture.Missions
             Publish(CampaignState.Loading, target, 0d, false);
         }
         /// <summary>B4/B5 piden al mismo coordinador una carga completa; nunca despacha E/S desde Step.</summary>
-        public bool RequestStationLoad(LevelId level, ulong epoch, Func<CampaignLevel, bool> available, bool newRun = false)
+        public bool RequestStationLoad(LevelId level, ulong epoch, Func<CampaignLevel, bool> available, bool newRun = false,
+            Guid newRunId = default)
         {
             int index = _catalog.IndexOf(level);
             if (_closed || Snapshot.State == CampaignState.Loading || index < 0 || epoch <= _worldEpochFloor
                 || (newRun && level != LevelId.N1) || !Available(_catalog.GetLevel(index), available)) return false;
             _operation = checked(_operation + 1);
             var target = _catalog.GetLevel(index);
-            var arrival = new CampaignLaunchContext(newRun ? Guid.NewGuid() : _context.RunId, _context.CampaignId, level, epoch, _operation,
+            var arrival = new CampaignLaunchContext(newRun ? (newRunId == Guid.Empty ? Guid.NewGuid() : newRunId) : _context.RunId, _context.CampaignId, level, epoch, _operation,
                 writesProgress: false, requireRetryRelease: true);
             _load = new CampaignLoadRequest(target, arrival, isStationRestore: true, beginsNewRun: newRun); _pendingLoad = true;
             Publish(CampaignState.Loading, target, 0, false); return true;

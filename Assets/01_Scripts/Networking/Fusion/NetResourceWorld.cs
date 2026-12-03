@@ -103,9 +103,24 @@ namespace Fracture.Networking.FusionAdapter
             if (!_initialized || !HasStateAuthority || !Runner.IsForward) return;
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
             var players = Players();
+            if (_owner.HealthConfig)
+            {
+                try
+                {
+                    foreach (var player in players)
+                    {
+                        var life = player.GetComponent<NetLife>();
+                        if (!life) throw new ArgumentException("Avatar Health sin NetLife.");
+                        life.InitializeHealth(_owner.HealthConfig);
+                    }
+                }
+                catch (Exception error) when (error is ArgumentException || error is InvalidOperationException)
+                { _owner.RejectResourceConfiguration(error.Message); return; }
+            }
             // R completo invalida todas las órdenes de este paso antes de conceder recursos o aplicar habilidades.
             foreach (var player in players) player.GetComponent<NetLife>()?.PrepareNexusRetry(step);
             if (!_scope.AdmissionOpen || NetMissionWorld.Instance.IsRestarting
+                || (_owner.Saves && (_owner.Saves.FullRestartRequested || _owner.Saves.BlocksGameplay))
                 || (FusionCampaignAdapter.ForRunner(Runner)?.RestartPending(step.Tick) ?? false)) return;
             if (_rebind) { ClearActors(); _rebind = false; BindProps(); }
             if (_scope.Profile.Uses(CampaignSystems.Equipment)
@@ -132,7 +147,8 @@ namespace Fracture.Networking.FusionAdapter
                 var selection = _owner.Equipment?.Rules?.SelectionFor(id)?.Selection;
                 actor.Energy.Observe(abilities.ActionGeneration, active, weapon: selection?.Weapon ?? WeaponKind.Base,
                     ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : abilities.ResourceSelection,
-                    health: player.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
+                    health: player.GetComponent<NetLife>()?.HealthEnabled == true ? player.GetComponent<NetLife>().Health
+                        : player.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
                 actor.Energy.Advance(step.Time, active);
             }
             if (_owner.Saves && _owner.Saves.BlocksGameplay) return;
@@ -151,7 +167,8 @@ namespace Fracture.Networking.FusionAdapter
                 var selection = _owner.Equipment?.Rules?.SelectionFor(actor.Energy.Player)?.Selection;
                 actor.Energy.Observe(actor.Abilities.ActionGeneration, active, weapon: selection?.Weapon ?? WeaponKind.Base,
                     ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : actor.Abilities.ResourceSelection,
-                    health: actor.Abilities.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
+                    health: actor.Abilities.GetComponent<NetLife>()?.HealthEnabled == true ? actor.Abilities.GetComponent<NetLife>().Health
+                        : actor.Abilities.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
                 var context = _scope.Context(new CommandId(actor.Energy.Player, 1, actor.Energy.Generation));
                 actor.View.SelectedCost = Budget.TryCost(context, actor.Energy.Resources.Ability, out float cost) ? cost : 0;
                 actor.View.Publish(actor.Energy.Resources);
