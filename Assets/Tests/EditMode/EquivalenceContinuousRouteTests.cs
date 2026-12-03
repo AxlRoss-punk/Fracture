@@ -276,19 +276,50 @@ namespace Fracture.Tests.EditMode
         public void ArrivalRequiresFeetHeightAndContinuousSettlingAndDoesNotSkipWaypoints()
         {
             var route = new EquivalenceContinuousRoute();
-            Assert.That(route.Observe(0, "C1", new Vector3(0, 1, 9), Step(0)), Is.False);
-            Assert.That(route.Observe(0, "C1", new Vector3(0, .08f, 9), Step(1)), Is.False);
-            Assert.That(route.Observe(0, "C1", new Vector3(0, .08f, 9), Step(1)), Is.False);
-            Assert.That(route.Observe(0, "C1", new Vector3(0, .08f, 9), Step(1.25)), Is.True);
-            Assert.That(route.Observe(0, "C1", new Vector3(0, .08f, 9.2f), Step(1.26)), Is.False);
-            Assert.That(route.Observe(0, "C1", new Vector3(0, .08f, 9), Step(1.27)), Is.False);
+            var points = EquivalenceContinuousRoute.Waypoints("C1");
+            Assert.That(route.Observe(0, "C1", points.Last(), Step(0)), Is.False, "No saltar la pantalla en diagonal.");
+            route.Observe(0, "C1", points.First(), Step(.5));
+            route.Observe(0, "C1", points[1], Step(.6));
+            var arrival = points.Last() + Vector3.up * .08f;
+            Assert.That(route.Observe(0, "C1", arrival + Vector3.up, Step(.75)), Is.False);
+            Assert.That(route.Observe(0, "C1", arrival, Step(1)), Is.False);
+            Assert.That(route.Observe(0, "C1", arrival, Step(1)), Is.False);
+            Assert.That(route.Observe(0, "C1", arrival, Step(1.25)), Is.True);
+            Assert.That(route.Observe(0, "C1", arrival + Vector3.forward * .2f, Step(1.26)), Is.False);
+            Assert.That(route.Observe(0, "C1", arrival, Step(1.27)), Is.False);
             var end = EquivalenceContinuousRoute.Waypoints("CP1").Last();
             Assert.That(route.Observe(1, "CP1", end, Step(2)), Is.False);
             Assert.That(route.Waypoint, Is.Zero, "No aceptar el destino saltándose la ruta intermedia.");
         }
 
         [Test]
-        public void SteeringSlowsNearDestinationAndTeleportCatalogRemainsUnchanged()
+        public void ThresholdJumpUsesOneNormalInputEdgeAndCannotFireDuringTravel()
+        {
+            var route = new EquivalenceContinuousRoute();
+            var points = EquivalenceContinuousRoute.Waypoints("rodeo_Z1");
+            route.Observe(1, "rodeo_Z1", points[0], Step(0));
+            Assert.That(route.Jump, Is.True);
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ResumeAt(3); source.ObserveArrival(Step(0), false);
+            source.RouteJump = route.Jump;
+            var first = source.Sample(Step(0));
+            Assert.That(first.JumpPressed, Is.True);
+            Assert.That(first.JumpSequence, Is.EqualTo(1));
+            Assert.That(source.Sample(Step(0)), Is.EqualTo(first), "Mismo tick, mismo flanco.");
+            var held = source.Sample(Step(.02));
+            Assert.That(held.JumpPressed || held.AbilityPressed || held.InteractHeld, Is.False);
+            Assert.That(held.JumpSequence, Is.EqualTo(1));
+            route.Observe(1, "rodeo_Z1", points[0] + Vector3.up * .5f, Step(.04));
+            Assert.That(route.Jump, Is.False);
+            route.Observe(1, "rodeo_Z1", points[1], Step(.5));
+            Assert.That(route.Waypoint, Is.EqualTo(2), "El apoyo elevado se alcanza antes de bajar.");
+            Assert.That(route.Jump, Is.False);
+            source.Fail("prueba"); source.RouteJump = true;
+            Assert.That(source.Sample(Step(.52)).JumpPressed, Is.False);
+        }
+
+        [Test]
+        public void SteeringSlowsNearDestinationAndKeepsOtherPreparedShotFixtures()
         {
             Assert.That(EquivalenceContinuousRoute.Steering(Vector3.zero, Vector3.forward * 3), Is.EqualTo(Vector2.up));
             Assert.That(EquivalenceContinuousRoute.Steering(Vector3.zero, Vector3.forward * .2f).y, Is.InRange(.1f, .4f));
@@ -296,6 +327,8 @@ namespace Fracture.Tests.EditMode
             Assert.That(new EquivalenceInputSequence("T1").Continuous, Is.False);
             Assert.That(new EquivalenceInputSequence("T3", continuous: true).Continuous, Is.False);
             Assert.That(EquivalenceSequence.Duration("T1"), Is.EqualTo(51));
+            Assert.That(EquivalenceSequence.Plan("T1").Single(l => l.Name == "C1").Feet,
+                Is.EqualTo(EquivalenceContinuousRoute.Waypoints("C1").Last()));
             Assert.That(EquivalenceSequence.Plan("T1").Single(l => l.Name == "C2_impacto").Feet,
                 Is.EqualTo(EquivalenceSequence.ImpactFiringFeet));
             Assert.That(EquivalenceSequence.Plan("T1").Single(l => l.Name == "C3").Feet, Is.EqualTo(new Vector3(-8.5f, 1, 40.5f)));

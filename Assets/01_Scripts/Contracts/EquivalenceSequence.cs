@@ -45,8 +45,8 @@ namespace Fracture.QA
             {
                 for (int i = 0; i < 10; ++i)
                 {
-                    legs.Add(new Leg("gravedad_" + i, 3, new Vector3(0, 0, 9), "C1", AbilityKind.Gravity, fire: true));
-                    legs.Add(new Leg("empuje_" + i, 3, new Vector3(0, 0, 9), "C1", fire: true));
+                    legs.Add(new Leg("gravedad_" + i, 3, FirstBoxFeet, "C1", AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("empuje_" + i, 3, FirstBoxFeet, "C1", fire: true));
                 }
             }
             else if (id == "T12c")
@@ -111,8 +111,8 @@ namespace Fracture.QA
                     // C1/C3 comparan el empuje ya apoyadas tras la restauración natural.
                     // El empuje flotante rozaba paredes y amplificaba diferencias de integración.
                     // La combinación simultánea se conserva en S1 y las dos cajas pesadas.
-                    if (gravity) legs.Add(new Leg("C1_gravedad", 6, new Vector3(0, 0, 9), "C1", AbilityKind.Gravity, fire: true));
-                    legs.Add(new Leg("C1", 3, new Vector3(0, 0, 9), "C1", fire: id != "T2"));
+                    if (gravity) legs.Add(new Leg("C1_gravedad", 6, FirstBoxFeet, "C1", AbilityKind.Gravity, fire: true));
+                    legs.Add(new Leg("C1", 3, FirstBoxFeet, "C1", fire: id != "T2"));
                     legs.Add(new Leg("rodeo_Z1", gravity ? 2 : 5, new Vector3(-8.5f, 0, 16)));
                     legs.Add(new Leg("Z2", 4, new Vector3(-8.5f, 0, 22)));
                     // La pared Muro_Cobertura ocupa z=21.7..22.3: disparar desde su lado norte.
@@ -172,6 +172,8 @@ namespace Fracture.QA
         public static bool NeedsEvasionWindow(string stage) => stage == "A_despues_B" || stage == "salida_evasion";
 
         public static Vector3 ImpactRefuge => new Vector3(-10.5f, 0, 22);
+        // Entre Pantalla_Centro (termina en z=9) y Umbral_Centro (empieza en z=10,5).
+        public static Vector3 FirstBoxFeet => new Vector3(0, 0, 9.8f);
         public static Vector3 ImpactFiringFeet => new Vector3(-6, 0, 26.75f);
         // Montaje lateral QA: C3 del catálogo cruza hacia el este, sin atraer a S1 hacia el operador.
         public static Vector3 ImpactBoxCenter => new Vector3(-1.8f, .5f, 26.75f);
@@ -283,6 +285,7 @@ namespace Fracture.QA
             => DevicePrologue = new EquivalenceDevicePrologue(collector ?? Scenario != "Quieto", level);
         public float Yaw, Pitch;
         public Vector2 Move;
+        public bool RouteJump;
         public double Time { get; private set; }
         public double ElapsedTime => Time + _delay;
         public double WaitElapsed { get; private set; }
@@ -306,6 +309,7 @@ namespace Fracture.QA
         private double _sampleTime, _heldUntil;
         private ulong _tick, _jumps, _shots;
         private bool _sampled;
+        private bool _routeJumpHeld;
         private int _gateIndex = -1;
         private string _gateState;
         private string _gatePhase;
@@ -482,6 +486,9 @@ namespace Fracture.QA
                     if (EquivalenceSequence.Crossed(_previous, Time, begin + ShotDelay + pulse * .8))
                         fire = true;
             bool jump = !Continuous && Failure == null && !Finished && !StageBlocked && leg.Jump && EquivalenceSequence.Crossed(_previous, Time, begin + .4);
+            bool routeJump = Continuous && Navigating && RouteJump && Failure == null && !Finished;
+            jump |= routeJump && !_routeJumpHeld;
+            _routeJumpHeld = routeJump;
             if (fire) ++_shots;
             _sampleTime = step.Time;
             if (fire && Continuous && (leg.Name == "C2_impacto" || leg.Name == "C3"))

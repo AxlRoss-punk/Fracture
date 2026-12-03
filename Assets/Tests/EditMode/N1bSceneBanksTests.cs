@@ -13,8 +13,8 @@ namespace Fracture.Tests.EditMode
         private static T Field<T>(object value, string name) => (T)value.GetType().GetField(name).GetValue(value);
 
         [TestCase("N1_Experimento", 6, 3)]
-        [TestCase("N2_CampoMagnetico", 6, 3)]
-        [TestCase("N3_AccesoNucleo", 10, 2)]
+        [TestCase("N2_CampoMagnetico", 7, 4)]
+        [TestCase("N3_AccesoNucleo", 11, 3)]
         public void CountsFollowEachSceneWithoutExpandingTheLaboratory(string scene, int bodies, int sentinels)
         {
             var bank = Bank(scene);
@@ -32,8 +32,8 @@ namespace Fracture.Tests.EditMode
             AssertPoint(bank, "OperatorB", -3, 0, 8);
             AssertPoint(bank, "BoxC", 8, .55f, 33.75f);
             AssertPoint(bank, "OperatorC", 8, 0, 35.2f);
-            // Incluso la cápsula de red y su margen de 8 cm quedan al este de x=-5,0.
-            Assert.That(-3 - .5f - .08f, Is.GreaterThan(-5));
+            // Incluso la cápsula de red y su margen de 8 cm quedan al este de x=-4,2.
+            Assert.That(-3 - .5f - .08f, Is.GreaterThan(-4.2f));
         }
 
         private static void AssertPoint(object bank, string field, float x, float y, float z)

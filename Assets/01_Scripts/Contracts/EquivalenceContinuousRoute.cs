@@ -47,14 +47,18 @@ namespace Fracture.QA
         private double _settledSince = double.NaN;
         public Vector3 Destination => _route[_waypoint];
         public int Waypoint => _waypoint;
+        public bool Jump { get; private set; }
 
         public static Vector3[] Waypoints(string stage)
         {
             switch (stage)
             {
-                case "C1": return new[] { new Vector3(0, 0, 9) };
-                // Z1_Paso: -9.5..-7; Z1Z2: -11..-8.5. Nunca usar el borde -8.5.
-                case "rodeo_Z1": return new[] { new Vector3(-8.25f, 0, 9), new Vector3(-8.25f, 0, 15), new Vector3(-9.75f, 0, 16) };
+                // Rodear Pantalla_Centro por el oeste y apuntar al norte desde el hueco entre pantalla y umbral.
+                case "C1": return new[] { new Vector3(-2.6f, 0, 7.5f), new Vector3(-2.6f, 0, 9.8f), EquivalenceSequence.FirstBoxFeet };
+                // D-053: el acceso oeste cruza SalaB y un umbral. Saltar el umbral central
+                // por entrada normal, apoyar sobre él y salir al norte antes de ir al portal oeste.
+                case "rodeo_Z1": return new[] { new Vector3(0, 0, 9.8f), new Vector3(0, .9f, 10.9f),
+                    new Vector3(0, 0, 13.4f), new Vector3(-9.75f, 0, 13.4f), new Vector3(-9.75f, 0, 16) };
                 // Pasar al sur de Pantalla_Z2 (empieza en z=20.5).
                 case "Z2": return new[] { new Vector3(-9.75f, 0, 19) };
                 // La aproximación expuesta pertenece al tiro, no a los cuatro segundos de Z2.
@@ -90,6 +94,9 @@ namespace Fracture.QA
             Vector3 delta = Destination - feet;
             while (_waypoint < _route.Length - 1 && Horizontal(delta) <= .12f && Math.Abs(delta.y) <= .18f)
                 delta = _route[++_waypoint] - feet;
+            // Mantener el botón al despegar evita depender del poll de entrada de Fusion.
+            // Al ganar altura se suelta; nunca genera un segundo flanco mientras permanece pulsado.
+            Jump = stage == "rodeo_Z1" && _waypoint == 1 && feet.y < .3f;
             bool arrived = _waypoint == _route.Length - 1 && Horizontal(delta) <= .08f && Math.Abs(delta.y) <= .18f;
             if (!arrived) _settledSince = double.NaN;
             else if (double.IsNaN(_settledSince)) _settledSince = step.Time;
@@ -131,6 +138,9 @@ namespace Fracture.QA
                 // asimétrico hace girar la caja y devuelve su AABB al paso tras el rebote.
                 // Apuntar en el mismo meridiano del ojo mantiene el empuje hacia el norte.
                 : stage == "C3" && eye.HasValue ? new Vector3(eye.Value.x, box.center.y, box.center.z)
+                // El centro bajo de C1 queda oculto por el umbral de 0,9 m. Su cara superior
+                // sigue visible, sin modificar alcance ni dirección horizontal del empuje.
+                : stage == "C1" ? box.center + Vector3.up * box.extents.y * .5f
                 : box.center;
 
         /// <summary>Abortar antes de entrar en alcance, incluyendo el tiempo pendiente de tiro

@@ -681,6 +681,7 @@ namespace Fracture.QA
             {
                 Collider collider = target.GetComponentInChildren<Collider>();
                 Vector3 aim = collider ? collider.bounds.center : target.position;
+                if (collider && leg.Target == "C1") aim = EquivalenceContinuousRoute.AimPoint("C1", collider.bounds);
                 if (pendingPlacement && safeExpulsion)
                     aim = EquivalenceSequence.SafeExpulsionCenter(leg.Ability, collider.bounds.extents.y);
                 else if (teleport && !place && leg.Name == "C2_impacto" && !_impactBoxes.Contains(actorKey))
@@ -804,6 +805,7 @@ namespace Fracture.QA
                 source.Pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
             }
             source.Move = walking ? EquivalenceContinuousRoute.Steering(feet, destination) : Vector2.zero;
+            source.RouteJump = walking && route.Jump;
             source.AllowC3Approach(c3Walking);
         }
 

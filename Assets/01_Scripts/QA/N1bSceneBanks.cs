@@ -42,16 +42,17 @@ namespace Fracture.QA
         private static readonly N1bSceneBank[] Banks =
         {
             // N1 también prepara S1: patrulla Z2 y derribaba al operador del banco c (Sentinel en vez de Fall; Claude, 25-nov).
-            // Caja y operador de b quedan al este del pasillo de B (borde x=-5,0).
+            // Caja y operador de b quedan al este del pasillo de B (borde x=-4,2).
             // c conserva el banco del foso de Z2, fuera del montaje de Z1.
             new N1bSceneBank("N1", "N1_Experimento", 6, 1, "", default,
                 new Point(0, .55f, 8), new Point(-3, 0, 8), true, sentinels: 3),
-            // N2: 6 cajas y 3 Centinelas desde F5-08.b (Caja_06 al final del catálogo y el Guardián, ID 1002, como S3; Claude 26-nov).
-            new N1bSceneBank("N2", "N2_CampoMagnetico", 6, 1, "Caja_01", new Point(2, .5f, 10),
-                new Point(2, .55f, 10), new Point(2, 0, 13), true, sentinels: 3),
-            new N1bSceneBank("N3", "N3_AccesoNucleo", 10, 1, "Caja_W1_10", new Point(-3, .5f, 9),
+            // D-053 añade Caja_07 y S4 detrás del Guardián (S3); conserva las identidades previas.
+            // Banco b al este, fuera de los 12 m de percepción de las patrullas nuevas de Z1.
+            new N1bSceneBank("N2", "N2_CampoMagnetico", 7, 1, "Caja_01", new Point(2, .5f, 10),
+                new Point(9, .55f, 10), new Point(9, 0, 13), true, sentinels: 4),
+            new N1bSceneBank("N3", "N3_AccesoNucleo", 11, 1, "Caja_W1_10", new Point(-3, .5f, 9),
                 // N3 usa hitos de viento/NEXUS; los dos estabilizadores heredados están inactivos.
-                new Point(-3, .55f, 9), new Point(-3, 0, 12), true, stabilizers: 0, sentinelFall: new Point(9, -4, 24),
+                new Point(9, .55f, 9), new Point(9, 0, 12), true, stabilizers: 0, sentinels: 3, sentinelFall: new Point(9, -4, 24),
                 boxC: new Point(9, .55f, 26.75f), operatorC: new Point(9, 0, 28.2f), playerFall: new Point(9, 0, 24))
         };
 
