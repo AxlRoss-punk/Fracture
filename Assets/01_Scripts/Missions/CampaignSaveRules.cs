@@ -53,9 +53,8 @@ namespace Fracture.Missions
             }
             foreach (ulong objective in objectives) if (!known.Contains(objective)) return false;
             var mechanisms = s.Mechanisms;
-            if (mechanisms.Length != requiredMechanisms.Count) return false;
             foreach (var m in mechanisms)
-                if (!requiredMechanisms.Contains(m.Id)) return false;
+                if (!requiredMechanisms.Contains(m.Id) && !profile.AcceptsIndependent(m)) return false;
             diagnostic = "Inventario o recuperación de partes incompatibles.";
             if (!ValidateInventory(s)) return false;
             diagnostic = ""; return true;

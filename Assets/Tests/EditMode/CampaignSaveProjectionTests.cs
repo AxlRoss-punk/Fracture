@@ -10,6 +10,89 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class CampaignSaveProjectionTests
     {
+        private static readonly CampaignMechanismState Independent = new CampaignMechanismState(584220, 1, 584250, -1, 5842210);
+        private static readonly CampaignMechanismState Alternative = new CampaignMechanismState(584220, 1, 584251, -1, 5842210);
+        private static CampaignSaveContent IndependentContent(bool legacyObjectives = false)
+        {
+            var c = CampaignSaveTestData.Content();
+            var profiles = c.Profiles.Select(p => new CampaignSafeRestoreProfile(p.Id, p.StationName, p.StationId, p.Level,
+                p.PlayerPoseIds, legacyObjectives ? p.Objectives : new[] { new CampaignSavedObjectiveRule(1), new CampaignSavedObjectiveRule(2) },
+                p.EnemyIds, p.BreakableIds, p.CapsuleIds, p.RewardIds, p.IsLevelStart, p.AllowsCompletion,
+                new[] { Independent }, new[] { Alternative })).ToArray();
+            return new CampaignSaveContent(c.CampaignId, c.ContentVersion, c.ProfileSignature, 3, 100, 100, profiles, c.Parts, c.Bosses);
+        }
+        [TestCase(0, 0UL), TestCase(0, 584250UL), TestCase(0, 584251UL),
+            TestCase(1, 0UL), TestCase(1, 584250UL), TestCase(1, 584251UL),
+            TestCase(2, 0UL), TestCase(2, 584250UL), TestCase(2, 584251UL),
+            TestCase(3, 0UL), TestCase(3, 584250UL), TestCase(3, 584251UL)]
+        public void N2ReceiverIsOptionalRegardlessOfIndependentStabilizers(int mask, ulong item)
+        {
+            var objectives = new ulong[] { 1, 2 }.Where(id => (mask & (1 << ((int)id - 1))) != 0).ToArray();
+            var doc = CampaignSaveTestData.Document(objectives: objectives,
+                mechanisms: item == 0 ? null : new[] { new CampaignMechanismState(584220, 1, item, -1, 5842210) });
+            Assert.That(CampaignSaveCodec.Decode(CampaignSaveCodec.Encode(doc), out var decoded), Is.EqualTo(CampaignSaveReadStatus.Valid));
+            Assert.That(new CampaignSaveRules(IndependentContent()).Validate(decoded, out var why), Is.True, why);
+            Assert.That(decoded.Station.Objectives, Is.EqualTo(objectives));
+            Assert.That(decoded.Station.Mechanisms.Length, Is.EqualTo(item == 0 ? 0 : 1));
+        }
+        [TestCase(999UL, 1UL, 584250UL, -1, 5842210UL), TestCase(584220UL, 2UL, 584250UL, -1, 5842210UL),
+            TestCase(584220UL, 1UL, 999UL, -1, 5842210UL), TestCase(584220UL, 1UL, 584251UL, 1, 5842210UL),
+            TestCase(584220UL, 1UL, 584251UL, -1, 999UL)]
+        public void IndependentReceiverRejectsUnknownIdentityStateItemPolarityAndPose(ulong id, ulong state, ulong item, int polarity, ulong pose)
+        {
+            var doc = CampaignSaveTestData.Document(mechanisms: new[] { new CampaignMechanismState(id, state, item, polarity, pose) });
+            Assert.That(new CampaignSaveRules(IndependentContent()).Validate(doc, out _), Is.False);
+        }
+        [Test] public void OptionalReceiverDoesNotRelaxObjectiveBoundMechanismsOrUnknownObjectives()
+        {
+            var rules = new CampaignSaveRules(IndependentContent(legacyObjectives: true));
+            Assert.That(rules.Validate(CampaignSaveTestData.Document(objectives: new ulong[] { 70, 71 },
+                mechanisms: new[] { Alternative }), out _), Is.False);
+            Assert.That(rules.Validate(CampaignSaveTestData.Document(objectives: new ulong[] { 70, 71 },
+                mechanisms: new[] { Alternative, CampaignSaveTestData.Captured }), out _), Is.True);
+            Assert.That(rules.Validate(CampaignSaveTestData.Document(mechanisms: new[] { CampaignSaveTestData.Captured }), out _), Is.False);
+            Assert.That(rules.Validate(CampaignSaveTestData.Document(objectives: new ulong[] { 999 },
+                mechanisms: new[] { Alternative }), out _), Is.False);
+        }
+        [Test] public void IndependentDeclarationsRejectDuplicatesOrAmbiguousObjectiveOwnershipAndCopyTheirArrays()
+        {
+            CampaignSafeRestoreProfile Profile(CampaignMechanismState[] canonical, CampaignMechanismState[] alternatives = null,
+                CampaignSavedObjectiveRule[] objectives = null) => new CampaignSafeRestoreProfile("p", "s", 1, LevelId.N2,
+                    new ulong[] { 1, 2, 3 }, objectives, mechanisms: canonical, alternatives: alternatives);
+            Assert.Throws<ArgumentException>(() => Profile(new[] { Independent, Independent }));
+            Assert.Throws<ArgumentException>(() => Profile(new[] { Independent }, new[] { Alternative, Alternative }));
+            Assert.Throws<ArgumentException>(() => Profile(new[] { Independent }, new[] { Independent }));
+            Assert.Throws<ArgumentException>(() => Profile(null, new[] { Alternative }));
+            Assert.Throws<ArgumentException>(() => Profile(new[] { default(CampaignMechanismState) }));
+            Assert.Throws<ArgumentException>(() => Profile(new[] { Independent }, new[] { CampaignSaveTestData.Captured }));
+            Assert.Throws<ArgumentException>(() => Profile(new[] { Independent }, objectives:
+                new[] { new CampaignSavedObjectiveRule(1, mechanisms: new[] { Independent }) }));
+            var canonical = new[] { Independent }; var alternatives = new[] { Alternative }; var profile = Profile(canonical, alternatives);
+            canonical[0] = default; alternatives[0] = default;
+            profile.Mechanisms[0] = default; profile.AlternativeMechanisms[0] = default;
+            Assert.That(profile.AcceptsIndependent(Independent), Is.True); Assert.That(profile.AcceptsIndependent(Alternative), Is.True);
+            Assert.Throws<ArgumentException>(() => CampaignSaveTestData.Document(mechanisms: new[] { Independent, Alternative }));
+        }
+        [TestCase(0UL, false), TestCase(584250UL, false), TestCase(584251UL, false),
+            TestCase(0UL, true), TestCase(584250UL, true), TestCase(584251UL, true)]
+        public void ProjectionAndRestorePlanPreserveOptionalReceiverForOneOrTwoRoles(ulong item, bool companion)
+        {
+            var rules = new CampaignSaveRules(IndependentContent());
+            var session = new CampaignSaveSession(rules, CampaignSaveTestData.RunGuid, 1, 1);
+            var doc = CampaignSaveProjection.Capture(session, rules.Content.FindStation(21), new AbilityPermissionSnapshot(AbilityPermissionMask.None, 1),
+                0, CampaignSaveTestData.Inventory(), new[] { new CampaignRoleEnergy(CampaignPlayerRole.Host, 65),
+                    new CampaignRoleEnergy(CampaignPlayerRole.Companion, 42) }, Array.Empty<ulong>(),
+                item == 0 ? Array.Empty<CampaignMechanismState>() : new[] { new CampaignMechanismState(584220, 1, item, -1, 5842210) },
+                Array.Empty<ulong>(), Array.Empty<EnergyObjectDefinition>(), new EnergyWorldSnapshot(1, 0, 0), Array.Empty<EntityId>(), null, false);
+            Assert.That(rules.Validate(doc, out var why), Is.True, why);
+            var restore = new CampaignRestoreRules(rules, session.Run.RunId);
+            Assert.That(restore.TryPlan(CampaignSaveTestData.Context(), doc.Run, doc, new PlayerId(1), 1,
+                new PlayerId(1), 1, 100, out var plan, out why, companion ? new PlayerId(2) : default, companion ? 1UL : 0), Is.True, why);
+            Assert.That(plan.Station.Objectives, Is.Empty);
+            Assert.That(plan.Station.Mechanisms.Length, Is.EqualTo(item == 0 ? 0 : 1));
+            if (item != 0) Assert.That(plan.Station.Mechanisms[0].ItemId, Is.EqualTo(item));
+            Assert.That(plan.Request.Save.Players.Length, Is.EqualTo(companion ? 2 : 1));
+        }
         [Test] public void SafeLifeRestorePublishesFreshGenerationAndConfiguredGraceWithoutHistoricalRespawn()
         {
             var life = new PlayerLife(new PlayerId(1), 1.5f, 2);

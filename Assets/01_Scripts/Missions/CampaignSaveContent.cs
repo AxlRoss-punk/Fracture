@@ -42,9 +42,12 @@ namespace Fracture.Missions
             _alternatives = alternatives == null ? Array.Empty<CampaignMechanismState>() : (CampaignMechanismState[])alternatives.Clone();
         }
         public bool Accepts(CampaignMechanismState expected, CampaignMechanismState actual)
+            => Accepts(expected, actual, _alternatives);
+        internal static bool Accepts(CampaignMechanismState expected, CampaignMechanismState actual,
+            CampaignMechanismState[] alternatives)
         {
             if (actual.Matches(expected)) return true;
-            foreach (var alternative in _alternatives) if (alternative.Id == expected.Id && alternative.Matches(actual)) return true;
+            foreach (var alternative in alternatives) if (alternative.Id == expected.Id && alternative.Matches(actual)) return true;
             return false;
         }
     }
@@ -61,16 +64,21 @@ namespace Fracture.Missions
         public bool AllowsCompletion { get; }
         private readonly ulong[] _poses, _enemies, _broken, _capsules, _rewards;
         private readonly CampaignSavedObjectiveRule[] _objectives;
+        private readonly CampaignMechanismState[] _mechanisms, _alternatives;
         public ulong[] PlayerPoseIds => (ulong[])_poses.Clone();
         public ulong[] EnemyIds => (ulong[])_enemies.Clone();
         public ulong[] BreakableIds => (ulong[])_broken.Clone();
         public ulong[] CapsuleIds => (ulong[])_capsules.Clone();
         public ulong[] RewardIds => (ulong[])_rewards.Clone();
         public CampaignSavedObjectiveRule[] Objectives => (CampaignSavedObjectiveRule[])_objectives.Clone();
+        /// <summary>Capturas independientes opcionales: su ausencia conserva el estado inicial de la escena.</summary>
+        public CampaignMechanismState[] Mechanisms => (CampaignMechanismState[])_mechanisms.Clone();
+        public CampaignMechanismState[] AlternativeMechanisms => (CampaignMechanismState[])_alternatives.Clone();
         public CampaignSafeRestoreProfile(string id, string stationName, ulong stationId, LevelId level,
             ulong[] playerPoseIds, CampaignSavedObjectiveRule[] objectives = null, ulong[] enemyIds = null,
             ulong[] breakableIds = null, ulong[] capsuleIds = null, ulong[] rewardIds = null,
-            bool isLevelStart = false, bool allowsCompletion = false)
+            bool isLevelStart = false, bool allowsCompletion = false,
+            CampaignMechanismState[] mechanisms = null, CampaignMechanismState[] alternatives = null)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(stationName) || stationId == 0
                 || level < LevelId.N1 || level > LevelId.N3 || playerPoseIds == null || playerPoseIds.Length != 3)
@@ -78,6 +86,9 @@ namespace Fracture.Missions
             _poses = CopyIds(playerPoseIds); _enemies = CopyIds(enemyIds); _broken = CopyIds(breakableIds);
             _capsules = CopyIds(capsuleIds); _rewards = CopyIds(rewardIds);
             _objectives = objectives == null ? Array.Empty<CampaignSavedObjectiveRule>() : (CampaignSavedObjectiveRule[])objectives.Clone();
+            _mechanisms = mechanisms == null ? Array.Empty<CampaignMechanismState>() : (CampaignMechanismState[])mechanisms.Clone();
+            _alternatives = alternatives == null ? Array.Empty<CampaignMechanismState>() : (CampaignMechanismState[])alternatives.Clone();
+            ValidateMechanisms(_mechanisms, _alternatives);
             var ids = new HashSet<ulong>();
             foreach (var objective in _objectives)
                 if (objective == null || !ids.Add(objective.Id)) throw new ArgumentException("Objetivo ausente o repetido.");
@@ -87,22 +98,35 @@ namespace Fracture.Missions
                     if (!ids.Contains(required) || required == objective.Id) throw new ArgumentException("Dependencia de objetivo inválida.");
                 foreach (ulong excluded in objective.Excludes)
                     if (!ids.Contains(excluded) || excluded == objective.Id) throw new ArgumentException("Exclusión de objetivo inválida.");
-                var mechanisms = new HashSet<ulong>();
+                ValidateMechanisms(objective.Mechanisms, objective.AlternativeMechanisms);
                 foreach (var m in objective.Mechanisms)
-                    if (m.Id == 0 || m.StateId == 0 || m.PoseId == 0 || !mechanisms.Add(m.Id))
-                        throw new ArgumentException("Captura canónica inválida.");
-                var alternatives = new HashSet<string>();
-                foreach (var m in objective.AlternativeMechanisms)
-                {
-                    bool found = false;
-                    foreach (var required in objective.Mechanisms)
-                        if (m.Id == required.Id && m.StateId == required.StateId && m.PoseId == required.PoseId
-                            && m.Polarity == required.Polarity && m.ItemId != 0 && m.ItemId != required.ItemId) found = true;
-                    if (!found || !alternatives.Add(m.Id + ":" + m.ItemId)) throw new ArgumentException("Alternativa de pieza canónica inválida.");
-                }
+                    foreach (var independent in _mechanisms)
+                        if (m.Id == independent.Id) throw new ArgumentException("Mecanismo independiente también ligado a un objetivo.");
             }
             Id = id; StationName = stationName; StationId = stationId; Level = level;
             IsLevelStart = isLevelStart; AllowsCompletion = allowsCompletion;
+        }
+        public bool AcceptsIndependent(CampaignMechanismState actual)
+        {
+            foreach (var expected in _mechanisms)
+                if (CampaignSavedObjectiveRule.Accepts(expected, actual, _alternatives)) return true;
+            return false;
+        }
+        private static void ValidateMechanisms(CampaignMechanismState[] canonical, CampaignMechanismState[] alternatives)
+        {
+            var ids = new HashSet<ulong>();
+            foreach (var m in canonical)
+                if (m.Id == 0 || m.StateId == 0 || m.PoseId == 0 || !ids.Add(m.Id))
+                    throw new ArgumentException("Captura canónica inválida.");
+            var items = new HashSet<string>();
+            foreach (var m in alternatives)
+            {
+                bool found = false;
+                foreach (var required in canonical)
+                    if (m.Id == required.Id && m.StateId == required.StateId && m.PoseId == required.PoseId
+                        && m.Polarity == required.Polarity && m.ItemId != 0 && m.ItemId != required.ItemId) found = true;
+                if (!found || !items.Add(m.Id + ":" + m.ItemId)) throw new ArgumentException("Alternativa de pieza canónica inválida.");
+            }
         }
         internal static ulong[] CopyIds(ulong[] source)
         {
