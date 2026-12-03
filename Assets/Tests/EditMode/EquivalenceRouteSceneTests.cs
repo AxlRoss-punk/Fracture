@@ -14,6 +14,36 @@ namespace Fracture.Tests.EditMode
     /// <summary>LOS real del YAML de N1; no sustituye la prueba de recorrido/IA en build.</summary>
     public sealed class EquivalenceRouteSceneTests
     {
+        [Test]
+        public void D053N2CoreThroatFitsEveryHorizontalCrateRotationAndPreventsWalkingBesideTheUnmovedCrate()
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N2_CampoMagnetico.unity", OpenSceneMode.Single);
+            try
+            {
+                var colliders = Object.FindObjectsByType<BoxCollider>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                var south = colliders.Single(c => c.name == "SalaNucleo_Este_Sur");
+                var north = colliders.Single(c => c.name == "SalaNucleo_Este_Norte");
+                var crate = Object.FindObjectsByType<ManipulableBody>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b.name == "Caja_07");
+                for (Transform parent = crate.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                UnityEngine.Physics.SyncTransforms();
+                var box = crate.GetComponentInChildren<BoxCollider>();
+                float width = box.size.x * Mathf.Abs(box.transform.lossyScale.x);
+                float depth = box.size.z * Mathf.Abs(box.transform.lossyScale.z);
+                float throat = north.bounds.min.z - south.bounds.max.z;
+                Assert.That(throat, Is.EqualTo(2.14f).Within(.002f));
+                Assert.That(throat, Is.GreaterThan(Mathf.Sqrt(width * width + depth * depth) + .01f),
+                    "La proyección horizontal máxima del cubo ocurre a 45 grados.");
+                float largestSideGap = Mathf.Max(box.bounds.min.z - south.bounds.max.z, north.bounds.min.z - box.bounds.max.z);
+                Assert.That(largestSideGap, Is.LessThan(.70f), "La cápsula Offline r=0,35 no pasa junto al tapón inicial.");
+                var lip = colliders.Single(c => c.name == "SalaNucleo_Reborde");
+                Assert.That(lip.bounds.max.y, Is.EqualTo(.5f).Within(.002f));
+                Assert.That(lip.bounds.min.z, Is.EqualTo(south.bounds.max.z).Within(.002f));
+                Assert.That(lip.bounds.max.z, Is.EqualTo(north.bounds.min.z).Within(.002f));
+            }
+            finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+        }
+
         [TestCase(1.65f, 0f), TestCase(1.68f, 0f), TestCase(1.65f, 1.2f), TestCase(1.68f, 1.2f)]
         public void D053BIsOccludedOrOutOfRangeFromNorthOfTheUnmovedCrate(float eyeHeight, float jump)
         {
