@@ -41,6 +41,8 @@ namespace Fracture.Tests.EditMode
             Assert.That(prologue.Observe(rules.Snapshot, Step(10), false), Is.EqualTo("ready"));
             Assert.That(sequence.Sample(Step(10)).AbilityPressed, Is.False);
             if (projected)
+                Assert.That(sequence.ObserveSentinelWindow(Step(10), false, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("waiting"));
+            if (projected)
                 Assert.That(sequence.ObserveSentinelWindow(Step(10), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("ready"),
                     "Con teletransporte, C1 espera la ventana natural de S3 (g4).");
             double fireAt = sequence.Legs[0].FireAt;
@@ -103,7 +105,7 @@ namespace Fracture.Tests.EditMode
             DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002);
             source.DevicePrologue.Observe(rules.Snapshot, Step(4), false);
             Assert.That(source.Sample(Step(4)).AbilityPressed, Is.False);
-            Assert.That(source.SampleProjected(Step(6.2)).AbilityPressed, Is.False, "C1 espera la ventana de S3 (g4).");
+            Assert.That(source.ObserveSentinelWindow(Step(4), false, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("waiting"));
             Assert.That(source.ObserveSentinelWindow(Step(4), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("ready"));
             Assert.That(source.SampleProjected(Step(6.2)).AbilityPressed, Is.True);
         }
