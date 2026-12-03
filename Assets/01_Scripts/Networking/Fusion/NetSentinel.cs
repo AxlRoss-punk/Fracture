@@ -33,6 +33,8 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public NetworkBool Adhered { get; set; }
         [Networked] public ulong AdhesionExpiresTick { get; set; }
         [Networked] public ulong StateTick { get; set; }
+        [Networked] public ulong StunExpiresTick { get; set; }
+        [Networked] public ulong StunImmuneUntilTick { get; set; }
         private NetMagnetismWorld _magnetism;
         private int _magneticId;
 
@@ -113,6 +115,8 @@ namespace Fracture.Networking.FusionAdapter
             Adhered = _controller.IsAdhered;
             AdhesionExpiresTick = _controller.AdhesionExpiresTick;
             StateTick = step.Tick;
+            StunExpiresTick = _controller.Stun.ExpiresTick;
+            StunImmuneUntilTick = _controller.Stun.ImmuneUntilTick;
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -129,6 +133,8 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_presenter != null) _presenter.SetState((SentinelState)State);
             if (!HasStateAuthority && _controller) _controller.PresentAdhesion(AdhesionSign, AdhesionExpiresTick);
+            if (!HasStateAuthority && _controller)
+                _controller.PresentStun(new SentinelStunSnapshot(StunExpiresTick, StunImmuneUntilTick), (ulong)Runner.Tick.Raw);
         }
 
         private void Update()

@@ -34,7 +34,8 @@ namespace Fracture.Offline
         /// <summary>Extensión de autoridad para adaptadores nuevos; conserva pose, secuencia y paso del conductor.</summary>
         public event System.Action<PlayerInputFrame, SimulationStep, Vector3, Vector3> AdditionalAbilityRequested;
         public bool IsAbilityGranted(AbilityKind kind) => _featureConfigurationValid && (Features != null
-            ? Features.AdmissionOpen && Features.Permissions.Allows(kind) : !_requiresFeatures && DeviceSnapshot.Allows(kind));
+            ? Features.AdmissionOpen && (kind == AbilityKind.BaseShot ? Features.Profile.Uses(CampaignSystems.BossPermissions) : Features.Permissions.Allows(kind))
+            : !_requiresFeatures && kind != AbilityKind.BaseShot && DeviceSnapshot.Allows(kind));
         public bool CanUseAbility(AbilityKind kind) => Abilities != null && Abilities.IsActive && IsAbilityGranted(kind)
             && (Life == null || Life.State == PlayerLifeState.Active) && (!_mission || !_mission.Snapshot.IsCompleted)
             && (!Campaign || !Campaign.BlocksGameplay);
@@ -51,6 +52,7 @@ namespace Fracture.Offline
         private OfflineMagnetismComposition _magnetism;
         private OfflineWindComposition _wind;
         private OfflineNexusComposition _nexus;
+        private OfflineProgressionAdapter _progression;
         private bool _started;
         private bool _nexusPending;
         private FpsMotor _fpsMotor;
@@ -180,7 +182,8 @@ namespace Fracture.Offline
         }
         private void OnCampaignPermissions(AbilityPermissionSnapshot state)
         {
-            if (_input) _input.SetCampaignPermissions(state);
+            if (_input)
+            { _input.SetCampaignPermissions(state); _input.SetBaseShotAvailable(Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)); }
         }
         private void OnWorldInvalidated(ulong epoch) { if (_input) _input.DiscardPendingActions(); }
         private static bool ValidVolume(BoxCollider volume) => volume && volume.enabled && volume.gameObject.activeInHierarchy;
@@ -208,9 +211,10 @@ namespace Fracture.Offline
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
             PlayerInputFrame input = _input ? _input.ConsumeFrame(step) : default;
             SimulationInstrumentation.Observer?.InputConsumed(input, step, _playerId);
-            // Solo N3 arbitra R antes de sus acciones hostiles. N1/N2 conservan el orden existente.
-            RetryAction nexusRetry = _nexus && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
-            if (canAct)
+            // D-058 y N3 arbitran R antes del mundo hostil. El orden Legacy se conserva.
+            bool prepareRetry = _nexus || (_progression && _progression.Rules != null);
+            RetryAction nexusRetry = prepareRetry && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
+            if (canAct && (nexusRetry != RetryAction.RestartMission || !_progression || _progression.Rules == null))
             {
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
                 _motor.Simulate(input, step);
@@ -225,6 +229,8 @@ namespace Fracture.Offline
                         context: Features?.Context(id) ?? default);
                     Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
                 }
+                else if (input.AbilityPressed && input.SelectedAbility == AbilityKind.BaseShot)
+                    _progression?.Fire(input, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
                 else if (input.AbilityPressed && input.SelectedAbility != AbilityKind.Wind && CanUseAbility(input.SelectedAbility))
                     AdditionalAbilityRequested?.Invoke(input, step, _targets.CameraPivot.position, _targets.CameraPivot.forward);
                 if (Interactions != null && Features != null)
@@ -254,7 +260,7 @@ namespace Fracture.Offline
             bool restartRequested = false;
             if (_retry != null)
             {
-                RetryAction action = _nexus ? nexusRetry : AdvanceRetry(input, step);
+                RetryAction action = prepareRetry ? nexusRetry : AdvanceRetry(input, step);
                 if (action == RetryAction.RestartMission) restartRequested = true;
                 else if (action == RetryAction.Checkpoint && !_mission.Snapshot.IsCompleted)
                 {
@@ -357,6 +363,7 @@ namespace Fracture.Offline
             if (_magnetism) _magnetism.Step(step.Tick, step.DeltaTime);
             if (_nexus) _nexus.Step(step, Life == null || Life.State == PlayerLifeState.Active,
                 _capsule ? PlayerCenter : Vector3.zero, restarting);
+            if (restarting && _progression && _progression.Rules != null) return;
             if (_sentinels == null) return;
             foreach (SentinelController sentinel in _sentinels)
                 if (sentinel && sentinel.isActiveAndEnabled)
@@ -394,6 +401,18 @@ namespace Fracture.Offline
         {
             _started = true;
             _nexusPending = _nexus && Abilities != null;
+            if (Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions))
+            {
+                try
+                {
+                    _progression = GetComponent<OfflineProgressionAdapter>();
+                    if (!_progression || !_progression.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineProgressionAdapter activo para D-058 B1.");
+                    _progression.Initialize(this);
+                    _input.SetBaseShotAvailable(true); _input.SelectAbility(AbilityKind.BaseShot);
+                }
+                catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+                { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; }
+            }
         }
 
         // Adquisición diferida: cuando corre el primer FixedUpdate ya se ejecutaron los OnEnable de la misma activación.

@@ -18,6 +18,7 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private HudPresenter _presenter;
         [SerializeField] private MissionBriefingView _briefing;
         [SerializeField] private ControlsHintView _controls;
+        [SerializeField] private BaseShotFeedbackView _baseShotFeedback;
         [SerializeField] private ObjectiveMarkerView[] _markers = new ObjectiveMarkerView[0];
         [SerializeField] private TargetHighlighter _highlighter;
         private bool _briefingOffered;
@@ -135,6 +136,7 @@ namespace Fracture.Networking.FusionAdapter
                 _presenter.Bind(() => Now, abilities != null ? abilities.PushCooldown : _pushCooldown,
                     abilities != null ? abilities.GravityCooldown : _gravityCooldown);
                 _bound = true;
+                if (_baseShotFeedback) _baseShotFeedback.Bind(abilities);
                 OnDevice(_device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted);
                 OnCampaign(_campaignSnapshot);
                 _selected = (AbilityKind)(-1);
@@ -169,7 +171,8 @@ namespace Fracture.Networking.FusionAdapter
                     _presenter.ShowResult(new ActionResult(default, (ActionReason)abilities.LastResultReason, default, (ulong)Mathf.Max(0, _lastResultTick)));
                 }
                 // R-04: aviso de E con el progreso individual de este jugador (D-024)
-                if (abilities.FocusDevicePiece != 0 && _device)
+                if (abilities.FocusTrapAction != 0) _presenter.SetTrapInteraction(abilities.FocusTrapAction == 1);
+                else if (abilities.FocusDevicePiece != 0 && _device)
                 {
                     ulong piece = abilities.FocusDevicePiece;
                     _presenter.SetInteraction(_device.Catalog?.Find(piece)?.Name ?? "Pieza",
@@ -240,6 +243,7 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Unbind()
         {
+            if (_baseShotFeedback) _baseShotFeedback.Bind(null);
             _story.Unbind();
             if (_presenter != null) _presenter.Unbind();
             _bound = false;

@@ -1,5 +1,7 @@
 using Fracture.Contracts;
 using Fracture.Gameplay;
+using Fracture.Missions;
+using Fracture.Physics;
 using Fusion;
 using UnityEngine;
 
@@ -18,6 +20,14 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public uint FeatureRevision { get; set; }
         [Networked] public ulong RunId { get; set; }
         [Networked] public ulong WorldEpoch { get; set; }
+        [Networked] public byte DefeatedBossMask { get; set; }
+        [Networked] public AbilityPermissionMask GrantedAbilities { get; set; }
+        [Networked] public ulong ProgressionRevision { get; set; }
+        [Networked] public ulong ProgressionWorldEpoch { get; set; }
+        [Networked] public ulong UnlockOrigin { get; set; }
+        [Networked] public byte TrapArmedMask { get; set; }
+        [Networked, Capacity(EnvironmentalTrapSceneConfig.Capacity)] public NetworkArray<ulong> TrapGenerations => default;
+        public NetProgressionAdapter Progression { get; private set; }
         private CampaignFeatureSceneConfig _features;
         private CampaignFeatureProfile _profile = CampaignFeatureProfile.Legacy;
         public CampaignRuntimePorts Features => _features ? _features.Runtime : null;
@@ -106,6 +116,15 @@ namespace Fracture.Networking.FusionAdapter
                 else _device.Bind(this, _device.Snapshot, null);
             }
             else if (HasStateAuthority) PublishDevice(DeviceAssemblySnapshot.Unrestricted);
+            EnsureProgression();
+        }
+        private void EnsureProgression()
+        {
+            if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.BossPermissions) || Progression != null) return;
+            try
+            { Progression = new NetProgressionAdapter(this, FusionCampaignAdapter.ForRunner(Runner)?.BossProgression ?? new BossProgressionCarry()); }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+            { RejectProfile(error.Message); }
         }
 
         private DevicePickupReason CollectDevice(DevicePickupRequest request)
@@ -186,17 +205,18 @@ namespace Fracture.Networking.FusionAdapter
             var nexus = NetNexusWorld.EnsureForRunner(Runner);
             if (nexus && !Runner.IsForward) return;
             var campaign = FusionCampaignAdapter.ForRunner(Runner);
-            if (nexus && Runner.IsForward)
+            if ((nexus || Progression != null) && Runner.IsForward)
                 foreach (var life in NetLife.All)
                     if (life && life.Runner == Runner) life.PrepareNexusRetry(step);
             bool nexusRestart = world.IsRestarting || (campaign != null && campaign.RestartPending(step.Tick));
+            if (!nexusRestart) Progression?.SyncWorld();
             if (nexus) nexus.PrepareTick(step, nexusRestart);
             // Relevo A1 (D-017): ordenar Centinela, TODAS las vidas y victoria tras habilidades/movimiento.
             foreach (var sentinel in NetSentinel.All)
-                if (sentinel != null) sentinel.GetComponent<NetSentinel>()?.ResolveAfterTick(step);
+                if (sentinel != null && (Progression == null || !nexusRestart)) sentinel.GetComponent<NetSentinel>()?.ResolveAfterTick(step);
             foreach (NetLife life in NetLife.All)
                 if (life != null) life.ResolveAfterTick(step);
-            world.EndStepOnce(step, restarting: nexus && nexusRestart);
+            world.EndStepOnce(step, restarting: (nexus || Progression != null) && nexusRestart);
             if (_featureRestartPending && !world.IsRestarting)
             {
                 Features.ResumeAfterRestore();
@@ -214,6 +234,7 @@ namespace Fracture.Networking.FusionAdapter
             RestartCount = world.RestartCount;
             if (!Runner.IsResimulation) campaign?.EndMissionTick(step, Completed);
             if (nexus) nexus.PublishAndIntegrate(step, nexusRestart);
+            Progression?.PublishTraps();
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
             if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != open)
@@ -235,6 +256,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            Progression?.Dispose(); Progression = null;
             if (_features) _features.Release(this);
             _features = null; ProfileCompatible = false;
             if (_deviceRules != null) _deviceRules.SnapshotChanged -= PublishDevice;
@@ -249,6 +271,9 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority) ValidateProfile();
             if (!ProfileCompatible) return;
+            EnsureProgression();
+            if (!ProfileCompatible) return;
+            if (Progression != null && !Progression.Present()) { RejectProfile("Progresión de jefes incompatible con el anfitrión."); return; }
             PresentDevice();
             NetMissionWorld world = NetMissionWorld.Instance;
             if (world == null) return;

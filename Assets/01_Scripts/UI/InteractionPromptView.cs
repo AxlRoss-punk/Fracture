@@ -7,6 +7,7 @@ namespace Fracture.UI
     public sealed class InteractionPromptView : MonoBehaviour
     {
         [SerializeField] private TMPro.TMP_Text _text;
+        public void ShowAction(string action) { if (_text) _text.text = "E — " + action; }
         public void Show(string displayName, ObjectiveSnapshot state)
         {
             if (_text) _text.text = HudPresentation.Interaction(displayName, state);

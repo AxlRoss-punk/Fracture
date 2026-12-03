@@ -32,6 +32,7 @@ namespace Fracture.Networking.FusionAdapter
         private double _preparingSince;
         private TMP_Text _loading;
         public CampaignData Data => _campaignData;
+        internal BossProgressionCarry BossProgression { get; private set; } = new BossProgressionCarry();
         public LevelId SceneLevel => _levelId;
         public bool IsActive => _requested && _runner != null;
         public CampaignSnapshot Snapshot { get; private set; }
@@ -265,6 +266,7 @@ namespace Fracture.Networking.FusionAdapter
         }
         internal void End()
         {
+            BossProgression = new BossProgressionCarry();
             _flow?.Close(); _cycle?.Close();
             _requested = false; _runner = null; _state = null; _flow = null; _cycle = null;
             _sceneBound = _hostArrivalPending = _restart = _failed = false;

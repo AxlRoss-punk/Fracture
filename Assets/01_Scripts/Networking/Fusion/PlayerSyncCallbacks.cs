@@ -517,7 +517,10 @@ namespace Fracture.Networking.FusionAdapter
         private void OnDevice(DeviceAssemblySnapshot state)
         { if (_input && !_usesD058) _input.SetDevicePermissions(state); }
         private void OnPermissions(AbilityPermissionSnapshot state)
-        { if (_input) _input.SetCampaignPermissions(state); }
+        {
+            if (_input)
+            { _input.SetCampaignPermissions(state); _input.SetBaseShotAvailable(_featurePorts != null && _featurePorts.Profile.Uses(CampaignSystems.BossPermissions)); }
+        }
         private void OnWorldInvalidated(ulong epoch)
         { _input?.DiscardPendingActions(); _inputMapper.DiscardPendingActions(); }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }

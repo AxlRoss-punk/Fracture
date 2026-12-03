@@ -9,7 +9,7 @@ using EntityId = Fracture.Contracts.EntityId;
 namespace Fracture.AI
 {
     [DisallowMultipleComponent, RequireComponent(typeof(NavMeshAgent), typeof(Rigidbody))]
-    public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource
+    public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource, IStunnable, IStunStateSource
     {
         [SerializeField] private SentinelData _data = null;
         [SerializeField] private Transform[] _patrolPoints = new Transform[0];
@@ -27,6 +27,42 @@ namespace Fracture.AI
         private bool _manipulated, _neutralized, _hasStep, _hasImpact;
         private bool _encounterInactive;
         private GuardianEncounterRules _guardianEncounter;
+        private SentinelStunRules _stun;
+        private ulong _stunRun, _stunEpoch;
+        private bool _stunFromNavigation;
+        public EntityId StunId => Id;
+        public ulong StunGeneration => _stunEpoch;
+        public SentinelStunSnapshot Stun => _stun?.Snapshot ?? default;
+        public event Action<SentinelStunSnapshot> StunChanged;
+        public bool IsStunned { get; private set; }
+        public event Action<bool> StunStateChanged;
+        private void PresentStunState(bool active)
+        { if (IsStunned != active) { IsStunned = active; StunStateChanged?.Invoke(active); } }
+        /// <summary>Solo B1 autoritativo habilita este control; Legacy nunca configura el ámbito.</summary>
+        public void ConfigureCampaignStun(ulong run, ulong epoch)
+        {
+            if (!_data || !_data.HasValidStunProfile || run == 0 || epoch == 0) throw new ArgumentException("Aturdimiento sin perfil o ámbito.");
+            if (_stunRun == run && _stunEpoch == epoch) return;
+            _stunRun = run; _stunEpoch = epoch;
+            _stun = new SentinelStunRules(_data.StunSeconds, _data.StunImmunitySeconds);
+            _stunFromNavigation = false; PresentStunState(false); StunChanged?.Invoke(Stun);
+            if (_data.Kind == SentinelKind.Guardian && _data.ActivationPolicy == SentinelActivationPolicy.AtStart)
+            { _guardianEncounter = null; SetEncounterActive(true); }
+        }
+        public bool TryStun(in CampaignActionContext context, in SimulationStep step, float duration)
+        {
+            // duration no otorga poder al solicitante: siempre manda la resistencia copiada del actor.
+            if (!isActiveAndEnabled || _stun == null || _neutralized || _hasImpact || InFallZone()
+                || !context.Matches(_stunRun, _stunEpoch, context.Command.Player, context.Command.Generation, Id, StunGeneration)
+                || !_stun.TryStun(step, _neutralized)) return false;
+            SynchronizeNavigationPose();
+            _stunFromNavigation = !_manipulated && !_adhered;
+            if (_stunFromNavigation && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = true;
+            _destinationApplied = false; PresentStunState(true); StunChanged?.Invoke(Stun); return true;
+        }
+        /// <summary>Solo presentación del proxy. No cambia navegación ni pose.</summary>
+        public void PresentStun(SentinelStunSnapshot snapshot, ulong tick)
+        { PresentStunState(snapshot.IsStunned(tick)); StunChanged?.Invoke(snapshot); }
         public bool EncounterActive => !_encounterInactive;
         /// <summary>N3: conserva colisión y neutralización ambiental; nunca resucita al activar S2.</summary>
         public void SetEncounterActive(bool active)
@@ -202,6 +238,7 @@ namespace Fracture.AI
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
+            if (_stun != null) PresentStunState(_stun.Snapshot.IsStunned(step.Tick));
             if (InFallZone())
             {
                 Neutralize(NeutralizationCause.Fall, default, step.Tick);
@@ -215,12 +252,24 @@ namespace Fracture.AI
             // Velocidad propia antes del próximo contacto; cinemático cuenta como quieto para PhysX.
             _velocityBeforeContact = _body.isKinematic ? Vector3.zero : _body.linearVelocity;
             if (_encounterInactive) return;
+            bool stunned = _stun != null && _stun.Snapshot.IsStunned(step.Tick);
+            if (!stunned && _stunFromNavigation)
+            {
+                _stunFromNavigation = false;
+                if (!_manipulated && !_adhered)
+                {
+                    var previous = State; _brain.ResumeAt(_body.position); _destinationApplied = false;
+                    ApplyNavigation(step); StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, step.Tick));
+                    return;
+                }
+            }
             if (_adhered || (_hasAdhesionRelease && _adhesionReleaseTick == step.Tick)) return;
             if (_manipulated)
             {
                 SimulateManipulated(step);
                 return;
             }
+            if (stunned) { ApplyNavigation(step); return; }
             SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data, _unavailableTargets);
             bool reachedNavigableEnd = _agent.isActiveAndEnabled && _agent.isOnNavMesh
                 && !_agent.pathPending && _destinationApplied
@@ -267,6 +316,7 @@ namespace Fracture.AI
         {
             SentinelState previous = State;
             _neutralized = true;
+            _stun?.Clear(); _stunFromNavigation = false; PresentStunState(false); StunChanged?.Invoke(Stun);
             _adhered = false;
             PresentAdhesion(MagneticPolarity.None, 0);
             AdhesionInterrupted?.Invoke(AdhesionRelease.Neutralized);
@@ -384,6 +434,7 @@ namespace Fracture.AI
         /// <summary>Consulta después de Simulate: una neutralización del mismo tick ya excluye el alcance.</summary>
         public bool CanCatchTarget(Transform target, Vector3 playerCenter)
         {
+            if (_stun != null && _stun.BlocksCapture(_lastTick, _neutralized)) return false;
             if (_encounterInactive || !enabled || !gameObject.activeInHierarchy || _brain == null || !target || !target.gameObject.activeInHierarchy)
                 return false;
             int index = Array.IndexOf(_targets, target);
@@ -484,7 +535,7 @@ namespace Fracture.AI
                 _destinationApplied = false;
                 return;
             }
-            if (_encounterInactive)
+            if (_encounterInactive || (_stun != null && _stun.BlocksNavigation(step.Tick, _manipulated, _adhered, _neutralized)))
             {
                 _agent.isStopped = true;
                 _destinationApplied = false;

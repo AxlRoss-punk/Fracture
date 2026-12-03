@@ -11,9 +11,11 @@ namespace Fracture.Gameplay
         public event Action<AbilityKind> SelectedAbilityChanged;
         private readonly List<AbilityKind> _configured = new List<AbilityKind> { AbilityKind.Push, AbilityKind.Gravity };
         private AbilityPermissionPolicy _permissions;
+        private bool _baseShot;
         public bool MagnetismAvailable => IsAvailable(AbilityKind.Magnetism);
         public bool WindAvailable => IsAvailable(AbilityKind.Wind);
-        public bool IsAvailable(AbilityKind kind) => _configured.Contains(kind) && _permissions.Allows(kind);
+        public bool IsAvailable(AbilityKind kind) => kind == AbilityKind.BaseShot ? _baseShot : _configured.Contains(kind) && _permissions.Allows(kind);
+        public void SetBaseShotAvailable(bool available) { _baseShot = available; ValidateSelection(); }
 
         public void SetPermissions(DeviceAssemblySnapshot permissions)
             => SetPermissionPolicy(new AbilityPermissionPolicy(permissions));
@@ -30,6 +32,7 @@ namespace Fracture.Gameplay
         private void ValidateSelection()
         {
             if (IsAvailable(Selected)) return;
+            if (_baseShot) { Change(AbilityKind.BaseShot); return; }
             foreach (var kind in _configured) if (IsAvailable(kind)) { Change(kind); return; }
             Change(AbilityKind.None);
         }
