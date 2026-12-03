@@ -331,8 +331,15 @@ function New-EquivClock($Rows, $Actor, [string]$Case) {
         }
     } else {
         $preparedPlan=Get-EquivWaitPlan $Case
+        # g3 declara la nueva preparación en run_start. Conservar la lectura de CSV
+        # históricos; en una corrida nueva la pareja Z1 es obligatoria y verificable.
+        if ($Case -in @('T1','T12a') -and @($Rows | Where-Object {
+            $_.event -eq 'run_start' -and $_.detail -cmatch '(^|;)teleport_z1_window=required(;|$)' }).Count) {
+            $preparedPlan=[ordered]@{rodeo_Z1=3;C2_impacto=12;B=25}
+        }
         foreach ($stage in $preparedPlan.Keys) {
             $limit=16; if ($stage -in @('B','A_despues_B','salida_evasion')) { $limit=21 }
+            if ($stage -eq 'rodeo_Z1') { $limit=32 }
             $plan.Add(@{Name='stage_wait';Stage=$stage;Logical=$preparedPlan[$stage];Limit=$limit;Crossing=$false})
         }
     }

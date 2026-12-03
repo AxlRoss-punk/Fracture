@@ -230,6 +230,61 @@ foreach ($r in $preparedC) {
 Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'CONOCIDA' 'cliente usa tick original y confirmaciones, no llegada'
 ($preparedC | Where-Object event -eq 'neutralized').detail='relay=host'
 Assert-Equal (Compare-EquivSequence $preparedA $preparedC 'local' 'peer' $false) 'FALLA' 'cliente sin origen no es conocido'
+# D-053-g3: la espera de S3 se descuenta solo con declaración y pareja completa.
+function Prepared-Z1([string]$Role,[double]$Wait,[string]$Case='T1') {
+    $rows=@(Prepared-T1 $Role 2 3)
+    foreach ($row in $rows) {
+        $row.scenario=$Case
+        if ([int]$row.tick -ge 150) {
+            $row.tick=[string]([int]$row.tick+50*$Wait); $row.t=[string]([double]$row.t+$Wait)
+            if ($row.detail -match 'source_tick=(\d+)') {
+                $sourceTick=[int]$Matches[1]+50*$Wait
+                $row.detail=$row.detail -replace 'source_tick=\d+',"source_tick=$sourceTick"
+            }
+        }
+    }
+    $rows[0].detail='teleport=True;teleport_z1_window=required'
+    $template=$rows[1]
+    $first=$template.PSObject.Copy(); $first.target='rodeo_Z1'; $first.value='waiting'; $first.tick='150'; $first.t='3'
+    $first.detail='logical_t=3;wait_s=0;source_tick=150'
+    $last=$first.PSObject.Copy(); $last.value='ready'; $last.tick=[string](150+50*$Wait); $last.t=[string](3+$Wait)
+    $last.detail="logical_t=3;wait_s=$Wait;source_tick=$($last.tick)"
+    $rows=@($rows[0],$first,$last)+@($rows | Select-Object -Skip 1)
+    if ($Role -eq 'Cliente') {
+        foreach ($row in $rows) {
+            $row.scenario='Quieto'; $row.peer=$Case
+            if ($row.actor -eq 'local') { $row.actor='peer' }
+            if ($row.event -eq 'neutralized') { $row.detail='source_tick='+$row.tick }
+            $row.tick=[string]([int]$row.tick+7); $row.t=[string]([double]$row.t+.14)
+        }
+    }
+    $rows
+}
+foreach ($case in @('T1','T12a')) {
+    $z1a=@(Prepared-Z1 'Offline' 10 $case); $z1b=@(Prepared-Z1 'Host' .5 $case); $z1c=@(Prepared-Z1 'Cliente' .5 $case)
+    Assert-Equal (New-EquivClock $z1b 'local' $case).Waits.Count 3 "$case exige las tres ventanas"
+    Assert-Equal (Compare-EquivSequence $z1a $z1b 'local' 'local' $false) 'CONOCIDA' "$case descuenta solo espera observada de S3"
+    Assert-Equal (Compare-EquivSequence $z1b $z1c 'local' 'peer' $true) 'PASA' "$case host y cliente conservan la misma secuencia"
+    Assert-Equal (Compare-EquivSequence $z1a $z1c 'local' 'peer' $false) 'CONOCIDA' "$case conserva ticks de origen del rele"
+    foreach ($mutation in @('sin_pareja','sin_declaracion','timeout','limite','duracion_falsa','logical_falso','duplicada')) {
+        $bad=@(Prepared-Z1 'Host' .5 $case)
+        $ready=@($bad | Where-Object { $_.target -eq 'rodeo_Z1' -and $_.value -eq 'ready' })[0]
+        switch ($mutation) {
+            'sin_pareja' { $bad=@($bad | Where-Object target -ne 'rodeo_Z1') }
+            'sin_declaracion' { $bad[0].detail='teleport=True' }
+            'timeout' { $ready.value='timeout' }
+            'limite' { $bad=@(Prepared-Z1 'Host' 32 $case) }
+            'duracion_falsa' { $ready.detail=$ready.detail.Replace('wait_s=0.5','wait_s=1.5') }
+            'logical_falso' { $ready.detail=$ready.detail.Replace('logical_t=3','logical_t=4') }
+            'duplicada' { $bad+=,$ready.PSObject.Copy() }
+        }
+        Assert-Equal (New-EquivClock $bad 'local' $case) $null "$case rechaza Z1 $mutation"
+        Assert-Equal (Compare-EquivSequence $z1a $bad 'local' 'local' $false) 'FALLA' "$case no oculta Z1 $mutation"
+    }
+    $bad=@(Prepared-Z1 'Host' .5 $case)
+    $extra=$bad[1].PSObject.Copy(); $extra.event='downed'; $extra.target=''; $extra.value='1'
+    Assert-Equal (Compare-EquivSequence $z1a @($bad+$extra) 'local' 'local' $false) 'FALLA' "$case nunca exime un derribo adicional"
+}
 # D-052: T1 continuo tiene once llegadas, partida de S1, tiro y cruce de S2.
 # Relojes de 50/64 Hz, orígenes distintos y transporte independiente del tick fuente.
 function Continuous-T1([string]$Role,[double]$Departure=2,[double]$Crossing=3,[double]$Aim=0,

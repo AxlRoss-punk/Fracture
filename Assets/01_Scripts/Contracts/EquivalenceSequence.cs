@@ -165,9 +165,31 @@ namespace Fracture.QA
         public static double Duration(string id) { double sum = 0; foreach (var leg in Plan(id)) sum += leg.Seconds; return sum; }
         // Presupuesto QA, no balance de IA: cubre el ciclo nominal de S1 (20 m / 2.5 + 4 esperas).
         public const double SentinelWaitLimit = 16;
+        // Preparación de T1/T12a con teletransporte: esperar hasta dos vueltas de S3
+        // en el refugio, sin prolongar la exposición ni modificar su patrulla.
+        public const double Z1WaitLimit = 32;
+        public static bool NeedsZ1Window(string scenario, string stage)
+            => (scenario == "T1" || scenario == "T12a") && stage == "rodeo_Z1";
+
+        /// <summary>S3 acaba de salir hacia el este por el tramo sur. El operador puede
+        /// permanecer cinco segundos en (-8.5,0,16) antes de que vuelva el cono oeste.
+        /// No basta la separación actual: la fila norte ya permite el derribo de c11.</summary>
+        public static bool Z1Window(Vector3 position, Vector3 forward, Vector3 velocity, SentinelState state)
+        {
+            if (!float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z)
+                || !float.IsFinite(forward.x) || !float.IsFinite(forward.y) || !float.IsFinite(forward.z)
+                || !float.IsFinite(velocity.x) || !float.IsFinite(velocity.y) || !float.IsFinite(velocity.z)) return false;
+            if (state == SentinelState.Neutralized) return true;
+            forward.y = velocity.y = 0;
+            return state == SentinelState.Patrol && Mathf.Abs(position.y) <= .2f
+                && Mathf.Abs(position.z - 13.6f) <= .05f && position.x >= -4.8f && position.x <= -4.5f
+                && forward.normalized.x > .99f && velocity.x > .1f && velocity.normalized.x > .99f;
+        }
+
         public static double WaitBudget(string id) => (id == "T4" ? 7 * SentinelWaitLimit : id == "T12c" ? 4 * SentinelWaitLimit : id == "T3" ? 2 * SentinelWaitLimit
             : id == "T1" || id == "T5" || id == "T12a" ? SentinelWaitLimit : 0)
-            + (id == "T2" ? 3 * 21 : id == "T1" || id == "T3" || id == "T10" || id == "T12a" ? 21 : 0);
+            + (id == "T2" ? 3 * 21 : id == "T1" || id == "T3" || id == "T10" || id == "T12a" ? 21 : 0)
+            + (id == "T1" || id == "T12a" ? Z1WaitLimit : 0);
 
         public static bool NeedsEvasionWindow(string stage) => stage == "A_despues_B" || stage == "salida_evasion";
 
@@ -321,7 +343,8 @@ namespace Fracture.QA
         private int _aimIndex = -1;
         private double _aimStarted;
 
-        private static bool NeedsGate(EquivalenceSequence.Leg leg) => leg.Target == "B"
+        private bool NeedsGate(EquivalenceSequence.Leg leg) => leg.Target == "B"
+            || (!Continuous && EquivalenceSequence.NeedsZ1Window(Scenario, leg.Name))
             || EquivalenceSequence.NeedsEvasionWindow(leg.Name)
             || (EquivalenceSequence.NeedsSentinelWindow(leg.Name) && (leg.Name != "C2_impacto" || leg.Fire));
 
