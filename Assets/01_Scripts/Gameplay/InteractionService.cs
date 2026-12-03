@@ -13,7 +13,12 @@ namespace Fracture.Gameplay
         private ulong _lastTick;
         private double _lastTime;
         private CampaignRuntimePorts _campaign;
-        public void BindCampaign(CampaignRuntimePorts campaign) => _campaign = campaign;
+        private bool _pressHeld;
+        public void BindCampaign(CampaignRuntimePorts campaign)
+        {
+            if (!ReferenceEquals(_campaign, campaign)) _pressHeld = true;
+            _campaign = campaign;
+        }
         public PlayerId Player { get; }
         public ulong Generation { get; private set; } = 1;
         public bool IsActive { get; private set; } = true;
@@ -46,6 +51,7 @@ namespace Fracture.Gameplay
             SetFocus(null);
             Generation = checked(Generation + 1);
             IsActive = active;
+            if (_campaign != null && !active) _pressHeld = true;
         }
 
         /// <summary>El parámetro de generación procede del conductor, nunca concede permiso remoto.</summary>
@@ -69,6 +75,8 @@ namespace Fracture.Gameplay
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
+            bool press = input.InteractHeld && !_pressHeld;
+            _pressHeld = input.InteractHeld;
             InteractionQuery query;
             try { query = new InteractionQuery(origin, forward, _range); }
             catch (ArgumentException)
@@ -94,6 +102,8 @@ namespace Fracture.Gameplay
             }
             if (_campaign != null)
             {
+                if (CurrentFocus is IPressInteractable && !press)
+                    return Publish(new InteractionResult(CurrentFocus.Id, InteractionReason.Interrupted));
                 var target = CurrentFocus as ICampaignActionTarget;
                 if (context.Target != (target?.ActionTargetId ?? default)
                     || context.TargetGeneration != (target?.ActionTargetGeneration ?? 0))

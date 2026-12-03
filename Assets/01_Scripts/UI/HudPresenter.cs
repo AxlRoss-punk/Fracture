@@ -20,6 +20,17 @@ namespace Fracture.UI
         [SerializeField] private DeviceAbilitySlot[] _additionalAbilities = Array.Empty<DeviceAbilitySlot>();
         private readonly DeviceMessageCursor _deviceMessages = new DeviceMessageCursor();
         private ulong _deviceEpoch;
+        private bool _bossPermissions;
+        public void SetBossPermissions(AbilityPermissionSnapshot state)
+        {
+            _bossPermissions = true;
+            if (_push) _push.SetPermission(state.Allows(AbilityKind.Push), BossProgressionPresentation.Locked);
+            if (_gravity) _gravity.SetPermission(state.Allows(AbilityKind.Gravity), BossProgressionPresentation.Locked);
+            if (_additionalAbilities != null) foreach (var slot in _additionalAbilities)
+                if (slot != null && slot.View) slot.View.SetPermission(state.Allows(slot.Ability), BossProgressionPresentation.Locked);
+            if (_nextStep) _nextStep.ClearDevice();
+            Render();
+        }
         private Func<double> _simulationTime;
         private CampaignStoryPresentation _story;
         private MissionBriefingView _storyBriefing;
@@ -64,6 +75,7 @@ namespace Fracture.UI
 
         public void SetDevice(DeviceAssemblySnapshot state)
         {
+            if (_bossPermissions) return;
             if (_deviceEpoch != state.Epoch && _message) _message.Clear();
             _deviceEpoch = state.Epoch;
             if (_push) _push.SetPermission(state.Allows(AbilityKind.Push), DevicePresentation.LockedText(state, AbilityKind.Push));
@@ -93,6 +105,8 @@ namespace Fracture.UI
         {
             if (_interaction) _interaction.Show(displayName, state);
         }
+        public void SetTrapInteraction(bool armed)
+        { if (_interaction) _interaction.ShowAction(armed ? "Liberar peso" : "Rearmar peso — despeja la posición"); }
 
         public void Bind(Func<double> simulationTime, float pushCooldown, float gravityCooldown)
         {
@@ -132,6 +146,8 @@ namespace Fracture.UI
 
         public void ShowResult(ActionResult result)
         {
+            if (_bossPermissions && result.Reason == ActionReason.AbilityLocked)
+            { if (_message) _message.ShowText(BossProgressionPresentation.Locked, Time.unscaledTimeAsDouble); return; }
             if (_simulationTime != null && _message)
                 _message.Show(result, Time.unscaledTimeAsDouble);
         }

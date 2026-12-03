@@ -12,7 +12,7 @@ namespace Fracture.Networking.FusionAdapter
     /// secuencia, alcance) del MVP antes de que NetPhysicsWorld aplique empuje o gravedad una sola vez.
     /// </summary>
     [RequireComponent(typeof(NetPlayer))]
-    public sealed class NetAbilities : NetworkBehaviour
+    public sealed class NetAbilities : NetworkBehaviour, IBaseShotFeedbackSource
     {
         [SerializeField] private AbilityData _push;
         [SerializeField] private AbilityData _gravity;
@@ -20,6 +20,14 @@ namespace Fracture.Networking.FusionAdapter
 
         private NetPlayer _player;
         private AbilityService _service;
+        private BaseShotService _baseShot;
+        [Networked] public uint BaseShotVersion { get; set; }
+        [Networked] public ulong BaseShotEpoch { get; set; }
+        [Networked] public Vector3 BaseShotOrigin { get; set; }
+        [Networked] public Vector3 BaseShotPoint { get; set; }
+        [Networked] public NetworkBool BaseShotStunned { get; set; }
+        private uint _shownBaseShot;
+        public event System.Action<BaseShotResult, Vector3> BaseShotResolved;
         private InteractionService _interaction;
         private DeviceAssemblySceneConfig _device;
         private bool _requiresFeatures;
@@ -27,7 +35,8 @@ namespace Fracture.Networking.FusionAdapter
         public CampaignRuntimePorts Features => NetMissionState.Current && NetMissionState.Current.Runner == Runner
             ? NetMissionState.Current.Features : null;
         public bool IsAbilityGranted(AbilityKind kind) => _configurationValid && (Features != null
-            ? Features.AdmissionOpen && Features.Permissions.Allows(kind) : !_requiresFeatures && DeviceSnapshot.Allows(kind));
+            ? Features.AdmissionOpen && (kind == AbilityKind.BaseShot ? Features.Profile.Uses(CampaignSystems.BossPermissions) : Features.Permissions.Allows(kind))
+            : !_requiresFeatures && kind != AbilityKind.BaseShot && DeviceSnapshot.Allows(kind));
         public DeviceAssemblySnapshot DeviceSnapshot => _device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted;
         private ulong _sequence;
         // No se reinicia con AbilityService: las identidades magnéticas sobreviven al reinicio común.
@@ -51,6 +60,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public ulong FocusDevicePiece { get; set; }
         [Networked] public ulong FocusActionTarget { get; set; }
         [Networked] public ulong FocusActionGeneration { get; set; }
+        [Networked] public byte FocusTrapAction { get; set; }
         [Networked] public float FocusProgress { get; set; }
         [Networked] public NetworkBool FocusActivated { get; set; }
         public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
@@ -108,6 +118,14 @@ namespace Fracture.Networking.FusionAdapter
         }
         public override void Render()
         {
+            if (_shownBaseShot != BaseShotVersion)
+            {
+                _shownBaseShot = BaseShotVersion;
+                var mission = NetMissionState.Current;
+                if (HasInputAuthority && mission && mission.Runner == Runner && mission.WorldEpoch == BaseShotEpoch
+                    && Features != null && Features.AdmissionOpen)
+                    BaseShotResolved?.Invoke(new BaseShotResult(BaseShotReason.Accepted, BaseShotPoint, BaseShotStunned), BaseShotOrigin);
+            }
             // El primer snapshot (incluida una entrada tardía) establece base, nunca reproduce un inicio.
             ulong windEpoch = NetWindWorld.ForRunner(Runner)?.Epoch ?? WindResultEpoch;
             if (_windResults.Observe(windEpoch, WindResultEpoch, WindResultVersion) && HasInputAuthority)
@@ -136,12 +154,14 @@ namespace Fracture.Networking.FusionAdapter
             FocusObjective = 0;
             FocusDevicePiece = 0;
             FocusActionTarget = FocusActionGeneration = 0;
+            FocusTrapAction = 0;
             FocusProgress = 0f;
             FocusActivated = false;
         }
 
         public override void Spawned()
         {
+            _shownBaseShot = BaseShotVersion; // La entrada tardía establece base sin reproducir balas antiguas.
             _player = GetComponent<NetPlayer>();
             var scene = NetMissionWorld.Instance ? NetMissionWorld.Instance.gameObject.scene : gameObject.scene;
             _configurationValid = CampaignFeatureSceneConfig.TryResolve(scene, out _, out var profile, out string diagnostic);
@@ -168,6 +188,7 @@ namespace Fracture.Networking.FusionAdapter
 
         private void CreateServices(PlayerId player, NetPhysicsWorld world)
         {
+            _baseShot = null;
             _service?.BindCampaign(null);
             _service = new AbilityService(player, world.World, _push, _gravity);
             _service.BindCampaign(Features);
@@ -179,7 +200,11 @@ namespace Fracture.Networking.FusionAdapter
                 if (_report) Debug.Log("[Habilidad] jugador " + Object.InputAuthority + " → " + result.Reason + " objetivo " + result.Target);
             };
         }
-        public override void Despawned(NetworkRunner runner, bool hasState) => _service?.BindCampaign(null);
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            if (Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)) _interaction?.SetActive(false);
+            _service?.BindCampaign(null);
+        }
 
         internal void ResetForRestart()
         {
@@ -218,6 +243,8 @@ namespace Fracture.Networking.FusionAdapter
             var actionTarget = focus as ICampaignActionTarget;
             FocusActionTarget = actionTarget?.ActionTargetId.Value ?? 0;
             FocusActionGeneration = actionTarget?.ActionTargetGeneration ?? 0;
+            FocusTrapAction = Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)
+                && focus is Fracture.Physics.EnvironmentalTrap trap ? (byte)(trap.Armed ? 1 : 2) : (byte)0;
             FocusDevicePiece = focus is IDevicePieceInteractable piece ? piece.PieceId : 0;
             if (focus == null) { FocusObjective = 0; FocusProgress = 0f; FocusActivated = false; }
             else
@@ -289,6 +316,18 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || _service == null || !Runner.IsForward) return;
             _service.BindCampaign(Features);
+            var scope = Features;
+            if (scope != null && scope.Profile.Uses(CampaignSystems.BossPermissions))
+            {
+                NetMissionState.Current.Progression?.SyncWorld();
+                if (_baseShot == null)
+                {
+                    var scene = NetMissionWorld.Instance.gameObject.scene;
+                    var shot = BaseShotSceneConfig.FindFor(scene);
+                    if (!shot) return;
+                    _baseShot = new BaseShotService(scope, _service.State.Player, shot.World, shot.Settings);
+                }
+            }
             _interaction?.BindCampaign(Features);
             _service.SetDevicePermissions(DeviceSnapshot);
             if (!NetNexusWorld.ForRunner(Runner))
@@ -353,6 +392,14 @@ namespace Fracture.Networking.FusionAdapter
             var command = new CommandId(new PlayerId(checked((ulong)Object.InputAuthority.PlayerId)), ++_sequence, _service.Generation);
             var request = new AbilityRequest(command, kind, forward, context: Features?.Context(command) ?? default);
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, SimulationSeconds());
+            if (kind == AbilityKind.BaseShot)
+            {
+                if (_baseShot == null) return;
+                var shotResult = _baseShot.Fire(request.Context, _service.Generation, _service.IsActive, origin, forward, step);
+                if (shotResult.Accepted)
+                { BaseShotOrigin = origin; BaseShotPoint = shotResult.Point; BaseShotStunned = shotResult.Stunned; BaseShotEpoch = scope.WorldEpoch; ++BaseShotVersion; }
+                return;
+            }
             if (kind != AbilityKind.Push && kind != AbilityKind.Gravity)
             {
                 if (CanResolveAbility(input, kind)) AdditionalAbilityRequested?.Invoke(kind, command.Sequence, step, origin, forward);

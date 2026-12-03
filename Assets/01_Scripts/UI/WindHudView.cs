@@ -9,8 +9,11 @@ namespace Fracture.UI
         [SerializeField] private TMPro.TMP_Text _text;
         private readonly WindPresentation _presentation = new WindPresentation();
         private string _locked = string.Empty;
+        private bool _bossPermissions;
+        public void SetBossPermissions(AbilityPermissionSnapshot state)
+        { _bossPermissions = true; _locked = BossProgressionPresentation.LockedText(state, AbilityKind.Wind); Render(); }
         public void SetDevice(DeviceAssemblySnapshot state)
-        { _locked = DevicePresentation.LockedText(state, AbilityKind.Wind); Render(); }
+        { if (!_bossPermissions) { _locked = DevicePresentation.LockedText(state, AbilityKind.Wind); Render(); } }
         public void SetAvailable(bool available, string selectionLabel = "")
         {
             _presentation.Available = available; _presentation.SelectionLabel = selectionLabel;

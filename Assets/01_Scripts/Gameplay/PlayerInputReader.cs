@@ -46,9 +46,10 @@ namespace Fracture.Gameplay
         public bool MagnetismAvailable => _selection.MagnetismAvailable;
         public bool WindAvailable => _selection.WindAvailable;
         public void SetDevicePermissions(DeviceAssemblySnapshot state)
-        { _selection.SetPermissions(state); DiscardPendingActions(); }
+        { _selection.SetBaseShotAvailable(false); _selection.SetPermissions(state); DiscardPendingActions(); }
         public void SetCampaignPermissions(AbilityPermissionSnapshot state)
         { _selection.SetPermissionPolicy(new AbilityPermissionPolicy(state)); DiscardPendingActions(); }
+        public void SetBaseShotAvailable(bool available) { _selection.SetBaseShotAvailable(available); DiscardPendingActions(); }
         public bool IsAbilityAvailable(AbilityKind kind) => _selection.IsAvailable(kind);
         public void SetAbilityAvailable(AbilityKind kind, bool available) => _selection.SetAvailable(kind, available);
         public void SelectAbility(AbilityKind kind) => _selection.Select(kind);
@@ -220,6 +221,7 @@ namespace Fracture.Gameplay
                 DiscardPendingActions();
                 return;
             }
+            if (Keyboard.current?.digit0Key.wasPressedThisFrame == true) _selection.Select(AbilityKind.BaseShot);
             if (_selection.MagnetismAvailable)
             {
                 if (Keyboard.current?.digit3Key.wasPressedThisFrame == true) SelectMagnetism(MagneticPolarity.Positive);

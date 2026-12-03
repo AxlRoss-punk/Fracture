@@ -3,12 +3,20 @@ using UnityEngine;
 namespace Fracture.AI
 {
     public enum SentinelKind { Sentinel, Guardian }
+    public enum SentinelActivationPolicy { AfterReceptor, AtStart }
 
     // Balance compartido; los acumuladores de cada Centinela pertenecen al cerebro.
     [CreateAssetMenu(menuName = "Fracture/AI/Sentinel Data")]
     public sealed class SentinelData : ScriptableObject
     {
         [SerializeField] private SentinelKind _kind = SentinelKind.Sentinel;
+        [SerializeField] private SentinelActivationPolicy _activationPolicy = SentinelActivationPolicy.AfterReceptor;
+        [SerializeField, Min(.01f)] private float _stunSeconds = 1.5f, _stunImmunitySeconds = 2f;
+        [SerializeField, Min(.01f)] private float _guardianStunSeconds = .75f, _guardianStunImmunitySeconds = 3f;
+        public SentinelActivationPolicy ActivationPolicy => _activationPolicy;
+        public float StunSeconds => _kind == SentinelKind.Guardian ? _guardianStunSeconds : _stunSeconds;
+        public float StunImmunitySeconds => _kind == SentinelKind.Guardian ? _guardianStunImmunitySeconds : _stunImmunitySeconds;
+        public bool HasValidStunProfile => Finite(StunSeconds) && StunSeconds > 0f && Finite(StunImmunitySeconds) && StunImmunitySeconds >= 0f;
         [SerializeField, Min(0f), Tooltip("0 conserva la masa del prefab. El Guardián usa una masa de perfil positiva.")]
         private float _bodyMassOverride;
         [SerializeField, Min(0.01f)] private float _patrolSpeed = 2.5f;

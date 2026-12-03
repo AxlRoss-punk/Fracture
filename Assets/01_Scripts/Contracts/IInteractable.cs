@@ -1,5 +1,7 @@
 namespace Fracture.Contracts
 {
+    /// <summary>Interacción instantánea: requiere un nuevo flanco de E, incluso tras un rechazo.</summary>
+    public interface IPressInteractable : IInteractable { }
     /// <summary>Solo el servicio de autoridad concede una interacción; no es un RPC.</summary>
     public interface IInteractable
     {

@@ -15,8 +15,11 @@ namespace Fracture.UI
         private MagnetismState _state;
         private string _message = string.Empty;
         private string _locked = string.Empty;
+        private bool _bossPermissions;
+        public void SetBossPermissions(AbilityPermissionSnapshot state)
+        { _bossPermissions = true; _locked = BossProgressionPresentation.LockedText(state, AbilityKind.Magnetism); Render(); }
         public void SetDevice(DeviceAssemblySnapshot state)
-        { _locked = DevicePresentation.LockedText(state, AbilityKind.Magnetism); Render(); }
+        { if (!_bossPermissions) { _locked = DevicePresentation.LockedText(state, AbilityKind.Magnetism); Render(); } }
 
         public void SetAvailable(bool available)
         {

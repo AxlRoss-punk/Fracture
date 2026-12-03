@@ -122,7 +122,13 @@ namespace Fracture.Offline
         }
 
         // El porcentaje es el de este jugador; nunca se consulta al servicio por frame.
-        private void PresentInteraction() { if (_hud) _hud.SetInteraction(_focusedName, _focusedState); }
+        private void PresentInteraction()
+        {
+            if (!_hud) return;
+            if (_interactions?.CurrentFocus is Fracture.Physics.EnvironmentalTrap trap && _driver.Features != null
+                && _driver.Features.Profile.Uses(CampaignSystems.BossPermissions)) _hud.SetTrapInteraction(trap.Armed);
+            else _hud.SetInteraction(_focusedName, _focusedState);
+        }
 
         // No usar isActiveAndEnabled en comprobaciones de carga: OnEnable puede estar pendiente.
         private static bool Available(Behaviour view) => view && view.enabled && view.gameObject.activeInHierarchy;

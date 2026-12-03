@@ -44,6 +44,7 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         public int BodyCount => _bodyTemplates?.Length ?? 0;
+        public int BodyCatalogId(ManipulableBody template) => _bodyTemplates == null ? 0 : Array.IndexOf(_bodyTemplates, template) + 1;
         public int SentinelCount => _sentinelCatalog != null ? _sentinelCatalog.Length
             : (_sentinelTemplates != null && _sentinelTemplates.Length > 0 ? _sentinelTemplates.Length : _sentinelTemplate ? 1 : 0);
         public BoxCollider PlayableVolume => _playableVolume;
