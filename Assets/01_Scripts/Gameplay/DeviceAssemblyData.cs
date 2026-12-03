@@ -21,6 +21,8 @@ namespace Fracture.Gameplay
             public string DisplayName;
             public LevelId Level;
             public bool RequiredForAssembly = true;
+            [Tooltip("Concede sus habilidades al aceptar la pieza, aunque falten otras requeridas para ensamblar.")]
+            public bool GrantOnPickup;
             [Tooltip("Se concede automáticamente al llegar a un nivel descendiente, sin guardado dentro del nivel.")]
             public bool InheritOnLaterLevels = true;
             [Tooltip("IDs numéricos abiertos: Empuje=1, Gravedad=2, Magnetismo=3, Viento=4. Un adaptador nuevo puede definir otro ID.")]
@@ -46,9 +48,9 @@ namespace Fracture.Gameplay
         };
         [SerializeField] private PieceEntry[] _pieces =
         {
-            new PieceEntry { Id = 1001, DisplayName = "Componente A", Level = LevelId.N1,
+            new PieceEntry { Id = 1001, DisplayName = "Componente A", Level = LevelId.N1, GrantOnPickup = true,
                 AbilityIds = new[] { (int)AbilityKind.Push }, PickupMessage = "Componente A recogido",
-                GrantMessage = "Dispositivo ensamblado: Empuje y Gravedad", NextStepText = "Recoge el componente A del dispositivo (E)" },
+                GrantMessage = "Componente A instalado: Empuje (1)", NextStepText = "Recoge el componente A del dispositivo (E)" },
             new PieceEntry { Id = 1002, DisplayName = "Componente B", Level = LevelId.N1,
                 AbilityIds = new[] { (int)AbilityKind.Gravity }, PickupMessage = "Componente B recogido",
                 GrantMessage = "Dispositivo ensamblado: Empuje y Gravedad", NextStepText = "Recoge el componente B del dispositivo (E)" },
@@ -88,7 +90,8 @@ namespace Fracture.Gameplay
                 var abilities = p.AbilityIds == null ? Array.Empty<AbilityKind>() : new AbilityKind[p.AbilityIds.Length];
                 for (int j = 0; j < abilities.Length; ++j) abilities[j] = (AbilityKind)p.AbilityIds[j];
                 pieces[i] = new DevicePieceDefinition((ulong)p.Id, p.DisplayName, p.Level, p.RequiredForAssembly,
-                    abilities, p.Modules, p.InheritOnLaterLevels, p.PickupMessage, p.GrantMessage, p.NextStepText, p.LockedText);
+                    abilities, p.Modules, p.InheritOnLaterLevels, p.PickupMessage, p.GrantMessage, p.NextStepText, p.LockedText,
+                    p.GrantOnPickup);
             }
             return new DeviceAssemblyCatalog(levels, pieces);
         }

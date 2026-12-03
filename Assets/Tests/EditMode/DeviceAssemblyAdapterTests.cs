@@ -205,7 +205,10 @@ namespace Fracture.Tests.EditMode
             Set(driver, "<Abilities>k__BackingField", new AbilityService(new PlayerId(1), new CountingWorld(), Asset<AbilityData>()));
             foreach (var kind in new[] { AbilityKind.Push, AbilityKind.Gravity, AbilityKind.Magnetism, AbilityKind.Wind })
                 Assert.That(driver.GetType().GetMethod("CanUseAbility").Invoke(driver, new object[] { kind }), Is.False);
-            DeviceTestData.Collect(_rules, 1001); DeviceTestData.Collect(_rules, 1002);
+            DeviceTestData.Collect(_rules, 1001);
+            Assert.That(driver.GetType().GetMethod("CanUseAbility").Invoke(driver, new object[] { AbilityKind.Push }), Is.True);
+            Assert.That(driver.GetType().GetMethod("CanUseAbility").Invoke(driver, new object[] { AbilityKind.Gravity }), Is.False);
+            DeviceTestData.Collect(_rules, 1002);
             Assert.That(driver.GetType().GetMethod("CanUseAbility").Invoke(driver, new object[] { AbilityKind.Push }), Is.True);
             Assert.That(driver.GetType().GetMethod("CanUseAbility").Invoke(driver, new object[] { AbilityKind.Wind }), Is.False);
         }
@@ -247,7 +250,10 @@ namespace Fracture.Tests.EditMode
         public void HudReceivesLockedSlotsAndDataMessagesAndViewMapsIdsWithoutHistoricalFlash()
         {
             var label = Child("Texto").AddComponent<TMPro.TextMeshProUGUI>(); var slot = label.gameObject.AddComponent<AbilitySlotView>(); Set(slot, "_seconds", label);
-            var presenter = Child("HUD").AddComponent<HudPresenter>(); Set(presenter, "_push", slot); presenter.Bind(() => 0, .6f, .6f);
+            var gravityLabel = Child("Gravedad").AddComponent<TMPro.TextMeshProUGUI>();
+            var gravitySlot = gravityLabel.gameObject.AddComponent<AbilitySlotView>(); Set(gravitySlot, "_seconds", gravityLabel);
+            var presenter = Child("HUD").AddComponent<HudPresenter>(); Set(presenter, "_push", slot); Set(presenter, "_gravity", gravitySlot);
+            presenter.Bind(() => 0, .6f, .6f);
             var messageLabel = Child("Aviso").AddComponent<TMPro.TextMeshProUGUI>();
             var message = messageLabel.gameObject.AddComponent<ActionMessageView>(); Set(message, "_text", messageLabel); Set(presenter, "_message", message);
             presenter.SetDevice(_rules.Snapshot); slot.Render(0); Assert.That(label.text, Does.Contain("BLOQUEADO").And.Contain("Componente A"));
@@ -257,13 +263,40 @@ namespace Fracture.Tests.EditMode
             Set(view, "_assemblyFlash", flash); Call(view, "OnDisable"); Call(view, "OnEnable");
             Assert.That(a.activeSelf, Is.False); Assert.That(b.activeSelf, Is.False);
             DeviceTestData.Collect(_rules, 1001); Assert.That(a.activeSelf, Is.True); Assert.That(b.activeSelf, Is.False);
+            presenter.SetDevice(_rules.Snapshot);
+            Assert.That(slot.IsLocked, Is.False); Assert.That(gravitySlot.IsLocked, Is.True);
+            Assert.That(messageLabel.text, Is.EqualTo(_rules.Snapshot.Catalog.Find(1001).GrantMessage));
             Assert.That(view.JustAssembled, Is.False);
+            Assert.That(flash.activeSelf, Is.False);
             DeviceTestData.Collect(_rules, 1002); presenter.SetDevice(_rules.Snapshot); slot.Render(0);
             Assert.That(slot.IsLocked, Is.False); Assert.That(view.JustAssembled, Is.True); Assert.That(flash.activeSelf, Is.True);
+            Assert.That(gravitySlot.IsLocked, Is.False);
             Assert.That(messageLabel.text, Is.EqualTo(_rules.Snapshot.Catalog.Find(1002).GrantMessage));
             Call(view, "OnDisable"); Call(view, "OnEnable"); Assert.That(view.JustAssembled, Is.False); Assert.That(b.activeSelf, Is.True);
             _rules.RestartLevel(_rules.Snapshot.Epoch + 1); Assert.That(a.activeSelf, Is.False); Assert.That(b.activeSelf, Is.False);
             presenter.SetDevice(_rules.Snapshot); Assert.That(messageLabel.text, Is.Empty);
+            Assert.That(slot.IsLocked && gravitySlot.IsLocked, Is.True);
+        }
+
+        [Test]
+        public void LateJoinAfterAShowsPartialWeaponAndPushOnlyWithoutPickupMessageOrAssemblyFlash()
+        {
+            DeviceTestData.Collect(_rules, 1001);
+            var presenter = Child("HUD tardío").AddComponent<HudPresenter>();
+            var push = Child("Empuje").AddComponent<AbilitySlotView>();
+            var gravity = Child("Gravedad").AddComponent<AbilitySlotView>();
+            var label = Child("Aviso").AddComponent<TMPro.TextMeshProUGUI>();
+            var message = label.gameObject.AddComponent<ActionMessageView>(); Set(message, "_text", label);
+            Set(presenter, "_push", push); Set(presenter, "_gravity", gravity); Set(presenter, "_message", message);
+            presenter.Bind(() => 0, .6f, .6f); presenter.SetDevice(_rules.Snapshot);
+            Assert.That(push.IsLocked, Is.False); Assert.That(gravity.IsLocked, Is.True); Assert.That(label.text, Is.Empty);
+            var view = Child("Dispositivo tardío").AddComponent<DeviceAssemblyView>();
+            var a = Child("A"); var b = Child("B"); var flash = Child("Destello");
+            Set(view, "_pieces", new[] { new DeviceAssemblyView.PieceVisual { PieceId = 1001, Visual = a },
+                new DeviceAssemblyView.PieceVisual { PieceId = 1002, Visual = b } });
+            Set(view, "_assemblyFlash", flash); Call(view, "OnDisable"); Call(view, "OnEnable");
+            Assert.That(a.activeSelf, Is.True); Assert.That(b.activeSelf, Is.False);
+            Assert.That(view.JustAssembled || flash.activeSelf, Is.False);
         }
 
         [TestCase(DeviceFeedbackKind.PieceCollected, "_pieceCollectedClip")]

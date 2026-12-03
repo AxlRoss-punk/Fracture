@@ -16,10 +16,15 @@ namespace Fracture.Tests.EditMode
             var events = new List<DeviceFeedbackKind>(); cursor.Observe(rules.Snapshot, events.Add);
             Assert.That(events, Is.Empty);
             DeviceTestData.Collect(rules, first); cursor.Observe(rules.Snapshot, events.Add);
-            CollectionAssert.AreEqual(new[] { DeviceFeedbackKind.PieceCollected }, events);
+            CollectionAssert.AreEqual(first == 1001
+                ? new[] { DeviceFeedbackKind.PieceCollected, DeviceFeedbackKind.AbilityInstalled }
+                : new[] { DeviceFeedbackKind.PieceCollected }, events);
+            events.Clear();
             DeviceTestData.Collect(rules, second); cursor.Observe(rules.Snapshot, events.Add);
-            CollectionAssert.AreEqual(new[] { DeviceFeedbackKind.PieceCollected, DeviceFeedbackKind.PieceCollected,
-                DeviceFeedbackKind.Assembled, DeviceFeedbackKind.AbilityInstalled, DeviceFeedbackKind.AbilityInstalled }, events);
+            CollectionAssert.AreEqual(first == 1001
+                ? new[] { DeviceFeedbackKind.PieceCollected, DeviceFeedbackKind.Assembled, DeviceFeedbackKind.AbilityInstalled }
+                : new[] { DeviceFeedbackKind.PieceCollected, DeviceFeedbackKind.Assembled,
+                    DeviceFeedbackKind.AbilityInstalled, DeviceFeedbackKind.AbilityInstalled }, events);
             events.Clear();
             Assert.That(DeviceTestData.Collect(rules, second, player: 2), Is.EqualTo(DevicePickupReason.Duplicate));
             cursor.Observe(rules.Snapshot, events.Add); Assert.That(events, Is.Empty);

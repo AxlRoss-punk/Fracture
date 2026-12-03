@@ -68,5 +68,20 @@ namespace Fracture.Tests.EditMode
             input.GetType().GetField("DeviceEpoch").SetValue(input, rules.Snapshot.Epoch - 1);
             Assert.That(check.Invoke(null, new object[] { input, rules.Snapshot, kind }), Is.False);
         }
+        [TestCase(AbilityKind.Push, true)] [TestCase(AbilityKind.Gravity, false)]
+        public void AuthorityDispatchAfterAUsesPartialPermissionsAndFullRestartRevokesThem(AbilityKind kind, bool allowed)
+        {
+            var mapper = Activator.CreateInstance(Net("NetInputMapper"));
+            var frame = new PlayerInputFrame(default, 0, 0, false, false, 0, true, 1, kind);
+            object input = mapper.GetType().GetMethod("Map").Invoke(mapper, new object[] { frame, true });
+            var rules = DeviceTestData.Rules(); DeviceTestData.Collect(rules, 1001);
+            input.GetType().GetField("DeviceEpoch").SetValue(input, rules.Snapshot.Epoch);
+            var check = Net("NetWindInputPolicy").GetMethod("CanActivate");
+            Assert.That(check.Invoke(null, new object[] { input, rules.Snapshot, kind }), Is.EqualTo(allowed));
+            rules.RestartLevel(11);
+            Assert.That(check.Invoke(null, new object[] { input, rules.Snapshot, kind }), Is.False);
+            input.GetType().GetField("DeviceEpoch").SetValue(input, rules.Snapshot.Epoch);
+            Assert.That(check.Invoke(null, new object[] { input, rules.Snapshot, kind }), Is.False);
+        }
     }
 }
