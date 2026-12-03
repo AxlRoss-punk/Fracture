@@ -30,7 +30,7 @@ MonoBehaviour:
     AbilityIds: 01000000
     Modules: []
     PickupMessage: Componente A recogido
-    GrantMessage: "Componente A instalado: 1 Empuje · clic: usar sobre el objeto apuntado"
+    GrantMessage: "Componente A instalado: 1 Empuje \xB7 clic: usar sobre el objeto apuntado"
     NextStepText: Recoge el componente A del dispositivo (E)
     LockedText: 
   - Id: 1002
