@@ -12,6 +12,126 @@ namespace Fracture.Tests.EditMode
     {
         private static SimulationStep Step(double time) => new SimulationStep((ulong)Math.Round(time * 64), 1f / 64, time);
 
+        [Test]
+        public void C1DepartureMatchesC9AfterTheDeviceAndRejectsC10BeforeAndAfterTheBypass()
+        {
+            Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(new Vector3(5, .083334f, 14.680402f),
+                Vector3.forward, Vector3.forward * 1.48f, SentinelState.Patrol), Is.True);
+            foreach (float x in new[] { 4.862859f, 4.536106f })
+                Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(new Vector3(x, .083334f, 15),
+                    Vector3.left, Vector3.left * 2.5f, SentinelState.Patrol), Is.False);
+        }
+
+        [TestCase(SentinelState.Chase), TestCase(SentinelState.Search)]
+        [TestCase(SentinelState.Manipulated), TestCase(SentinelState.Neutralized)]
+        public void C1DepartureCannotCreditAnotherSentinelState(SentinelState state)
+            => Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(new Vector3(5, .083334f, 14.68f),
+                Vector3.forward, Vector3.forward, state), Is.False);
+
+        [Test]
+        public void C1DepartureRejectsTheOppositeDirectionStoppedCornersHeightAndNonFiniteObservations()
+        {
+            var position = new Vector3(5, .083334f, 14.68f);
+            Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(position, Vector3.back,
+                Vector3.back, SentinelState.Patrol), Is.False);
+            Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(position, Vector3.forward,
+                Vector3.zero, SentinelState.Patrol), Is.False);
+            Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(position, Vector3.left,
+                Vector3.forward, SentinelState.Patrol), Is.False);
+            foreach (var invalid in new[] { new Vector3(4.8f, .08f, 14.68f), new Vector3(5, 1, 14.68f),
+                new Vector3(5, .08f, 14.54f), new Vector3(5, .08f, 14.76f), new Vector3(5, .08f, 15),
+                new Vector3(float.NaN, .08f, 14.68f), new Vector3(5, float.PositiveInfinity, 14.68f) })
+                Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(invalid, Vector3.forward,
+                    Vector3.forward, SentinelState.Patrol), Is.False);
+            foreach (var invalid in new[] { new Vector3(0, float.NaN, 1), new Vector3(float.PositiveInfinity, 0, 1),
+                new Vector3(0, 0, float.NegativeInfinity) })
+            {
+                Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(position, invalid,
+                    Vector3.forward, SentinelState.Patrol), Is.False);
+                Assert.That(EquivalenceContinuousRoute.C1DepartureWindow(position, Vector3.forward,
+                    invalid, SentinelState.Patrol), Is.False);
+            }
+        }
+
+        [Test]
+        public void C1DepartureFreezesTheScriptThenPreservesArrivalAndTheSingleOriginalPush()
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            Assert.That(source.ObserveDeparture(Step(0), false, EquivalenceContinuousRoute.C1DepartureLimit), Is.EqualTo("waiting"));
+            var waiting = source.Sample(Step(10));
+            Assert.That(source.Time, Is.Zero);
+            Assert.That(waiting.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(waiting.AbilityPressed || waiting.InteractHeld || waiting.JumpPressed, Is.False);
+            Assert.That(source.ObserveDeparture(Step(11), true, EquivalenceContinuousRoute.C1DepartureLimit), Is.EqualTo("ready"));
+            Assert.That(source.ObserveDeparture(Step(11), false), Is.Null, "No reabrir la fase al alejarse S3.");
+            source.Move = Vector2.up;
+            Assert.That(source.ObserveArrival(Step(11), false), Is.EqualTo("waiting"));
+            Assert.That(source.Sample(Step(12)).Move, Is.EqualTo(Vector2.up));
+            Assert.That(source.ObserveArrival(Step(14), true), Is.EqualTo("ready"));
+            Assert.That(source.Sample(Step(16.19)).AbilityPressed, Is.False);
+            var shot = source.Sample(Step(16.2));
+            Assert.That(shot.AbilityPressed, Is.True);
+            Assert.That(source.Sample(Step(16.2)), Is.EqualTo(shot));
+            Assert.That(source.Sample(Step(16.22)).AbilityPressed, Is.False);
+            Assert.That(source.Failure, Is.Null);
+        }
+
+        [Test]
+        public void C1DepartureDeadlineFailsEvenIfS3ArrivesOnTheDeadline()
+        {
+            var source = new EquivalenceInputSequence("T1", continuous: true);
+            source.ObserveDeparture(Step(0), false, EquivalenceContinuousRoute.C1DepartureLimit);
+            Assert.That(source.ObserveDeparture(Step(EquivalenceContinuousRoute.C1DepartureLimit), true,
+                EquivalenceContinuousRoute.C1DepartureLimit), Is.EqualTo("timeout"));
+            Assert.That(source.Failure, Is.EqualTo("timeout_aproximacion:C1"));
+            var frame = source.Sample(Step(EquivalenceContinuousRoute.C1DepartureLimit + 3));
+            Assert.That(frame.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(frame.AbilityPressed || frame.JumpPressed || frame.InteractHeld, Is.False);
+        }
+
+        [TestCase(1f / 64), TestCase(.02f)]
+        public void EveryNominalS3PatrolPhaseFindsTheSameC1DepartureBeforeTheDeadline(float dt)
+        {
+            var points = new[] { new Vector3(-5, .083334f, 13.6f), new Vector3(5, .083334f, 13.6f),
+                new Vector3(5, .083334f, 15), new Vector3(-5, .083334f, 15) };
+            const float speed = 2.5f, wait = 1;
+            double cycle = 4 * wait;
+            for (int edge = 0; edge < points.Length; ++edge)
+                cycle += Vector3.Distance(points[edge], points[(edge + 1) % points.Length]) / speed;
+            // Barrido del desfase de arranque, independiente del reloj lógico de T1.
+            for (double initialPhase = 0; initialPhase < cycle; initialPhase += .1)
+            {
+                var source = new EquivalenceInputSequence("T1", continuous: true);
+                for (int tick = 0; tick * dt <= EquivalenceContinuousRoute.C1DepartureLimit; ++tick)
+                {
+                    double phase = (initialPhase + tick * (double)dt) % cycle;
+                    bool ready = false;
+                    for (int edge = 0; edge < points.Length; ++edge)
+                    {
+                        Vector3 delta = points[(edge + 1) % points.Length] - points[edge];
+                        double travel = delta.magnitude / speed;
+                        if (phase < travel + wait)
+                        {
+                            Vector3 velocity = phase < travel ? delta.normalized * speed : Vector3.zero;
+                            Vector3 position = points[edge] + delta.normalized * (float)(Math.Min(phase, travel) * speed);
+                            ready = EquivalenceContinuousRoute.C1DepartureWindow(position, delta.normalized, velocity, SentinelState.Patrol);
+                            break;
+                        }
+                        phase -= travel + wait;
+                    }
+                    source.ObserveDeparture(new SimulationStep((ulong)tick, dt, tick * (double)dt), ready,
+                        EquivalenceContinuousRoute.C1DepartureLimit);
+                    if (source.Departed || source.Failure != null) break;
+                }
+                Assert.That(source.Departed, Is.True, "Fase inicial=" + initialPhase);
+                Assert.That(source.Time, Is.EqualTo(0).Within(1e-6));
+                Assert.That(source.Failure, Is.Null);
+                source.ResumeAt(0);
+                source.ObserveDeparture(Step(50), false, EquivalenceContinuousRoute.C1DepartureLimit);
+                Assert.That(source.Departed, Is.False, "La sincronización no sobrevive a una restauración del plan.");
+            }
+        }
+
         [TestCase(6f, 50.450466f, true)] // t1fix_h1: despeje observado.
         [TestCase(-1.222063f, 47f, false)] // t1fix_h2: colisión de C3 con S2.
         [TestCase(-1.338530f, 47f, false)] // t1fix_h3.

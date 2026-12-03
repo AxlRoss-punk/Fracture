@@ -740,6 +740,22 @@ namespace Fracture.QA
             Vector3 feet = Feet(player);
             if (EquivalenceContinuousRoute.S2Detected(ContinuousState("S2")))
             { source.Fail("detectado_en_ruta:S2:" + leg.Name); return; }
+            if (leg.Name == "C1" && !source.Departed)
+            {
+                var threat = _targets["S3"];
+                ObserveSentinel(threat, out var position, out var forward);
+                var state = ContinuousState("S3");
+                var velocity = ContinuousVelocity(threat, forward, state);
+                bool ready = EquivalenceContinuousRoute.C1DepartureWindow(position, forward, velocity, state);
+                string departure = source.ObserveDeparture(step, ready, EquivalenceContinuousRoute.C1DepartureLimit);
+                if (departure != null)
+                    _emit("route_departure", actor, leg.Name, departure, position,
+                        "phase=sincronizar_S3;state=" + state + ";forward=" + Vector(forward)
+                        + ";velocity=" + Vector(velocity) + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
+                        + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick
+                        + ";validates_neutralization=0");
+                if (!source.Departed) { source.Move = Vector2.zero; source.RouteJump = false; return; }
+            }
             if (leg.Name == "C2_impacto" && source.Outcome.Stage != leg.Name)
             {
                 var threat = _targets["S1"];
@@ -782,6 +798,9 @@ namespace Fracture.QA
             }
             bool arrived = route.Observe(source.Index, leg.Name, feet, step);
             bool prerequisite = leg.Name != "rodeo_Z2" || ContinuousState("S1") == SentinelState.Neutralized;
+            // No salir al encuentro de un S3 vivo si el empuje de C1 ha fallado.
+            // La neutralización debe proceder del contacto real, nunca de la preparación.
+            prerequisite &= leg.Name != "rodeo_Z1" || ContinuousState("S3") == SentinelState.Neutralized;
             prerequisite &= leg.Name != "rodeo_Z3" || (source.Outcome.ClearanceConfirmed
                 && EquivalenceContinuousRoute.C3Cleared(EquivalenceShotGeometry.BoxBounds(
                     _targets["C3"].GetComponentInChildren<BoxCollider>())));
