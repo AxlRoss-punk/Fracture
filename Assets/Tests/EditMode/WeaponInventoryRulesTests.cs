@@ -125,8 +125,8 @@ namespace Fracture.Tests.EditMode
             Assert.That(n3.Snapshot.Weapons, Is.EqualTo((InstalledWeapons)7));
             Assert.That(D058EquipmentTestData.Rules(LevelId.N3).Snapshot.Weapons, Is.EqualTo(InstalledWeapons.None));
         }
-        [TestCase(9, 20, 1, 1)] [TestCase(10, 19, 1, 1)]
-        [TestCase(10, 20, 2, 1)] [TestCase(10, 20, 1, 2)]
+        [TestCase(9UL, 20UL, 1UL, 1UL)] [TestCase(10UL, 19UL, 1UL, 1UL)]
+        [TestCase(10UL, 20UL, 2UL, 1UL)] [TestCase(10UL, 20UL, 1UL, 2UL)]
         public void ObsoleteRunEpochPlayerOrPartGenerationIsRejected(ulong run, ulong epoch, ulong playerGeneration, ulong partGeneration)
         {
             var rules = D058EquipmentTestData.Rules(); var before = rules.Snapshot;
