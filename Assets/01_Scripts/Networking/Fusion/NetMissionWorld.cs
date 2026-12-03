@@ -102,11 +102,26 @@ namespace Fracture.Networking.FusionAdapter
             foreach (NetLife life in NetLife.All) if (life != null) life.ResetForRestart(step);
         }
 
+        /// <summary>D-053: la salida de la misión; las barreras de <see cref="SentinelGate"/> también son
+        /// ExitGate y nunca deben recibir el estado de la salida.</summary>
+        private static ExitGate FindMissionExit()
+        {
+            var owned = FindObjectsByType<SentinelGate>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (ExitGate gate in FindObjectsByType<ExitGate>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (!gate || !gate.gameObject.activeInHierarchy) continue;
+                bool isBarrier = false;
+                foreach (SentinelGate barrier in owned) if (barrier && barrier.Gate == gate) { isBarrier = true; break; }
+                if (!isBarrier) return gate;
+            }
+            return null;
+        }
+
         /// <summary>Cliente: presenta el estado replicado en los objetos de la escena.</summary>
         public void Present(ObjectiveSnapshot first, ObjectiveSnapshot second, bool exitOpen)
         {
             if (_stabilizers == null) _stabilizers = FindObjectsByType<Stabilizer>(FindObjectsSortMode.None);
-            if (_exit == null) _exit = FindFirstObjectByType<ExitGate>();
+            if (_exit == null) _exit = FindMissionExit();
             foreach (Stabilizer stabilizer in _stabilizers)
                 if (stabilizer != null)
                     stabilizer.Present(stabilizer.Id == first.Id ? first : second);
@@ -115,7 +130,7 @@ namespace Fracture.Networking.FusionAdapter
         public void Present(MissionSnapshot snapshot)
         {
             if (!snapshot.UsesCollection) { Present(snapshot.First, snapshot.Second, snapshot.ExitOpen); return; }
-            if (_exit == null) _exit = FindFirstObjectByType<ExitGate>();
+            if (_exit == null) _exit = FindMissionExit();
             if (_exit != null) _exit.SetOpen(snapshot.ExitOpen);
         }
 

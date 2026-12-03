@@ -43,7 +43,7 @@ MonoBehaviour:
     Modules: []
     PickupMessage: Componente B recogido
     GrantMessage: "Dispositivo ensamblado: 1 Empuje y 2 Gravedad \xB7 clic: usar sobre el objeto apuntado"
-    NextStepText: Recoge el componente B del dispositivo (E)
+    NextStepText: Neutraliza al Centinela y despeja el acceso a B (E)
     LockedText: 
   - Id: 2001
     DisplayName: "N\xFAcleo magn\xE9tico"
