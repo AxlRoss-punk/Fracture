@@ -165,16 +165,27 @@ namespace Fracture.QA
         public static double Duration(string id) { double sum = 0; foreach (var leg in Plan(id)) sum += leg.Seconds; return sum; }
         // Presupuesto QA, no balance de IA: cubre el ciclo nominal de S1 (20 m / 2.5 + 4 esperas).
         public const double SentinelWaitLimit = 16;
-        // Preparación de T1/T12a con teletransporte: esperar hasta dos vueltas de S3
-        // en el refugio, sin prolongar la exposición ni modificar su patrulla.
+        // Preparación de T1/T12a con teletransporte: hasta dos vueltas de S3 por ventana
+        // (C1 y rodeo_Z1), en el refugio, sin modificar su patrulla.
         public const double Z1WaitLimit = 32;
         public static bool NeedsZ1Window(string scenario, string stage)
-            => (scenario == "T1" || scenario == "T12a") && stage == "rodeo_Z1";
+            => (scenario == "T1" || scenario == "T12a") && (stage == "C1" || stage == "rodeo_Z1");
+
+        /// <summary>Sincroniza C1 para que S3 haya cruzado el centro hacia el este al
+        /// disparar 2,2 s después de abrirse esta ventana.
+        /// Evita que su cápsula golpee Caja_02 durante el vuelco natural (c12 Offline).
+        /// La ventana posterior de rodeo_Z1 sigue protegiendo al operador.</summary>
+        public static bool FirstBoxWindow(Vector3 position, Vector3 forward, Vector3 velocity, SentinelState state)
+            => state == SentinelState.Patrol && SouthEastWindow(position, forward, velocity, state, -2.8f, -2.5f);
 
         /// <summary>S3 acaba de salir hacia el este por el tramo sur. El operador puede
         /// permanecer cinco segundos en (-8.5,0,16) antes de que vuelva el cono oeste.
         /// No basta la separación actual: la fila norte ya permite el derribo de c11.</summary>
         public static bool Z1Window(Vector3 position, Vector3 forward, Vector3 velocity, SentinelState state)
+            => SouthEastWindow(position, forward, velocity, state, -4.8f, -4.5f);
+
+        private static bool SouthEastWindow(Vector3 position, Vector3 forward, Vector3 velocity,
+            SentinelState state, float minX, float maxX)
         {
             if (!float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z)
                 || !float.IsFinite(forward.x) || !float.IsFinite(forward.y) || !float.IsFinite(forward.z)
@@ -182,14 +193,14 @@ namespace Fracture.QA
             if (state == SentinelState.Neutralized) return true;
             forward.y = velocity.y = 0;
             return state == SentinelState.Patrol && Mathf.Abs(position.y) <= .2f
-                && Mathf.Abs(position.z - 13.6f) <= .05f && position.x >= -4.8f && position.x <= -4.5f
+                && Mathf.Abs(position.z - 13.6f) <= .05f && position.x >= minX && position.x <= maxX
                 && forward.normalized.x > .99f && velocity.x > .1f && velocity.normalized.x > .99f;
         }
 
         public static double WaitBudget(string id) => (id == "T4" ? 7 * SentinelWaitLimit : id == "T12c" ? 4 * SentinelWaitLimit : id == "T3" ? 2 * SentinelWaitLimit
             : id == "T1" || id == "T5" || id == "T12a" ? SentinelWaitLimit : 0)
             + (id == "T2" ? 3 * 21 : id == "T1" || id == "T3" || id == "T10" || id == "T12a" ? 21 : 0)
-            + (id == "T1" || id == "T12a" ? Z1WaitLimit : 0);
+            + (id == "T1" || id == "T12a" ? 2 * Z1WaitLimit : 0);
 
         public static bool NeedsEvasionWindow(string stage) => stage == "A_despues_B" || stage == "salida_evasion";
 

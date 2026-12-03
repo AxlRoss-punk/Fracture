@@ -600,7 +600,9 @@ namespace Fracture.QA
                 SentinelState state = Authority || !net ? sentinel.State : (SentinelState)net.State;
                 ObserveSentinel(threat, out var observedPosition, out var observedForward);
                 Vector3 velocity = z1Window ? ContinuousVelocity(threat, observedForward, state) : Vector3.zero;
-                bool ready = z1Window ? EquivalenceSequence.Z1Window(observedPosition, observedForward, velocity, state)
+                bool ready = z1Window ? (leg.Name == "C1"
+                    ? EquivalenceSequence.FirstBoxWindow(observedPosition, observedForward, velocity, state)
+                    : EquivalenceSequence.Z1Window(observedPosition, observedForward, velocity, state))
                     : leg.Target == "B" || evasion ? EvasionWindow(leg, source.Scenario, observedPosition, state)
                     : EquivalenceSequence.SentinelWindow(leg.Name, observedPosition, observedForward, state);
                 if (leg.Name == "C2_impacto")
