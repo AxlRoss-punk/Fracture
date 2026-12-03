@@ -61,13 +61,14 @@ namespace Fracture.QA
         private AbilityData _push;
         private RaycastManipulationWorld _queryWorld;
         private DeviceAssemblySceneConfig _device;
+        private SentinelGate _deviceGateBypass;
         private readonly Dictionary<ulong, BoxCollider> _deviceTargets = new Dictionary<ulong, BoxCollider>();
         private bool _observed;
         private bool _networkBound;
         private NetMissionState _boundMission;
         private UnityEngine.SceneManagement.Scene _boundScene;
         private bool _retired;
-        public void Retire() => _retired = true;
+        public void Retire() { RestoreDeviceGate(); _retired = true; }
         // Entrada y preparación solo se cortan tras la retirada de escena; la captura usa CanCapture completo.
         public bool Retired => _retired;
         public string BindFailure { get; private set; }
@@ -437,21 +438,25 @@ namespace Fracture.QA
         public void PrepareDevice(EquivalenceInputSequence source, in SimulationStep step, NetPlayer remote = null, bool observe = true)
         {
             source.Move = Vector2.zero;
-            if (source.Failure != null) return;
+            if (source.Failure != null) { RestoreDeviceGate(); return; }
             if (!_device) _device = DeviceAssemblySceneConfig.FindFor(_boundScene);
-            if (!_device || !_device.BlockingEnabled) { source.Fail("dispositivo_sin_bloqueo_o_configuracion"); return; }
+            if (!_device || !_device.BlockingEnabled) { source.Fail("dispositivo_sin_bloqueo_o_configuracion"); RestoreDeviceGate(); return; }
             var state = _device.Snapshot;
             var prologue = source.DevicePrologue;
+            // Preparación artificial declarada: no neutraliza S3 ni acredita la resolución de B.
+            // Se aplica en cada par, igual que su barrera local; no escribe snapshots ni cuerpos de red.
+            if (prologue.Level == LevelId.N1 && !state.HasPiece(EquivalenceDevicePrologue.SecondPiece)
+                && !BypassDeviceGate(source)) return;
             foreach (ulong id in prologue.PickupIds)
             {
                 if (!_deviceTargets.ContainsKey(id))
                 {
                     var pieces = Object.FindObjectsByType<DevicePiecePickup>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                         .Where(p => p.gameObject.scene == _boundScene && p.PieceId == id).ToArray();
-                    if (pieces.Length != 1) { source.Fail("recogible_dispositivo_ausente_o_duplicado:" + id); return; }
+                    if (pieces.Length != 1) { source.Fail("recogible_dispositivo_ausente_o_duplicado:" + id); RestoreDeviceGate(); return; }
                     var visual = pieces[0].transform.Find("Visual");
                     var box = visual ? visual.GetComponent<BoxCollider>() : null;
-                    if (!box) { source.Fail("collider_visual_dispositivo_ausente:" + id); return; }
+                    if (!box) { source.Fail("collider_visual_dispositivo_ausente:" + id); RestoreDeviceGate(); return; }
                     _deviceTargets.Add(id, box);
                 }
             }
@@ -477,14 +482,15 @@ namespace Fracture.QA
                     _emit("device_prologue", actor, prologue.Target.ToString(), transition, feet,
                         "device_epoch=" + state.Epoch + ";preparation_s=" + EquivalenceCsv.N(prologue.Elapsed)
                         + ";collector=" + prologue.Collector + ";preparation=teleport;validates_route=0;source_tick=" + step.Tick);
-                if (prologue.Failure != null) { source.Fail(prologue.Failure); return; }
+                if (prologue.Failure != null) { source.Fail(prologue.Failure); RestoreDeviceGate(); return; }
                 if (Authority && prologue.TryTakePlacement(out ulong pickup))
                 {
                     PlacePlayer(remote, pickup == 0 ? EquivalenceDevicePrologue.PreparationExit(remote != null)
                         : DeviceDestination(pickup), "device_prologue:" + pickup);
                 }
             }
-            if (prologue.Ready || prologue.Target == 0) return;
+            if (prologue.Ready) { RestoreDeviceGate(); return; }
+            if (prologue.Target == 0) return;
             Vector3 aim = DeviceAim(prologue.Target);
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
             Vector3 direction = aim - eye;
@@ -501,6 +507,35 @@ namespace Fracture.QA
 
         private Vector3 DeviceDestination(ulong id) => EquivalenceDevicePrologue.PreparationFeet(id,
             _deviceTargets[id].GetComponentInParent<DevicePiecePickup>().transform.position);
+
+        private bool BypassDeviceGate(EquivalenceInputSequence source)
+        {
+            if (_deviceGateBypass) return true;
+            var gates = Object.FindObjectsByType<SentinelGate>(FindObjectsSortMode.None)
+                .Where(g => g.gameObject.scene == _boundScene && g.SentinelEntityId == 1002).ToArray();
+            if (gates.Length != 1 || !gates[0].isActiveAndEnabled || !gates[0].IsConfigured)
+            {
+                source.Fail("barrera_dispositivo_ausente_o_sin_configurar");
+                return false;
+            }
+            _deviceGateBypass = gates[0];
+            _deviceGateBypass.enabled = false;
+            _deviceGateBypass.Gate.SetOpen(true);
+            _emit("device_gate_bypass", "", "S3", "begin", Vector3.zero,
+                "preparation=teleport;validates_route=0;validates_neutralization=0;sentinel_entity=1002");
+            return true;
+        }
+
+        private void RestoreDeviceGate()
+        {
+            if (!_deviceGateBypass) return;
+            var gate = _deviceGateBypass;
+            _deviceGateBypass = null;
+            gate.enabled = true;
+            gate.Refresh();
+            _emit("device_gate_bypass", "", "S3", "end", Vector3.zero,
+                "validates_route=0;validates_neutralization=0;restored_from_current_sentinel=1");
+        }
 
         private void PrepareCurrent(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote, bool place)
         {
@@ -1095,6 +1130,7 @@ namespace Fracture.QA
             + EquivalenceCsv.N(q.z) + ";" + EquivalenceCsv.N(q.w);
         public void Dispose()
         {
+            RestoreDeviceGate();
             foreach (var unsubscribe in _unsubscribe) unsubscribe();
             _unsubscribe.Clear();
         }
