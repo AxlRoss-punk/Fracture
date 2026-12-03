@@ -192,17 +192,72 @@ namespace Fracture.Tests.EditMode
             Assert.That(prologue.Ready, Is.False);
         }
 
-        [TestCase(-3.5f), TestCase(3.5f)]
-        public void ApproachStaysSouthOfTheVisualAndArrivalRequiresGroundHeight(float x)
+        [TestCase(1001UL, 10.3f, 1.8f, 15.3f, 10.3f, 14.1f)]
+        [TestCase(1002UL, -8.6f, 0, 8.8f, -7.4f, 8.8f)]
+        public void PreparationUsesStaticSupportHeightAndKeepsBothCapsulesInsideTheRoom(
+            ulong id, float x, float y, float z, float expectedX, float expectedZ)
         {
-            var aim = new Vector3(x, .8f, 7.5f);
-            Vector3 approach = EquivalenceDevicePrologue.Approach(aim);
-            Assert.That(approach.x, Is.EqualTo(x));
-            Assert.That(approach.y, Is.Zero);
-            Assert.That(approach.z, Is.EqualTo(5.8f).Within(.001));
+            Vector3 approach = EquivalenceDevicePrologue.PreparationFeet(id, new Vector3(x, y, z));
+            Assert.That(approach.x, Is.EqualTo(expectedX).Within(.001));
+            Assert.That(approach.y, Is.EqualTo(y));
+            Assert.That(approach.z, Is.EqualTo(expectedZ).Within(.001));
             Assert.That(EquivalenceDevicePrologue.Arrived(approach, approach), Is.True);
             Assert.That(EquivalenceDevicePrologue.Arrived(approach + Vector3.up, approach), Is.False);
             Assert.That(EquivalenceDevicePrologue.Arrived(approach + Vector3.right * .1f, approach), Is.False);
+        }
+
+        [Test]
+        public void PlacementIsOncePerPickupAndReturnsOnlyAfterAuthoritativeConfirmation()
+        {
+            var rules = DeviceTestData.Rules();
+            var prologue = new EquivalenceDevicePrologue(true);
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+            prologue.Observe(rules.Snapshot, Step(0), false);
+            Assert.That(prologue.TryTakePlacement(out ulong pickup), Is.True);
+            Assert.That(pickup, Is.EqualTo(1001));
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+            prologue.Observe(rules.Snapshot, Step(1), true);
+            Assert.That(prologue.Interact, Is.True);
+            Assert.That(prologue.TryTakePlacement(out _), Is.False, "Esperar E/foto no recoloca.");
+            DeviceTestData.Collect(rules, 1001);
+            prologue.Observe(rules.Snapshot, Step(2), true);
+            Assert.That(prologue.TryTakePlacement(out pickup), Is.True);
+            Assert.That(pickup, Is.EqualTo(1002));
+            Assert.That(prologue.Interact, Is.False);
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+            prologue.Observe(rules.Snapshot, Step(3), true);
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+            DeviceTestData.Collect(rules, 1002);
+            prologue.Observe(rules.Snapshot, Step(4), false);
+            Assert.That(prologue.TryTakePlacement(out pickup), Is.True);
+            Assert.That(pickup, Is.Zero, "Cero ordena salir al refugio, sin recorrer la geometría.");
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+            Assert.That(EquivalenceDevicePrologue.PreparationExit(false), Is.EqualTo(new Vector3(-2, 0, 3)));
+            Assert.That(EquivalenceDevicePrologue.PreparationExit(true), Is.EqualTo(new Vector3(2, 0, 3)));
+        }
+
+        [TestCase(false, LevelId.N1), TestCase(true, LevelId.N2), TestCase(true, LevelId.N3)]
+        public void ObserversAndInheritedLevelsNeverRequestPlacement(bool collector, LevelId level)
+        {
+            var prologue = new EquivalenceDevicePrologue(collector, level);
+            prologue.Observe(DeviceTestData.Rules().Snapshot, Step(0), false);
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+        }
+
+        [Test]
+        public void AlreadyAssembledStartDoesNotTeleportAndNewPrologueRearmsAfterRestart()
+        {
+            var rules = DeviceTestData.Rules();
+            DeviceTestData.Collect(rules, 1001); DeviceTestData.Collect(rules, 1002);
+            var prologue = new EquivalenceDevicePrologue(true);
+            prologue.Observe(rules.Snapshot, Step(0), false);
+            Assert.That(prologue.TryTakePlacement(out _), Is.False);
+            rules.RestartLevel(11);
+            prologue = new EquivalenceDevicePrologue(true);
+            prologue.Observe(rules.Snapshot, Step(1), false);
+            Assert.That(prologue.TryTakePlacement(out ulong pickup), Is.True);
+            Assert.That(pickup, Is.EqualTo(1001));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EquivalenceDevicePrologue.PreparationFeet(42, Vector3.zero));
         }
 
         [Test]

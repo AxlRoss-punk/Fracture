@@ -42,6 +42,31 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test, Category("Escena")]
+        public void N1AppendsD053BodiesAndSentinelsAndRegistersAllOfThemOffline()
+        {
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/00_Scenes/Campana/N1_Experimento.unity");
+            try
+            {
+                var components = Components(scene);
+                var layout = Single(components, "Fracture.Networking.FusionAdapter.NetWorldLayout");
+                var bodies = References(layout, "_bodyTemplates").Cast<ManipulableBody>().ToArray();
+                Assert.That(bodies.Select(b => b.name), Is.EqualTo(new[]
+                    { "Caja_01", "Caja_02", "Caja_03", "Caja_04", "Caja_Grande", "Caja_05" }));
+                Assert.That(bodies[5].GetComponent<Rigidbody>().mass, Is.EqualTo(12));
+                Assert.That(bodies[5].transform.lossyScale, Is.EqualTo(Vector3.one * 1.5f));
+                var driver = Single(components, "Fracture.Offline.OfflineSimulationDriver");
+                var sentinels = References(driver, "_sentinels").Cast<SentinelController>().ToArray();
+                Assert.That(sentinels.Select(s => s.Id.Value), Is.EqualTo(new ulong[] { 1000, 1001, 1002 }));
+                Assert.That(References(layout, "_sentinelTemplates"), Is.EqualTo(sentinels));
+                var targets = Single(components, "Fracture.Offline.OfflineTargetComposition");
+                var expectedRegistry = bodies.Concat(sentinels.Select(s => s.GetComponent<ManipulableBody>())).ToArray();
+                Assert.That(References(targets, "_initialBodies"), Is.EquivalentTo(expectedRegistry),
+                    "Caja_05 y el cuerpo de Centinela_Z1 deben registrarse para habilidades y recuperación offline.");
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        [Test, Category("Escena")]
         public void LaboratoryLayoutIsCompleteAndUsesTheSameOfflineBodiesPatrolZonesAndSpawns()
         {
             var scene = EditorSceneManager.OpenPreviewScene("Assets/00_Scenes/Mision_Laboratorio.unity");

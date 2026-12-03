@@ -38,12 +38,14 @@ namespace Fracture.QA
             PlayerFall = playerFall ?? new Point(8, 0, 30);
         }
 
-        // N1 conserva su objetivo lógico C1 y todas las poses anteriores.
+        // N1 conserva C1. D-053 añade C6 y S3 al final de sus catálogos.
         private static readonly N1bSceneBank[] Banks =
         {
             // N1 también prepara S1: patrulla Z2 y derribaba al operador del banco c (Sentinel en vez de Fall; Claude, 25-nov).
-            new N1bSceneBank("N1", "N1_Experimento", 5, 1, "", default,
-                new Point(0, .55f, 8), new Point(-3, 0, 8), true),
+            // Caja y operador de b quedan al este del pasillo de B (borde x=-5,0).
+            // c conserva el banco del foso de Z2, fuera del montaje de Z1.
+            new N1bSceneBank("N1", "N1_Experimento", 6, 1, "", default,
+                new Point(0, .55f, 8), new Point(-3, 0, 8), true, sentinels: 3),
             // N2: 6 cajas y 3 Centinelas desde F5-08.b (Caja_06 al final del catálogo y el Guardián, ID 1002, como S3; Claude 26-nov).
             new N1bSceneBank("N2", "N2_CampoMagnetico", 6, 1, "Caja_01", new Point(2, .5f, 10),
                 new Point(2, .55f, 10), new Point(2, 0, 13), true, sentinels: 3),
