@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Fracture.AI;
+using Fracture.Contracts;
 using Fracture.Missions;
 using Fracture.Physics;
 using Fracture.QA;
@@ -116,6 +117,11 @@ namespace Fracture.Tests.EditMode
                 for (Transform parent = sentinel.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
                 sentinel.enabled = true;
                 var before = sentinel.State;
+                Vector3 position = sentinel.transform.position;
+                Quaternion rotation = sentinel.transform.rotation;
+                var patrol = sentinel.CapturePatrolPoints();
+                var brain = typeof(SentinelController).GetField("_brain", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(sentinel);
                 var rows = new List<string>();
                 Action<string, string, string, string, Vector3, string> emit = (kind, actor, target, state, position, detail)
                     => rows.Add(kind + ":" + state + ";" + detail);
@@ -131,6 +137,8 @@ namespace Fracture.Tests.EditMode
                 Assert.That(gate.enabled, Is.False);
                 Assert.That(exit.IsOpen, Is.True);
                 Assert.That(sentinel.State, Is.EqualTo(before), "Preparar no simula una neutralización.");
+                Assert.That(sentinel.transform.position, Is.EqualTo(position));
+                Assert.That(sentinel.transform.rotation, Is.EqualTo(rotation));
                 Assert.That(rows.Count, Is.EqualTo(1), "El bypass se declara una vez por preparación/par.");
                 StringAssert.Contains("device_gate_bypass:begin", rows[0]);
                 StringAssert.Contains("validates_route=0;validates_neutralization=0", rows[0]);
@@ -139,6 +147,11 @@ namespace Fracture.Tests.EditMode
                 Assert.That(gate.enabled, Is.True);
                 Assert.That(exit.IsOpen, Is.False);
                 Assert.That(sentinel.State, Is.EqualTo(before));
+                Assert.That(sentinel.transform.position, Is.EqualTo(position));
+                Assert.That(sentinel.transform.rotation, Is.EqualTo(rotation));
+                CollectionAssert.AreEqual(patrol, sentinel.CapturePatrolPoints());
+                Assert.That(typeof(SentinelController).GetField("_brain", fields).GetValue(sentinel), Is.SameAs(brain),
+                    "El bypass restaura la barrera, no sustituye la fase ni los temporizadores de la IA.");
                 Assert.That(rows.Count, Is.EqualTo(2));
                 StringAssert.Contains("device_gate_bypass:end", rows[1]);
                 world.Dispose();
@@ -149,6 +162,46 @@ namespace Fracture.Tests.EditMode
                 world?.Dispose();
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
+        }
+
+        [Test, Category("Escena")]
+        public void N1C1SynchronizationWindowIsOnTheNaturalS3PatrolAndBothWaitingPlayersAreHidden()
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            try
+            {
+                var gate = Gate();
+                var sentinel = Reference<SentinelController>(gate, "_offlineSentinel");
+                var patrol = sentinel.CapturePatrolPoints();
+                var data = sentinel.Data;
+                Assert.That(patrol.Length, Is.EqualTo(4));
+                Assert.That(Reference<ExitGate>(gate, "_gate").IsOpen, Is.False);
+                var targets = new[] { new GameObject("QA_espera_local").transform, new GameObject("QA_espera_peer").transform };
+                UnityEngine.Physics.SyncTransforms();
+                bool reachable = false;
+                for (int edge = 0; edge < patrol.Length; ++edge)
+                {
+                    Vector3 start = patrol[edge].position, end = patrol[(edge + 1) % patrol.Length].position;
+                    Vector3 forward = (end - start).normalized;
+                    for (int sample = 0; sample <= 100; ++sample)
+                    {
+                        Vector3 position = Vector3.Lerp(start, end, sample / 100f) + Vector3.up * .083334f;
+                        reachable |= EquivalenceContinuousRoute.C1DepartureWindow(position, forward,
+                            forward * data.PatrolSpeed, SentinelState.Patrol);
+                        // Raíces Offline a nivel de pies; los avatares Fusion tienen centro a 1 m.
+                        foreach (float rootHeight in new[] { 0f, 1f })
+                        {
+                            targets[0].position = EquivalenceDevicePrologue.PreparationExit(false) + Vector3.up * rootHeight;
+                            targets[1].position = EquivalenceDevicePrologue.PreparationExit(true) + Vector3.up * rootHeight;
+                            foreach (Vector3 facing in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
+                                Assert.That(SentinelSensor.Sense(position, facing, targets, data).VisibleTarget, Is.EqualTo(-1),
+                                    "La espera antes de C1 debe ser segura con la barrera cerrada; S3=" + position);
+                        }
+                    }
+                }
+                Assert.That(reachable, Is.True, "La ventana no debe exigir una pose ajena a la patrulla montada.");
+            }
+            finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
         }
     }
 }

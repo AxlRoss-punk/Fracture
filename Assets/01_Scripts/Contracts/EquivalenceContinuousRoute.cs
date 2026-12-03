@@ -10,6 +10,24 @@ namespace Fracture.QA
     public sealed class EquivalenceContinuousRoute
     {
         public const double TravelLimit = 12;
+        // Espera QA en el refugio, anterior a C1. Cubre dos vueltas nominales de S3;
+        // no cambia la velocidad, percepción ni los tiempos de espera del Centinela.
+        public const double C1DepartureLimit = 32;
+
+        /// <summary>Sincroniza la salida con la fase observada en q456_c9, al terminar el
+        /// prólogo: S3 sube por el lateral este hacia (5,15). La posición sola también
+        /// coincidiría al regresar o parado en una esquina. Nunca mueve/reinicia la IA.</summary>
+        public static bool C1DepartureWindow(Vector3 position, Vector3 forward, Vector3 velocity, SentinelState state)
+        {
+            if (state != SentinelState.Patrol || !float.IsFinite(position.x) || !float.IsFinite(position.y)
+                || !float.IsFinite(position.z) || !float.IsFinite(forward.x) || !float.IsFinite(forward.y)
+                || !float.IsFinite(forward.z) || !float.IsFinite(velocity.x) || !float.IsFinite(velocity.y)
+                || !float.IsFinite(velocity.z)) return false;
+            forward.y = velocity.y = 0;
+            return Mathf.Abs(position.x - 5) <= .05f && Mathf.Abs(position.y) <= .2f
+                && position.z >= 14.55f && position.z <= 14.75f
+                && forward.normalized.z > .99f && velocity.z > .1f && velocity.normalized.z > .99f;
+        }
         // El tiro de S1 debe contactar antes de que la caja apoyada pierda momento/empiece a volcar.
         // Es una ventana del guion QA, no un cambio de fuerza, fricción ni umbral del Centinela.
         public const float ImpactFlightLimit = .25f;
@@ -40,8 +58,8 @@ namespace Fracture.QA
         }
 
         public static bool S2Detected(SentinelState state) => state == SentinelState.Chase || state == SentinelState.Search;
-        // Once llegadas, aproximación a S1 y espera al cruce de S2. No es tiempo de balance.
-        public const double ExtraBudget = 11 * TravelLimit + EquivalenceSequence.SentinelWaitLimit + 21;
+        // Once llegadas, salida con S3, aproximación a S1 y cruce de S2. No es balance.
+        public const double ExtraBudget = 11 * TravelLimit + C1DepartureLimit + EquivalenceSequence.SentinelWaitLimit + 21;
         private int _stage = -1, _waypoint;
         private Vector3[] _route;
         private double _settledSince = double.NaN;
