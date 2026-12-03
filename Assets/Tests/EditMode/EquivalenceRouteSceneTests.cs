@@ -14,6 +14,114 @@ namespace Fracture.Tests.EditMode
     /// <summary>LOS real del YAML de N1; no sustituye la prueba de recorrido/IA en build.</summary>
     public sealed class EquivalenceRouteSceneTests
     {
+        [Test, Category("Escena")]
+        public void C12FirstBoxPoseOverlapsOfflineS3ButNotHostS3()
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            try
+            {
+                var box = Object.FindObjectsByType<ManipulableBody>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b.name == "Caja_02").GetComponentInChildren<BoxCollider>(true);
+                var sentinel = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(s => s.Id.Value == 1002 || s.name == "Centinela_Z1").GetComponent<CapsuleCollider>();
+                // Los cuerpos y actores empiezan inactivos hasta que la composición los activa;
+                // ComputePenetration ignora colliders desactivados.
+                foreach (Component c in new Component[] { box, sentinel })
+                    for (Transform p = c.transform; p; p = p.parent) p.gameObject.SetActive(true);
+                UnityEngine.Physics.SyncTransforms();
+                // CSV c12 T1_tp Offline, t=2,65999895 s: el vuelco ya recibe despenetración lateral.
+                var position = new Vector3(-.0009107962f, .6922021508f, 14.04735565f);
+                var rotation = new Quaternion(.5898897648f, -.0407035649f, .0376550481f, .8055776954f);
+                bool overlap = UnityEngine.Physics.ComputePenetration(box, position, rotation,
+                    sentinel, new Vector3(-.8605489731f, .0833339691f, 13.6f), Quaternion.identity,
+                    out _, out float distance);
+                Assert.That(overlap, Is.True, "La discrepancia de c12 contiene una colisión física, no solo otro reloj CSV.");
+                Assert.That(distance, Is.GreaterThan(.001f));
+                Assert.That(UnityEngine.Physics.ComputePenetration(box, position, rotation,
+                    sentinel, new Vector3(-4.95f, .0833339691f, 15), Quaternion.identity, out _, out _), Is.False);
+            }
+            finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+        }
+
+        [TestCase(.02f, -2.8f), TestCase(.02f, -2.5f), TestCase(1f / 64, -2.8f), TestCase(1f / 64, -2.5f), Category("Escena")]
+        public void SynchronizedFirstPushSettlesLikeTheSamePushWithoutIncidentalS3Contact(float dt, float phaseX)
+        {
+            var previousMode = UnityEngine.Physics.simulationMode;
+            var final = new Vector3[2];
+            try
+            {
+                UnityEngine.Physics.simulationMode = SimulationMode.Script;
+                for (int trial = 0; trial < 2; ++trial)
+                {
+                    EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+                    var first = Object.FindObjectsByType<ManipulableBody>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                        .Single(b => b.name == "Caja_02");
+                    for (Transform p = first.transform; p; p = p.parent) p.gameObject.SetActive(true);
+                    foreach (var other in Object.FindObjectsByType<ManipulableBody>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        if (other != first)
+                            foreach (var collider in other.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+                    var sentinel = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                        .Single(s => s.name == "Centinela_Z1");
+                    for (Transform p = sentinel.transform; p; p = p.parent) p.gameObject.SetActive(true);
+                    sentinel.GetComponent<CapsuleCollider>().enabled = trial == 1;
+                    var barrier = Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                        .Single(g => g && g.name == "Barrera_SalaB"
+                            && g.GetType().FullName == "Fracture.Networking.FusionAdapter.SentinelGate")
+                        .GetComponentInChildren<BoxCollider>();
+                    Assert.That(barrier.enabled && barrier.gameObject.activeInHierarchy, Is.True,
+                        "El empuje conserva la barrera de SalaB cerrada.");
+                    var body = first.GetComponent<Rigidbody>();
+                    var registry = new ManipulationRegistry();
+                    try
+                    {
+                        registry.Register(first);
+                        var world = new GameObject("QA_C1_g4").AddComponent<RaycastManipulationWorld>();
+                        using (var serialized = new SerializedObject(world))
+                        {
+                            serialized.FindProperty("_targetLayers").intValue = 1 << first.gameObject.layer;
+                            serialized.ApplyModifiedPropertiesWithoutUndo();
+                        }
+                        world.Initialize(registry);
+                        var push = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset");
+                        var service = new AbilityService(new PlayerId(1), world, push);
+                        bool fired = false;
+                        Vector3 stable = Vector3.zero;
+                        for (int tick = 0; tick * dt <= 4.6f; ++tick)
+                        {
+                            float elapsed = tick * dt;
+                            float eastSeconds = (5 - phaseX) / sentinel.Data.PatrolSpeed;
+                            float northSeconds = Mathf.Max(0, elapsed - eastSeconds - sentinel.Data.PatrolWaitTime);
+                            sentinel.transform.position = new Vector3(Mathf.Min(5, phaseX + elapsed * sentinel.Data.PatrolSpeed),
+                                .083334f, Mathf.Min(15, 13.6f + northSeconds * sentinel.Data.PatrolSpeed));
+                            UnityEngine.Physics.SyncTransforms();
+                            if (!fired && elapsed >= 2.2f)
+                            {
+                                var eye = EquivalenceSequence.FirstBoxFeet + Vector3.up * 1.65f;
+                                var ray = EquivalenceContinuousRoute.AimPoint("C1", first.GetComponentInChildren<Collider>().bounds) - eye;
+                                var request = new AbilityRequest(new CommandId(new PlayerId(1), 1, 1), AbilityKind.Push, ray.normalized);
+                                Assert.That(service.Simulate(request, eye, ray.normalized, new SimulationStep((ulong)tick, dt, elapsed)).Accepted, Is.True);
+                                fired = true;
+                            }
+                            UnityEngine.Physics.Simulate(dt);
+                            if (elapsed < 4.3f) stable = body.position;
+                            else Assert.That(Vector3.Distance(stable, body.position), Is.LessThanOrEqualTo(.02f), "Exigir apoyo, sin recolocar la caja.");
+                        }
+                        Assert.That(fired, Is.True);
+                        final[trial] = body.position;
+                    }
+                    finally { registry.Dispose(); }
+                }
+                Assert.That(Mathf.Abs(final[0].x - final[1].x), Is.LessThanOrEqualTo(.1f));
+                Assert.That(Mathf.Abs(final[0].y - final[1].y), Is.LessThanOrEqualTo(.05f));
+                Assert.That(Mathf.Abs(final[0].z - final[1].z), Is.LessThanOrEqualTo(.1f));
+            }
+            finally
+            {
+                UnityEngine.Physics.simulationMode = previousMode;
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
         [Test]
         public void D053N2CoreThroatFitsEveryHorizontalCrateRotationAndPreventsWalkingBesideTheUnmovedCrate()
         {

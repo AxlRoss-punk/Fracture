@@ -337,9 +337,16 @@ function New-EquivClock($Rows, $Actor, [string]$Case) {
             $_.event -eq 'run_start' -and $_.detail -cmatch '(^|;)teleport_z1_window=required(;|$)' }).Count) {
             $preparedPlan=[ordered]@{rodeo_Z1=3;C2_impacto=12;B=25}
         }
+        # g4 protege también el primer empuje de la colisión incidental con S3.
+        # Solo descontar la espera declarada y completa; c12 conserva su resultado original.
+        if (@($Rows | Where-Object { $_.event -eq 'run_start' -and
+            $_.detail -cmatch '(^|;)teleport_c1_window=required(;|$)' }).Count) {
+            if ($Case -notin @('T1','T12a') -or !$preparedPlan.Contains('rodeo_Z1')) { return $null }
+            $preparedPlan=[ordered]@{C1=0;rodeo_Z1=3;C2_impacto=12;B=25}
+        }
         foreach ($stage in $preparedPlan.Keys) {
             $limit=16; if ($stage -in @('B','A_despues_B','salida_evasion')) { $limit=21 }
-            if ($stage -eq 'rodeo_Z1') { $limit=32 }
+            if ($stage -in @('C1','rodeo_Z1')) { $limit=32 }
             $plan.Add(@{Name='stage_wait';Stage=$stage;Logical=$preparedPlan[$stage];Limit=$limit;Crossing=$false})
         }
     }

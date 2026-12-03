@@ -285,6 +285,60 @@ foreach ($case in @('T1','T12a')) {
     $extra=$bad[1].PSObject.Copy(); $extra.event='downed'; $extra.target=''; $extra.value='1'
     Assert-Equal (Compare-EquivSequence $z1a @($bad+$extra) 'local' 'local' $false) 'FALLA' "$case nunca exime un derribo adicional"
 }
+# D-053-g4: C1 añade una espera previa, sin eximir diferencias físicas de pose.
+function Prepared-C1([string]$Role,[double]$Wait,[string]$Case='T1') {
+    $rows=@(Prepared-Z1 'Offline' .5 $Case)
+    $rows[0].detail+=';teleport_c1_window=required'
+    foreach ($row in @($rows | Select-Object -Skip 1)) {
+        $row.tick=[string]([int]$row.tick+50*$Wait); $row.t=[string]([double]$row.t+$Wait)
+        if ($row.detail -match 'source_tick=(\d+)') {
+            $row.detail=$row.detail -replace 'source_tick=\d+',('source_tick='+([int]$Matches[1]+50*$Wait))
+        }
+    }
+    $first=$rows[1].PSObject.Copy(); $first.target='C1'; $first.value='waiting'; $first.tick='0'; $first.t='0'
+    $first.detail='logical_t=0;wait_s=0;source_tick=0'
+    $last=$first.PSObject.Copy(); $last.value='ready'; $last.tick=[string](50*$Wait); $last.t=[string]$Wait
+    $last.detail="logical_t=0;wait_s=$Wait;source_tick=$($last.tick)"
+    $rows=@($rows[0],$first,$last)+@($rows | Select-Object -Skip 1)
+    foreach ($row in $rows) {
+        $row.role=$Role
+        if ($Role -eq 'Cliente') {
+            $row.scenario='Quieto'; $row.peer=$Case
+            if ($row.actor -eq 'local') { $row.actor='peer' }
+            if ($row.event -eq 'neutralized') { $row.detail='source_tick='+$row.tick }
+            $row.tick=[string]([int]$row.tick+7); $row.t=[string]([double]$row.t+.14)
+        }
+    }
+    $rows
+}
+foreach ($case in @('T1','T12a')) {
+    $c1a=@(Prepared-C1 'Offline' 10 $case); $c1b=@(Prepared-C1 'Host' 2 $case); $c1c=@(Prepared-C1 'Cliente' 2 $case)
+    Assert-Equal (New-EquivClock $c1b 'local' $case).Waits.Count 4 "$case exige C1 y las tres ventanas anteriores"
+    Assert-Equal (Compare-EquivSequence $c1a $c1b 'local' 'local' $false) 'CONOCIDA' "$case descuenta C1 observado"
+    Assert-Equal (Compare-EquivSequence $c1b $c1c 'local' 'peer' $true) 'PASA' "$case conserva los ticks fuente"
+    foreach ($mutation in @('sin_pareja','sin_declaracion','sin_Z1','timeout','limite','duracion_falsa','logical_falso','duplicada')) {
+        $bad=@(Prepared-C1 'Host' 2 $case)
+        $ready=@($bad | Where-Object { $_.target -eq 'C1' -and $_.value -eq 'ready' })[0]
+        switch ($mutation) {
+            'sin_pareja' { $bad=@($bad | Where-Object target -ne 'C1') }
+            'sin_declaracion' { $bad[0].detail=$bad[0].detail.Replace(';teleport_c1_window=required','') }
+            'sin_Z1' { $bad[0].detail=$bad[0].detail.Replace(';teleport_z1_window=required','') }
+            'timeout' { $ready.value='timeout' }
+            'limite' { $bad=@(Prepared-C1 'Host' 32 $case) }
+            'duracion_falsa' { $ready.detail=$ready.detail.Replace('wait_s=2','wait_s=3') }
+            'logical_falso' { $ready.detail=$ready.detail.Replace('logical_t=0','logical_t=1') }
+            'duplicada' { $bad+=,$ready.PSObject.Copy() }
+        }
+        Assert-Equal (New-EquivClock $bad 'local' $case) $null "$case rechaza C1 $mutation"
+        Assert-Equal (Compare-EquivSequence $c1a $bad 'local' 'local' $false) 'FALLA' "$case no oculta C1 $mutation"
+    }
+}
+$c12offline=[pscustomobject]@{x='0.1207693368';y='0.5000002980';z='14.7310190201'}
+$c12host=[pscustomobject]@{x='0.0126392562';y='0.5000000596';z='15.3470344543'}
+$c12client=[pscustomobject]@{x='0.0126953125';y='0.5';z='15.3466796875'}
+Assert-Equal (Test-EquivPosition $c12offline $c12host $false) 'FALLA' 'c12 conserva la diferencia física Offline-Host'
+Assert-Equal (Test-EquivPosition $c12offline $c12client $false) 'FALLA' 'c12 conserva la diferencia física Offline-Cliente'
+Assert-Equal (Test-EquivPosition $c12host $c12client $false) 'PASA' 'c12 conserva Host-Cliente'
 # D-052: T1 continuo tiene once llegadas, partida de S1, tiro y cruce de S2.
 # Relojes de 50/64 Hz, orígenes distintos y transporte independiente del tick fuente.
 function Continuous-T1([string]$Role,[double]$Departure=2,[double]$Crossing=3,[double]$Aim=0,
