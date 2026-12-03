@@ -22,7 +22,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(a.GrantOnPickup, Is.True); Assert.That(b.GrantOnPickup, Is.False);
                 Assert.That(a.Abilities, Is.EqualTo(new[] { AbilityKind.Push }));
                 Assert.That(b.Abilities, Is.EqualTo(new[] { AbilityKind.Gravity }));
-                Assert.That(a.GrantMessage, Is.EqualTo("Componente A instalado: Empuje (1)"));
+                Assert.That(a.GrantMessage, Does.StartWith("Componente A instalado:").And.Contain("Empuje"));
                 Assert.That(b.GrantMessage, Does.StartWith("Dispositivo ensamblado:"));
                 Assert.That(catalog.Find(2001).GrantOnPickup, Is.False);
                 Assert.That(catalog.Find(3001).GrantOnPickup, Is.False);

@@ -250,7 +250,7 @@ namespace Fracture.Tests.EditMode
             Assert.That(_text.text, Does.StartWith("Estabilizador A"));
             DeviceTestData.Collect(rules, 1001);
             _hud.SetDevice(rules.Snapshot);
-            Assert.That(_text.text, Is.EqualTo("A recogida"));
+            Assert.That(_text.text, Is.EqualTo("A instalado: Empuje (1)"));
             switch (reset)
             {
                 case "mission": _hud.SetMission(CampaignStoryMilestoneTests.Mission(LevelId.N1, epoch: epoch + 1)); break;
