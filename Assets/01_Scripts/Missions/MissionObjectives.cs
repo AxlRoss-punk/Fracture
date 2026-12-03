@@ -86,6 +86,29 @@ namespace Fracture.Missions
             return -1;
         }
 
+        public bool CanRestore(ulong[] activated)
+        {
+            if (activated == null) return false;
+            var ids = new HashSet<ulong>(activated);
+            if (ids.Count != activated.Length) return false;
+            if (_milestones == null) return ids.Count <= 2 && ids.IsSubsetOf(new[] { _firstId.Value, _secondId.Value });
+            foreach (ulong id in ids)
+            {
+                int index = IndexOf(new ObjectiveId(id));
+                if (index < 0 || (_milestones[index].Dependency.IsValid && !ids.Contains(_milestones[index].Dependency.Value))) return false;
+            }
+            return true;
+        }
+        /// <summary>Publica una foto, sin simular E ni emitir ObjectiveStateChanged históricos.</summary>
+        public void Restore(ulong[] activated)
+        {
+            if (!CanRestore(activated)) throw new ArgumentException("Objetivos persistentes incompatibles.");
+            var ids = new HashSet<ulong>(activated); _pendingMilestones.Clear(); _completed = false; _lastTick = 0;
+            if (_milestones == null) { _first.Restore(ids.Contains(_firstId.Value)); _second.Restore(ids.Contains(_secondId.Value)); }
+            else for (int i = 0; i < _activated.Length; ++i) _activated[i] = ids.Contains(_milestones[i].Id.Value);
+            _revision = checked(_revision + 1); SnapshotChanged?.Invoke(Snapshot);
+        }
+
         public MissionObjectives(ObjectiveId first, ObjectiveId second, float holdDuration, ulong epoch = 1)
         {
             if (!first.IsValid || !second.IsValid || first == second)

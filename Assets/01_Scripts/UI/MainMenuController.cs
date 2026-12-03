@@ -27,6 +27,8 @@ namespace Fracture.UI
         private TMP_Text _campaignMessage;
         private CampaignMenuPresentation _campaignMenu;
         private string _sessionNotice;
+        private string _campaignDiagnostic;
+        public void RejectCampaign(string diagnostic) => _campaignDiagnostic = diagnostic;
 
         /// <summary>La composición aporta el dominio sin añadir dependencias de UI a Missions.</summary>
         public void ConfigureCampaign(ICampaignCatalog catalog, LevelId saved, bool hasProgress,
@@ -38,6 +40,13 @@ namespace Fracture.UI
         }
 
         public bool TryStartNewCampaign() => _campaignMenu != null && _campaignMenu.TryStartNew();
+        public void ConfigureManualCampaign(ICampaignCatalog catalog, CampaignSaveLoadResult loaded,
+            CampaignSaveStore store, ICampaignSceneLoader loader = null)
+        {
+            if (_campaignMenu != null) { _campaignMenu.Changed -= RefreshCampaign; _campaignMenu.Close(); }
+            _campaignMenu = new CampaignMenuPresentation(catalog, loader ?? new CampaignSceneLoader(), loaded, store);
+            _campaignMenu.Changed += RefreshCampaign;
+        }
         public bool TryContinueCampaign() => _campaignMenu != null && _campaignMenu.TryContinue();
         public bool TryHostCampaign(string room, bool resume) => _campaignMenu != null && _campaignMenu.TryHost(room, resume);
         public bool TryJoinCampaign(string room) => _campaignMenu != null && _campaignMenu.TryJoin(room);
@@ -49,6 +58,13 @@ namespace Fracture.UI
 
         private void Awake()
         {
+            if (!string.IsNullOrEmpty(_campaignDiagnostic))
+            {
+                EnsureEventSystem(); BuildUi();
+                _individualButton.interactable = _cooperativeButton.interactable = false;
+                NewText(_mainPanel.transform, "ErrorCampana", _campaignDiagnostic, 20, FontStyles.Normal,
+                    Color.white, new Vector2(0, -260), new Vector2(480, 90)); return;
+            }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             Time.timeScale = 1f;
@@ -87,6 +103,7 @@ namespace Fracture.UI
             if (SessionLaunch.QueueCommandLine(args))
                 SceneManager.LoadScene(_cooperativeScene);
         }
+        private void Update() => CampaignSaveQueue.PumpAll();
 
         private static void EnsureEventSystem()
         {
@@ -113,7 +130,7 @@ namespace Fracture.UI
             _mainPanel = NewPanel(canvasGo.transform, "PanelPrincipal", new Vector2(campaign ? 560 : 520, campaign ? 650 : 520));
             NewText(_mainPanel.transform, "Titulo", "FRACTURE", 64, FontStyles.Bold, Accent, new Vector2(0, campaign ? 260 : 190), new Vector2(480, 90));
             NewText(_mainPanel.transform, "Subtitulo", "Reality Warfare", 28, FontStyles.Normal, Violet, new Vector2(0, campaign ? 205 : 135), new Vector2(480, 40));
-            _individualButton = NewButton(_mainPanel.transform, "Individual", campaign ? "Nueva campaña" : "Individual", new Vector2(0, campaign ? 120 : 40), OnIndividual);
+            _individualButton = NewButton(_mainPanel.transform, "Individual", campaign ? (_campaignMenu.ManualSaves ? "Nueva partida" : "Nueva campaña") : "Individual", new Vector2(0, campaign ? 120 : 40), OnIndividual);
             if (campaign)
                 _continueButton = NewButton(_mainPanel.transform, "Continuar", _campaignMenu.ContinueLabel, new Vector2(0, 45), OnContinue);
             _cooperativeButton = NewButton(_mainPanel.transform, "Cooperativo", "Cooperativo (2 jugadores)", new Vector2(0, campaign ? -30 : -40), OnCooperative);
@@ -129,7 +146,7 @@ namespace Fracture.UI
             _roomField.onValueChanged.AddListener(_ => RefreshCoop());
             _hostButton = NewButton(_coopPanel.transform, "Crear", campaign ? "Crear sala — Nueva campaña" : "Crear sala (host)", new Vector2(0, -5), () => OnLaunch(SessionRole.Host));
             if (campaign)
-                _hostContinueButton = NewButton(_coopPanel.transform, "CrearContinuar", "Crear — " + _campaignMenu.ContinueLabel,
+                _hostContinueButton = NewButton(_coopPanel.transform, "CrearContinuar", _campaignMenu.HostContinueLabel,
                     new Vector2(0, -80), () => OnLaunch(SessionRole.Host, true));
             _joinButton = NewButton(_coopPanel.transform, "Unirse", "Unirse a la sala", new Vector2(0, campaign ? -155 : -85), () => OnLaunch(SessionRole.Client));
             NewButton(_coopPanel.transform, "Volver", "Volver", new Vector2(0, campaign ? -230 : -165), OnBack);
@@ -168,7 +185,7 @@ namespace Fracture.UI
             bool valid = SessionRequest.TryNormalizeName(_roomField != null ? _roomField.text : string.Empty, out _);
             if (_hostButton != null) _hostButton.interactable = valid && (_campaignMenu == null || _campaignMenu.CanStartNew);
             if (_hostContinueButton != null) _hostContinueButton.interactable = valid && _campaignMenu.CanContinue;
-            if (_joinButton != null) _joinButton.interactable = valid && (_campaignMenu == null || _campaignMenu.CanStartNew);
+            if (_joinButton != null) _joinButton.interactable = valid && (_campaignMenu == null || _campaignMenu.CanJoin);
             if (_coopMessage != null) _coopMessage.text = !valid ? "Escribe un nombre de sala válido."
                 : _campaignMenu != null ? (_campaignMenu.IsLoading ? _campaignMenu.Message : _campaignMenu.ContinueExplanation) : string.Empty;
         }
@@ -293,7 +310,7 @@ namespace Fracture.UI
             colors.disabledColor = new Color(0.12f, 0.15f, 0.25f, 0.6f);
             button.colors = colors;
             button.onClick.AddListener(onClick);
-            NewText(image.transform, "Texto", label, 28, FontStyles.Bold, Color.white, Vector2.zero, new Vector2(400, 50));
+            NewText(image.transform, "Texto", label, label.Length > 28 ? 22 : 28, FontStyles.Bold, Color.white, Vector2.zero, new Vector2(400, 50));
             return button;
         }
 

@@ -145,6 +145,12 @@ namespace Fracture.Missions
             foreach (PlayerId player in _registeredPlayers) _session.RegisterPlayer(player);
         }
         public CheckpointId GetCheckpoint(PlayerId player) => _session?.GetCheckpoint(player) ?? default;
+        public bool CanRestoreObjectives(ulong[] activated) => _objectives != null && _objectives.CanRestore(activated);
+        public void RestoreObjectives(ulong[] activated)
+        {
+            if (_objectives == null) throw new InvalidOperationException("Misión no inicializada.");
+            _objectives.Restore(activated);
+        }
         public bool TryGetRespawnPose(PlayerId player, IPlayerPoseWorld world, out Pose pose, out CheckpointId checkpoint)
             => _session.TryGetRespawnPose(player, world, out pose, out checkpoint);
         public void EndStep(in SimulationStep step, bool commitMilestones = true)

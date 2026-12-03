@@ -93,14 +93,31 @@ namespace Fracture.Networking.FusionAdapter
         }
         public void RestoreEquipment(WeaponInventorySnapshot snapshot)
         { if (!HasStateAuthority || Rules == null) throw new InvalidOperationException("Solo el host restaura equipo."); Rules.Restore(snapshot); }
+        internal void PublishRestoredPlayers(List<NetPlayer> players)
+        {
+            if (!HasStateAuthority || _scope.AdmissionOpen || Rules.WorldEpoch != _scope.WorldEpoch)
+                throw new InvalidOperationException("Publicación de equipo fuera de restauración.");
+            foreach (var player in players)
+            {
+                var abilities = player.GetComponent<NetAbilities>();
+                var id = new PlayerId(checked((ulong)player.Object.InputAuthority.PlayerId));
+                var source = Rules.RestorePlayer(id, abilities.ActionGeneration, abilities.InteractionGeneration);
+                player.GetComponent<NetPlayerEquipment>().BindRestored(source, _scope); _players.Add(id);
+            }
+            PublishCore(Rules.Snapshot, false);
+        }
         private void Publish(WeaponInventorySnapshot snapshot)
         {
             if (!_scope.AdmissionOpen || Rules.WorldEpoch != _scope.WorldEpoch) { _carry.Observe(snapshot); return; }
+            PublishCore(snapshot, true);
+        }
+        private void PublishCore(WeaponInventorySnapshot snapshot, bool admitted)
+        {
             if (ReferenceEquals(Snapshot, snapshot) && EquipmentRun == _scope.RunId && EquipmentEpoch == _scope.WorldEpoch) return;
             byte[] bytes = WeaponInventoryCodec.Encode(Catalog, snapshot);
             for (int i = 0; i < bytes.Length; ++i) InventoryBytes.Set(i, bytes[i]);
             EquipmentRun = _scope.RunId; EquipmentEpoch = _scope.WorldEpoch; EquipmentRevision = snapshot.EquipmentRevision;
-            _carry.Observe(snapshot); Present(snapshot, true);
+            _carry.Observe(snapshot); Present(snapshot, admitted);
         }
         private void Present(WeaponInventorySnapshot snapshot, bool admitted)
         {

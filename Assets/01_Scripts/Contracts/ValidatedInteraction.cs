@@ -12,9 +12,10 @@ namespace Fracture.Contracts
         public bool Held { get; }
         public DevicePickupIntent DevicePickup { get; }
         public CampaignActionContext Context { get; }
+        public float Distance { get; }
 
         public ValidatedInteraction(PlayerId player, ulong generation, SimulationStep step, bool held,
-            DevicePickupIntent devicePickup = default, CampaignActionContext context = default)
+            DevicePickupIntent devicePickup = default, CampaignActionContext context = default, float distance = 0)
         {
             Player = player;
             Generation = generation;
@@ -22,6 +23,7 @@ namespace Fracture.Contracts
             Held = held;
             DevicePickup = devicePickup;
             Context = context;
+            Distance = distance;
         }
     }
 }

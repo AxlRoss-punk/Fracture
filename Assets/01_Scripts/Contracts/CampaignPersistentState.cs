@@ -119,6 +119,11 @@ namespace Fracture.Contracts
             if (!Enum.IsDefined(typeof(CampaignPlayerRole), role)) throw new ArgumentOutOfRangeException(nameof(role));
             return _roles[(int)role].Energy;
         }
+        public CampaignStationSnapshot WithCompletion(ulong revision)
+            => new CampaignStationSnapshot(SaveId, CampaignId, ContentVersion, ProfileSignature, RunId, revision,
+                Level, StationId, RestoreProfileId, LaunchRunId, Permissions, Inventory, Roles, DefeatedBosses,
+                Objectives, Mechanisms, NeutralizedEnemies, BrokenProps, ConsumedCapsules, ConsumedRewards,
+                PartRecoveries, ImportedFromV1, true, ImportedLevel);
 
         /// <summary>Puente al puerto B0. La composición asigna identidades/generaciones nuevas y salud segura.
         /// Offline pasa solo host; el compañero sigue reservado en esta foto para su posterior entrada.</summary>

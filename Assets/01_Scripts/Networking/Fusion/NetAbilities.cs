@@ -69,6 +69,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public byte FocusTrapAction { get; set; }
         [Networked] public float FocusEnergyValue { get; set; }
         [Networked] public ulong FocusWeaponPart { get; set; }
+        [Networked] public ulong FocusSaveStation { get; set; }
         [Networked] public float FocusProgress { get; set; }
         [Networked] public NetworkBool FocusActivated { get; set; }
         public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
@@ -165,6 +166,7 @@ namespace Fracture.Networking.FusionAdapter
             FocusTrapAction = 0;
             FocusEnergyValue = 0;
             FocusWeaponPart = 0;
+            FocusSaveStation = 0;
             FocusProgress = 0f;
             FocusActivated = false;
         }
@@ -258,6 +260,8 @@ namespace Fracture.Networking.FusionAdapter
                 ? capsule.Amount : 0;
             FocusWeaponPart = focus is WeaponPartPickup part && Features != null && Features.Profile.Uses(CampaignSystems.Equipment)
                 ? part.ActionTargetId.Value : 0;
+            FocusSaveStation = focus is Fracture.Missions.SaveStation station && Features != null
+                && Features.Profile.Uses(CampaignSystems.ManualSaves) ? station.ActionTargetId.Value : 0;
             FocusTrapAction = Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)
                 && focus is Fracture.Physics.EnvironmentalTrap trap ? (byte)(trap.Armed ? 1 : 2) : (byte)0;
             FocusDevicePiece = focus is IDevicePieceInteractable piece ? piece.PieceId : 0;

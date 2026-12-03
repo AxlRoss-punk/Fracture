@@ -69,6 +69,11 @@ namespace Fracture.Offline
         }
         private void Invalidated(ulong epoch) { _shownSelection = null; if (_hud) _hud.Unbind(); Present(Rules.Snapshot); }
         public void RestoreEquipment(WeaponInventorySnapshot snapshot) { Rules.Restore(snapshot); _shownSelection = null; }
+        public void RestoreSafeSelection()
+        {
+            var source = Rules.RestorePlayer(_driver.Abilities.State.Player, _driver.Abilities.Generation, _driver.Interactions.Generation);
+            if (_hud) _hud.Bind(_config.Catalog, Rules, source); _shownSelection = source;
+        }
         public void Shutdown()
         {
             if (_input) { _input.InventoryToggled -= ToggleInventory; _input.ConfigureEquipment(false); }

@@ -10,16 +10,25 @@ namespace Fracture.UI
         private readonly ICampaignSceneLoader _loader;
         private readonly LevelId _saved;
         private readonly bool _hasProgress;
+        private readonly CampaignSaveLoadResult _manual;
+        private readonly CampaignSaveStore _manualStore;
         private CampaignLaunchContext _operation;
         private bool _closed, _loadFinished;
         public bool IsLoading { get; private set; }
         public string Message { get; private set; }
         public event Action Changed;
-        public string ContinueLabel => "Continuar - Nivel " + ((int)_saved).ToString();
-        public bool CanStartNew => !_closed && !IsLoading && Available(_catalog.GetLevel(0));
+        public string ContinueLabel => _manual != null ? "Continuar" : "Continuar - Nivel " + ((int)_saved).ToString();
+        public string HostContinueLabel => _manual != null ? "Continuar campaña del anfitrión" : "Crear — " + ContinueLabel;
+        public bool ManualSaves => _manual != null;
+        public bool CanJoin => !_closed && !IsLoading && Available(_catalog.GetLevel(0));
+        public bool CanStartNew => CanJoin && (_manual == null || _manual.Status == CampaignSaveReadStatus.Valid
+            || _manual.Status == CampaignSaveReadStatus.Missing);
         public bool CanContinue => !_closed && !IsLoading && _hasProgress && _catalog.IndexOf(_saved) >= 0
             && Available(_catalog.GetLevel(_catalog.IndexOf(_saved)));
-        public string ContinueExplanation => !_hasProgress ? "Todavía no hay progreso guardado."
+        public string ContinueExplanation => _manual?.Document?.Run.Recovery == CampaignRecoveryPhase.GameOver
+            ? "Campaña agotada. Nueva partida vuelve a N1 con tres vidas."
+            : _manual?.Document?.Station.CampaignCompleted == true ? "Campaña terminada. Continuar restaura la última estación."
+            : !_hasProgress ? "Todavía no hay progreso guardado."
             : CanContinue || IsLoading ? string.Empty : _saved + " aun no disponible en esta version";
 
         public CampaignMenuPresentation(ICampaignCatalog catalog, ICampaignSceneLoader loader,
@@ -29,6 +38,12 @@ namespace Fracture.UI
             _catalog = catalog; _loader = loader ?? throw new ArgumentNullException(nameof(loader));
             _saved = saved; _hasProgress = hasProgress; Message = notice;
         }
+        public CampaignMenuPresentation(ICampaignCatalog catalog, ICampaignSceneLoader loader,
+            CampaignSaveLoadResult manual, CampaignSaveStore store)
+            : this(catalog, loader, manual?.Document?.Station.Level ?? LevelId.N1,
+                manual?.Status == CampaignSaveReadStatus.Valid && manual.Document.Run.Lives > 0
+                    && manual.Document.Run.Recovery != CampaignRecoveryPhase.GameOver, manual?.Diagnostic ?? "")
+        { _manual = manual ?? throw new ArgumentNullException(nameof(manual)); _manualStore = store; }
 
         private bool Available(CampaignLevel level) => level.Enabled && _loader.CanLoad(level.ScenePath);
         public bool TryStartNew() => TryLaunch(false);
@@ -38,9 +53,14 @@ namespace Fracture.UI
         private bool TryLaunch(bool resume, SessionRole role = SessionRole.None, string room = null)
         {
             if (role != SessionRole.None && !SessionRequest.TryNormalizeName(room, out room)) return false;
-            if (resume ? !CanContinue : !CanStartNew) return false;
+            if (role == SessionRole.Client ? !CanJoin : resume ? !CanContinue : !CanStartNew) return false;
             CampaignLevel target = _catalog.GetLevel(resume ? _catalog.IndexOf(_saved) : 0);
-            _operation = new CampaignLaunchContext(Guid.NewGuid(), _catalog.CampaignId, target.Id);
+            var document = resume && role != SessionRole.Client ? _manual?.Document : null;
+            _operation = new CampaignLaunchContext(document?.Station.LaunchRunId ?? Guid.NewGuid(), _catalog.CampaignId,
+                target.Id, document == null ? 1 : checked(document.Run.WorldEpoch + 1), writesProgress: _manual == null);
+            if (_manual != null && role != SessionRole.Client)
+                CampaignSaveLaunch.Set(_manualStore, _manual.Document?.Revision ?? 0, document);
+            else CampaignSaveLaunch.Clear();
             CampaignLaunchContext operation = _operation;
             IsLoading = true;
             _loadFinished = false;
@@ -59,6 +79,7 @@ namespace Fracture.UI
             _loadFinished = true;
             if (success) return;
             CampaignLaunch.ClearIfMatches(operation);
+            CampaignSaveLaunch.Clear();
             SessionLaunch.Set(SessionRole.None, null);
             IsLoading = false;
             Message = "No se pudo cargar el nivel. Puedes volver a intentarlo.";

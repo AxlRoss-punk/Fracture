@@ -20,6 +20,16 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private ControlsHintView _controls;
         [SerializeField] private BaseShotFeedbackView _baseShotFeedback;
         [SerializeField] private EnergyHudView _energy;
+        [SerializeField] private CampaignSaveStatusView _saves;
+        private NetSaveAdapter _saveSource;
+        private void BindSaves()
+        {
+            var source = NetMissionState.Current ? NetMissionState.Current.Saves : null;
+            if (_saveSource == source) return;
+            if (_saveSource && _saves) _saveSource.Unsubscribe(_saves.Present);
+            _saveSource = source;
+            if (_saveSource && _saves) _saveSource.Subscribe(_saves.Present);
+        }
         private NetPlayerResources _energySource;
         [SerializeField] private InventoryView _inventory;
         private NetPlayerEquipment _equipmentSource;
@@ -119,6 +129,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_presenter == null) return;
             BindCampaign();
+            BindSaves();
             // Al cambiar de nivel el avatar anterior queda retirado: sus propiedades de red ya no se leen.
             if (_local != null && _campaignSnapshot.IsValid && _local.Object != null && _local.Object.IsValid
                 && _local.CampaignEpoch != _campaignSnapshot.Epoch)
@@ -202,7 +213,9 @@ namespace Fracture.Networking.FusionAdapter
                     _presenter.ShowResult(new ActionResult(default, (ActionReason)abilities.LastResultReason, default, (ulong)Mathf.Max(0, _lastResultTick)));
                 }
                 // R-04: aviso de E con el progreso individual de este jugador (D-024)
-                if (abilities.FocusWeaponPart != 0) _presenter.SetInstantInteraction("Parte " + abilities.FocusWeaponPart);
+                if (abilities.FocusSaveStation != 0)
+                    _presenter.SetInteraction("Guardar campaña", new ObjectiveSnapshot(new ObjectiveId(abilities.FocusSaveStation), false, abilities.FocusProgress));
+                else if (abilities.FocusWeaponPart != 0) _presenter.SetInstantInteraction("Parte " + abilities.FocusWeaponPart);
                 else if (abilities.FocusEnergyValue > 0) _presenter.SetInstantInteraction("Cápsula +" + abilities.FocusEnergyValue.ToString("0"));
                 else if (abilities.FocusTrapAction != 0) _presenter.SetTrapInteraction(abilities.FocusTrapAction == 1);
                 else if (abilities.FocusDevicePiece != 0 && _device)
@@ -276,6 +289,8 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Unbind()
         {
+            if (_saveSource && _saves) _saveSource.Unsubscribe(_saves.Present);
+            _saveSource = null;
             if (_inventory) _inventory.Unbind();
             _equipmentSource = null; _commonEquipment = null;
             if (_energy) _energy.Unbind();

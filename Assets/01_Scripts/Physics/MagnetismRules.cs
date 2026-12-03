@@ -145,6 +145,12 @@ namespace Fracture.Physics
         }
         /// <summary>Solo R completo/sesión nueva borra N3-R2. Backspace utiliza Reset.</summary>
         public void ResetMission() { Reset(); _accessEnabled = false; }
+        /// <summary>Restauración lógica explícita, sin recompensas ni AccessValidated histórico.</summary>
+        public void RestoreCapture(int body, MagneticPolarity sign)
+        {
+            if (body <= 0 || !IsSign(sign)) throw new ArgumentException("Captura canónica inválida.");
+            ResetMission(); _charges[body] = sign; _latched = body; _accessEnabled = true;
+        }
 
         /// <summary>El host llama una vez al cerrar el tick. Menor PlayerId gana la última plaza.
         /// Reinicio tiene prioridad sobre disparos del mismo tick; ningún disparo viejo recarga el mundo.</summary>

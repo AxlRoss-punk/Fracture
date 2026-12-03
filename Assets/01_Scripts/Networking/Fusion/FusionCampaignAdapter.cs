@@ -31,6 +31,32 @@ namespace Fracture.Networking.FusionAdapter
         private string _boundPath;
         private double _preparingSince;
         private TMP_Text _loading;
+        private CampaignSaveSession _saveSession;
+        private CampaignSaveStore _saveStore;
+        private CampaignSaveDocument _resumeSave;
+        private ulong _saveRevision;
+        private bool _manualSaves;
+        internal CampaignSaveQueue SaveQueue { get; private set; }
+        internal CampaignSaveSession GetSaveSession(CampaignSaveSceneConfig config, CampaignFeatureProfile profile, ulong epoch)
+        {
+            if (!_runner.IsServer) throw new InvalidOperationException("El cliente no crea sesiones de almacenamiento.");
+            if (config.Data.Campaign != _campaignData) throw new ArgumentException("El guardado no usa el catálogo de la sala.");
+            if (_saveSession != null && _saveSession.Rules.Content.ProfileSignature != profile.Signature)
+                throw new ArgumentException("El perfil de guardado cambió entre niveles.");
+            var arrival = _cycle != null && _cycle.IsLoading ? _cycle.Pending.Arrival : _cycle?.Current ?? _initial;
+            if (_saveSession != null && _saveSession.LaunchRunId == arrival.RunId) return _saveSession;
+            if (_saveStore == null) throw new ArgumentException("Falta el almacén de campaña del anfitrión.");
+            _saveSession = new CampaignSaveSession(new CampaignSaveRules(config.Data.CreateContent(profile)),
+                arrival.RunId, epoch, Math.Max(_saveRevision, CampaignSaveQueue.ReservedRevision), _resumeSave);
+            _resumeSave = null;
+            SaveQueue = new CampaignSaveQueue(_saveStore); return _saveSession;
+        }
+        internal bool LoadPending => _flow != null && _flow.Snapshot.State == CampaignState.Loading;
+        internal bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false)
+        {
+            if (_flow == null || !_runner.IsServer || !_flow.RequestStationLoad(level, epoch, l => SceneIndex(l) >= 0, newRun)) return false;
+            _state?.Publish(_flow.Snapshot, false); _gateway.CloseAdmission(); NetWindWorld.CloseForRunner(_runner); return true;
+        }
         public CampaignData Data => _campaignData;
         internal BossProgressionCarry BossProgression { get; private set; } = new BossProgressionCarry();
         internal Fracture.Gameplay.EnergyCarry EnergyResources { get; } = new Fracture.Gameplay.EnergyCarry();
@@ -38,7 +64,8 @@ namespace Fracture.Networking.FusionAdapter
         public LevelId SceneLevel => _levelId;
         public bool IsActive => _requested && _runner != null;
         public CampaignSnapshot Snapshot { get; private set; }
-        internal ulong ActionRunId => _flow != null ? CampaignActionContext.RunKey(_flow.Snapshot.RunId) : 0;
+        internal ulong ActionRunId => _flow != null ? CampaignActionContext.RunKey(_cycle != null && _cycle.IsLoading
+            ? _cycle.Pending.Arrival.RunId : _flow.Snapshot.RunId) : 0;
         public string ProgressMessage => _progress?.Message ?? string.Empty;
         public event Action<CampaignSnapshot> SnapshotChanged;
         public static FusionCampaignAdapter ForRunner(NetworkRunner runner)
@@ -67,8 +94,19 @@ namespace Fracture.Networking.FusionAdapter
                 || string.IsNullOrWhiteSpace(_campaignData.NetworkContentVersion)
                 || !float.IsFinite(_campaignData.NetworkPreparationSeconds) || _campaignData.NetworkPreparationSeconds <= 0)
                 return false;
-            _progressStore = CampaignProgressStore.ForCampaign(_qaProgressKey);
-            _progress = new CampaignProgress(_campaignData, _progressStore);
+            if (!Fracture.Gameplay.CampaignFeatureSceneConfig.TryResolve(gameObject.scene, out _, out var featureProfile, out _)) return false;
+            _manualSaves = featureProfile.Uses(CampaignSystems.ManualSaves);
+            if (!_manualSaves)
+            {
+                _progressStore = CampaignProgressStore.ForCampaign(_qaProgressKey);
+                _progress = new CampaignProgress(_campaignData, _progressStore);
+            }
+            else if (role == SessionRole.Host)
+            {
+                _saveStore = CampaignSaveLaunch.Store; _saveRevision = CampaignSaveLaunch.StorageRevision;
+                _resumeSave = CampaignSaveLaunch.Resume;
+            }
+            CampaignSaveLaunch.Clear();
             if (role == SessionRole.Host)
             {
                 if (_initial.Level != _levelId || SceneIndex(Level(_levelId)) < 0) return false;
@@ -103,7 +141,9 @@ namespace Fracture.Networking.FusionAdapter
         internal bool CanAcceptPlayers => !IsActive || (_state != null && !_failed && CampaignReadiness.CanAccept(
             _state.Phase, _sceneBound, !_hostArrivalPending && _gateway.WorldReady
                 && _gateway.LocalAvatar != null && _gateway.LocalAvatar.CampaignReady,
-            NetMissionWorld.Instance != null && NetMissionWorld.Instance.CanAcceptPlayers));
+            NetMissionWorld.Instance != null && NetMissionWorld.Instance.CanAcceptPlayers)
+            && !(_saveSession?.RestorePending ?? false)
+            && (!NetMissionState.Current || !NetMissionState.Current.Saves || !NetMissionState.Current.Saves.BlocksGameplay));
         internal void Attach(NetCampaignState state) { if (IsActive && state.Runner == _runner) _state = state; }
         internal void SceneLoadStarted()
         {
@@ -155,7 +195,11 @@ namespace Fracture.Networking.FusionAdapter
             if (!IsActive) return false;
             if (_runner.IsResimulation) return true;
             if (_flow != null && _flow.Snapshot.CanRestart && _flow.Snapshot.State != CampaignState.Loading)
-            { _restart = true; _restartTick = step.Tick; }
+            {
+                _restart = true; _restartTick = step.Tick;
+                var mission = NetMissionState.Current;
+                if (mission && mission.Runner == _runner && mission.Saves) mission.Saves.RequestFullRestart();
+            }
             return true; // una política que ignora R tampoco debe ejecutar el reinicio anterior
         }
         internal void EndMissionTick(in SimulationStep step, bool completed)
@@ -193,6 +237,7 @@ namespace Fracture.Networking.FusionAdapter
 
         internal void Pump()
         {
+            CampaignSaveQueue.PumpAll();
             if (!IsActive || _failed || !_runner.IsRunning) return;
             EnsureState();
             // Fail puede cerrar sincrónicamente y End libera el runner durante EnsureState.
@@ -216,7 +261,7 @@ namespace Fracture.Networking.FusionAdapter
                 {
                     var arrival = new CampaignLaunchContext(run, _campaignData.CampaignId, _state.CurrentLevel,
                         _state.Epoch, _state.TransitionId, _state.WritesProgress, true);
-                    if (!_savedArrival.Equals(arrival))
+                    if (_progress != null && !_savedArrival.Equals(arrival))
                     {
                         _savedArrival = arrival;
                         _progress.RecordArrival(arrival, true);
@@ -268,6 +313,8 @@ namespace Fracture.Networking.FusionAdapter
         }
         internal void End()
         {
+            _saveSession = null; _saveStore = null; _resumeSave = null; SaveQueue = null;
+            _progress = null; _progressStore = null; _saveRevision = 0; _manualSaves = false;
             BossProgression = new BossProgressionCarry();
             _flow?.Close(); _cycle?.Close();
             _requested = false; _runner = null; _state = null; _flow = null; _cycle = null;

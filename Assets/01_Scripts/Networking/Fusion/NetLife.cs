@@ -164,6 +164,16 @@ namespace Fracture.Networking.FusionAdapter
             bool fallen = world != null && world.HasFallen(center, _lifeData.MinimumHeight);
             if (fallen || caught) _life.TryDown(fallen ? PlayerDownedCause.Fall : PlayerDownedCause.Sentinel, step);
         }
+        public void RestorePlayer(Pose pose, double now)
+        {
+            if (!HasStateAuthority || _life == null || !NetSpawnSelection.IsFreeForPlayer(pose, transform))
+                throw new System.InvalidOperationException("Avatar o pose de restauración no disponibles.");
+            var controller = GetComponent<NetworkCharacterController>();
+            controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
+            controller.Velocity = Vector3.zero; controller.Grounded = false;
+            _player.ResetOrientation(pose.rotation.eulerAngles.y); _retryLocked = true;
+            _life.RestoreSafe(now);
+        }
 
         private void TryRespawn(in SimulationStep step, NetMissionWorld mission)
         {

@@ -15,8 +15,11 @@ namespace Fracture.Networking.FusionAdapter
         public bool Begin(CampaignLoadRequest request)
         {
             if (_closed || IsLoading || !Current.IsValid || !request.Arrival.IsValid
-                || request.Arrival.RunId != Current.RunId || request.Arrival.CampaignId != Current.CampaignId
-                || request.Arrival.Epoch != Current.Epoch + 1 || request.Arrival.OperationId <= Current.OperationId
+                || (request.BeginsNewRun ? !request.IsStationRestore || request.Target.Id != LevelId.N1
+                    || request.Arrival.RunId == Current.RunId : request.Arrival.RunId != Current.RunId)
+                || request.Arrival.CampaignId != Current.CampaignId
+                || (request.IsStationRestore ? request.Arrival.Epoch <= Current.Epoch : request.Arrival.Epoch != Current.Epoch + 1)
+                || request.Arrival.OperationId <= Current.OperationId
                 || request.Target.Id != request.Arrival.Level) return false;
             Pending = request; IsLoading = true; _attempted = _dispatched = false;
             return true;

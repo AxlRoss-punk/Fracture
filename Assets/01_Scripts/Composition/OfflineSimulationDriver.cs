@@ -55,6 +55,7 @@ namespace Fracture.Offline
         private OfflineProgressionAdapter _progression;
         private OfflineResourceAdapter _resources;
         private OfflineEquipmentAdapter _equipment;
+        public OfflineSaveAdapter Saves { get; private set; }
         public EquipmentRules Equipment => _equipment ? _equipment.Rules : null;
         private bool _started;
         private bool _nexusPending;
@@ -204,12 +205,22 @@ namespace Fracture.Offline
                 return;
             if (!AcquireNexus()) return;
             var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
+            if (Saves)
+            {
+                try
+                {
+                    if (!Saves.PrepareArrival(step)) { ++_tick; _simulationTime += step.DeltaTime; return; }
+                }
+                catch (System.Exception error)
+                { _features.Reject(error.Message); _input.SetGameplayEnabled(false); enabled = false; Debug.LogError(error.Message, this); return; }
+            }
             SimulationInstrumentation.Observer?.BeforeStep(step);
             bool completed = _mission && _mission.Snapshot.IsCompleted;
             bool canAct = Available(_motorComponent) && Available(_input) && Abilities.IsActive
                 && (!_requiresFeatures || (Features != null && Features.AdmissionOpen))
                 && (Life == null || Life.State == PlayerLifeState.Active) && !completed
                 && (!Campaign || !Campaign.BlocksGameplay)
+                && (!Saves || !Saves.BlocksGameplay)
                 && (Interactions == null || Available(_mission));
             Interactions?.SetActive(canAct);
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
@@ -218,6 +229,11 @@ namespace Fracture.Offline
             // D-058 y N3 arbitran R antes del mundo hostil. El orden Legacy se conserva.
             bool prepareRetry = _nexus || (_progression && _progression.Rules != null);
             RetryAction nexusRetry = prepareRetry && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
+            if (nexusRetry == RetryAction.RestartMission && Saves)
+            {
+                Saves.RequestFullRestart(); _input.DiscardPendingActions();
+                ++_tick; _simulationTime += step.DeltaTime; return;
+            }
             _equipment?.BeginStep(input, step, canAct && nexusRetry != RetryAction.RestartMission);
             _resources?.BeginStep(step, canAct && nexusRetry != RetryAction.RestartMission,
                 canAct && nexusRetry != RetryAction.RestartMission, input.SelectedAbility);
@@ -291,6 +307,7 @@ namespace Fracture.Offline
                 && (!_mission || !_mission.Snapshot.IsCompleted);
             _equipment?.EndStep(finalActive);
             _resources?.EndStep(finalActive);
+            Saves?.EndStep(step, restartRequested);
             SimulationInstrumentation.Observer?.AfterStep(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
@@ -406,6 +423,24 @@ namespace Fracture.Offline
             Abilities?.SetActive(active);
             Interactions?.SetActive(active);
         }
+        public bool IsRestorePoseFree(Pose pose) => _poseWorld && _poseWorld.IsPoseFree(new PlayerId(_playerId), pose);
+        public bool CanRestoreBodies()
+        {
+            foreach (var body in _targets.CaptureInitialBodies())
+                if (body && !body.GetComponent<SentinelController>() && !body.CanRestoreCanonical) return false;
+            return true;
+        }
+        public void RestoreBodies()
+        {
+            foreach (var body in _targets.CaptureInitialBodies())
+                if (body && !body.GetComponent<SentinelController>()) body.RestoreCanonical();
+        }
+        public void RestorePlayer(Pose pose)
+        {
+            if (!IsRestorePoseFree(pose)) throw new System.InvalidOperationException("Pose de jugador ocupada.");
+            _fpsMotor.Relocate(pose, _input, _targets.CameraPivot); Life.RestoreSafe(_simulationTime);
+            _input.DiscardPendingActions();
+        }
 
         private void OnDisable()
         {
@@ -455,6 +490,17 @@ namespace Fracture.Offline
                     _equipment = GetComponent<OfflineEquipmentAdapter>();
                     if (!_equipment || !_equipment.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineEquipmentAdapter activo para D058/Equipment.");
                     _equipment.Initialize(this, _input);
+                }
+                catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+                { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; return; }
+            }
+            if (Features != null && Features.Profile.Uses(CampaignSystems.ManualSaves))
+            {
+                try
+                {
+                    Saves = GetComponent<OfflineSaveAdapter>();
+                    if (!Saves || !Saves.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineSaveAdapter activo.");
+                    Saves.Initialize(this);
                 }
                 catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
                 { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; }

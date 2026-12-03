@@ -175,6 +175,12 @@ namespace Fracture.Physics
         }
 
         private void OnDisable() => RestoreGravity();
+        public bool CanRestoreCanonical => _recovery != null && _recovery.PoseIsFree(GetComponent<Rigidbody>());
+        public void RestoreCanonical()
+        {
+            if (!CanRestoreCanonical) throw new System.InvalidOperationException("Pose canónica de cuerpo ocupada.");
+            _recovery.RestoreCanonical(this, GetComponent<Rigidbody>());
+        }
         private void OnDestroy()
         {
             RestoreGravity();

@@ -9,7 +9,7 @@ using EntityId = Fracture.Contracts.EntityId;
 namespace Fracture.AI
 {
     [DisallowMultipleComponent, RequireComponent(typeof(NavMeshAgent), typeof(Rigidbody))]
-    public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource, IStunnable, IStunStateSource
+    public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource, IStunnable, IStunStateSource, ICampaignEnemyRestore
     {
         [SerializeField] private SentinelData _data = null;
         [SerializeField] private Transform[] _patrolPoints = new Transform[0];
@@ -333,6 +333,24 @@ namespace Fracture.AI
                 if (collider) collider.gameObject.layer = _data.NeutralizedBodyLayer;
             StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, tick));
             Neutralized?.Invoke(new SentinelNeutralized(Id, cause, tick, impactor));
+        }
+
+        public EntityId PersistentEnemyId => Id;
+        public bool IsPersistentlyNeutralized => _neutralized;
+        public bool CanRestoreEnemy => _brain != null && _body && _agent && _data && isActiveAndEnabled;
+        /// <summary>B4: sobre el actor canónico recién creado, sin eventos de neutralización/recompensa.</summary>
+        public void RestoreNeutralizedSilently()
+        {
+            if (!CanRestoreEnemy) throw new System.InvalidOperationException("Actor canónico no preparado.");
+            _neutralized = true; _stun?.Clear(); _stunFromNavigation = false; PresentStunState(false);
+            _adhered = _manipulated = _hasImpact = false; _impactMomentum = 0; _impactor = default;
+            _agent.enabled = false; _body.isKinematic = false; _body.useGravity = true;
+            _body.linearVelocity = Vector3.zero; _body.angularVelocity = Vector3.zero;
+            _body.position = _initialPosition; _body.rotation = _initialRotation;
+            transform.SetPositionAndRotation(_initialPosition, _initialRotation);
+            _body.constraints = RigidbodyConstraints.None;
+            foreach (Collider collider in _colliders) if (collider) collider.gameObject.layer = _data.NeutralizedBodyLayer;
+            PresentAdhesion(MagneticPolarity.None, 0);
         }
 
         /// <summary>

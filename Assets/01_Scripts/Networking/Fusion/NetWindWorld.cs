@@ -170,6 +170,8 @@ namespace Fracture.Networking.FusionAdapter
         public void AfterTick()
         {
             if (!HasStateAuthority || _closed || !Runner.IsForward) return;
+            var saveMission = NetMissionState.Current;
+            if (saveMission && saveMission.Runner == Runner && saveMission.Saves && saveMission.Saves.BlocksGameplay) return;
             // N3 cierra comandos antes de gravedad/recuperación y antes del viento (C1).
             if (NetNexusWorld.ForRunner(Runner))
                 NetPhysicsWorld.Instance?.StepOnce((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);

@@ -62,5 +62,7 @@ namespace Fracture.Missions
             hold.Emitted = true; request = new SaveStationRequest(context, _station); return true;
         }
         public void ForgetPlayer(PlayerId player) => _players.Remove(player);
+        public float Progress(PlayerId player) => _players.TryGetValue(player, out var hold) && hold.Holding
+            ? (float)Math.Min(1, Math.Max(0, (hold.LastTime - hold.Started) / _holdSeconds)) : 0;
     }
 }

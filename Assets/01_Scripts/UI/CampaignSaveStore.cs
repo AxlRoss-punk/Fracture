@@ -7,6 +7,12 @@ namespace Fracture.UI
 
     public sealed class CampaignSaveLoadResult
     {
+        public static CampaignSaveLoadResult Unavailable(CampaignSaveReadStatus status, string diagnostic)
+        {
+            if (status == CampaignSaveReadStatus.Valid || status == CampaignSaveReadStatus.Missing)
+                throw new ArgumentException("Usar un estado de error explícito.");
+            return new CampaignSaveLoadResult(status, diagnostic: diagnostic);
+        }
         public CampaignSaveReadStatus Status { get; }
         public CampaignSaveDocument Document { get; }
         public bool RecoveredPrevious { get; }

@@ -17,6 +17,8 @@ namespace Fracture.Offline
         [SerializeField] private ManipulableBody[] _initialBodies;
         private ManipulationRegistry _registry;
         public RaycastManipulationWorld World => _world;
+        public ManipulableBody[] CaptureInitialBodies() => _initialBodies == null
+            ? System.Array.Empty<ManipulableBody>() : (ManipulableBody[])_initialBodies.Clone();
         public Transform CameraPivot => _cameraPivot;
         public AbilityData Ability => _ability;
         public AbilityData GravityAbility => _gravityAbility;

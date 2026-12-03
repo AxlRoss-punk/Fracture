@@ -18,7 +18,7 @@ namespace Fracture.Missions
             _locations = (ulong[])locations.Clone();
             var ids = new HashSet<ulong>();
             foreach (ulong location in _locations)
-                if (location == 0 || !ids.Add(location)) throw new ArgumentException("Ubicación de parte inválida.");
+                if (!ids.Add(location)) throw new ArgumentException("Ubicación de parte inválida.");
             Id = id; Weapon = weapon;
         }
     }

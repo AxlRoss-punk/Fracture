@@ -70,6 +70,15 @@ namespace Fracture.Gameplay
         public void RemovePlayer(PlayerId player) { _actors.Remove(player); _inventory.RemovePlayer(player); }
         public IWeaponSelectionSource SelectionFor(PlayerId player)
             => _actors.TryGetValue(player, out var actor) ? actor.Selection : null;
+        /// <summary>B4 prepara la selección base con la época cerrada, antes de publicar/reabrir.</summary>
+        public IWeaponSelectionSource RestorePlayer(PlayerId player, ulong generation, ulong interactionGeneration)
+        {
+            if (_disposed || _scope.AdmissionOpen || _inventory.WorldEpoch != _scope.WorldEpoch
+                || !player.IsValid || generation == 0 || interactionGeneration == 0)
+                throw new InvalidOperationException("La selección segura necesita inventario restaurado y admisión cerrada.");
+            var actor = new Actor { Selection = new WeaponSelectionRules(player, generation), InteractionGeneration = interactionGeneration };
+            _actors[player] = actor; _inventory.ObservePlayer(player, interactionGeneration, false); return actor.Selection;
+        }
         public bool TrySelect(in CampaignActionContext context, AbilityKind ability, MagneticPolarity polarity,
             ulong intentSequence = 0, bool toggle = false)
         {
