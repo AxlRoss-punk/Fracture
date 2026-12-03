@@ -13,6 +13,8 @@ namespace Fracture.UI
         private CampaignSnapshot _campaign;
         private string _campaignMessage;
         private bool _bound;
+        private bool _healthMode;
+        public void SetHealthMode(bool health) => _healthMode = health;
         public void SetLife(PlayerLifeSnapshot snapshot) { _life = snapshot; _bound = true; }
         public void SetMission(MissionSnapshot snapshot) => _mission = snapshot;
         public void SetRetry(RetrySnapshot snapshot) => _retry = snapshot;
@@ -22,7 +24,9 @@ namespace Fracture.UI
         {
             string campaign = CampaignPresentation.Format(_campaign, now);
             string text = !string.IsNullOrEmpty(campaign) ? campaign
-                : _bound ? PlayerStatusPresentation.Format(_life, _mission, _retry, now) : string.Empty;
+                : _bound ? PlayerStatusPresentation.Format(_life, _mission, _retry, now, _healthMode) : string.Empty;
+            if (_healthMode && !string.IsNullOrEmpty(campaign) && _campaign.CanRestart)
+                text += " — reiniciar consume una vida del equipo";
             if (!string.IsNullOrEmpty(_campaignMessage)) text += "\n" + _campaignMessage;
             if (_text) _text.text = text;
         }

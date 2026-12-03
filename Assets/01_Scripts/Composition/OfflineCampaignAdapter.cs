@@ -30,8 +30,8 @@ namespace Fracture.Offline
         public CampaignData Data => _campaignData;
         public CampaignLaunchContext LaunchContext => _context;
         public void ObserveWorldEpoch(ulong epoch) => _flow?.ObserveWorldEpoch(epoch);
-        public bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false)
-            => _flow != null && _flow.RequestStationLoad(level, epoch, Available, newRun);
+        public bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false, Guid newRunId = default)
+            => _flow != null && _flow.RequestStationLoad(level, epoch, Available, newRun, newRunId);
         public bool BlocksGameplay => IsCampaign && Snapshot.State != CampaignState.Playing;
         public CampaignSnapshot Snapshot => _flow?.Snapshot ?? default;
         public event Action<CampaignSnapshot> SnapshotChanged;
@@ -70,11 +70,7 @@ namespace Fracture.Offline
         public void Unsubscribe(Action<CampaignSnapshot> listener) => SnapshotChanged -= listener;
 
         public bool FilterRetryHeld(bool held)
-        {
-            if (!_requireRetryRelease) return held;
-            if (!held) _requireRetryRelease = false;
-            return false;
-        }
+            => RetryHold.FilterAfterLoad(ref _requireRetryRelease, held);
 
         /// <summary>El driver llama tras victoria/derribo y RetryHold, una vez por paso.</summary>
         public void EndStep(in SimulationStep step, bool victoryConfirmed, bool restartRequested)

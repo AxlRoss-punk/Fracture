@@ -31,6 +31,7 @@ namespace Fracture.Networking.FusionAdapter
         public NetResourceWorld Resources { get; private set; }
         public NetEquipmentAdapter Equipment { get; private set; }
         public NetSaveAdapter Saves { get; private set; }
+        public PlayerHealthSceneConfig HealthConfig { get; private set; }
         private readonly EquipmentCarry _equipmentCarry = new EquipmentCarry();
         private readonly EnergyCarry _energyCarry = new EnergyCarry();
         private CampaignFeatureSceneConfig _features;
@@ -125,7 +126,21 @@ namespace Fracture.Networking.FusionAdapter
             EnsureProgression();
             EnsureResources();
             EnsureEquipment();
+            EnsureHealth();
             EnsureSaves();
+        }
+        private void EnsureHealth()
+        {
+            if (!ProfileCompatible || !_profile.Uses(CampaignSystems.Health) || HealthConfig) return;
+            try
+            {
+                HealthConfig = PlayerHealthSceneConfig.ResolveFor(NetMissionWorld.Instance.gameObject.scene, _profile);
+                if (!HealthConfig) throw new System.ArgumentException("Falta PlayerHealthSceneConfig para Health.");
+                HealthConfig.Validate(_profile);
+                NetHud.ValidateHealth(NetMissionWorld.Instance.gameObject.scene);
+            }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+            { RejectProfile(error.Message); }
         }
         private void EnsureSaves()
         {
@@ -252,9 +267,29 @@ namespace Fracture.Networking.FusionAdapter
             if (Features != null && WorldEpoch != Features.WorldEpoch)
             { WorldEpoch = Features.WorldEpoch; ++FeatureRevision; }
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
+            if (HealthConfig)
+            {
+                if (!Runner.IsForward) return;
+                try
+                {
+                    foreach (var player in NetPlayer.All)
+                    {
+                        if (!player || player.Runner != Runner) continue;
+                        var life = player.GetComponent<NetLife>();
+                        if (!life) throw new System.ArgumentException("Avatar Health sin NetLife.");
+                        life.InitializeHealth(HealthConfig);
+                    }
+                }
+                catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+                { RejectProfile(error.Message); return; }
+            }
             if (Saves)
             {
-                try { if (!Saves.PrepareArrival(step)) return; }
+                try
+                {
+                    if (!Saves.PrepareArrival(step)) return;
+                    if (HealthConfig && Saves.BlocksGameplay) { Saves.EndStep(step, false); return; }
+                }
                 catch (System.Exception error) { RejectProfile(error.Message); return; }
             }
             var nexus = NetNexusWorld.EnsureForRunner(Runner);
@@ -263,13 +298,23 @@ namespace Fracture.Networking.FusionAdapter
             if ((nexus || Progression != null) && Runner.IsForward)
                 foreach (var life in NetLife.All)
                     if (life && life.Runner == Runner) life.PrepareNexusRetry(step);
-            bool nexusRestart = world.IsRestarting || (campaign != null && campaign.RestartPending(step.Tick));
+            bool nexusRestart = world.IsRestarting || (campaign != null && campaign.RestartPending(step.Tick))
+                || (Saves && Saves.FullRestartRequested);
+            if (HealthConfig && nexusRestart)
+            { Saves.ResolveHealthRecovery(step); Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, true); return; }
             if (!nexusRestart) Progression?.SyncWorld();
             if (nexus) nexus.PrepareTick(step, nexusRestart);
             // Relevo A1 (D-017): ordenar Centinela, TODAS las vidas y victoria tras habilidades/movimiento.
             foreach (var sentinel in NetSentinel.All)
                 if (sentinel != null && (Progression == null || !nexusRestart)) sentinel.GetComponent<NetSentinel>()?.ResolveAfterTick(step);
-            foreach (NetLife life in NetLife.All)
+            if (HealthConfig)
+            {
+                foreach (var life in NetLife.All) if (life && life.Runner == Runner) life.ResolveHealthDamage(step);
+                if (Saves.ResolveHealthRecovery(step))
+                { Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, false); return; }
+                foreach (var life in NetLife.All) if (life && life.Runner == Runner) life.ResolveHealthRespawn(step);
+            }
+            else foreach (NetLife life in NetLife.All)
                 if (life != null) life.ResolveAfterTick(step);
             world.EndStepOnce(step, restarting: (nexus || Progression != null) && nexusRestart);
             if (_featureRestartPending && !world.IsRestarting)
@@ -333,6 +378,8 @@ namespace Fracture.Networking.FusionAdapter
             EnsureProgression();
             EnsureResources();
             EnsureEquipment();
+            if (!ProfileCompatible) return;
+            EnsureHealth();
             if (!ProfileCompatible) return;
             EnsureSaves();
             if (Progression != null && !Progression.Present()) { RejectProfile("Progresión de jefes incompatible con el anfitrión."); return; }

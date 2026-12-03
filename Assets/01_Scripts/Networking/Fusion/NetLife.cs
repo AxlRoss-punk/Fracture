@@ -19,6 +19,73 @@ namespace Fracture.Networking.FusionAdapter
         private NetPlayer _player;
         private NetAbilities _abilities;
         private PlayerLife _life;
+        private PlayerHealthRules _health;
+        private PlayerHealthSceneConfig _healthConfig;
+        public PlayerHealthRules HealthRules => _health;
+        [Networked] public NetworkBool HealthEnabled { get; set; }
+        [Networked] public float Health { get; set; }
+        [Networked] public float MaximumHealth { get; set; }
+        [Networked] public ulong HealthRevision { get; set; }
+        [Networked] public PlayerDamageCause DamageCause { get; set; }
+        [Networked] public float InvulnerableUntil { get; set; }
+        public event System.Action HealthChanged;
+        public PlayerHealthSnapshot HealthSnapshot => new PlayerHealthSnapshot(
+            new PlayerId(checked((ulong)Object.InputAuthority.PlayerId)), Health, MaximumHealth, HealthRevision, DamageCause, InvulnerableUntil);
+        internal void InitializeHealth(PlayerHealthSceneConfig config)
+        {
+            if (!HasStateAuthority || _health != null) return;
+            config.Data.ValidateLife(_lifeData); _healthConfig = config;
+            if (_life == null || _retry == null || !_player || !_abilities || !_abilities.IsHostInitialized)
+                throw new System.ArgumentException("Avatar Health sin vida, entrada o habilidades de autoridad inicializadas.");
+            var carry = FusionCampaignAdapter.ForRunner(Runner)?.Health;
+            var role = Object.InputAuthority == Runner.LocalPlayer ? CampaignPlayerRole.Host : CampaignPlayerRole.Companion;
+            var owner = NetMissionState.Current;
+            if (carry != null) carry.Enter(owner.Features.RunId);
+            if (carry != null)
+            {
+                _life.InvalidateGeneration(carry.Generation(role));
+                carry.ObserveGeneration(role, _life.Generation);
+                _life.SnapshotChanged += snapshot => carry.ObserveGeneration(role, snapshot.Generation);
+            }
+            _health = new PlayerHealthRules(_id, config.Settings, carry?.Get(role, config.Settings.Maximum));
+            _health.Changed += snapshot => carry?.Observe(role, snapshot.Health);
+            _health.Changed += PublishHealth; HealthEnabled = true;
+            if (_health.Snapshot.Health <= 0)
+                _life.TryDown(PlayerDownedCause.Fall, new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
+            PublishHealth(_health.Snapshot);
+            OnLifeChanged(_life.Snapshot);
+        }
+        private void PublishHealth(PlayerHealthSnapshot snapshot)
+        {
+            Health = snapshot.Health; MaximumHealth = snapshot.Maximum; HealthRevision = snapshot.Revision;
+            DamageCause = snapshot.Cause; InvulnerableUntil = (float)snapshot.InvulnerableUntil;
+        }
+        internal void ResolveHealthDamage(in SimulationStep step)
+        {
+            if (!HasStateAuthority || !Runner.IsForward || _health == null || !_player.CampaignReady
+                || _life.State != PlayerLifeState.Active || NetMissionWorld.Instance.Director.Snapshot.IsCompleted) return;
+            bool grace = _life.HasGrace(step.Time);
+            foreach (var sentinel in NetSentinel.All)
+                if (sentinel && sentinel.GetComponent<NetSentinel>().Runner == Runner && sentinel.CanCatchTarget(transform, transform.position))
+                    _health.Capture(sentinel.Id.Value, step.Time, grace);
+            var world = NetPhysicsWorld.Instance;
+            if (world && world.HasFallen(transform.position, _lifeData.MinimumHeight))
+                _health.Damage(1, PlayerDamageCause.Void, _health.Snapshot.Maximum, 1, step.Time, grace);
+            _healthConfig.Sample(_health, transform.position, step.Time, grace);
+            if (_health.Snapshot.Health <= 0) _life.TryDown(_health.Snapshot.Cause == PlayerDamageCause.Sentinel
+                ? PlayerDownedCause.Sentinel : PlayerDownedCause.Fall, step);
+        }
+        internal void ResolveHealthRespawn(in SimulationStep step)
+        {
+            if (!HasStateAuthority || !Runner.IsForward || _health == null || !_player.CampaignReady) return;
+            var mission = NetMissionWorld.Instance;
+            bool completed = mission.Director.Snapshot.IsCompleted;
+            bool prepared = _hasNexusRetry && _nexusRetryTick == step.Tick;
+            var action = prepared ? _nexusRetry : AdvanceRetryInput(step, completed);
+            if (!completed && action == RetryAction.Checkpoint && _life.State == PlayerLifeState.Active && _health.Snapshot.Health > 0)
+                _life.RequestActiveCheckpoint(step);
+            if (!completed) TryRespawn(step, mission);
+        }
         private RetryHold _retry;
         private PlayerId _id;
         private bool _retryLocked; // tras un reinicio común, R debe soltarse antes de volver a contar
@@ -128,9 +195,7 @@ namespace Fracture.Networking.FusionAdapter
                 && (NetMissionState.Current == null || NetMissionState.Current.Runner != Runner
                     || NetMissionState.Current.AcceptsFeatures(input));
             bool held = current && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
-            if (_retryLocked)
-            { if (current && !held) _retryLocked = false; held = false; }
-            return held;
+            return RetryHold.FilterAfterLoad(ref _retryLocked, held, current);
         }
         private RetryAction AdvanceRetryHeld(bool held, in SimulationStep step, bool completed)
         {
@@ -178,6 +243,7 @@ namespace Fracture.Networking.FusionAdapter
             controller.Velocity = Vector3.zero; controller.Grounded = false;
             _player.ResetOrientation(pose.rotation.eulerAngles.y); _retryLocked = true;
             _life.RestoreSafe(now);
+            _health?.Restore(false, now);
         }
 
         private void TryRespawn(in SimulationStep step, NetMissionWorld mission)
@@ -198,6 +264,7 @@ namespace Fracture.Networking.FusionAdapter
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);
             _life.TryRespawn(checkpoint, generation, step);
+            if (_health != null && _health.Snapshot.Health <= 0) _health.Restore(true, step.Time);
         }
 
         private void OnLifeChanged(PlayerLifeSnapshot snapshot)
@@ -213,7 +280,8 @@ namespace Fracture.Networking.FusionAdapter
         // Relevo A3 (D-026): se consulta para cada Centinela, también si acaba de recrearse en un reinicio.
         internal bool IsTargetAvailable(double now, bool completed)
             => _player != null && _player.CampaignReady && _life != null && _life.State == PlayerLifeState.Active
-                && !_life.HasGrace(now) && !completed;
+                && !_life.HasGrace(now) && !completed
+                && (!NetMissionState.Current || !NetMissionState.Current.Saves || !NetMissionState.Current.Saves.BlocksGameplay);
 
         private bool _lastDowned;
         private bool _lastDownedKnown;
@@ -222,6 +290,8 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Render()
         {
+            if (HealthEnabled && (_shownHealthRevision != HealthRevision || _shownHealthDowned != (bool)Downed))
+            { _shownHealthRevision = HealthRevision; _shownHealthDowned = Downed; HealthChanged?.Invoke(); }
             if (_report && (!_lastDownedKnown || _lastDowned != Downed))
             {
                 _lastDownedKnown = true;
@@ -234,5 +304,7 @@ namespace Fracture.Networking.FusionAdapter
             Color baseColor = Object.StateAuthority == Object.InputAuthority ? NetPlayer.HostColor : NetPlayer.ClientColor;
             body.material.color = Downed ? Color.Lerp(baseColor, Color.gray, 0.8f) : baseColor;
         }
+        private ulong _shownHealthRevision;
+        private bool _shownHealthDowned;
     }
 }

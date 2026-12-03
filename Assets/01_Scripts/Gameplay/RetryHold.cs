@@ -11,6 +11,13 @@ namespace Fracture.Gameplay
         private double _elapsed, _lastTime;
         private ulong _lastTick;
         public RetrySnapshot Snapshot => new RetrySnapshot(_held, _consumed, _elapsed, _checkpoint, _restart);
+        /// <summary>Una muestra ausente u obsoleta no acredita que se haya soltado R tras cargar.</summary>
+        public static bool FilterAfterLoad(ref bool requireRelease, bool held, bool current = true)
+        {
+            if (!requireRelease) return current && held;
+            if (current && !held) requireRelease = false;
+            return false;
+        }
         public RetryHold(float checkpoint, float restart)
         {
             if (!PlayerLifeData.ValidRetryThresholds(checkpoint, restart))

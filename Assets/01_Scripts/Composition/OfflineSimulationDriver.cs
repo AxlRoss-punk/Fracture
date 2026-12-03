@@ -41,6 +41,11 @@ namespace Fracture.Offline
             && (!Campaign || !Campaign.BlocksGameplay);
         public InteractionService Interactions { get; private set; }
         public PlayerLife Life { get; private set; }
+        public PlayerHealthRules Health { get; private set; }
+        public PlayerHealthSceneConfig HealthConfig { get; private set; }
+        private static PlayerHealthCarry _healthCarry = new PlayerHealthCarry();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetHealthCarry() => _healthCarry = new PlayerHealthCarry();
         public RetrySnapshot Retry => _retry?.Snapshot ?? default;
         public event System.Action<RetrySnapshot> RetryChanged;
         public MissionDirector Mission => _mission;
@@ -210,6 +215,8 @@ namespace Fracture.Offline
                 try
                 {
                     if (!Saves.PrepareArrival(step)) { ++_tick; _simulationTime += step.DeltaTime; return; }
+                    if (Saves.BlocksGameplay)
+                    { Saves.EndStep(step, false); ++_tick; _simulationTime += step.DeltaTime; return; }
                 }
                 catch (System.Exception error)
                 { _features.Reject(error.Message); _input.SetGameplayEnabled(false); enabled = false; Debug.LogError(error.Message, this); return; }
@@ -232,6 +239,7 @@ namespace Fracture.Offline
             if (nexusRetry == RetryAction.RestartMission && Saves)
             {
                 Saves.RequestFullRestart(); _input.DiscardPendingActions();
+                if (Health != null) { Saves.ResolveHealthRecovery(step); Saves.EndStep(step, true); }
                 ++_tick; _simulationTime += step.DeltaTime; return;
             }
             _equipment?.BeginStep(input, step, canAct && nexusRetry != RetryAction.RestartMission);
@@ -276,6 +284,11 @@ namespace Fracture.Offline
             if (Life != null && !completed && Available(_mission))
             {
                 ResolveDowning(step);
+                if (Health != null && Saves.ResolveHealthRecovery(step))
+                {
+                    _equipment?.EndStep(false); _resources?.EndStep(false); Saves.EndStep(step, false);
+                    ++_tick; _simulationTime += step.DeltaTime; return;
+                }
                 _mission.EndStep(step, commitMilestones: !_mission.UsesCollection);
                 if (!_mission.UsesCollection)
                     _mission.EvaluatePlayer(new PlayerId(_playerId), Life.State, PlayerCenter, step);
@@ -288,8 +301,8 @@ namespace Fracture.Offline
                 if (action == RetryAction.RestartMission) restartRequested = true;
                 else if (action == RetryAction.Checkpoint && !_mission.Snapshot.IsCompleted)
                 {
-                    Life.RequestCheckpoint(step);
-                    TryRespawn(step);
+                    if (Health == null) { Life.RequestCheckpoint(step); TryRespawn(step); }
+                    else if (Life.RequestActiveCheckpoint(step)) TryRespawn(step);
                 }
             }
             if (Available(_mission) && _mission.UsesCollection)
@@ -330,6 +343,20 @@ namespace Fracture.Offline
         private void ResolveDowning(in SimulationStep step)
         {
             if (Life.State != PlayerLifeState.Active) return;
+            if (Health != null)
+            {
+                bool grace = Life.HasGrace(step.Time);
+                if (_sentinels != null) foreach (var sentinel in _sentinels)
+                    if (sentinel && sentinel.CanCatchTarget(_motorComponent.transform, PlayerCenter))
+                        Health.Capture(sentinel.Id.Value, step.Time, grace);
+                for (int i = 0; i < _fallZones.Length; ++i) _pitBounds[i] = _fallZones[i].bounds;
+                if (PlayerFallRules.HasFallen(PlayerCenter, _playableVolume.bounds, _pitBounds, _lifeData.MinimumHeight))
+                    Health.Damage(1, PlayerDamageCause.Void, Health.Snapshot.Maximum, 1, step.Time, grace);
+                HealthConfig.Sample(Health, PlayerCenter, step.Time, grace);
+                if (Health.Snapshot.Health <= 0) Life.TryDown(Health.Snapshot.Cause == PlayerDamageCause.Sentinel
+                    ? PlayerDownedCause.Sentinel : PlayerDownedCause.Fall, step);
+                return;
+            }
             bool caught = false;
             if (!Life.HasGrace(step.Time) && _sentinels != null)
                 foreach (SentinelController sentinel in _sentinels)
@@ -350,6 +377,7 @@ namespace Fracture.Offline
                 foreach (SentinelController sentinel in _sentinels)
                     if (sentinel) sentinel.ForgetTarget(_motorComponent.transform, step);
             Life.TryRespawn(checkpoint, generation, step);
+            if (Health != null && Health.Snapshot.Health <= 0) Health.Restore(true, step.Time);
         }
 
         // Se suscribe antes de exponer Life: los eventos de derribo/reaparición salen con los puertos ya actualizados.
@@ -439,6 +467,8 @@ namespace Fracture.Offline
         {
             if (!IsRestorePoseFree(pose)) throw new System.InvalidOperationException("Pose de jugador ocupada.");
             _fpsMotor.Relocate(pose, _input, _targets.CameraPivot); Life.RestoreSafe(_simulationTime);
+            if (Health != null) _healthCarry.RestoreRoles(HealthConfig.Settings.Maximum);
+            Health?.Restore(false, _simulationTime);
             _input.DiscardPendingActions();
         }
 
@@ -460,6 +490,21 @@ namespace Fracture.Offline
         {
             _started = true;
             _nexusPending = _nexus && Abilities != null;
+            if (Features != null && Features.Profile.Uses(CampaignSystems.Health))
+            {
+                try
+                {
+                    HealthConfig = PlayerHealthSceneConfig.ResolveFor(gameObject.scene, Features.Profile);
+                    if (!HealthConfig || Life == null) throw new System.ArgumentException("Falta configuración Health o PlayerLife.");
+                    HealthConfig.Validate(Features.Profile); HealthConfig.Data.ValidateLife(_lifeData);
+                    _healthCarry.Enter(Features.RunId);
+                    Health = new PlayerHealthRules(Interactions.Player, HealthConfig.Settings,
+                        _healthCarry.Get(CampaignPlayerRole.Host, HealthConfig.Settings.Maximum));
+                    Health.Changed += state => _healthCarry.Observe(CampaignPlayerRole.Host, state.Health);
+                }
+                catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+                { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; return; }
+            }
             if (Features != null && Features.Profile.Uses(CampaignSystems.Energy))
             {
                 try
@@ -501,6 +546,12 @@ namespace Fracture.Offline
                     Saves = GetComponent<OfflineSaveAdapter>();
                     if (!Saves || !Saves.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineSaveAdapter activo.");
                     Saves.Initialize(this);
+                    if (Health != null)
+                    {
+                        var healthHud = GetComponent<OfflineHealthPresenter>();
+                        if (!healthHud || !healthHud.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineHealthPresenter activo.");
+                        healthHud.Initialize(this);
+                    }
                 }
                 catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
                 { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; }

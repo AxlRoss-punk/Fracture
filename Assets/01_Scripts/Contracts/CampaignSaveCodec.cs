@@ -91,9 +91,17 @@ namespace Fracture.Contracts
             { w.Write(m.Id); w.Write(m.StateId); w.Write(m.ItemId); w.Write(m.Polarity); w.Write(m.PoseId); }
             var recoveries = s.PartRecoveries; w.Write(recoveries.Length);
             foreach (var p in recoveries) { w.Write(p.PartId); w.Write(p.AlternativeIndex); w.Write(p.Cycle); }
+            // Extensión B5 opcional. Los documentos B4 sin entrada conservan sus bytes v2.
+            if (d.LevelEntry != null)
+            {
+                w.Write(0x35454C46u); // FLE5
+                var entry = d.LevelEntry;
+                WriteDocument(w, new CampaignSaveDocument(d.Revision, entry, new CampaignRunSnapshot(d.Run.RunId,
+                    d.Run.WorldEpoch, d.Run.Revision, d.Run.Lives, d.Run.Recovery, entry.SaveId)));
+            }
         }
 
-        private static CampaignSaveDocument ReadDocument(BinaryReader r)
+        private static CampaignSaveDocument ReadDocument(BinaryReader r, bool allowEntry = true)
         {
             ulong revision = r.ReadUInt64(), runId = r.ReadUInt64(), epoch = r.ReadUInt64(), runRevision = r.ReadUInt64();
             int lives = r.ReadInt32(); var phase = (CampaignRecoveryPhase)r.ReadInt32(); string lastSave = Text(r);
@@ -121,8 +129,14 @@ namespace Fracture.Contracts
             var snapshot = new CampaignStationSnapshot(saveId, campaign, content, signature, stationRun, stationRevision,
                 level, station, profile, launchRunId, permissions, inventory, roles, bosses, objectives, mechanisms, enemies,
                 broken, capsules, rewards, recoveries, imported, completed, importedLevel);
+            CampaignStationSnapshot entry = null;
+            if (allowEntry && r.BaseStream.Position < r.BaseStream.Length - 32)
+            {
+                if (r.ReadUInt32() != 0x35454C46u) throw new ArgumentException("Extensión desconocida.");
+                entry = ReadDocument(r, false).Station;
+            }
             return new CampaignSaveDocument(revision, snapshot,
-                new CampaignRunSnapshot(runId, epoch, runRevision, lives, phase, lastSave));
+                new CampaignRunSnapshot(runId, epoch, runRevision, lives, phase, lastSave), entry);
         }
 
         private static void Text(BinaryWriter writer, string value)

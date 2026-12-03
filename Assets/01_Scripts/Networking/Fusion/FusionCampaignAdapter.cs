@@ -54,15 +54,18 @@ namespace Fracture.Networking.FusionAdapter
         internal bool LoadPending => _flow != null && _flow.Snapshot.State == CampaignState.Loading;
         internal void ObserveWorldEpoch(ulong epoch)
         { _flow?.ObserveWorldEpoch(epoch); _cycle?.ObserveWorldEpoch(epoch); }
-        internal bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false)
+        internal bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false, Guid newRunId = default)
         {
-            if (_flow == null || !_runner.IsServer || !_flow.RequestStationLoad(level, epoch, l => SceneIndex(l) >= 0, newRun)) return false;
+            if (_flow == null || !_runner.IsServer || !_flow.RequestStationLoad(level, epoch, l => SceneIndex(l) >= 0, newRun, newRunId)) return false;
             _state?.Publish(_flow.Snapshot, false); _gateway.CloseAdmission(); NetWindWorld.CloseForRunner(_runner); return true;
         }
+        internal void ResumeNewCampaign(CampaignSaveDocument document)
+        { _resumeSave = document; _saveRevision = document.Revision; }
         public CampaignData Data => _campaignData;
         internal BossProgressionCarry BossProgression { get; private set; } = new BossProgressionCarry();
         internal Fracture.Gameplay.EnergyCarry EnergyResources { get; } = new Fracture.Gameplay.EnergyCarry();
         internal Fracture.Gameplay.EquipmentCarry Equipment { get; } = new Fracture.Gameplay.EquipmentCarry();
+        internal Fracture.Gameplay.PlayerHealthCarry Health { get; } = new Fracture.Gameplay.PlayerHealthCarry();
         public LevelId SceneLevel => _levelId;
         public bool IsActive => _requested && _runner != null;
         public CampaignSnapshot Snapshot { get; private set; }
@@ -198,8 +201,11 @@ namespace Fracture.Networking.FusionAdapter
             if (_runner.IsResimulation) return true;
             if (_flow != null && _flow.Snapshot.CanRestart && _flow.Snapshot.State != CampaignState.Loading)
             {
-                _restart = true; _restartTick = step.Tick;
                 var mission = NetMissionState.Current;
+                if (mission && mission.Runner == _runner && mission.Features != null
+                    && mission.Features.Profile.Uses(CampaignSystems.Health))
+                    return mission.Saves && mission.Saves.RequestFullRestart();
+                _restart = true; _restartTick = step.Tick;
                 if (mission && mission.Runner == _runner && mission.Saves) mission.Saves.RequestFullRestart();
             }
             return true; // una política que ignora R tampoco debe ejecutar el reinicio anterior

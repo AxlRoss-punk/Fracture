@@ -77,7 +77,7 @@ namespace Fracture.Offline
             var selection = _driver.Equipment?.SelectionFor(Energy.Player)?.Selection;
             Energy.Observe(_driver.Abilities.Generation, active, weapon: selection?.Weapon ?? WeaponKind.Base,
                 ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : selected,
-                health: _driver.Life?.State == PlayerLifeState.Downed ? 0 : 1);
+                health: _driver.Health?.Snapshot.Health ?? (_driver.Life?.State == PlayerLifeState.Downed ? 0 : 1));
             Energy.Advance(step.Time, regenerate);
             foreach (var prop in _props) prop.ConsumeImpact();
         }
@@ -87,7 +87,7 @@ namespace Fracture.Offline
             var selection = _driver.Equipment?.SelectionFor(Energy.Player)?.Selection;
             Energy.Observe(_driver.Abilities.Generation, active, weapon: selection?.Weapon ?? Energy.Resources.Weapon,
                 ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : Energy.Resources.Ability,
-                health: _driver.Life?.State == PlayerLifeState.Downed ? 0 : 1);
+                health: _driver.Health?.Snapshot.Health ?? (_driver.Life?.State == PlayerLifeState.Downed ? 0 : 1));
             _carry.Observe(1, Energy.Resources, _driver.SimulationTime); _carry.Observe(_level, World);
         }
         private void Present(EnergyWorldSnapshot state)

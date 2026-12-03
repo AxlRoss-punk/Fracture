@@ -28,6 +28,9 @@ namespace Fracture.Gameplay
 
         public bool IsCurrentGeneration(ulong generation) => State == PlayerLifeState.Active && generation == Generation;
         public bool HasGrace(double now) => State == PlayerLifeState.Active && now < _graceUntil;
+        /// <summary>Una conexión nueva del mismo rol no reutiliza la generación de su avatar retirado.</summary>
+        public void InvalidateGeneration(ulong floor)
+        { Generation = checked(Math.Max(Generation, floor) + 1); SnapshotChanged?.Invoke(Snapshot); }
         /// <summary>B4 aplica tras colocar una pose libre; conserva el balance de gracia del SO de vida.</summary>
         public void RestoreSafe(double now)
         {
@@ -53,6 +56,13 @@ namespace Fracture.Gameplay
             if (State == PlayerLifeState.Active) BeginRespawn(step.Time);
             else if (step.Time < _respawnAt)
             { _respawnAt = step.Time; SnapshotChanged?.Invoke(Snapshot); }
+        }
+
+        /// <summary>B5: R corto solo recoloca una vida activa; nunca adelanta el derribo.</summary>
+        public bool RequestActiveCheckpoint(in SimulationStep step)
+        {
+            if (State != PlayerLifeState.Active) return false;
+            RequestCheckpoint(step); return true;
         }
 
         private void BeginRespawn(double when)

@@ -64,7 +64,7 @@ namespace Fracture.UI
         }
         private void ReadManualSave()
         {
-            _manual = _manualStore.Load();
+            _manual = _manualStore.LoadForContinue();
             if (_manual.Status == CampaignSaveReadStatus.Missing && _importCandidate != null)
                 _manual = CampaignSaveLoadResult.PreviewImport(_importCandidate);
             else _importCandidate = null;
