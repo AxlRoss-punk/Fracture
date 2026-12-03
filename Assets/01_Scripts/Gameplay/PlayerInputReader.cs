@@ -24,6 +24,12 @@ namespace Fracture.Gameplay
         private string _windBinding;
         private readonly AbilitySelection _selection = new AbilitySelection();
         public AbilityKind SelectedAbility => _selection.Selected;
+        private bool _equipmentEnabled, _toggleWeapon;
+        private ulong _equipmentSequence;
+        public event Action InventoryToggled;
+        public void ConfigureEquipment(bool enabled) { _equipmentEnabled = enabled; _toggleWeapon = false; }
+        private void EquipmentIntent(bool toggle = false)
+        { if (_equipmentEnabled) { _equipmentSequence = checked(_equipmentSequence + 1); _toggleWeapon = toggle; } }
         public event Action<AbilityKind> SelectedAbilityChanged
         {
             add => _selection.SelectedAbilityChanged += value;
@@ -80,7 +86,7 @@ namespace Fracture.Gameplay
             }
         }
         private void OnWindSelected(InputAction.CallbackContext context)
-        { if (Capturing) _selection.SelectWind(); }
+        { if (Capturing) { _selection.SelectWind(); EquipmentIntent(); } }
         public event Action<MagneticPolarity> MagneticPolarityChanged;
         public void SetMagnetismAvailable(bool available)
         {
@@ -189,18 +195,19 @@ namespace Fracture.Gameplay
         private void OnPrevious(InputAction.CallbackContext context)
         {
             if (Capturing)
-                _selection.SelectPrevious();
+            { _selection.SelectPrevious(); EquipmentIntent(); }
         }
 
         private void OnNext(InputAction.CallbackContext context)
         {
             if (Capturing)
-                _selection.SelectNext();
+            { _selection.SelectNext(); EquipmentIntent(); }
         }
 
         /// <summary>Descarta entrada pendiente sin reutilizar identidades al derribar/reaparecer.</summary>
         public void DiscardPendingActions()
         {
+            _toggleWeapon = false;
             _consumedJumps = _producedJumps;
             _consumedAbilities = _producedAbilities;
             _consumedRemovals = _producedRemovals;
@@ -221,7 +228,9 @@ namespace Fracture.Gameplay
                 DiscardPendingActions();
                 return;
             }
-            if (Keyboard.current?.digit0Key.wasPressedThisFrame == true) _selection.Select(AbilityKind.BaseShot);
+            if (Keyboard.current?.digit0Key.wasPressedThisFrame == true) { _selection.Select(AbilityKind.BaseShot); EquipmentIntent(); }
+            if (_equipmentEnabled && Keyboard.current?.vKey.wasPressedThisFrame == true) EquipmentIntent(true);
+            if (_equipmentEnabled && Keyboard.current?.tabKey.wasPressedThisFrame == true) InventoryToggled?.Invoke();
             if (_selection.MagnetismAvailable)
             {
                 if (Keyboard.current?.digit3Key.wasPressedThisFrame == true) SelectMagnetism(MagneticPolarity.Positive);
@@ -263,13 +272,14 @@ namespace Fracture.Gameplay
             if (reset) ++_consumedMagneticResets;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
                 _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility,
-                _interactAction.IsPressed(), RetryHeld, SelectedPolarity, remove, reset);
+                _interactAction.IsPressed(), RetryHeld, SelectedPolarity, remove, reset, _equipmentSequence, _toggleWeapon);
         }
 
         private void SelectMagnetism(MagneticPolarity sign)
         {
             if (SelectedPolarity != sign) { SelectedPolarity = sign; MagneticPolarityChanged?.Invoke(sign); }
             _selection.SelectMagnetism();
+            EquipmentIntent();
         }
 
         /// <summary>Ambos conductores suministran su paso. Sin guion no cambia ni el frame ni los flancos.</summary>

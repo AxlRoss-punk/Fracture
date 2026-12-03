@@ -43,6 +43,8 @@ namespace Fracture.Networking.FusionAdapter
         private bool _disposed;
         /// <summary>Habilidad elegida en este equipo (el HUD local la resalta).</summary>
         public static AbilityKind LocalSelectedAbility { get; private set; } = AbilityKind.Push;
+        public static event Action LocalInventoryToggled;
+        private void ToggleInventory() => LocalInventoryToggled?.Invoke();
         private readonly Vector3 _spawnOrigin;
         private readonly NetWorldLayout _layout;
         private readonly List<PlayerRef> _pendingPlayers = new List<PlayerRef>();
@@ -117,7 +119,11 @@ namespace Fracture.Networking.FusionAdapter
         {
             _input = input;
             if (_input && CampaignFeatureSceneConfig.TryResolve(_input.gameObject.scene, out _, out var profile, out _))
+            {
                 _usesD058 = profile.Ruleset == CampaignRuleset.D058;
+                _input.ConfigureEquipment(_usesD058 && profile.Uses(CampaignSystems.Equipment));
+                _input.InventoryToggled += ToggleInventory;
+            }
             if (_usesD058) _input.SetCampaignPermissions(default);
             _device = _input ? DeviceAssemblySceneConfig.FindFor(_input.gameObject.scene) : null;
             if (_device) _device.SnapshotChanged += OnDevice;
@@ -505,6 +511,7 @@ namespace Fracture.Networking.FusionAdapter
             _hostRunner = null;
             _input?.SetGameplayEnabled(false, releaseCursor: true);
             _input?.SetMagnetismAvailable(false);
+            if (_input) { _input.InventoryToggled -= ToggleInventory; _input.ConfigureEquipment(false); }
             if (_device) _device.SnapshotChanged -= OnDevice;
             if (_featurePorts != null) _featurePorts.PermissionsChanged -= OnPermissions;
             if (_featurePorts != null) _featurePorts.WorldInvalidated -= OnWorldInvalidated;

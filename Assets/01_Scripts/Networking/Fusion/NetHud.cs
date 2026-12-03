@@ -21,6 +21,10 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private BaseShotFeedbackView _baseShotFeedback;
         [SerializeField] private EnergyHudView _energy;
         private NetPlayerResources _energySource;
+        [SerializeField] private InventoryView _inventory;
+        private NetPlayerEquipment _equipmentSource;
+        private NetEquipmentAdapter _commonEquipment;
+        private void ToggleInventory() { if (_inventory && _equipmentSource) _inventory.Toggle(); }
         [SerializeField] private ObjectiveMarkerView[] _markers = new ObjectiveMarkerView[0];
         [SerializeField] private TargetHighlighter _highlighter;
         private bool _briefingOffered;
@@ -71,8 +75,11 @@ namespace Fracture.Networking.FusionAdapter
 
         private void OnEnable()
         {
+            PlayerSyncCallbacks.LocalInventoryToggled += ToggleInventory;
             ClearGuidance();
-            _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+            bool equipment = CampaignFeatureSceneConfig.TryResolve(gameObject.scene, out _, out var profile, out _)
+                && profile.Uses(CampaignSystems.Equipment);
+            _device = equipment ? null : DeviceAssemblySceneConfig.FindFor(gameObject.scene);
             if (_device) _device.SnapshotChanged += OnDevice;
         }
         private void OnDevice(DeviceAssemblySnapshot state) { if (_bound && _presenter) _presenter.SetDevice(state); }
@@ -152,6 +159,17 @@ namespace Fracture.Networking.FusionAdapter
             AbilityKind selected = PlayerSyncCallbacks.LocalSelectedAbility;
             if (selected != _selected) { _selected = selected; _presenter.SetSelected(selected); }
             NetMissionState mission = NetMissionState.Current;
+            if (_inventory && mission && mission.Features != null && mission.Features.Profile.Uses(CampaignSystems.Equipment))
+            {
+                var source = _local.GetComponent<NetPlayerEquipment>();
+                var common = mission.Equipment;
+                if (source && common && common.Snapshot != null && source.Selection.Player.IsValid
+                    && (_equipmentSource != source || _commonEquipment != common))
+                {
+                    _equipmentSource = source; _commonEquipment = common;
+                    _inventory.Bind(common.Catalog, common, source);
+                }
+            }
             if (_energy && mission && mission.Features != null && mission.Features.Profile.Uses(CampaignSystems.Energy))
             {
                 var source = _local.GetComponent<NetPlayerResources>();
@@ -184,7 +202,8 @@ namespace Fracture.Networking.FusionAdapter
                     _presenter.ShowResult(new ActionResult(default, (ActionReason)abilities.LastResultReason, default, (ulong)Mathf.Max(0, _lastResultTick)));
                 }
                 // R-04: aviso de E con el progreso individual de este jugador (D-024)
-                if (abilities.FocusEnergyValue > 0) _presenter.SetInstantInteraction("Cápsula +" + abilities.FocusEnergyValue.ToString("0"));
+                if (abilities.FocusWeaponPart != 0) _presenter.SetInstantInteraction("Parte " + abilities.FocusWeaponPart);
+                else if (abilities.FocusEnergyValue > 0) _presenter.SetInstantInteraction("Cápsula +" + abilities.FocusEnergyValue.ToString("0"));
                 else if (abilities.FocusTrapAction != 0) _presenter.SetTrapInteraction(abilities.FocusTrapAction == 1);
                 else if (abilities.FocusDevicePiece != 0 && _device)
                 {
@@ -257,6 +276,8 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Unbind()
         {
+            if (_inventory) _inventory.Unbind();
+            _equipmentSource = null; _commonEquipment = null;
             if (_energy) _energy.Unbind();
             _energySource = null;
             if (_baseShotFeedback) _baseShotFeedback.Bind(null);
@@ -269,6 +290,7 @@ namespace Fracture.Networking.FusionAdapter
 
         private void OnDisable()
         {
+            PlayerSyncCallbacks.LocalInventoryToggled -= ToggleInventory;
             if (_device) _device.SnapshotChanged -= OnDevice;
             _device = null;
             if (_campaign != null) _campaign.SnapshotChanged -= OnCampaign;

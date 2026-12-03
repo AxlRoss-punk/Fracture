@@ -50,7 +50,11 @@ namespace Fracture.Gameplay
             cost = 0;
             if (!_settings.TryCost(ability, out var baseCost)) return false;
             if (ability == AbilityKind.BaseShot) return true;
-            if (CostResolver == null) { cost = baseCost; return true; }
+            if (CostResolver == null)
+            {
+                if (_scope.Profile.Uses(CampaignSystems.Equipment)) return false;
+                cost = baseCost; return true;
+            }
             return CostResolver.TryCost(context, ability, baseCost, out cost) && float.IsFinite(cost) && cost > 0 && cost <= _settings.Capacity;
         }
         public bool TryReserve(in CampaignActionContext context, AbilityKind ability, out ActionBudgetReservation reservation)

@@ -125,7 +125,8 @@ namespace Fracture.Offline
         private void PresentInteraction()
         {
             if (!_hud) return;
-            if (_interactions?.CurrentFocus is EnergyPickup capsule) _hud.SetInstantInteraction(capsule.DisplayName);
+            if (_interactions?.CurrentFocus is WeaponPartPickup part) _hud.SetInstantInteraction(part.DisplayName);
+            else if (_interactions?.CurrentFocus is EnergyPickup capsule) _hud.SetInstantInteraction(capsule.DisplayName);
             else if (_interactions?.CurrentFocus is Fracture.Physics.EnvironmentalTrap trap && _driver.Features != null
                 && _driver.Features.Profile.Uses(CampaignSystems.BossPermissions)) _hud.SetTrapInteraction(trap.Armed);
             else _hud.SetInteraction(_focusedName, _focusedState);

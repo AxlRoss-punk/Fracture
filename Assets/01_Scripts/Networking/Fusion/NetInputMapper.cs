@@ -61,7 +61,8 @@ namespace Fracture.Networking.FusionAdapter
             _selection = frame.SelectedAbility;
             if (!capturing || !magnetic) { _removals = _resets = 0; _removal = _reset = false; }
             var input = new NetPlayerInput { Move = capturing ? frame.Move : default, Yaw = frame.Yaw, Pitch = frame.Pitch,
-                Capturing = capturing, AdditionalAbility = known && !BuiltIn(frame.SelectedAbility) ? frame.SelectedAbility : AbilityKind.None };
+                Capturing = capturing, AdditionalAbility = known && !BuiltIn(frame.SelectedAbility) ? frame.SelectedAbility : AbilityKind.None,
+                EquipmentSequence = capturing ? frame.EquipmentSequence : 0, ToggleWeapon = capturing && frame.ToggleWeapon };
             input.Buttons.Set(NetPlayerInput.ButtonJump, Pulse(capturing && frame.JumpPressed, ref _jumps, ref _jump));
             if (!known) { _shots = 0; _shot = false; }
             input.Buttons.Set(NetPlayerInput.ButtonFire, Pulse(capturing && known && frame.AbilityPressed, ref _shots, ref _shot));

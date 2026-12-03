@@ -108,6 +108,8 @@ namespace Fracture.Networking.FusionAdapter
             if (!_scope.AdmissionOpen || NetMissionWorld.Instance.IsRestarting
                 || (FusionCampaignAdapter.ForRunner(Runner)?.RestartPending(step.Tick) ?? false)) return;
             if (_rebind) { ClearActors(); _rebind = false; BindProps(); }
+            if (_scope.Profile.Uses(CampaignSystems.Equipment)
+                && (!_owner.Equipment || !_owner.Equipment.ObservePlayers(players))) return;
             RemoveAbsent(players); Budget.SetTime(step.Time);
             foreach (var player in players)
             {
@@ -126,7 +128,9 @@ namespace Fracture.Networking.FusionAdapter
                     _actors.Add(id, actor); Budget.Register(energy); World.Register(energy); view.Bind(energy, _scope);
                 }
                 bool active = player.CampaignReady && !(player.GetComponent<NetLife>()?.IsDowned ?? false) && !_owner.Completed;
-                actor.Energy.Observe(abilities.ActionGeneration, active, ability: abilities.ResourceSelection,
+                var selection = _owner.Equipment?.Rules?.SelectionFor(id)?.Selection;
+                actor.Energy.Observe(abilities.ActionGeneration, active, weapon: selection?.Weapon ?? WeaponKind.Base,
+                    ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : abilities.ResourceSelection,
                     health: player.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
                 actor.Energy.Advance(step.Time, active);
             }
@@ -142,7 +146,9 @@ namespace Fracture.Networking.FusionAdapter
             {
                 if (!actor.Abilities) continue;
                 bool active = actor.Abilities.ResourceActive && !_owner.Completed && _scope.AdmissionOpen;
-                actor.Energy.Observe(actor.Abilities.ActionGeneration, active, ability: actor.Abilities.ResourceSelection,
+                var selection = _owner.Equipment?.Rules?.SelectionFor(actor.Energy.Player)?.Selection;
+                actor.Energy.Observe(actor.Abilities.ActionGeneration, active, weapon: selection?.Weapon ?? WeaponKind.Base,
+                    ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : actor.Abilities.ResourceSelection,
                     health: actor.Abilities.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
                 var context = _scope.Context(new CommandId(actor.Energy.Player, 1, actor.Energy.Generation));
                 actor.View.SelectedCost = Budget.TryCost(context, actor.Energy.Resources.Ability, out float cost) ? cost : 0;
@@ -208,7 +214,7 @@ namespace Fracture.Networking.FusionAdapter
             _rebind = true;
             foreach (var actor in _actors.Values)
             {
-                actor.Energy.Observe(actor.Energy.Generation, false, ability: actor.Energy.Resources.Ability, health: actor.Energy.Resources.Health);
+                actor.Energy.Observe(actor.Energy.Generation, false, weapon: actor.Energy.Resources.Weapon, ability: actor.Energy.Resources.Ability, health: actor.Energy.Resources.Health);
                 _carry.Observe(actor.Slot, actor.Energy.Resources, Budget.Time);
             }
             foreach (var pair in _sentinels) if (pair.Key) pair.Key.Neutralized -= pair.Value;

@@ -41,6 +41,7 @@ namespace Fracture.Networking.FusionAdapter
         private ulong _sequence;
         private AbilityKind _resourceSelection = AbilityKind.BaseShot;
         internal ulong ActionGeneration => _service?.Generation ?? 1;
+        internal ulong InteractionGeneration => _interaction?.Generation ?? 1;
         internal AbilityKind ResourceSelection => _resourceSelection;
         internal bool ResourceActive => _service != null && _service.IsActive && _player && _player.CampaignReady
             && !(GetComponent<NetLife>()?.IsDowned ?? false);
@@ -67,6 +68,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public ulong FocusActionGeneration { get; set; }
         [Networked] public byte FocusTrapAction { get; set; }
         [Networked] public float FocusEnergyValue { get; set; }
+        [Networked] public ulong FocusWeaponPart { get; set; }
         [Networked] public float FocusProgress { get; set; }
         [Networked] public NetworkBool FocusActivated { get; set; }
         public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
@@ -162,6 +164,7 @@ namespace Fracture.Networking.FusionAdapter
             FocusActionTarget = FocusActionGeneration = 0;
             FocusTrapAction = 0;
             FocusEnergyValue = 0;
+            FocusWeaponPart = 0;
             FocusProgress = 0f;
             FocusActivated = false;
         }
@@ -174,7 +177,8 @@ namespace Fracture.Networking.FusionAdapter
             _configurationValid = CampaignFeatureSceneConfig.TryResolve(scene, out _, out var profile, out string diagnostic);
             if (!_configurationValid) { Debug.LogError("[Campaña] " + diagnostic, this); return; }
             _requiresFeatures = profile.Ruleset == CampaignRuleset.D058;
-            _device = NetMissionWorld.Instance ? DeviceAssemblySceneConfig.FindFor(NetMissionWorld.Instance.gameObject.scene) : null;
+            _device = NetMissionWorld.Instance && !profile.Uses(CampaignSystems.Equipment)
+                ? DeviceAssemblySceneConfig.FindFor(NetMissionWorld.Instance.gameObject.scene) : null;
             if (!_reportChecked)
             {
                 _reportChecked = true;
@@ -252,6 +256,8 @@ namespace Fracture.Networking.FusionAdapter
             FocusActionGeneration = actionTarget?.ActionTargetGeneration ?? 0;
             FocusEnergyValue = focus is EnergyPickup capsule && Features != null && Features.Profile.Uses(CampaignSystems.Energy)
                 ? capsule.Amount : 0;
+            FocusWeaponPart = focus is WeaponPartPickup part && Features != null && Features.Profile.Uses(CampaignSystems.Equipment)
+                ? part.ActionTargetId.Value : 0;
             FocusTrapAction = Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)
                 && focus is Fracture.Physics.EnvironmentalTrap trap ? (byte)(trap.Armed ? 1 : 2) : (byte)0;
             FocusDevicePiece = focus is IDevicePieceInteractable piece ? piece.PieceId : 0;
@@ -366,6 +372,9 @@ namespace Fracture.Networking.FusionAdapter
             NetLife life = GetComponent<NetLife>();
             if (!InputCanAct(input, life))
             { AwaitingActionRelease = true; ClearPresentation(); return; }
+            if (scope != null && scope.Profile.Uses(CampaignSystems.Equipment)
+                && (!NetMissionState.Current.Equipment || !NetMissionState.Current.Equipment.Select(this, input)))
+            { ClearPresentation(); return; }
             SimulateMission(input);
             _service.SetDevicePermissions(DeviceSnapshot);
             UpdateTarget(input);

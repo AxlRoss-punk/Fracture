@@ -29,6 +29,8 @@ namespace Fracture.Networking.FusionAdapter
         [Networked, Capacity(EnvironmentalTrapSceneConfig.Capacity)] public NetworkArray<ulong> TrapGenerations => default;
         public NetProgressionAdapter Progression { get; private set; }
         public NetResourceWorld Resources { get; private set; }
+        public NetEquipmentAdapter Equipment { get; private set; }
+        private readonly EquipmentCarry _equipmentCarry = new EquipmentCarry();
         private readonly EnergyCarry _energyCarry = new EnergyCarry();
         private CampaignFeatureSceneConfig _features;
         private CampaignFeatureProfile _profile = CampaignFeatureProfile.Legacy;
@@ -105,7 +107,7 @@ namespace Fracture.Networking.FusionAdapter
                 // Relevo A5: MissionSession usa una época propia, incluso en la primera carga.
                 world.PrepareNewSession((double)Runner.Tick.Raw * Runner.DeltaTime);
             }
-            _device = world ? DeviceAssemblySceneConfig.FindFor(world.gameObject.scene) : null;
+            _device = world && !_profile.Uses(CampaignSystems.Equipment) ? DeviceAssemblySceneConfig.FindFor(world.gameObject.scene) : null;
             if (_device)
             {
                 if (HasStateAuthority)
@@ -120,6 +122,21 @@ namespace Fracture.Networking.FusionAdapter
             else if (HasStateAuthority) PublishDevice(DeviceAssemblySnapshot.Unrestricted);
             EnsureProgression();
             EnsureResources();
+            EnsureEquipment();
+        }
+        private void EnsureEquipment()
+        {
+            if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.Equipment) || Equipment) return;
+            try
+            {
+                var equipment = GetComponent<NetEquipmentAdapter>();
+                if (!equipment || !equipment.isActiveAndEnabled || !Resources)
+                    throw new System.ArgumentException("Mision_Estado_Red D058/Equipment sin NetEquipmentAdapter o B2 activo.");
+                equipment.Initialize(this, FusionCampaignAdapter.ForRunner(Runner)?.Equipment ?? _equipmentCarry);
+                Equipment = equipment;
+            }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+            { RejectProfile(error.Message); }
         }
         private void EnsureResources()
         {
@@ -252,6 +269,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!Runner.IsResimulation) campaign?.EndMissionTick(step, Completed);
             if (nexus) nexus.PublishAndIntegrate(step, nexusRestart);
             Progression?.PublishTraps();
+            Equipment?.EndStep();
             Resources?.EndStep();
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
@@ -274,6 +292,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (Equipment) Equipment.Shutdown(); Equipment = null;
             Progression?.Dispose(); Progression = null;
             if (_features) _features.Release(this);
             _features = null; ProfileCompatible = false;
@@ -291,6 +310,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!ProfileCompatible) return;
             EnsureProgression();
             EnsureResources();
+            EnsureEquipment();
             if (!ProfileCompatible) return;
             if (Progression != null && !Progression.Present()) { RejectProfile("Progresión de jefes incompatible con el anfitrión."); return; }
             PresentDevice();
