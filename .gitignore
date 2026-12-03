@@ -67,3 +67,4 @@ Assets/Photon/Fusion/Resources/PhotonAppSettings.asset.meta
 
 # Evidencia bruta de QA (CSV/logs grandes); Unity borra Temp/ al abrir el Editor
 /QA_Salida/
+/tools/blender/_blend/
