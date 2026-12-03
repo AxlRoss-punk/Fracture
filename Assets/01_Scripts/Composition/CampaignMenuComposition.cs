@@ -23,7 +23,10 @@ namespace Fracture.Offline
         {
             if (!_campaignData) return;
             if (!_menu || !_campaignData.IsValid)
-            { Debug.LogError("CampaignMenuComposition requiere menú y catálogo de campaña válidos.", this); return; }
+            {
+                const string error = "CampaignMenuComposition requiere menú y catálogo de campaña válidos.";
+                Debug.LogError(error, this); if (_menu) _menu.RejectCampaign(error); return;
+            }
             // MainMenuController informa el parseo inválido; nunca leer producción en ese caso.
             if (Fracture.Contracts.CampaignQaCommandLine.Current.Error != null) return;
             if (_features || _manualSaves)
@@ -43,6 +46,9 @@ namespace Fracture.Offline
                         throw new System.ArgumentException("El menú QA requiere su prefijo aislado de guardado v2.");
                     var rules = new CampaignSaveRules(_manualSaves.CreateContent(profile));
                     var recipes = _recipes.CreateCatalog();
+                    foreach (var stamp in profile.Catalogs)
+                        if ((stamp.Id == "parts" || stamp.Id == "recipes") && stamp.Signature != recipes.Signature)
+                            throw new System.ArgumentException("Firma de recetas del menú distinta al perfil.");
                     bool Validate(CampaignSaveDocument d, out string error)
                     {
                         if (!rules.Validate(d, out error)) return false;
@@ -51,6 +57,7 @@ namespace Fracture.Offline
                     }
                     var saves = CampaignSaveFiles.Open(_campaignData.CampaignId, Validate, _qaSavePrefix);
                     var loaded = saves.Load();
+                    CampaignSaveDocument importCandidate = null;
                     if (loaded.Status == CampaignSaveReadStatus.Missing)
                     {
                         string raw = CampaignProgressStore.ForCampaign(_qaProgressKey).Read();
@@ -58,12 +65,10 @@ namespace Fracture.Offline
                         {
                             if (!rules.TryImportV1(raw, System.Guid.NewGuid(), System.Guid.NewGuid().ToString("N"), out var imported, out string error))
                                 loaded = CampaignSaveLoadResult.Unavailable(CampaignSaveReadStatus.Corrupt, error);
-                            else if (!saves.TryImportV1(imported, out error))
-                                loaded = CampaignSaveLoadResult.Unavailable(CampaignSaveReadStatus.IoFailure, error);
-                            else loaded = saves.Load();
+                            else { importCandidate = imported; loaded = CampaignSaveLoadResult.PreviewImport(imported); }
                         }
                     }
-                    _menu.ConfigureManualCampaign(_campaignData, loaded, saves); return;
+                    _menu.ConfigureManualCampaign(_campaignData, loaded, saves, importCandidate: importCandidate); return;
                 }
                 catch (System.Exception error)
                 { Debug.LogError(error.Message, this); _menu.RejectCampaign(error.Message); return; }

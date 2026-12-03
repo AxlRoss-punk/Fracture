@@ -10,6 +10,7 @@ namespace Fracture.Missions
         [Serializable] public sealed class Mechanism
         {
             public ulong Id, State = 1, Item, Pose;
+            public ulong[] AlternativeItems = Array.Empty<ulong>();
             public int Polarity;
             public Vector3 Position, Euler;
             public CampaignMechanismState Capture() => new CampaignMechanismState(Id, State, Item, Polarity, Pose);
@@ -20,7 +21,12 @@ namespace Fracture.Missions
             public ulong[] Requires = Array.Empty<ulong>(), Excludes = Array.Empty<ulong>();
             public Mechanism[] Mechanisms = Array.Empty<Mechanism>();
             public CampaignSavedObjectiveRule Capture()
-                => new CampaignSavedObjectiveRule(Id, Requires, Excludes, Array.ConvertAll(Mechanisms, m => m.Capture()));
+            {
+                var alternatives = new System.Collections.Generic.List<CampaignMechanismState>();
+                foreach (var m in Mechanisms) foreach (ulong item in m.AlternativeItems)
+                    alternatives.Add(new CampaignMechanismState(m.Id, m.State, item, m.Polarity, m.Pose));
+                return new CampaignSavedObjectiveRule(Id, Requires, Excludes, Array.ConvertAll(Mechanisms, m => m.Capture()), alternatives.ToArray());
+            }
         }
         [SerializeField] private string _id;
         [SerializeField] private LevelId _level;

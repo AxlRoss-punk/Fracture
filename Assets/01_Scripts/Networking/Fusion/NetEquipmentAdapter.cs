@@ -113,14 +113,17 @@ namespace Fracture.Networking.FusionAdapter
         }
         private void PublishCore(WeaponInventorySnapshot snapshot, bool admitted)
         {
-            if (ReferenceEquals(Snapshot, snapshot) && EquipmentRun == _scope.RunId && EquipmentEpoch == _scope.WorldEpoch) return;
+            if (ReferenceEquals(Snapshot, snapshot) && EquipmentRun == _scope.RunId && EquipmentEpoch == _scope.WorldEpoch)
+            { if (_presentedAdmission != admitted) Present(snapshot, admitted); return; }
             byte[] bytes = WeaponInventoryCodec.Encode(Catalog, snapshot);
             for (int i = 0; i < bytes.Length; ++i) InventoryBytes.Set(i, bytes[i]);
             EquipmentRun = _scope.RunId; EquipmentEpoch = _scope.WorldEpoch; EquipmentRevision = snapshot.EquipmentRevision;
             _carry.Observe(snapshot); Present(snapshot, admitted);
         }
+        private bool _presentedAdmission;
         private void Present(WeaponInventorySnapshot snapshot, bool admitted)
         {
+            _presentedAdmission = admitted;
             Snapshot = snapshot;
             var rows = snapshot.Parts;
             foreach (var part in _parts) foreach (var row in rows)

@@ -43,6 +43,18 @@ namespace Fracture.Tests.EditMode
             Assert.That(doc.Revision, Is.GreaterThan(initial.Revision));
             Assert.Throws<ArgumentException>(() => s.UpdateRun(run));
         }
+        [Test] public void LivesWriteAfterPendingStationChoosesTheSamePhotoAsDurableLoad()
+        {
+            var s = Session(); var initial = CampaignSaveTestData.Document(); s.SetInitialStation(initial); s.Confirm(initial, true);
+            var pending = CampaignSaveTestData.Document(revision: 2, stationRevision: 2, station: 20);
+            s.Adopt(pending);
+            var lives = s.UpdateRun(new CampaignRunSnapshot(s.Run.RunId, 1, s.Run.Revision + 1, 2,
+                CampaignRecoveryPhase.Playing, s.Run.LastSaveId));
+            s.Confirm(pending, true); s.Confirm(lives, true);
+            Assert.That(s.RestoreDocument.Station.SaveId, Is.EqualTo(lives.Station.SaveId));
+            Assert.That(s.RestoreDocument.Station.StationId, Is.EqualTo(initial.Station.StationId));
+            Assert.That(s.RestoreDocument.Run.Lives, Is.EqualTo(2));
+        }
         [Test] public void ReloadUsesCurrentLivesAndKeepsOnePlanForPrepareRetry()
         {
             var s = Session(CampaignSaveTestData.Document(lives: 2)); s.EnterEpoch(20);
@@ -61,6 +73,21 @@ namespace Fracture.Tests.EditMode
             var s = Session(); s.SetInitialStation(CampaignSaveTestData.Document());
             var doc = s.UpdateRun(new CampaignRunSnapshot(s.Run.RunId, 1, 2, 0, CampaignRecoveryPhase.GameOver, s.Run.LastSaveId));
             Assert.That(s.Rules.Validate(doc, out _), Is.True); Assert.Throws<InvalidOperationException>(s.RequestRestore);
+        }
+        [TestCase(CampaignRecoveryPhase.Playing), TestCase(CampaignRecoveryPhase.Preparing), TestCase(CampaignRecoveryPhase.Restoring)]
+        public void ContinueAfterInterruptedRecoveryReplansFromPreparingWithoutRefundingLives(CampaignRecoveryPhase phase)
+        {
+            var saved = CampaignSaveTestData.Document(lives: 2);
+            var interrupted = new CampaignSaveDocument(saved.Revision, saved.Station, new CampaignRunSnapshot(
+                saved.Run.RunId, saved.Run.WorldEpoch, saved.Run.Revision, 2, phase, saved.Run.LastSaveId));
+            var session = Session(interrupted);
+            Assert.That(session.Run.Recovery, Is.EqualTo(CampaignRecoveryPhase.Preparing));
+            Assert.That(session.Run.Revision, Is.EqualTo(interrupted.Run.Revision));
+            var rules = new CampaignRestoreRules(session.Rules, session.Run.RunId);
+            Assert.That(rules.TryPlan(CampaignSaveTestData.Context(), session.Run, session.RestoreDocument,
+                new PlayerId(1), 1, new PlayerId(1), 1, 1, out var plan, out _), Is.True);
+            Assert.That(plan.Request.Run.Lives, Is.EqualTo(2));
+            Assert.Throws<InvalidOperationException>(session.RequestRestore);
         }
         [Test] public void ArrivalDoesNotPublishStorageAndHighWorldRevisionCannotBreakNextCapture()
         {

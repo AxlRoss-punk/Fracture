@@ -29,6 +29,7 @@ namespace Fracture.Offline
         public bool IsCampaign => _flow != null;
         public CampaignData Data => _campaignData;
         public CampaignLaunchContext LaunchContext => _context;
+        public void ObserveWorldEpoch(ulong epoch) => _flow?.ObserveWorldEpoch(epoch);
         public bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false)
             => _flow != null && _flow.RequestStationLoad(level, epoch, Available, newRun);
         public bool BlocksGameplay => IsCampaign && Snapshot.State != CampaignState.Playing;

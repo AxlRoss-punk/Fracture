@@ -94,10 +94,10 @@ namespace Fracture.Networking.FusionAdapter
             Fracture.Gameplay.CampaignFeatureSceneConfig.TryResolve(_config.gameObject.scene, out _, out var featureProfile, out _);
             if (featureProfile.Uses(CampaignSystems.ManualSaves))
                 foreach (var binding in FindObjectsByType<MagnetismSaveBinding>())
-                    if (binding.gameObject.scene == _config.gameObject.scene) binding.Bind(_simulation, () =>
+                    if (binding.gameObject.scene == _config.gameObject.scene) binding.Bind(_simulation, template =>
                     {
                         var layout = NetPhysicsWorld.Instance ? NetPhysicsWorld.Instance.Layout : null;
-                        int id = layout ? layout.BodyCatalogId(binding.BodyTemplate.GetComponent<ManipulableBody>()) : 0;
+                        int id = layout ? layout.BodyCatalogId(template.GetComponent<ManipulableBody>()) : 0;
                         foreach (var body in NetMagnetismBody.All)
                             if (body && body.Runner == Runner && body.GetComponent<NetManipulableBody>().CatalogId == id) return body.Body;
                         return null;

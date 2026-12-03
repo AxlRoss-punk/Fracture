@@ -64,6 +64,8 @@ namespace Fracture.Missions
                     Add(o.Excludes.Length); foreach (var id in o.Excludes) Add(id);
                     Add(o.Mechanisms.Length); foreach (var m in o.Mechanisms)
                     { Add(m.Id); Add(m.StateId); Add(m.ItemId); Add(m.Polarity); Add(m.PoseId); }
+                    Add(o.AlternativeMechanisms.Length); foreach (var m in o.AlternativeMechanisms)
+                    { Add(m.Id); Add(m.StateId); Add(m.ItemId); Add(m.Polarity); Add(m.PoseId); }
                 }
             }
             Add(_parts.Length); foreach (var p in _parts) { Add(p.Id); Add(p.Weapon); Add(p.Locations.Length); foreach (var id in p.Locations) Add(id); }

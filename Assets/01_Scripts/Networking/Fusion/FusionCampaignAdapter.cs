@@ -52,6 +52,8 @@ namespace Fracture.Networking.FusionAdapter
             SaveQueue = new CampaignSaveQueue(_saveStore); return _saveSession;
         }
         internal bool LoadPending => _flow != null && _flow.Snapshot.State == CampaignState.Loading;
+        internal void ObserveWorldEpoch(ulong epoch)
+        { _flow?.ObserveWorldEpoch(epoch); _cycle?.ObserveWorldEpoch(epoch); }
         internal bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false)
         {
             if (_flow == null || !_runner.IsServer || !_flow.RequestStationLoad(level, epoch, l => SceneIndex(l) >= 0, newRun)) return false;
@@ -280,7 +282,9 @@ namespace Fracture.Networking.FusionAdapter
             }
             bool preparing = !_sceneBound || _state == null || _hostArrivalPending
                 || _state.Phase == CampaignState.Loading || _gateway.LocalAvatar == null
-                || !_gateway.LocalAvatar.CampaignReady;
+                || !_gateway.LocalAvatar.CampaignReady
+                || (NetMissionState.Current && NetMissionState.Current.Runner == _runner
+                    && NetMissionState.Current.Saves && NetMissionState.Current.Saves.BlocksGameplay);
             if (!preparing) _preparingSince = Time.realtimeSinceStartupAsDouble;
             else if (Time.realtimeSinceStartupAsDouble - _preparingSince > _campaignData.NetworkPreparationSeconds)
             { Fail("No se pudo preparar el nivel a tiempo. Has vuelto al menú."); return; }

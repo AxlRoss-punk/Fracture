@@ -221,6 +221,7 @@ namespace Fracture.Networking.FusionAdapter
             bool ready = Campaign == null || !Campaign.IsActive || (_local != null && _local.CampaignReady);
             bool allowed = _local != null && ready && (life == null || !life.IsDowned) && !completed;
             if (_usesD058) allowed &= featureState && featureState.ProfileCompatible && ports != null && ports.AdmissionOpen;
+            if (featureState && featureState.Saves) allowed &= !featureState.Saves.BlocksGameplay;
             if (_completed && !completed) _captureOnResume = true;
             bool capture = allowed && _captureOnResume;
             if (allowed != _inputAllowed || completed != _completed || capture)
@@ -234,6 +235,9 @@ namespace Fracture.Networking.FusionAdapter
         private bool FreeSpawn(int playerId, out Pose pose)
         {
             UnityEngine.Physics.SyncTransforms();
+            var mission = NetMissionState.Current;
+            if (mission && mission.Runner == _hostRunner && mission.Saves && mission.Saves.HasRestoredAnchor)
+                return mission.Saves.TrySelectRestoredSpawn(playerId, out pose);
             if (_layout != null)
                 return NetSpawnSelection.TrySelect(_layout.CaptureSpawnPoses(), (playerId - 1) & 1, NetSpawnSelection.IsFree, out pose);
             // Respaldo de Sala_Prueba_Red, con la misma comprobación y sin devolver una pose ocupada.

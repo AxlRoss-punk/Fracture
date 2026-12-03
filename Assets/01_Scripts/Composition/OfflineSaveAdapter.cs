@@ -26,6 +26,7 @@ namespace Fracture.Offline
         private EnergyObjectDefinition[] _energyCatalog;
         private CampaignRestorePlan _plan;
         private Pose _playerPose;
+        private double? _preparingSince;
         private ICampaignEnemyRestore[] Enemies => Array.ConvertAll(_driver.CaptureSentinels(), s => (ICampaignEnemyRestore)s);
         public CampaignSaveSession Session => _session;
         /// <summary>B5 conecta aquí su arbitraje/coste de R completo; sin Health, B4 solo restaura.</summary>
@@ -82,10 +83,20 @@ namespace Fracture.Offline
         public bool PrepareArrival(in SimulationStep step)
         {
             if (!_config) return true;
+            if (_session.RestorePending || _session.Latest == null)
+            {
+                if (!_preparingSince.HasValue) _preparingSince = step.Time;
+                if (step.Time - _preparingSince.Value > _config.Data.Campaign.NetworkPreparationSeconds)
+                    throw new InvalidOperationException("No se pudo preparar la estación a tiempo. Revisa su mundo y sus posiciones seguras.");
+            }
             if (!_session.RestorePending)
             {
-                if (_session.Latest == null && _config.WorldReady(Enemies))
+                if (_session.Latest == null)
+                {
+                    if (!_config.WorldReady(Enemies)) return false;
                     _session.SetInitialStation(Capture(_session.Rules.Content.FindStart(_config.Level)));
+                }
+                _preparingSince = null;
                 return true;
             }
             if (_driver.Campaign.BlocksGameplay) return false;
@@ -100,16 +111,18 @@ namespace Fracture.Offline
             }
             if (!_driver.Features.PrepareRestore(_plan.Request, out _)) return false;
             _driver.Features.ApplyPreparedRestore();
+            _driver.Campaign.ObserveWorldEpoch(_driver.Features.WorldEpoch);
             _driver.Features.ResumeAfterRestore(); _session.Restored(_plan.Request.Run);
             foreach (var station in _config.Stations) station.Bind(_driver.Features.RunId, _driver.Features.WorldEpoch,
                 () => _driver.Features.AdmissionOpen && !BlocksGameplay);
-            _driver.SetPlayerActive(true); _plan = null; return true;
+            _driver.SetPlayerActive(true); _plan = null; _preparingSince = null; return true;
         }
         public bool PrepareRestore(in CampaignRestoreRequest request, out string diagnostic)
         {
             diagnostic = "Configuración segura o pose de jugador no disponible.";
+            if (_plan == null) return false;
             CampaignSaveProjection.EnergyWorld(_plan.Station, _energyCatalog);
-            if (_plan == null || !WeaponInventoryValidation.IsValid(EquipmentSceneConfig.FindFor(gameObject.scene).Catalog, request.Save.Inventory)
+            if (!WeaponInventoryValidation.IsValid(EquipmentSceneConfig.FindFor(gameObject.scene).Catalog, request.Save.Inventory)
                 || !_config.PrepareWorld(_plan.Station, Enemies, out diagnostic) || !_driver.CanRestoreBodies()) return false;
             foreach (ulong id in _plan.CandidatePlayerPoses)
             {

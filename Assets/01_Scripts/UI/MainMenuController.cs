@@ -41,10 +41,10 @@ namespace Fracture.UI
 
         public bool TryStartNewCampaign() => _campaignMenu != null && _campaignMenu.TryStartNew();
         public void ConfigureManualCampaign(ICampaignCatalog catalog, CampaignSaveLoadResult loaded,
-            CampaignSaveStore store, ICampaignSceneLoader loader = null)
+            CampaignSaveStore store, ICampaignSceneLoader loader = null, CampaignSaveDocument importCandidate = null)
         {
             if (_campaignMenu != null) { _campaignMenu.Changed -= RefreshCampaign; _campaignMenu.Close(); }
-            _campaignMenu = new CampaignMenuPresentation(catalog, loader ?? new CampaignSceneLoader(), loaded, store);
+            _campaignMenu = new CampaignMenuPresentation(catalog, loader ?? new CampaignSceneLoader(), loaded, store, importCandidate);
             _campaignMenu.Changed += RefreshCampaign;
         }
         public bool TryContinueCampaign() => _campaignMenu != null && _campaignMenu.TryContinue();
@@ -103,7 +103,8 @@ namespace Fracture.UI
             if (SessionLaunch.QueueCommandLine(args))
                 SceneManager.LoadScene(_cooperativeScene);
         }
-        private void Update() => CampaignSaveQueue.PumpAll();
+        private void Update()
+        { CampaignSaveQueue.PumpAll(); _campaignMenu?.RefreshManualSave(); }
 
         private static void EnsureEventSystem()
         {

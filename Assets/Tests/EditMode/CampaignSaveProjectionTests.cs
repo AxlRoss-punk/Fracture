@@ -10,6 +10,15 @@ namespace Fracture.Tests.EditMode
 {
     public sealed class CampaignSaveProjectionTests
     {
+        [Test] public void SafeLifeRestorePublishesFreshGenerationAndConfiguredGraceWithoutHistoricalRespawn()
+        {
+            var life = new PlayerLife(new PlayerId(1), 1.5f, 2);
+            int respawns = 0; life.PlayerRespawned += _ => ++respawns;
+            life.RestoreSafe(10);
+            Assert.That(life.State, Is.EqualTo(PlayerLifeState.Active)); Assert.That(life.Generation, Is.EqualTo(2));
+            Assert.That(life.HasGrace(11.99), Is.True); Assert.That(life.HasGrace(12), Is.False);
+            Assert.That(respawns, Is.Zero);
+        }
         [TestCase(0f, 0f, true), TestCase(0f, 1.5f, true), TestCase(0f, 2.1f, false), TestCase(1.5f, 0f, false)]
         public void SafePlayerCapsulesCheckVerticalSegmentsAsWellAsHorizontalDistance(float x, float y, bool overlaps)
             => Assert.That(CampaignPoseRules.Overlap(UnityEngine.Vector3.zero, new UnityEngine.Vector3(x, y, 0)), Is.EqualTo(overlaps));
@@ -23,6 +32,24 @@ namespace Fracture.Tests.EditMode
                 new[] { new CampaignSavedBossDefinition(1, LevelId.N1, AbilityPermissionMask.Push | AbilityPermissionMask.Gravity),
                     new CampaignSavedBossDefinition(2, LevelId.N2, AbilityPermissionMask.Magnetism),
                     new CampaignSavedBossDefinition(4, LevelId.N3, AbilityPermissionMask.Wind) });
+        }
+        [TestCase(82UL, -1, 83UL, true), TestCase(84UL, -1, 83UL, true), TestCase(85UL, -1, 83UL, false),
+            TestCase(84UL, 1, 83UL, false), TestCase(84UL, -1, 99UL, false)]
+        public void ReceiverPersistsTheActualEligibleBoxWithoutAcceptingUnknownItemsOrChangingItsCanonicalPose(
+            ulong item, int polarity, ulong pose, bool accepted)
+        {
+            var original = CampaignSaveTestData.Content();
+            var profiles = original.Profiles.Select(p => new CampaignSafeRestoreProfile(p.Id, p.StationName, p.StationId, p.Level,
+                p.PlayerPoseIds, p.Objectives.Select(o => new CampaignSavedObjectiveRule(o.Id, o.Requires, o.Excludes, o.Mechanisms,
+                    o.Id == 71 ? new[] { new CampaignMechanismState(80, 81, 84, -1, 83) } : null)).ToArray(),
+                p.EnemyIds, p.BreakableIds, p.CapsuleIds, p.RewardIds, p.IsLevelStart, p.AllowsCompletion)).ToArray();
+            var content = new CampaignSaveContent(original.CampaignId, original.ContentVersion, original.ProfileSignature,
+                3, 100, 100, profiles, original.Parts, original.Bosses);
+            var doc = CampaignSaveTestData.Document(objectives: new ulong[] { 70, 71 },
+                mechanisms: new[] { new CampaignMechanismState(80, 81, item, polarity, pose) });
+            Assert.That(CampaignSaveCodec.Decode(CampaignSaveCodec.Encode(doc), out var decoded), Is.EqualTo(CampaignSaveReadStatus.Valid));
+            Assert.That(new CampaignSaveRules(content).Validate(decoded, out _), Is.EqualTo(accepted));
+            Assert.That(decoded.Station.Mechanisms[0].ItemId, Is.EqualTo(item));
         }
         [Test] public void B3OriginalLocationZeroImportsWithoutInventingEquipmentAndKeepsBothRoleReserves()
         {

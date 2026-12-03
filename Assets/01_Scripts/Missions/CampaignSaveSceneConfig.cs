@@ -91,6 +91,13 @@ namespace Fracture.Missions
             foreach (var p in _playerPoses) if (p.Id == id) return new Pose(p.Pose.position, p.Pose.rotation);
             throw new ArgumentException("Pose de restauración desconocida.");
         }
+        public Pose[] CapturePlayerPoses(ulong stationId)
+        {
+            foreach (var station in _stations)
+                if (station.Data.StationId == stationId)
+                    return Array.ConvertAll(station.Data.Capture().PlayerPoseIds, PoseFor);
+            throw new ArgumentException("Ancla restaurada ajena a esta escena.");
+        }
         public CampaignMechanismState[] CaptureMechanisms()
         {
             var result = new List<CampaignMechanismState>();

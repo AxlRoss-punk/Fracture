@@ -33,6 +33,15 @@ namespace Fracture.Networking.FusionAdapter
         private readonly Dictionary<NetPlayer, Pose> _poses = new Dictionary<NetPlayer, Pose>();
         private ulong _shownNotice = ulong.MaxValue;
         private int _shownLives = -1;
+        private ulong _restoredAnchor;
+        public bool HasRestoredAnchor => _restoredAnchor != 0;
+        /// <summary>La entrada tardía usa el ancla aplicada, nunca la última estación meramente guardada.</summary>
+        internal bool TrySelectRestoredSpawn(int playerId, out Pose pose)
+        {
+            pose = default;
+            return HasRestoredAnchor && !BlocksGameplay && NetSpawnSelection.TrySelect(
+                _config.CapturePlayerPoses(_restoredAnchor), (playerId - 1) & 1, NetSpawnSelection.IsFree, out pose);
+        }
         public event Action<string, int> StatusChanged;
         public CampaignSaveSession Session => _session;
         public Func<bool> FullRestartHandler { get; set; }
@@ -65,7 +74,7 @@ namespace Fracture.Networking.FusionAdapter
             owner.Features.RegisterRestoreParticipant(this);
             foreach (var station in _config.Stations) station.Bind(owner.Features.RunId, owner.Features.WorldEpoch,
                 () => owner.Features.AdmissionOpen && !BlocksGameplay);
-            RestoreReady = !_session.RestorePending; Publish();
+            RestoreReady = false; Publish();
         }
         private void ObservePlayers()
         {
@@ -94,8 +103,12 @@ namespace Fracture.Networking.FusionAdapter
             if (!_owner || !HasStateAuthority || !Runner.IsForward) return true;
             if (!_session.RestorePending)
             {
-                if (_session.Latest == null && _config.WorldReady(Enemies()))
+                if (_session.Latest == null)
+                {
+                    if (!_config.WorldReady(Enemies())) return false;
                     _session.SetInitialStation(Capture(_session.Rules.Content.FindStart(_config.Level)));
+                }
+                RestoreReady = true;
                 return true;
             }
             if (FusionCampaignAdapter.ForRunner(Runner).LoadPending) return false;
@@ -120,6 +133,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             if (!_owner.Features.PrepareRestore(_plan.Request, out _)) return false;
             _owner.Features.ApplyPreparedRestore();
+            campaign.ObserveWorldEpoch(_owner.Features.WorldEpoch);
             _session.Restored(_plan.Request.Run);
             _owner.WorldEpoch = _owner.Features.WorldEpoch; ++_owner.FeatureRevision;
             _owner.Features.ResumeAfterRestore(); RestoreReady = true;
@@ -131,8 +145,9 @@ namespace Fracture.Networking.FusionAdapter
         public bool PrepareRestore(in CampaignRestoreRequest request, out string diagnostic)
         {
             diagnostic = "Faltan participantes o poses seguras de restauración.";
+            if (_plan == null) return false;
             CampaignSaveProjection.EnergyWorld(_plan.Station, _energyCatalog);
-            if (_plan == null || !WeaponInventoryValidation.IsValid(_owner.Equipment.Catalog, request.Save.Inventory)
+            if (!WeaponInventoryValidation.IsValid(_owner.Equipment.Catalog, request.Save.Inventory)
                 || !_config.PrepareWorld(_plan.Station, Enemies(), out diagnostic)) return false;
             foreach (var body in Bodies()) if (!body.CanRestoreCanonical) return false;
             _poses.Clear();
@@ -172,6 +187,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             _owner.Resources.RestoreWorld(CampaignSaveProjection.EnergyWorld(_plan.Station, _energyCatalog),
                 Array.ConvertAll(_plan.Station.ConsumedRewards, id => new EntityId(id)));
+            _restoredAnchor = _plan.Station.StationId;
             _owner.Equipment.PublishRestoredPlayers(_players); _owner.Resources.PublishRestoredResources();
         }
         private CampaignSaveDocument Capture(CampaignSafeRestoreProfile profile)

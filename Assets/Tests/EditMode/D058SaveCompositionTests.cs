@@ -99,7 +99,34 @@ namespace Fracture.Tests.EditMode
             var driver = actor.AddComponent(driverType); var adapter = actor.AddComponent(adapterType);
             Assert.DoesNotThrow(() => adapterType.GetMethod("Initialize").Invoke(adapter, new object[] { driver }));
         }
-        [Test] public void RestoreCapturedReceiverRebuildsPiecePolarityPoseAndGateWithoutAccessEvent()
+        [Test] public void BothAdaptersRejectPreparationWithoutAPlanInsteadOfDereferencingIt()
+        {
+            foreach (string name in new[] { "Fracture.Offline.OfflineSaveAdapter, Fracture.Offline",
+                "Fracture.Networking.FusionAdapter.NetSaveAdapter, Fracture.Networking.Fusion" })
+            {
+                var actor = new GameObject("Sin plan"); actor.transform.SetParent(_root.transform); actor.SetActive(false);
+                var type = Type.GetType(name, true); var adapter = actor.AddComponent(type);
+                var arguments = new object[] { default(CampaignRestoreRequest), null };
+                Assert.That(type.GetMethod("PrepareRestore").Invoke(adapter, arguments), Is.False);
+            }
+        }
+        [Test] public void RestoredAnchorMapsItsOwnThreeStaticCandidatesAndRejectsAnotherSceneStation()
+        {
+            var config = _root.AddComponent<CampaignSaveSceneConfig>(); Set(config, "_stations", new[] { _station });
+            var poses = new CampaignSaveSceneConfig.PlayerPose[3];
+            for (int i = 0; i < 3; ++i)
+            {
+                var candidate = new GameObject("Pose " + i); candidate.transform.SetParent(_root.transform, false);
+                candidate.transform.localPosition = new Vector3(i * 2, 0, 10);
+                poses[i] = new CampaignSaveSceneConfig.PlayerPose { Id = (ulong)i + 1, Pose = candidate.transform };
+            }
+            Set(config, "_playerPoses", poses);
+            var captured = config.CapturePlayerPoses(_data.StationId);
+            for (int i = 0; i < 3; ++i) Assert.That(captured[i].position, Is.EqualTo(poses[i].Pose.position));
+            Assert.Throws<ArgumentException>(() => config.CapturePlayerPoses(999));
+        }
+        [TestCase(82UL), TestCase(84UL)]
+        public void RestoreCapturedReceiverRebuildsPiecePolarityPoseAndGateWithoutAccessEvent(ulong capturedItem)
         {
             var magneticData = ScriptableObject.CreateInstance<MagnetismData>();
             var config = _root.AddComponent<MagnetismSceneConfig>(); Set(config, "_data", magneticData);
@@ -111,17 +138,25 @@ namespace Fracture.Tests.EditMode
             var panel = new GameObject("Panel"); panel.transform.SetParent(gateObject.transform, false); Set(gate, "_panel", panel.transform);
             var box = new GameObject("Pieza"); box.transform.SetParent(_root.transform, false); box.transform.localPosition = Vector3.left * 5;
             box.AddComponent<BoxCollider>(); var body = box.AddComponent<MagnetismBody>();
+            var secondBox = new GameObject("Otra pieza"); secondBox.transform.SetParent(_root.transform, false);
+            secondBox.transform.localPosition = Vector3.left * 7; secondBox.AddComponent<BoxCollider>();
+            var secondBody = secondBox.AddComponent<MagnetismBody>();
             var binding = anchorObject.AddComponent<MagnetismSaveBinding>();
-            Set(binding, "_mechanismId", 80UL); Set(binding, "_itemId", 82UL); Set(binding, "_poseId", 83UL);
-            Set(binding, "_bodyTemplate", body); Set(binding, "_capturedPose", anchorObject.transform);
+            Set(binding, "_mechanismId", 80UL); Set(binding, "_poseId", 83UL);
+            Set(binding, "_items", new[] { new MagnetismSaveBinding.Item { Id = 82, Template = body },
+                new MagnetismSaveBinding.Item { Id = 84, Template = secondBody } });
+            Set(binding, "_capturedPose", anchorObject.transform);
             using (var simulation = new MagnetismSimulation(config))
             {
-                simulation.Register(1, body); binding.Bind(simulation, () => body); UnityEngine.Physics.SyncTransforms();
-                var captured = new CampaignMechanismState(80, 1, 82, -1, 83); int access = 0;
+                simulation.Register(1, body); simulation.Register(2, secondBody);
+                binding.Bind(simulation, template => template); UnityEngine.Physics.SyncTransforms();
+                var captured = new CampaignMechanismState(80, 1, capturedItem, -1, 83); int access = 0;
                 simulation.Rules.AccessValidated += _ => ++access;
                 Assert.That(binding.CanRestore(captured), Is.True); binding.Restore(captured);
-                Assert.That(body.IsLatched, Is.True); Assert.That(body.Polarity, Is.EqualTo(MagneticPolarity.Negative));
-                Assert.That(body.Body.position, Is.EqualTo(anchorObject.transform.position)); Assert.That(gate.IsOpen, Is.True);
+                var restoredBody = capturedItem == 82 ? body : secondBody;
+                Assert.That(restoredBody.IsLatched, Is.True); Assert.That(restoredBody.Polarity, Is.EqualTo(MagneticPolarity.Negative));
+                Assert.That(restoredBody.Body.position, Is.EqualTo(anchorObject.transform.position)); Assert.That(gate.IsOpen, Is.True);
+                Assert.That((capturedItem == 82 ? secondBody : body).IsLatched, Is.False);
                 Assert.That(binding.TryCapture(out var restored), Is.True); Assert.That(restored.Matches(captured), Is.True);
                 Assert.That(access, Is.Zero);
             }

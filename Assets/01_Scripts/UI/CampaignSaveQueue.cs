@@ -11,6 +11,14 @@ namespace Fracture.UI
         private static readonly List<CampaignSaveQueue> Queues = new List<CampaignSaveQueue>();
         private static CampaignSaveQueue _active;
         public static ulong ReservedRevision { get; private set; }
+        public static bool HasPendingWrites
+        {
+            get
+            {
+                foreach (var queue in Queues) if (queue._worker != null || queue._pending.Count != 0) return true;
+                return false;
+            }
+        }
         private readonly CampaignSaveStore _store;
         private readonly Queue<CampaignSaveDocument> _pending = new Queue<CampaignSaveDocument>();
         private readonly Queue<CampaignSaveWriteResult> _completed = new Queue<CampaignSaveWriteResult>();

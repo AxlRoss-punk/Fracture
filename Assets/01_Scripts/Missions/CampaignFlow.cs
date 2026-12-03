@@ -11,6 +11,7 @@ namespace Fracture.Missions
         private CampaignLoadRequest _load;
         private bool _pendingLoad, _closed, _hasStep;
         private ulong _lastTick, _operation;
+        private ulong _worldEpochFloor;
         private double _lastTime;
         public CampaignSnapshot Snapshot { get; private set; }
         public event Action<CampaignSnapshot> SnapshotChanged;
@@ -20,7 +21,7 @@ namespace Fracture.Missions
             if (catalog == null || !catalog.IsValid || !context.IsValid
                 || context.CampaignId != catalog.CampaignId || catalog.IndexOf(context.Level) < 0)
                 throw new ArgumentException("Catálogo o contexto de campaña inválido.");
-            _catalog = catalog; _context = context; _operation = context.OperationId;
+            _catalog = catalog; _context = context; _operation = context.OperationId; _worldEpochFloor = context.Epoch;
             Publish(CampaignState.Playing, default, 0d, true);
         }
 
@@ -55,12 +56,15 @@ namespace Fracture.Missions
         private static bool Available(CampaignLevel level, Func<CampaignLevel, bool> available)
             => level.Id != LevelId.None && level.Enabled && !string.IsNullOrWhiteSpace(level.ScenePath) && available(level);
 
+        /// <summary>B4 puede avanzar la época de acciones sin cambiar la identidad de llegada de los avatares.</summary>
+        public void ObserveWorldEpoch(ulong epoch) => _worldEpochFloor = Math.Max(_worldEpochFloor, epoch);
+
         private void BeginLoad(CampaignLevel target, Func<CampaignLevel, bool> available)
         {
             if (!Available(target, available)) { Unavailable(target); return; }
             ++_operation;
             var arrival = new CampaignLaunchContext(_context.RunId, _context.CampaignId, target.Id,
-                checked(_context.Epoch + 1), _operation, _context.WritesProgress, requireRetryRelease: true);
+                checked(_worldEpochFloor + 1), _operation, _context.WritesProgress, requireRetryRelease: true);
             _load = new CampaignLoadRequest(target, arrival);
             _pendingLoad = true;
             Publish(CampaignState.Loading, target, 0d, false);
@@ -69,7 +73,7 @@ namespace Fracture.Missions
         public bool RequestStationLoad(LevelId level, ulong epoch, Func<CampaignLevel, bool> available, bool newRun = false)
         {
             int index = _catalog.IndexOf(level);
-            if (_closed || Snapshot.State == CampaignState.Loading || index < 0 || epoch <= _context.Epoch
+            if (_closed || Snapshot.State == CampaignState.Loading || index < 0 || epoch <= _worldEpochFloor
                 || (newRun && level != LevelId.N1) || !Available(_catalog.GetLevel(index), available)) return false;
             _operation = checked(_operation + 1);
             var target = _catalog.GetLevel(index);

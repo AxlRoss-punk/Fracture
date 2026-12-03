@@ -3,7 +3,7 @@ using Fracture.Contracts;
 
 namespace Fracture.Missions
 {
-    /// <summary>Estado vivo compartido: las confirmaciones de E/S nunca reemplazan vidas ni una foto más reciente.</summary>
+    /// <summary>Estado vivo compartido: confirmar E/S no rebobina vidas; la estación sigue el último documento durable.</summary>
     public sealed class CampaignSaveSession
     {
         public CampaignSaveRules Rules { get; }
@@ -34,6 +34,8 @@ namespace Fracture.Missions
             _restorable = resume.Station;
             ConfirmedRevision = resume.Revision; ConfirmedStation = resume.Station.StationId;
             RestorePending = Run.Lives > 0 && Run.Recovery != CampaignRecoveryPhase.GameOver;
+            if (RestorePending) Run = new CampaignRunSnapshot(Run.RunId, Run.WorldEpoch, Run.Revision,
+                Run.Lives, CampaignRecoveryPhase.Preparing, Run.LastSaveId);
         }
         public ulong NextStorageRevision => checked(Math.Max(StorageRevision, Run.Revision) + 1);
         public void Adopt(CampaignSaveDocument document)
@@ -61,7 +63,7 @@ namespace Fracture.Missions
         }
         public void RequestRestore()
         {
-            if (_restorable == null || Run.Lives == 0 || Run.Recovery == CampaignRecoveryPhase.GameOver)
+            if (RestorePending || _restorable == null || Run.Lives == 0 || Run.Recovery == CampaignRecoveryPhase.GameOver)
                 throw new InvalidOperationException("Sin estación o campaña agotada.");
             RestorePending = true;
             Run = new CampaignRunSnapshot(Run.RunId, Run.WorldEpoch, checked(Run.Revision + 1), Run.Lives,
@@ -96,7 +98,9 @@ namespace Fracture.Missions
             NoticeRevision = checked(NoticeRevision + 1); LastWriteSucceeded = success;
             if (!success || written.Revision <= ConfirmedRevision) return;
             ConfirmedRevision = written.Revision; ConfirmedStation = written.Station.StationId;
-            if (_restorable == null || written.Station.Revision >= _restorable.Revision) _restorable = written.Station;
+            // El documento más reciente puede persistir vidas con una foto anterior a una captura pendiente.
+            // Elegir por revisión de almacenamiento, igual que Load, no por revisión histórica de estación.
+            _restorable = written.Station;
         }
     }
 }

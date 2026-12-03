@@ -36,7 +36,7 @@ namespace Fracture.Missions
             if (!Subset(s.NeutralizedEnemies, profile.EnemyIds) || !Subset(s.BrokenProps, profile.BreakableIds)
                 || !Subset(s.ConsumedCapsules, profile.CapsuleIds) || !Subset(s.ConsumedRewards, profile.RewardIds)) return false;
             var objectives = new HashSet<ulong>(s.Objectives);
-            var known = new HashSet<ulong>(); var requiredMechanisms = new Dictionary<ulong, CampaignMechanismState>();
+            var known = new HashSet<ulong>(); var requiredMechanisms = new HashSet<ulong>();
             foreach (var objective in profile.Objectives)
             {
                 known.Add(objective.Id);
@@ -45,15 +45,17 @@ namespace Fracture.Missions
                 foreach (ulong excluded in objective.Excludes) if (objectives.Contains(excluded)) return false;
                 foreach (var m in objective.Mechanisms)
                 {
-                    if (requiredMechanisms.TryGetValue(m.Id, out var previous) && !previous.Matches(m)) return false;
-                    requiredMechanisms[m.Id] = m;
+                    bool matched = false;
+                    foreach (var actual in s.Mechanisms) if (objective.Accepts(m, actual)) matched = true;
+                    if (!matched) return false;
+                    requiredMechanisms.Add(m.Id);
                 }
             }
             foreach (ulong objective in objectives) if (!known.Contains(objective)) return false;
             var mechanisms = s.Mechanisms;
             if (mechanisms.Length != requiredMechanisms.Count) return false;
             foreach (var m in mechanisms)
-                if (!requiredMechanisms.TryGetValue(m.Id, out var expected) || !m.Matches(expected)) return false;
+                if (!requiredMechanisms.Contains(m.Id)) return false;
             diagnostic = "Inventario o recuperación de partes incompatibles.";
             if (!ValidateInventory(s)) return false;
             diagnostic = ""; return true;
