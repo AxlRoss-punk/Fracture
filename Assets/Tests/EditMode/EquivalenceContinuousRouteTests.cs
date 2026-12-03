@@ -318,6 +318,54 @@ namespace Fracture.Tests.EditMode
             Assert.That(source.Sample(Step(.52)).JumpPressed, Is.False);
         }
 
+        [TestCase(.87f), TestCase(1f), TestCase(1.4f), TestCase(1.75f), TestCase(1.8f)]
+        public void Z1LeavesThePushedCrateWestWithoutWaitingForGroundAtTransitPoint(float height)
+        {
+            var route = new EquivalenceContinuousRoute();
+            var points = EquivalenceContinuousRoute.Waypoints("rodeo_Z1");
+            route.Observe(1, "rodeo_Z1", points[0], Step(0));
+            route.Observe(1, "rodeo_Z1", points[1], Step(.5));
+            // Q456 c9: pies (0;0,87;13,36), sobre Caja_02 después de C1.
+            var feet = new Vector3(0, height, 13.36f);
+            Assert.That(route.Observe(1, "rodeo_Z1", feet, Step(1)), Is.False);
+            Assert.That(route.Waypoint, Is.EqualTo(3));
+            Assert.That(route.Destination.x, Is.LessThan(feet.x));
+            Assert.That(route.Jump, Is.False);
+            Assert.That(EquivalenceContinuousRoute.Steering(feet, route.Destination).y, Is.GreaterThan(0));
+            route.Observe(1, "rodeo_Z1", points[3], Step(4));
+            Assert.That(route.Observe(1, "rodeo_Z1", points[4] + Vector3.up * height, Step(5)), Is.False,
+                "El tránsito elevado no confirma la llegada final sobre una caja.");
+            Assert.That(route.Observe(1, "rodeo_Z1", points[4], Step(6)), Is.False);
+            Assert.That(route.Observe(1, "rodeo_Z1", points[4], Step(6.25)), Is.True);
+        }
+
+        [TestCase(1.81f, 13.36f), TestCase(-.19f, 13.36f), TestCase(.87f, 13.27f)]
+        public void Z1TransitStillRequiresItsHorizontalPositionAndBoundedHeight(float height, float z)
+        {
+            var route = new EquivalenceContinuousRoute();
+            var points = EquivalenceContinuousRoute.Waypoints("rodeo_Z1");
+            route.Observe(1, "rodeo_Z1", points[0], Step(0));
+            route.Observe(1, "rodeo_Z1", points[1], Step(.5));
+            Assert.That(route.Observe(1, "rodeo_Z1", new Vector3(0, height, z), Step(1)), Is.False);
+            Assert.That(route.Waypoint, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void Z1StillRequiresThresholdSupportAndDescentAtTheWestPortal()
+        {
+            var route = new EquivalenceContinuousRoute();
+            var points = EquivalenceContinuousRoute.Waypoints("rodeo_Z1");
+            route.Observe(1, "rodeo_Z1", points[0], Step(0));
+            route.Observe(1, "rodeo_Z1", new Vector3(0, 0, points[1].z), Step(.5));
+            Assert.That(route.Waypoint, Is.EqualTo(1), "El umbral conserva el apoyo elevado.");
+            route.Observe(1, "rodeo_Z1", points[1], Step(1));
+            route.Observe(1, "rodeo_Z1", points[2] + Vector3.up * .87f, Step(2));
+            route.Observe(1, "rodeo_Z1", points[3] + Vector3.up * .87f, Step(4));
+            Assert.That(route.Waypoint, Is.EqualTo(3), "Antes del portal oeste hay que bajar al suelo.");
+            route.Observe(1, "rodeo_Z1", points[3], Step(5));
+            Assert.That(route.Waypoint, Is.EqualTo(4));
+        }
+
         [Test]
         public void SteeringSlowsNearDestinationAndKeepsOtherPreparedShotFixtures()
         {
