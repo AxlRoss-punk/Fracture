@@ -29,5 +29,9 @@ namespace Fracture.Gameplay
         public void Observe(int slot, PlayerResourceSnapshot state, double now)
             => _personal[slot] = new Personal(state.Energy, System.Math.Max(0, state.RegenerationAt - now));
         public void Observe(LevelId level, EnergyPickupRules world) => _world[level] = new World(world.Snapshot, world.RewardedActors);
+        public void RestoreRoles(float host, float companion)
+        {
+            _world.Clear(); _personal[1] = new Personal(host, 0); _personal[2] = new Personal(companion, 0);
+        }
     }
 }

@@ -10,13 +10,18 @@ namespace Fracture.Networking.FusionAdapter
         public CampaignLoadRequest Pending { get; private set; }
         public bool IsLoading { get; private set; }
         private bool _attempted, _dispatched, _closed;
+        private ulong _worldEpochFloor;
 
-        public CampaignLoadCycle(CampaignLaunchContext initial) { Current = initial; }
+        public CampaignLoadCycle(CampaignLaunchContext initial) { Current = initial; _worldEpochFloor = initial.Epoch; }
+        public void ObserveWorldEpoch(ulong epoch) => _worldEpochFloor = Math.Max(_worldEpochFloor, epoch);
         public bool Begin(CampaignLoadRequest request)
         {
             if (_closed || IsLoading || !Current.IsValid || !request.Arrival.IsValid
-                || request.Arrival.RunId != Current.RunId || request.Arrival.CampaignId != Current.CampaignId
-                || request.Arrival.Epoch != Current.Epoch + 1 || request.Arrival.OperationId <= Current.OperationId
+                || (request.BeginsNewRun ? !request.IsStationRestore || request.Target.Id != LevelId.N1
+                    || request.Arrival.RunId == Current.RunId : request.Arrival.RunId != Current.RunId)
+                || request.Arrival.CampaignId != Current.CampaignId
+                || (request.IsStationRestore ? request.Arrival.Epoch <= _worldEpochFloor : request.Arrival.Epoch != _worldEpochFloor + 1)
+                || request.Arrival.OperationId <= Current.OperationId
                 || request.Target.Id != request.Arrival.Level) return false;
             Pending = request; IsLoading = true; _attempted = _dispatched = false;
             return true;
@@ -34,7 +39,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (_closed || !IsLoading || !_dispatched || !ready || !Pending.Arrival.Equals(arrival)
                 || Pending.Target.ScenePath != scenePath) return false;
-            Current = arrival; IsLoading = false; Pending = default;
+            Current = arrival; _worldEpochFloor = arrival.Epoch; IsLoading = false; Pending = default;
             return true;
         }
         public void Close() { _closed = true; IsLoading = false; Pending = default; }

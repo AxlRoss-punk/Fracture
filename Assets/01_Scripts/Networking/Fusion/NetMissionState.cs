@@ -30,6 +30,7 @@ namespace Fracture.Networking.FusionAdapter
         public NetProgressionAdapter Progression { get; private set; }
         public NetResourceWorld Resources { get; private set; }
         public NetEquipmentAdapter Equipment { get; private set; }
+        public NetSaveAdapter Saves { get; private set; }
         private readonly EquipmentCarry _equipmentCarry = new EquipmentCarry();
         private readonly EnergyCarry _energyCarry = new EnergyCarry();
         private CampaignFeatureSceneConfig _features;
@@ -41,6 +42,7 @@ namespace Fracture.Networking.FusionAdapter
         public bool AcceptsFeatures(in NetPlayerInput input) => !_profileRejected
             && (_profile.Ruleset == CampaignRuleset.Legacy || (ProfileCompatible && Features != null))
             && (Features == null || Features.AdmissionOpen)
+            && (!Saves || !Saves.BlocksGameplay)
             && NetWindInputPolicy.MatchesFeatures(input, _profile, Features?.RunId ?? RunId, Features?.WorldEpoch ?? WorldEpoch);
         [Networked] public uint Revision { get; set; }
         [Networked] public ulong CampaignEpoch { get; set; }
@@ -123,6 +125,20 @@ namespace Fracture.Networking.FusionAdapter
             EnsureProgression();
             EnsureResources();
             EnsureEquipment();
+            EnsureSaves();
+        }
+        private void EnsureSaves()
+        {
+            if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.ManualSaves) || Saves) return;
+            try
+            {
+                var saves = GetComponent<NetSaveAdapter>();
+                if (!saves || !saves.isActiveAndEnabled || !Resources || !Equipment || Progression == null)
+                    throw new System.ArgumentException("ManualSaves requiere NetSaveAdapter y B1/B2/B3 completos.");
+                saves.Initialize(this); Saves = saves;
+            }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+            { RejectProfile(error.Message); }
         }
         private void EnsureEquipment()
         {
@@ -236,6 +252,11 @@ namespace Fracture.Networking.FusionAdapter
             if (Features != null && WorldEpoch != Features.WorldEpoch)
             { WorldEpoch = Features.WorldEpoch; ++FeatureRevision; }
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
+            if (Saves)
+            {
+                try { if (!Saves.PrepareArrival(step)) return; }
+                catch (System.Exception error) { RejectProfile(error.Message); return; }
+            }
             var nexus = NetNexusWorld.EnsureForRunner(Runner);
             if (nexus && !Runner.IsForward) return;
             var campaign = FusionCampaignAdapter.ForRunner(Runner);
@@ -271,6 +292,7 @@ namespace Fracture.Networking.FusionAdapter
             Progression?.PublishTraps();
             Equipment?.EndStep();
             Resources?.EndStep();
+            Saves?.EndStep(step, nexusRestart);
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
             if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != open)
@@ -312,6 +334,7 @@ namespace Fracture.Networking.FusionAdapter
             EnsureResources();
             EnsureEquipment();
             if (!ProfileCompatible) return;
+            EnsureSaves();
             if (Progression != null && !Progression.Present()) { RejectProfile("Progresión de jefes incompatible con el anfitrión."); return; }
             PresentDevice();
             NetMissionWorld world = NetMissionWorld.Instance;

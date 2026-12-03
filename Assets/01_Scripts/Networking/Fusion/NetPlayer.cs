@@ -99,6 +99,9 @@ namespace Fracture.Networking.FusionAdapter
             }
 
             if (!CampaignReady) return;
+            var saveMission = NetMissionState.Current;
+            if (saveMission && saveMission.Runner == Runner && saveMission.Saves && saveMission.Saves.BlocksGameplay)
+            { _controller.Velocity = Vector3.zero; return; }
             // F3-08c: no usar Move/Jump del ejemplo de Fusion (otra aceleración e integración).
             // El estado mutable sigue siendo el del NCC, que Fusion restaura antes de resimular.
             Vector3 velocity = _controller.Velocity;

@@ -91,6 +91,17 @@ namespace Fracture.Networking.FusionAdapter
                 NetWindWorld.ForRunner(Runner)?.CaptureSample(body, tick) ?? default);
             _simulation.Resolved += OnResolved;
             _simulation.StateChanged += Publish;
+            Fracture.Gameplay.CampaignFeatureSceneConfig.TryResolve(_config.gameObject.scene, out _, out var featureProfile, out _);
+            if (featureProfile.Uses(CampaignSystems.ManualSaves))
+                foreach (var binding in FindObjectsByType<MagnetismSaveBinding>())
+                    if (binding.gameObject.scene == _config.gameObject.scene) binding.Bind(_simulation, template =>
+                    {
+                        var layout = NetPhysicsWorld.Instance ? NetPhysicsWorld.Instance.Layout : null;
+                        int id = layout ? layout.BodyCatalogId(template.GetComponent<ManipulableBody>()) : 0;
+                        foreach (var body in NetMagnetismBody.All)
+                            if (body && body.Runner == Runner && body.GetComponent<NetManipulableBody>().CatalogId == id) return body.Body;
+                        return null;
+                    });
             NetMissionWorld.WorldRestartRequested += ResetForMission;
             Publish(_simulation.Rules.State);
         }
@@ -116,6 +127,8 @@ namespace Fracture.Networking.FusionAdapter
             if (HasStateAuthority && _simulation != null && !IsReady)
             { _simulation.Dispose(); _simulation = null; _pending.Clear(); }
             if (!HasStateAuthority || !IsReady || !Runner.IsForward) return;
+            var saveMission = NetMissionState.Current;
+            if (saveMission && saveMission.Runner == Runner && saveMission.Saves && saveMission.Saves.BlocksGameplay) return;
             _sources.Clear();
             foreach (var request in _pending)
             {

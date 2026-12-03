@@ -75,6 +75,9 @@ namespace Fracture.Networking.FusionAdapter
             _life.SnapshotChanged += OnLifeChanged;
             _life.PlayerDowned += change => { if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " derribado por " + change.Cause); };
             _life.PlayerRespawned += change => { if (_report) Debug.Log("[Vida] jugador " + Object.InputAuthority + " reaparece en el checkpoint " + change.Checkpoint); };
+            var mission = NetMissionState.Current;
+            if (mission && mission.Runner == Runner && mission.Saves && mission.Saves.HasRestoredAnchor)
+                _life.RestoreSafe((double)Runner.Tick.Raw * Runner.DeltaTime);
         }
 
         // Relevo A1 (D-017): el coordinador llama después de todos los movimientos y del Centinela.
@@ -83,6 +86,8 @@ namespace Fracture.Networking.FusionAdapter
             if (!HasStateAuthority || _life == null) return;
             NetMissionWorld mission = NetMissionWorld.Instance;
             if (mission == null || !mission.IsHostReady) return;
+            var saveMission = NetMissionState.Current;
+            if (saveMission && saveMission.Runner == Runner && saveMission.Saves && saveMission.Saves.BlocksGameplay) return;
             if (mission.IsRestarting) return; // F3-08d: el otro avatar no procesa R ni derribos en el tick restaurado.
             bool completed = mission.Director.Snapshot.IsCompleted;
             if (!_player.CampaignReady) return;
@@ -163,6 +168,16 @@ namespace Fracture.Networking.FusionAdapter
             NetPhysicsWorld world = NetPhysicsWorld.Instance;
             bool fallen = world != null && world.HasFallen(center, _lifeData.MinimumHeight);
             if (fallen || caught) _life.TryDown(fallen ? PlayerDownedCause.Fall : PlayerDownedCause.Sentinel, step);
+        }
+        public void RestorePlayer(Pose pose, double now)
+        {
+            if (!HasStateAuthority || _life == null || !NetSpawnSelection.IsFreeForPlayer(pose, transform))
+                throw new System.InvalidOperationException("Avatar o pose de restauración no disponibles.");
+            var controller = GetComponent<NetworkCharacterController>();
+            controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
+            controller.Velocity = Vector3.zero; controller.Grounded = false;
+            _player.ResetOrientation(pose.rotation.eulerAngles.y); _retryLocked = true;
+            _life.RestoreSafe(now);
         }
 
         private void TryRespawn(in SimulationStep step, NetMissionWorld mission)

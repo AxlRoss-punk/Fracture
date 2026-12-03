@@ -113,7 +113,7 @@ namespace Fracture.Gameplay
             // observada por el cliente; ni una identidad ni una época se corrigen a favor de una solicitud vieja.
             DevicePickupIntent intent = devicePickup ?? (CurrentFocus is IDevicePieceInteractable piece
                 ? new DevicePickupIntent(piece.PieceId, piece.DeviceEpoch) : default);
-            var interaction = new ValidatedInteraction(Player, Generation, step, true, intent, context);
+            var interaction = new ValidatedInteraction(Player, Generation, step, true, intent, context, hit.Distance);
             return Publish(CurrentFocus.TryInteract(interaction));
         }
 

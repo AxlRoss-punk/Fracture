@@ -39,6 +39,9 @@ namespace Fracture.Missions
         public float GetProgress(PlayerId player) => IsActivated ? 1f
             : _players.TryGetValue(player, out Hold hold) ? hold.Progress : 0f;
 
+        public void Restore(bool activated)
+        { _players.Clear(); IsActivated = activated; _closed = false; _closedTick = 0; }
+
         public InteractionReason TryInteract(in ValidatedInteraction interaction)
         {
             SimulationStep step = interaction.Step;

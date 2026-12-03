@@ -127,13 +127,15 @@ namespace Fracture.Networking.FusionAdapter
                     actor = new Actor { Abilities = abilities, View = view, Energy = energy, Slot = slot };
                     _actors.Add(id, actor); Budget.Register(energy); World.Register(energy); view.Bind(energy, _scope);
                 }
-                bool active = player.CampaignReady && !(player.GetComponent<NetLife>()?.IsDowned ?? false) && !_owner.Completed;
+                bool active = player.CampaignReady && !(player.GetComponent<NetLife>()?.IsDowned ?? false) && !_owner.Completed
+                    && (!_owner.Saves || !_owner.Saves.BlocksGameplay);
                 var selection = _owner.Equipment?.Rules?.SelectionFor(id)?.Selection;
                 actor.Energy.Observe(abilities.ActionGeneration, active, weapon: selection?.Weapon ?? WeaponKind.Base,
                     ability: selection.HasValue ? (selection.Value.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Value.Ability) : abilities.ResourceSelection,
                     health: player.GetComponent<NetLife>()?.IsDowned == true ? 0 : 1);
                 actor.Energy.Advance(step.Time, active);
             }
+            if (_owner.Saves && _owner.Saves.BlocksGameplay) return;
             SyncSentinels(); foreach (var prop in _props) prop.ConsumeImpact();
             // El menor jugador decide primero una recogida disputada. E precede a Fire dentro de cada entrada.
             foreach (var player in players) player.GetComponent<NetAbilities>().ResolveResourceStep();
@@ -179,6 +181,29 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || _scope.AdmissionOpen) throw new InvalidOperationException("Restaurar mundo requiere host y admisión cerrada.");
             World.Restore(world, rewarded); _carry.Observe(_level, World);
+        }
+        public CampaignRoleEnergy[] CaptureRoleEnergy()
+        {
+            float host = _carry.GetPersonal(1, _settings).Energy, companion = _carry.GetPersonal(2, _settings).Energy;
+            foreach (var actor in _actors.Values)
+                if (actor.Slot == 1) host = actor.Energy.Resources.Energy; else companion = actor.Energy.Resources.Energy;
+            return new[] { new CampaignRoleEnergy(CampaignPlayerRole.Host, host), new CampaignRoleEnergy(CampaignPlayerRole.Companion, companion) };
+        }
+        public void RestoreRoleReserve(float host, float companion)
+        {
+            if (!HasStateAuthority || _scope.AdmissionOpen) throw new InvalidOperationException("Restaurar roles requiere host cerrado.");
+            _carry.RestoreRoles(host, companion);
+        }
+        internal void PublishRestoredResources()
+        {
+            if (!HasStateAuthority || _scope.AdmissionOpen) throw new InvalidOperationException("Publicación fuera de restauración.");
+            foreach (var actor in _actors.Values)
+            {
+                actor.Energy.Observe(actor.Abilities.ActionGeneration, false, weapon: WeaponKind.Base,
+                    ability: AbilityKind.BaseShot, health: 1);
+                actor.View.Publish(actor.Energy.Resources);
+            }
+            Publish(World.Snapshot);
         }
         private void Remove(PlayerId id)
         {

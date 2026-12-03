@@ -68,6 +68,9 @@ namespace Fracture.Offline
                         _simulation.RegisterSentinel(bodies.Length + i + 1, sentinels[i]);
             }
             _simulation.Resolved += OnResult;
+            if (_driver && _driver.Features != null && _driver.Features.Profile.Uses(CampaignSystems.ManualSaves))
+                foreach (var binding in FindObjectsByType<MagnetismSaveBinding>())
+                    if (binding.gameObject.scene == gameObject.scene) binding.Bind(_simulation, template => template);
             _simulation.StateChanged += OnState;
             _input.SelectedAbilityChanged += OnSelection;
             _input.MagneticPolarityChanged += OnSign;

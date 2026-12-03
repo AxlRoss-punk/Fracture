@@ -7,6 +7,18 @@ namespace Fracture.UI
 
     public sealed class CampaignSaveLoadResult
     {
+        public static CampaignSaveLoadResult PreviewImport(CampaignSaveDocument candidate)
+        {
+            if (candidate == null || !candidate.Station.ImportedFromV1) throw new ArgumentException("Falta la importación v1 validada.");
+            return new CampaignSaveLoadResult(CampaignSaveReadStatus.Valid, candidate,
+                diagnostic: "Progreso v1: se importará al continuar.");
+        }
+        public static CampaignSaveLoadResult Unavailable(CampaignSaveReadStatus status, string diagnostic)
+        {
+            if (status == CampaignSaveReadStatus.Valid || status == CampaignSaveReadStatus.Missing)
+                throw new ArgumentException("Usar un estado de error explícito.");
+            return new CampaignSaveLoadResult(status, diagnostic: diagnostic);
+        }
         public CampaignSaveReadStatus Status { get; }
         public CampaignSaveDocument Document { get; }
         public bool RecoveredPrevious { get; }

@@ -32,6 +32,15 @@ namespace Fracture.Networking.FusionAdapter
         private void Publish(WeaponSelectionSnapshot state)
         {
             if (!HasStateAuthority || _scope == null || !_scope.AdmissionOpen || _boundEpoch != _scope.WorldEpoch) return;
+            PublishCore(state);
+        }
+        internal void BindRestored(IWeaponSelectionSource source, CampaignRuntimePorts scope)
+        {
+            if (!HasStateAuthority || scope.AdmissionOpen) throw new InvalidOperationException("Publicación segura fuera de restauración.");
+            Bind(source, scope); PublishCore(source.Selection);
+        }
+        private void PublishCore(WeaponSelectionSnapshot state)
+        {
             SelectionRun = _scope.RunId; SelectionEpoch = _boundEpoch;
             SelectionGeneration = state.Generation; SelectionRevision = state.Revision;
             Weapon = state.Weapon; Ability = state.Ability; Polarity = state.Polarity;

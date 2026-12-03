@@ -111,7 +111,7 @@ namespace Fracture.Physics
             return true;
         }
 
-        private bool PoseIsFree(Rigidbody body)
+        public bool PoseIsFree(Rigidbody body)
         {
             // El delta se calcula desde Transform para conservar offsets de colliders hijos.
             Quaternion delta = _rotation * Quaternion.Inverse(body.transform.rotation);
@@ -142,6 +142,14 @@ namespace Fracture.Physics
             }
             // Sin geometría sólida no se puede verificar una pose segura.
             return hasSolid;
+        }
+        public void RestoreCanonical(ManipulableBody target, Rigidbody body)
+        {
+            target.RestoreGravity(); target.GetComponent<WindBody>()?.Invalidate();
+            body.position = _position; body.rotation = _rotation;
+            body.transform.SetPositionAndRotation(_position, _rotation);
+            if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+            _outsideSince = null; UnityEngine.Physics.SyncTransforms();
         }
     }
 }

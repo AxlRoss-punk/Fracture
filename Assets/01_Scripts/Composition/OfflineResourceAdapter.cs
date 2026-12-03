@@ -101,6 +101,11 @@ namespace Fracture.Offline
             Budget.SetTime(now); Energy.Restore(energy, delay, now); World.Restore(world, rewarded);
             _carry.Observe(1, Energy.Resources, now); _carry.Observe(_level, World);
         }
+        public void RestoreRoleReserve(float host, float companion)
+        {
+            if (Energy == null || _driver.Features.AdmissionOpen) throw new InvalidOperationException("Restaurar roles requiere admisión cerrada.");
+            _carry.RestoreRoles(host, companion);
+        }
         private void OnInvalidated(ulong epoch)
         { UnbindWorld(); BindWorld(); }
         private void UnbindWorld()

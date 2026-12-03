@@ -29,7 +29,9 @@ namespace Fracture.Contracts
     {
         public CampaignLevel Target { get; }
         public CampaignLaunchContext Arrival { get; }
-        public CampaignLoadRequest(CampaignLevel target, CampaignLaunchContext arrival)
-        { Target = target; Arrival = arrival; }
+        public bool IsStationRestore { get; }
+        public bool BeginsNewRun { get; }
+        public CampaignLoadRequest(CampaignLevel target, CampaignLaunchContext arrival, bool isStationRestore = false, bool beginsNewRun = false)
+        { Target = target; Arrival = arrival; IsStationRestore = isStationRestore; BeginsNewRun = beginsNewRun; }
     }
 }

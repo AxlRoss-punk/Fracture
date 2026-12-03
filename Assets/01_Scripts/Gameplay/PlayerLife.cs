@@ -28,6 +28,14 @@ namespace Fracture.Gameplay
 
         public bool IsCurrentGeneration(ulong generation) => State == PlayerLifeState.Active && generation == Generation;
         public bool HasGrace(double now) => State == PlayerLifeState.Active && now < _graceUntil;
+        /// <summary>B4 aplica tras colocar una pose libre; conserva el balance de gracia del SO de vida.</summary>
+        public void RestoreSafe(double now)
+        {
+            if (!double.IsFinite(now) || now < 0) throw new ArgumentException("Reloj de restauración inválido.");
+            Generation = checked(Generation + 1); State = PlayerLifeState.Active;
+            _blocked = false; _respawnAt = 0; _graceUntil = now + _graceDuration;
+            SnapshotChanged?.Invoke(Snapshot);
+        }
         public bool CanRespawn(in SimulationStep step) => State == PlayerLifeState.Downed && step.Time + 0.000001d >= _respawnAt;
 
         public bool TryDown(PlayerDownedCause cause, in SimulationStep step)

@@ -27,6 +27,11 @@ namespace Fracture.Offline
         private CampaignLaunchContext _dispatchedOperation;
         private bool _arrivalConfirmed, _requireRetryRelease, _dispatched, _loadCallbackFinished, _returnToMenu;
         public bool IsCampaign => _flow != null;
+        public CampaignData Data => _campaignData;
+        public CampaignLaunchContext LaunchContext => _context;
+        public void ObserveWorldEpoch(ulong epoch) => _flow?.ObserveWorldEpoch(epoch);
+        public bool RequestStationLoad(LevelId level, ulong epoch, bool newRun = false)
+            => _flow != null && _flow.RequestStationLoad(level, epoch, Available, newRun);
         public bool BlocksGameplay => IsCampaign && Snapshot.State != CampaignState.Playing;
         public CampaignSnapshot Snapshot => _flow?.Snapshot ?? default;
         public event Action<CampaignSnapshot> SnapshotChanged;
@@ -53,7 +58,7 @@ namespace Fracture.Offline
             _flow = new CampaignFlow(_campaignData, _context);
             _requireRetryRelease = _context.RequireRetryRelease;
             _flow.SnapshotChanged += OnSnapshot;
-            if (_context.WritesProgress)
+            if (_context.WritesProgress && !(driver.Features?.Profile.Uses(CampaignSystems.ManualSaves) ?? false))
             {
                 _store = _store ?? CampaignProgressStore.ForCampaign(_qaProgressKey);
                 _progress = new CampaignProgress(_campaignData, _store);

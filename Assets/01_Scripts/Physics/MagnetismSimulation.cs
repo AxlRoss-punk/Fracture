@@ -211,6 +211,34 @@ namespace Fracture.Physics
             ApplyAdhesions(_lastStep);
             RestorePoses(); Present();
         }
+        public bool IsCaptured(MagnetismBody body, MagneticPolarity sign)
+        {
+            foreach (var p in _bodies) if (p.Value.Body == body)
+                return Rules.State.LatchedBody == p.Key && Rules.Polarity(p.Key) == sign;
+            return false;
+        }
+        public bool CanRestoreCapture(MagnetismBody body, Pose pose)
+        {
+            if (!_config || Vector3.Distance(pose.position, _config.Anchor.transform.position) > 0.001f) return false;
+            foreach (var e in _bodies.Values) if (e.Body == body)
+                return MagnetismPoseSafety.IsFree(body.transform, pose.position, pose.rotation);
+            return false;
+        }
+        public void RestoreCapture(MagnetismBody body, MagneticPolarity sign, Pose pose)
+        {
+            if (!CanRestoreCapture(body, pose)) throw new ArgumentException("Pieza/pose de captura desconocida u ocupada.");
+            _pending.Clear();
+            foreach (var pair in _bodies)
+                if (pair.Value.Body == body)
+                {
+                    body.Release(); body.GetComponent<ManipulableBody>().RestoreGravity();
+                    body.Body.position = pose.position; body.Body.rotation = pose.rotation;
+                    body.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                    if (!body.Body.isKinematic) { body.Body.linearVelocity = Vector3.zero; body.Body.angularVelocity = Vector3.zero; }
+                    Rules.RestoreCapture(pair.Key, sign); body.ApplyMotion(Vector3.zero, true, pose.position);
+                    RecoveryPending = false; Present(); return;
+                }
+        }
         private void ApplyAdhesions(in SimulationStep step)
         {
             foreach (var pair in _sentinels)
