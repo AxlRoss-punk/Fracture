@@ -43,12 +43,14 @@ namespace Fracture.Networking.FusionAdapter
             public readonly int LifeGeneration;
             public readonly ulong DeviceEpoch;
             public readonly ulong RunId, WorldEpoch;
-            public Pending(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
+            public readonly CampaignActionContext Context;
+            public Pending(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign, CampaignActionContext context)
             {
                 Source = source; Sequence = sequence; Action = action; Sign = sign;
                 var life = source.GetComponent<NetLife>(); LifeGeneration = life ? life.LifeGeneration : 0;
                 DeviceEpoch = source.DeviceSnapshot.Epoch;
                 RunId = source.Features?.RunId ?? 0; WorldEpoch = source.Features?.WorldEpoch ?? 0;
+                Context = context;
             }
         }
         public static NetMagnetismWorld ForRunner(NetworkRunner runner)
@@ -104,10 +106,10 @@ namespace Fracture.Networking.FusionAdapter
         public void Unregister(int id) { if (_simulation != null) _simulation.Unregister(id); }
         internal Component QueryHighlightTarget(Vector3 origin, Vector3 forward)
             => HasStateAuthority && IsReady && _simulation.TryQuery(origin, forward, out _, out _, out var target) ? target : null;
-        public void Queue(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign)
+        public void Queue(NetAbilities source, ulong sequence, MagneticAction action, MagneticPolarity sign, CampaignActionContext context = default)
         {
             if (HasStateAuthority && IsReady && source && source.Runner == Runner)
-                _pending.Add(new Pending(source, sequence, action, sign));
+                _pending.Add(new Pending(source, sequence, action, sign, context));
         }
         public void AfterTick()
         {
@@ -132,7 +134,8 @@ namespace Fracture.Networking.FusionAdapter
                 { source.CompleteMagnetism(reason); continue; }
                 int player = source.Object.InputAuthority.PlayerId;
                 _sources[player] = source;
-                _simulation.Enqueue(new MagneticCommand(player, request.Sequence, target, request.Action, request.Sign));
+                _simulation.Rules.Budget = source.Features != null && source.Features.Profile.Uses(CampaignSystems.Energy) ? source.Features.Budget : null;
+                _simulation.Enqueue(new MagneticCommand(player, request.Sequence, target, request.Action, request.Sign, request.Context));
             }
             _pending.Clear();
             AdvanceSimulation(new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime,

@@ -33,6 +33,7 @@ namespace Fracture.Physics
     /// <summary>Un lote cerrado y una integración por paso. Sin PhysX, objetos Unity ni reloj de pared.</summary>
     public sealed class WindRules
     {
+        public IActionBudget Budget { get; set; }
         private readonly WindSettings _settings;
         private readonly List<WindCurrentSnapshot> _currents = new List<WindCurrentSnapshot>();
         private readonly Dictionary<int, ulong> _generations = new Dictionary<int, ulong>();
@@ -156,9 +157,20 @@ namespace Fracture.Physics
             foreach (var current in _currents) if (current.Player == c.Player) ++used;
             if (used >= _settings.CurrentsPerPlayer) return WindReason.PlayerLimit;
             if (_currents.Count >= _settings.TeamCapacity) return WindReason.TeamLimit;
-            _currents.Add(new WindCurrentSnapshot(checked(++_effect), Epoch, c.Player, c.Target,
-                c.TargetEpoch, direction, _tick, _tick + duration));
-            _ready[c.Player] = _tick + cooldown;
+            ActionBudgetReservation reservation = default;
+            if (Budget != null && (!c.Context.IsValid || c.Context.Command.Player.Value != (ulong)c.Player)) return WindReason.Invalid;
+            if (Budget != null && !Budget.TryReserve(c.Context, AbilityKind.Wind, out reservation)) return WindReason.InsufficientResource;
+            if (Budget != null && (!reservation.IsValid || !reservation.Context.Equals(c.Context)))
+            { Budget.Cancel(reservation); return WindReason.Invalid; }
+            bool accepted = false;
+            try
+            {
+                _currents.Add(new WindCurrentSnapshot(checked(++_effect), Epoch, c.Player, c.Target,
+                    c.TargetEpoch, direction, _tick, _tick + duration));
+                _ready[c.Player] = _tick + cooldown;
+                Budget?.Commit(reservation); accepted = true;
+            }
+            finally { if (!accepted) Budget?.Cancel(reservation); }
             return WindReason.Accepted;
         }
         public static bool TryDirection(Vector3 aim, out Vector3 direction)

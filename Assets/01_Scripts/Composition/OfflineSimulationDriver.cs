@@ -53,6 +53,7 @@ namespace Fracture.Offline
         private OfflineWindComposition _wind;
         private OfflineNexusComposition _nexus;
         private OfflineProgressionAdapter _progression;
+        private OfflineResourceAdapter _resources;
         private bool _started;
         private bool _nexusPending;
         private FpsMotor _fpsMotor;
@@ -214,6 +215,8 @@ namespace Fracture.Offline
             // D-058 y N3 arbitran R antes del mundo hostil. El orden Legacy se conserva.
             bool prepareRetry = _nexus || (_progression && _progression.Rules != null);
             RetryAction nexusRetry = prepareRetry && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
+            _resources?.BeginStep(step, canAct && nexusRetry != RetryAction.RestartMission,
+                canAct && nexusRetry != RetryAction.RestartMission, input.SelectedAbility);
             if (canAct && (nexusRetry != RetryAction.RestartMission || !_progression || _progression.Rules == null))
             {
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
@@ -279,6 +282,8 @@ namespace Fracture.Offline
                 Campaign.EndStep(step, _mission.Snapshot.IsCompleted, restartRequested);
             else if (restartRequested) RestartMission();
             _nexus?.Integrate(step, restartRequested);
+            _resources?.EndStep(canAct && !restartRequested && (Life == null || Life.State == PlayerLifeState.Active)
+                && (!_mission || !_mission.Snapshot.IsCompleted));
             SimulationInstrumentation.Observer?.AfterStep(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
@@ -401,6 +406,17 @@ namespace Fracture.Offline
         {
             _started = true;
             _nexusPending = _nexus && Abilities != null;
+            if (Features != null && Features.Profile.Uses(CampaignSystems.Energy))
+            {
+                try
+                {
+                    _resources = GetComponent<OfflineResourceAdapter>();
+                    if (!_resources || !_resources.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineResourceAdapter activo para D058/Energy.");
+                    _resources.Initialize(this);
+                }
+                catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+                { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; return; }
+            }
             if (Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions))
             {
                 try

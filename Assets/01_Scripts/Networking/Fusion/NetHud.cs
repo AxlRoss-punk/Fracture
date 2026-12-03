@@ -19,6 +19,8 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private MissionBriefingView _briefing;
         [SerializeField] private ControlsHintView _controls;
         [SerializeField] private BaseShotFeedbackView _baseShotFeedback;
+        [SerializeField] private EnergyHudView _energy;
+        private NetPlayerResources _energySource;
         [SerializeField] private ObjectiveMarkerView[] _markers = new ObjectiveMarkerView[0];
         [SerializeField] private TargetHighlighter _highlighter;
         private bool _briefingOffered;
@@ -150,6 +152,17 @@ namespace Fracture.Networking.FusionAdapter
             AbilityKind selected = PlayerSyncCallbacks.LocalSelectedAbility;
             if (selected != _selected) { _selected = selected; _presenter.SetSelected(selected); }
             NetMissionState mission = NetMissionState.Current;
+            if (_energy && mission && mission.Features != null && mission.Features.Profile.Uses(CampaignSystems.Energy))
+            {
+                var source = _local.GetComponent<NetPlayerResources>();
+                if (source && _energySource != source && source.Resources.Player.IsValid)
+                {
+                    var config = EnergySceneConfig.FindFor(gameObject.scene);
+                    _energySource = source;
+                    _energy.Bind(source, config.Settings, () => Now, mission.Features,
+                        kind => kind == source.Resources.Ability ? source.SelectedCost : (float?)null);
+                }
+            }
             if (mission != null) ObserveRestart(mission.RestartCount, abilities != null ? abilities.LastResultTick : 0);
             bool active = (life == null || !life.IsDowned) && (mission == null || !mission.Completed);
             if (abilities != null)
@@ -171,7 +184,8 @@ namespace Fracture.Networking.FusionAdapter
                     _presenter.ShowResult(new ActionResult(default, (ActionReason)abilities.LastResultReason, default, (ulong)Mathf.Max(0, _lastResultTick)));
                 }
                 // R-04: aviso de E con el progreso individual de este jugador (D-024)
-                if (abilities.FocusTrapAction != 0) _presenter.SetTrapInteraction(abilities.FocusTrapAction == 1);
+                if (abilities.FocusEnergyValue > 0) _presenter.SetInstantInteraction("Cápsula +" + abilities.FocusEnergyValue.ToString("0"));
+                else if (abilities.FocusTrapAction != 0) _presenter.SetTrapInteraction(abilities.FocusTrapAction == 1);
                 else if (abilities.FocusDevicePiece != 0 && _device)
                 {
                     ulong piece = abilities.FocusDevicePiece;
@@ -243,6 +257,8 @@ namespace Fracture.Networking.FusionAdapter
 
         private void Unbind()
         {
+            if (_energy) _energy.Unbind();
+            _energySource = null;
             if (_baseShotFeedback) _baseShotFeedback.Bind(null);
             _story.Unbind();
             if (_presenter != null) _presenter.Unbind();

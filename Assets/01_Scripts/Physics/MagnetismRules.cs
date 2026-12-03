@@ -12,9 +12,10 @@ namespace Fracture.Physics
         public readonly ulong Sequence;
         public readonly MagneticAction Action;
         public readonly MagneticPolarity Polarity;
+        public readonly CampaignActionContext Context;
         public MagneticCommand(int player, ulong sequence, int target, MagneticAction action,
-            MagneticPolarity polarity = MagneticPolarity.Positive)
-        { Player = player; Sequence = sequence; Target = target; Action = action; Polarity = polarity; }
+            MagneticPolarity polarity = MagneticPolarity.Positive, CampaignActionContext context = default)
+        { Player = player; Sequence = sequence; Target = target; Action = action; Polarity = polarity; Context = context; }
     }
 
     public readonly struct MagneticResolution
@@ -62,6 +63,7 @@ namespace Fracture.Physics
     /// </summary>
     public sealed class MagnetismRules
     {
+        public IActionBudget Budget { get; set; }
         private readonly MagnetismSettings _settings;
         private readonly bool _captureRequiresAlteredGravity;
         private readonly WindCaptureSettings? _windCapture;
@@ -198,9 +200,20 @@ namespace Fracture.Physics
             if (old == command.Polarity) return MagneticReason.AlreadyCharged;
             int used = command.Polarity == MagneticPolarity.Positive ? State.Positive : State.Negative;
             if (used >= _settings.ChargesPerSign) return MagneticReason.ChargeLimit;
-            adhesion?.Adhere(command.Polarity, tick, _adhesionDelta);
-            _charges[command.Target] = command.Polarity;
-            if (_latched == command.Target) _latched = 0; // cambiar signo suelta la pieza
+            ActionBudgetReservation reservation = default;
+            if (Budget != null && (!command.Context.IsValid || command.Context.Command.Player.Value != (ulong)command.Player)) return MagneticReason.Invalid;
+            if (Budget != null && !Budget.TryReserve(command.Context, AbilityKind.Magnetism, out reservation)) return MagneticReason.InsufficientResource;
+            if (Budget != null && (!reservation.IsValid || !reservation.Context.Equals(command.Context)))
+            { Budget.Cancel(reservation); return MagneticReason.Invalid; }
+            bool accepted = false;
+            try
+            {
+                adhesion?.Adhere(command.Polarity, tick, _adhesionDelta);
+                _charges[command.Target] = command.Polarity;
+                if (_latched == command.Target) _latched = 0; // cambiar signo suelta la pieza
+                Budget?.Commit(reservation); accepted = true;
+            }
+            finally { if (!accepted) Budget?.Cancel(reservation); }
             return MagneticReason.Accepted;
         }
 

@@ -27,6 +27,12 @@ namespace Fracture.Physics
                 }
                 else
                 {
+                    var breakable = hit.collider.GetComponentInParent<IBreakableShotTarget>();
+                    if (breakable != null)
+                    {
+                        breakable.TryBaseShot(context);
+                        return new BaseShotResult(BaseShotReason.Accepted, end, false);
+                    }
                     var body = hit.rigidbody;
                     var manipulable = body ? body.GetComponent<ManipulableBody>() : null;
                     // IManipulationHost incluye enemigos: jamás ceder su pose desde el disparo inicial.

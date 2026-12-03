@@ -86,12 +86,13 @@ namespace Fracture.Physics
                 }
             reason = WindReason.NotAffectable; return false;
         }
-        public void Enqueue(int player, ulong sequence, ulong epoch, ulong generation, Vector3 origin, Vector3 forward)
+        public void Enqueue(int player, ulong sequence, ulong epoch, ulong generation, Vector3 origin, Vector3 forward,
+            CampaignActionContext context = default)
         {
             if (_disposed) return;
             TryQuery(origin, forward, out int target, out ulong targetEpoch, out var reason);
             _pending.Add(new Intent(new WindCommand(player, sequence, epoch, generation,
-                target, targetEpoch, forward, reason), origin, forward));
+                target, targetEpoch, forward, reason, context), origin, forward));
         }
         public bool Step(ulong tick, float delta)
         {
@@ -107,7 +108,7 @@ namespace Fracture.Physics
                     if (reason == WindReason.Accepted && (target != c.Target || epoch != c.TargetEpoch)) reason = WindReason.Obsolete;
                 }
                 commands.Add(new WindCommand(c.Player, c.Sequence, c.Epoch, c.PlayerGeneration,
-                    c.Target, c.TargetEpoch, c.Direction, reason));
+                    c.Target, c.TargetEpoch, c.Direction, reason, c.Context));
             }
             var samples = new List<WindBodySample>();
             foreach (var pair in _bodies)

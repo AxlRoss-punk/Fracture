@@ -39,6 +39,11 @@ namespace Fracture.Networking.FusionAdapter
             : !_requiresFeatures && kind != AbilityKind.BaseShot && DeviceSnapshot.Allows(kind));
         public DeviceAssemblySnapshot DeviceSnapshot => _device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted;
         private ulong _sequence;
+        private AbilityKind _resourceSelection = AbilityKind.BaseShot;
+        internal ulong ActionGeneration => _service?.Generation ?? 1;
+        internal AbilityKind ResourceSelection => _resourceSelection;
+        internal bool ResourceActive => _service != null && _service.IsActive && _player && _player.CampaignReady
+            && !(GetComponent<NetLife>()?.IsDowned ?? false);
         // No se reinicia con AbilityService: las identidades magnéticas sobreviven al reinicio común.
         private ulong _magneticSequence;
         private readonly List<NetworkObject> _pushTargetCandidates = new List<NetworkObject>();
@@ -61,6 +66,7 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public ulong FocusActionTarget { get; set; }
         [Networked] public ulong FocusActionGeneration { get; set; }
         [Networked] public byte FocusTrapAction { get; set; }
+        [Networked] public float FocusEnergyValue { get; set; }
         [Networked] public float FocusProgress { get; set; }
         [Networked] public NetworkBool FocusActivated { get; set; }
         public float PushCooldown => _push != null ? _push.Cooldown : 0.6f;
@@ -155,6 +161,7 @@ namespace Fracture.Networking.FusionAdapter
             FocusDevicePiece = 0;
             FocusActionTarget = FocusActionGeneration = 0;
             FocusTrapAction = 0;
+            FocusEnergyValue = 0;
             FocusProgress = 0f;
             FocusActivated = false;
         }
@@ -243,6 +250,8 @@ namespace Fracture.Networking.FusionAdapter
             var actionTarget = focus as ICampaignActionTarget;
             FocusActionTarget = actionTarget?.ActionTargetId.Value ?? 0;
             FocusActionGeneration = actionTarget?.ActionTargetGeneration ?? 0;
+            FocusEnergyValue = focus is EnergyPickup capsule && Features != null && Features.Profile.Uses(CampaignSystems.Energy)
+                ? capsule.Amount : 0;
             FocusTrapAction = Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)
                 && focus is Fracture.Physics.EnvironmentalTrap trap ? (byte)(trap.Armed ? 1 : 2) : (byte)0;
             FocusDevicePiece = focus is IDevicePieceInteractable piece ? piece.PieceId : 0;
@@ -314,6 +323,12 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void FixedUpdateNetwork()
         {
+            if (Features != null && Features.Profile.Uses(CampaignSystems.Energy)) return;
+            SimulateAuthority();
+        }
+        internal void ResolveResourceStep() => SimulateAuthority();
+        private void SimulateAuthority()
+        {
             if (!HasStateAuthority || _service == null || !Runner.IsForward) return;
             _service.BindCampaign(Features);
             var scope = Features;
@@ -365,12 +380,14 @@ namespace Fracture.Networking.FusionAdapter
                 if (fire || remove || reset) CompleteWind(WindReason.Invalid, NetWindWorld.ForRunner(Runner)?.Epoch ?? 0);
                 return;
             }
+            _resourceSelection = selection;
             if (selection == AbilityKind.Wind)
             {
                 if (!fire) return;
                 var wind = NetWindWorld.ForRunner(Runner);
                 if (wind == null || !CanResolveWind(input)) { CompleteWind(WindReason.Unavailable, wind ? wind.Epoch : 0); return; }
-                wind.Queue(this, input);
+                var windCommand = new CommandId(_service.State.Player, ++_sequence, _service.Generation);
+                wind.Queue(this, input, scope?.Context(windCommand) ?? default);
                 return;
             }
             if (selection == AbilityKind.Magnetism)
@@ -378,8 +395,10 @@ namespace Fracture.Networking.FusionAdapter
                 if (!(fire || remove || reset)) return;
                 var magnetism = NetMagnetismWorld.ForRunner(Runner);
                 if (!CanResolveAbility(input, AbilityKind.Magnetism) || magnetism == null) { CompleteMagnetism(MagneticReason.Unavailable); return; }
+                var magneticCommand = new CommandId(_service.State.Player, ++_sequence, _service.Generation);
                 magnetism.Queue(this, ++_magneticSequence, reset ? MagneticAction.Reset : remove ? MagneticAction.Remove : MagneticAction.Charge,
-                    input.Buttons.IsSet(NetPlayerInput.ButtonMagneticNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive);
+                    input.Buttons.IsSet(NetPlayerInput.ButtonMagneticNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive,
+                    scope?.Context(magneticCommand) ?? default);
                 if (reset) NetWindWorld.ForRunner(Runner)?.PrepareMagneticReset(this, input);
                 return;
             }

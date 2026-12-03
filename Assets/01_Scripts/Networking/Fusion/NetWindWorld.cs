@@ -52,8 +52,9 @@ namespace Fracture.Networking.FusionAdapter
             public readonly ulong Epoch;
             public readonly int Tick;
             public readonly bool MagneticReset;
-            public Pending(NetAbilities source, NetPlayerInput input, ulong epoch, int tick, bool reset)
-            { Source = source; Input = input; Epoch = epoch; Tick = tick; MagneticReset = reset; }
+            public readonly CampaignActionContext Context;
+            public Pending(NetAbilities source, NetPlayerInput input, ulong epoch, int tick, bool reset, CampaignActionContext context)
+            { Source = source; Input = input; Epoch = epoch; Tick = tick; MagneticReset = reset; Context = context; }
         }
         private static ulong NewEpoch(ulong previous)
         { _nextEpoch = checked(Math.Max(_nextEpoch, previous) + 1); return _nextEpoch; }
@@ -135,13 +136,13 @@ namespace Fracture.Networking.FusionAdapter
                     { networkId = current.Body; return true; }
             return false;
         }
-        internal void Queue(NetAbilities source, in NetPlayerInput input) => AddPending(source, input, false);
+        internal void Queue(NetAbilities source, in NetPlayerInput input, CampaignActionContext context = default) => AddPending(source, input, false, context);
         internal void PrepareMagneticReset(NetAbilities source, in NetPlayerInput input) => AddPending(source, input, true);
-        private void AddPending(NetAbilities source, in NetPlayerInput input, bool reset)
+        private void AddPending(NetAbilities source, in NetPlayerInput input, bool reset, CampaignActionContext context = default)
         {
             if (!HasStateAuthority || !IsReady || !Runner.IsForward || !source || source.Runner != Runner) return;
             foreach (var item in _pending) if (item.Source == source && item.Tick == Runner.Tick.Raw) return;
-            _pending.Add(new Pending(source, input, Epoch, Runner.Tick.Raw, reset));
+            _pending.Add(new Pending(source, input, Epoch, Runner.Tick.Raw, reset, context));
         }
         private Actor Track(NetAbilities source)
         {
@@ -188,7 +189,8 @@ namespace Fracture.Networking.FusionAdapter
                 int player = source.Object.InputAuthority.PlayerId;
                 var actor = Track(source); _sources[player] = source;
                 source.GetWindAim(out var origin, out var forward);
-                _simulation.Enqueue(player, checked(++_sequence), Epoch, actor.Generation, origin, forward);
+                _simulation.Rules.Budget = source.Features != null && source.Features.Profile.Uses(CampaignSystems.Energy) ? source.Features.Budget : null;
+                _simulation.Enqueue(player, checked(++_sequence), Epoch, actor.Generation, origin, forward, pending.Context);
             }
             _pending.Clear();
             if (!_simulation.Step(tick, Runner.DeltaTime)) { CloseWorld(); return; }
