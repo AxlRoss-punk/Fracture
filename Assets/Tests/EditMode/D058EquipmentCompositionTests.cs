@@ -50,7 +50,7 @@ namespace Fracture.Tests.EditMode
                 new CampaignFeatureData.CatalogEntry { Id = "recipes", Signature = signature },
                 new CampaignFeatureData.CatalogEntry { Id = "shared-rules", Signature = 123 } });
             _featureConfig = Child("Config_D058", Vector3.zero).AddComponent<CampaignFeatureSceneConfig>(); Set(_featureConfig, "_data", _featureData);
-            Child("Jefes", Vector3.zero).AddComponent<BossUnlockSceneConfig>();
+            Set(Child("Jefes", Vector3.zero).AddComponent<BossUnlockSceneConfig>(), "_level", LevelId.N1);
             _config = Child("Partes_D058", Vector3.zero).AddComponent<EquipmentSceneConfig>();
             Set(_config, "_recipes", _recipes); Set(_config, "_profile", _profile);
             _parts = new WeaponPartPickup[3];
