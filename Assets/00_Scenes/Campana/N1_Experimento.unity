@@ -24764,6 +24764,7 @@ GameObject:
   - component: {fileID: 286484894}
   - component: {fileID: 286484896}
   - component: {fileID: 286484895}
+  - component: {fileID: 286484897}
   m_Layer: 0
   m_Name: Barrera_SalaB
   m_TagString: Untagged
@@ -24819,6 +24820,26 @@ MonoBehaviour:
   _renderer: {fileID: 1708727393}
   _closedColor: {r: 1, g: 0.15, b: 0.1, a: 0.6}
   _openColor: {r: 0.2, g: 1, b: 0.45, a: 0.2}
+--- !u!114 &286484897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 286484893}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffff
 --- !u!1 &287219538
 GameObject:
   m_ObjectHideFlags: 0
