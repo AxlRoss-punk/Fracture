@@ -271,9 +271,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e23bf4056675d36488a0547cc90fd961, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.Offline::Fracture.Offline.CampaignMenuComposition
-  _campaignData: {fileID: 11400000, guid: 36ba5e21194cbd64ca5bc332740c6c63, type: 2}
+  _campaignData: {fileID: 11400000, guid: 20345fef2789a5140930c336c1b13a69, type: 2}
   _menu: {fileID: 1914604847}
   _qaProgressKey: 
+  _features: {fileID: 11400000, guid: e69dc44b2019fc24da8b0dc429b1a5f5, type: 2}
+  _manualSaves: {fileID: 11400000, guid: d8c441bd1aaf49543a81e89a96ebcdd3, type: 2}
+  _recipes: {fileID: 11400000, guid: 54723705e562df645819bd38d08355a1, type: 2}
+  _qaSavePrefix: 
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

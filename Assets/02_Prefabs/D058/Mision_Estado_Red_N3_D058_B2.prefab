@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4909179307841255984, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
       propertyPath: NetworkedBehaviours.Array.size
-      value: 5
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 4909179307841255984, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
       propertyPath: 'NetworkedBehaviours.Array.data[3]'
@@ -64,6 +64,10 @@ PrefabInstance:
       propertyPath: 'NetworkedBehaviours.Array.data[4]'
       value: 
       objectReference: {fileID: 2432191700415195509}
+    - target: {fileID: 4909179307841255984, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
+      propertyPath: 'NetworkedBehaviours.Array.data[5]'
+      value: 
+      objectReference: {fileID: 736985437647094618}
     - target: {fileID: 6407078658244565973, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
       propertyPath: m_Name
       value: Mision_Estado_Red_N3_D058_B2
@@ -78,6 +82,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6407078658244565973, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2432191700415195509}
+    - targetCorrespondingSourceObject: {fileID: 6407078658244565973, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 736985437647094618}
   m_SourcePrefab: {fileID: 100100000, guid: 722282aa8a813ae47903a92b541d7bb0, type: 3}
 --- !u!1 &4358319854367415366 stripped
 GameObject:
@@ -116,3 +123,24 @@ MonoBehaviour:
   _EquipmentEpoch: 0
   _EquipmentRevision: 0
   _InventoryBytes: 
+--- !u!114 &736985437647094618
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4358319854367415366}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e937955510775b4782c94ca074ca41e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetSaveAdapter
+  _StationId: 0
+  _ConfirmedRevision: 0
+  _NoticeRevision: 0
+  _WriteSucceeded:
+    RawValue: 0
+  _TeamLives: 0
+  _Recovery: 0
+  _RestoreReady:
+    RawValue: 0

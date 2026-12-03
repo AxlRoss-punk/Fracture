@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acc8fc0df86e3034aa0be00bdf4a683a, type: 3}
+  m_Name: CampaignSaveData_D058_B4
+  m_EditorClassIdentifier: Fracture.Missions::Fracture.Missions.CampaignSaveData
+  _campaign: {fileID: 11400000, guid: 20345fef2789a5140930c336c1b13a69, type: 2}
+  _bosses: {fileID: 11400000, guid: 4a3e6011ae54eb842a75d9ccdb4a0220, type: 2}
+  _stations:
+  - {fileID: 11400000, guid: 6d5a57f70fd830940b511c5cb30e0f40, type: 2}
+  - {fileID: 11400000, guid: 57cc3da41c8d9334a859e271e152a5f2, type: 2}
+  - {fileID: 11400000, guid: a571edfc52d296c489756440c97bc999, type: 2}
+  - {fileID: 11400000, guid: 90b2ebef7206b49469315672acf4ce4e, type: 2}
+  - {fileID: 11400000, guid: 7472125e9907f0e4aa4f4f64ddf0148d, type: 2}
+  - {fileID: 11400000, guid: 6fc6fa0715697c54ab1d7d23f56f7794, type: 2}
+  _parts:
+  - Id: 1001
+    Weapon: 1
+    Locations: 0000000000000000
+  - Id: 1002
+    Weapon: 1
+    Locations: 0000000000000000
+  - Id: 1003
+    Weapon: 1
+    Locations: 0000000000000000
+  - Id: 2001
+    Weapon: 2
+    Locations: 0000000000000000
+  - Id: 2002
+    Weapon: 2
+    Locations: 0000000000000000
+  - Id: 2003
+    Weapon: 2
+    Locations: 0000000000000000
+  - Id: 3001
+    Weapon: 4
+    Locations: 0000000000000000
+  - Id: 3002
+    Weapon: 4
+    Locations: 0000000000000000
+  - Id: 3003
+    Weapon: 4
+    Locations: 0000000000000000
+  _initialLives: 3
+  _capacity: 100
+  _initialEnergy: 100

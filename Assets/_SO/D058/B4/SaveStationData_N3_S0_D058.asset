@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 644442f4afe30154285eedfa30ed3d89, type: 3}
+  m_Name: SaveStationData_N3_S0_D058
+  m_EditorClassIdentifier: Fracture.Missions::Fracture.Missions.SaveStationData
+  _stationId: 58430
+  _stationName: N3_S0
+  _restoreProfile: {fileID: 11400000, guid: 4ee145e2ed941e6478c11bdcc6493dc0, type: 2}
+  _holdSeconds: 1
+  _range: 2.5

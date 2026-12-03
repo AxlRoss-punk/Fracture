@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 53a83380d653f524c877cb4c1795435d, type: 3}
+  m_Name: SafeRestore_N2_S1_D058
+  m_EditorClassIdentifier: Fracture.Missions::Fracture.Missions.SafeRestoreProfileData
+  _id: D058.N2.S1
+  _level: 2
+  _isLevelStart: 0
+  _allowsCompletion: 1
+  _playerPoseIds: 13ea08000000000014ea08000000000015ea080000000000
+  _playerPositions:
+  - {x: 0.5, y: 0, z: 20.5}
+  - {x: 2, y: 0, z: 20.5}
+  - {x: 3.5, y: 0, z: 20.5}
+  _playerYaw:
+  - 0
+  - 0
+  - 0
+  _objectives:
+  - Id: 1
+    Requires: 
+    Excludes: 
+    Mechanisms: []
+  - Id: 2
+    Requires: 
+    Excludes: 
+    Mechanisms: []
+  _enemies: e803000000000000e903000000000000ea03000000000000eb03000000000000
+  _breakables: d5e1080000000000d6e1080000000000d7e1080000000000
+  _capsules: 71e108000000000072e108000000000073e108000000000074e108000000000039e20800000000003ae20800000000003be2080000000000
+  _rewards: e803000000000000e903000000000000ea03000000000000eb03000000000000
