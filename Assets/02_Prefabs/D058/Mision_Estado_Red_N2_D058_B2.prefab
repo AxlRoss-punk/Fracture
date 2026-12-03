@@ -54,12 +54,16 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4909179307841255984, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
       propertyPath: NetworkedBehaviours.Array.size
-      value: 3
+      value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 4909179307841255984, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
       propertyPath: 'NetworkedBehaviours.Array.data[2]'
       value: 
       objectReference: {fileID: 6502088547748371722}
+    - target: {fileID: 4909179307841255984, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
+      propertyPath: 'NetworkedBehaviours.Array.data[3]'
+      value: 
+      objectReference: {fileID: 7499232409507794475}
     - target: {fileID: 6407078658244565973, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
       propertyPath: m_Name
       value: Mision_Estado_Red_N2_D058_B2
@@ -71,6 +75,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6407078658244565973, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6502088547748371722}
+    - targetCorrespondingSourceObject: {fileID: 6407078658244565973, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7499232409507794475}
   m_SourcePrefab: {fileID: 100100000, guid: 25f1fcc7845ea544bb2543eae6118eb9, type: 3}
 --- !u!1 &8245400778977273378 stripped
 GameObject:
@@ -93,3 +100,19 @@ MonoBehaviour:
   _ResourceRevision: 0
   _BrokenMask: 0
   _CollectedMask: 0
+--- !u!114 &7499232409507794475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8245400778977273378}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e722bbd29de7a2e47b984beaa1b4b0f7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetEquipmentAdapter
+  _EquipmentRun: 0
+  _EquipmentEpoch: 0
+  _EquipmentRevision: 0
+  _InventoryBytes: 

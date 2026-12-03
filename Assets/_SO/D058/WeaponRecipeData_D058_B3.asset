@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10821cc2f488b0a4a9f1a95bf61d3ccb, type: 3}
+  m_Name: WeaponRecipeData_D058_B3
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.WeaponRecipeData
+  _recipes:
+  - Weapon: 1
+    Level: 1
+    Parts: e903000000000000ea03000000000000eb03000000000000
+  - Weapon: 2
+    Level: 2
+    Parts: d107000000000000d207000000000000d307000000000000
+  - Weapon: 3
+    Level: 3
+    Parts: b90b000000000000ba0b000000000000bb0b000000000000
