@@ -58,15 +58,16 @@ namespace Fracture.Tests.EditMode
             finally { Object.DestroyImmediate(instance); }
         }
 
-        [TestCase("N1_Experimento"), TestCase("N3_AccesoNucleo"), Category("Escena")]
-        public void OtherCampaignLevelsKeepTheirTwoOriginalSentinelsAndNoGuardian(string level)
+        [TestCase("N1_Experimento", 3), TestCase("N3_AccesoNucleo", 2), Category("Escena")]
+        public void OtherCampaignLevelsKeepTheirSentinelCatalogsAndNoGuardian(string level, int count)
         {
             var scene = EditorSceneManager.OpenPreviewScene("Assets/00_Scenes/Campana/" + level + ".unity");
             try
             {
                 var actors = Components<SentinelController>(scene).OrderBy(actor => actor.Id.Value).ToArray();
-                Assert.That(actors.Length, Is.EqualTo(2));
-                Assert.That(actors.Select(actor => actor.Id.Value), Is.EqualTo(new ulong[] { 1000, 1001 }));
+                Assert.That(actors.Length, Is.EqualTo(count));
+                Assert.That(actors.Select(actor => actor.Id.Value),
+                    Is.EqualTo(Enumerable.Range(1000, count).Select(id => (ulong)id)));
                 Assert.That(actors.All(actor => actor.Data && actor.Data.Kind == SentinelKind.Sentinel), Is.True);
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }

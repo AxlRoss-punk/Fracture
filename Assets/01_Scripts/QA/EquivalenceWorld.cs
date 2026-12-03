@@ -131,7 +131,8 @@ namespace Fracture.QA
             if (!_push) return BindPending("push", "AbilityData de empuje ausente");
             BindStage = "body_catalog";
             var templates = Read<ManipulableBody[]>(_layout, "_bodyTemplates");
-            int expectedBodies = bank?.BodyCount ?? 5;
+            var sceneBank = bank ?? N1bSceneBank.ForScene(_boundScene.name);
+            int expectedBodies = sceneBank?.BodyCount ?? 5;
             if (templates == null || templates.Length != expectedBodies) throw new InvalidOperationException("Catálogo QA inesperado.");
             if (templates.Distinct().Count() != expectedBodies) throw new InvalidOperationException("Catálogo QA duplicado.");
             bool catalogLabels = bank != null && bank.Key != "N1";
@@ -159,7 +160,7 @@ namespace Fracture.QA
             {
                 int index = Avatar ? body.GetComponent<NetManipulableBody>().CatalogId : Array.IndexOf(templates, body) + 1;
                 // N1 conserva sus nombres por zona. N2/N3 enlazan C1..Cn por el catálogo de su escena.
-                string label = laboratory || catalogLabels ? "C" + index : LabelFor(Avatar && _layout.TryGetBody(index - 1, out var entry)
+                string label = laboratory || catalogLabels ? "C" + index : LabelFor(index, Avatar && _layout.TryGetBody(index - 1, out var entry)
                     ? entry.Pose.position : body.transform.position);
                 if (_targets.ContainsKey(label)) throw new InvalidOperationException("Etiqueta QA duplicada: " + label);
                 _targets[label] = body.transform;
@@ -181,7 +182,7 @@ namespace Fracture.QA
                 .Where(s => !Avatar || (s.TryGetComponent<NetSentinel>(out var net)
                     && net.Object && net.Object.IsValid && net.Runner == Runner))
                 .OrderBy(s => s.Id.Value).ToArray();
-            int expectedSentinels = laboratory ? 1 : bank?.SentinelCount ?? 2;
+            int expectedSentinels = laboratory ? 1 : sceneBank?.SentinelCount ?? 2;
             if (_sentinels.Length != expectedSentinels)
                 return BindPending("sentinels", "expected=" + expectedSentinels + ";actual=" + _sentinels.Length);
             if (Avatar && (_sentinels.Select(s => s.GetComponent<NetSentinel>().CatalogId).Distinct().Count() != expectedSentinels
@@ -243,7 +244,9 @@ namespace Fracture.QA
             return false;
         }
 
-        private static string LabelFor(Vector3 position) => position.z > 38 ? "C3" : position.x > 3 ? "C5"
+        // Las cinco etiquetas espaciales históricas siguen iguales; las altas de D-053 usan catálogo.
+        private static string LabelFor(int catalog, Vector3 position) => catalog > 5 ? "C" + catalog
+            : position.z > 38 ? "C3" : position.x > 3 ? "C5"
             : position.x < -3 ? "C4" : position.z > 18 ? "C2" : "C1";
         public string Actor(ulong id) => !Avatar || (Avatar && id == (ulong)Runner.LocalPlayer.PlayerId) ? "local" : "peer";
         private string Id(EntityId id) => _ids.TryGetValue(id, out string name) ? name : "entity:" + id.Value;
@@ -416,7 +419,7 @@ namespace Fracture.QA
         /// <summary>Solo la autoridad coloca cuerpos; el cliente nunca modifica snapshots ni física.</summary>
         public void Prepare(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote = null, bool place = true)
         {
-            // Ni el reloj proyectado ni las colocaciones QA pueden saltarse la recogida real.
+            // El prólogo coloca artificialmente al recolector; E y la concesión siguen siendo reales.
             if (source.PreparingDevice)
             {
                 PrepareDevice(source, step, remote, observe: place);
@@ -429,7 +432,8 @@ namespace Fracture.QA
             else PrepareCurrent(source, step, teleport, remote, place);
         }
 
-        // También lo usa N1b sin ejecutar etapas ni colocaciones del guion de equivalencia.
+        // También lo usa N1b. No valida parkour, despeje de Caja_05 ni recorrido de D-053.
+        // Solo BeforeStep de la autoridad coloca; los polls/proxies orientan entrada y esperan la foto.
         public void PrepareDevice(EquivalenceInputSequence source, in SimulationStep step, NetPlayer remote = null, bool observe = true)
         {
             source.Move = Vector2.zero;
@@ -455,7 +459,7 @@ namespace Fracture.QA
             string actor = remote ? "peer" : "local";
             Vector3 feet = Feet(player);
             bool arrived = prologue.Target != 0 && EquivalenceDevicePrologue.Arrived(feet,
-                EquivalenceDevicePrologue.Approach(DeviceAim(prologue.Target)));
+                DeviceDestination(prologue.Target));
             if (observe)
             {
                 string snapshot = state.Epoch + ":" + state.HasPiece(1001) + ":" + state.HasPiece(1002)
@@ -472,18 +476,20 @@ namespace Fracture.QA
                 if (transition != null)
                     _emit("device_prologue", actor, prologue.Target.ToString(), transition, feet,
                         "device_epoch=" + state.Epoch + ";preparation_s=" + EquivalenceCsv.N(prologue.Elapsed)
-                        + ";collector=" + prologue.Collector + ";source_tick=" + step.Tick);
+                        + ";collector=" + prologue.Collector + ";preparation=teleport;validates_route=0;source_tick=" + step.Tick);
                 if (prologue.Failure != null) { source.Fail(prologue.Failure); return; }
+                if (Authority && prologue.TryTakePlacement(out ulong pickup))
+                {
+                    PlacePlayer(remote, pickup == 0 ? EquivalenceDevicePrologue.PreparationExit(remote != null)
+                        : DeviceDestination(pickup), "device_prologue:" + pickup);
+                }
             }
             if (prologue.Ready || prologue.Target == 0) return;
             Vector3 aim = DeviceAim(prologue.Target);
-            Vector3 destination = EquivalenceDevicePrologue.Approach(aim);
-            bool walking = !prologue.Interact && !EquivalenceDevicePrologue.Arrived(feet, destination);
-            source.Move = walking ? EquivalenceContinuousRoute.Steering(feet, destination) : Vector2.zero;
             Vector3 eye = Avatar ? player.position + Vector3.up * .6f : _pivot.position;
-            Vector3 direction = walking ? destination - feet : aim - eye;
+            Vector3 direction = aim - eye;
             source.Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
-            source.Pitch = walking ? 0 : -Mathf.Atan2(direction.y,
+            source.Pitch = -Mathf.Atan2(direction.y,
                 new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
         }
 
@@ -492,6 +498,9 @@ namespace Fracture.QA
             var collider = _deviceTargets[id];
             return collider.transform.TransformPoint(collider.center);
         }
+
+        private Vector3 DeviceDestination(ulong id) => EquivalenceDevicePrologue.PreparationFeet(id,
+            _deviceTargets[id].GetComponentInParent<DevicePiecePickup>().transform.position);
 
         private void PrepareCurrent(EquivalenceInputSequence source, in SimulationStep step, bool teleport, NetPlayer remote, bool place)
         {

@@ -127,7 +127,7 @@ namespace Fracture.QA
                         world.Role, SceneManager.GetActiveScene().name);
                     Emit("run_start", "", "", "1", Vector3.zero, "teleport=" + _config.Teleport
                         + ";duration=" + EquivalenceCsv.N(DeclaredDuration)
-                        + ";device_prologue=required;clock=after_device"
+                        + ";device_prologue=required;device_preparation=teleport;device_route_validated=0;clock=after_device"
                         + ";unity=" + Application.unityVersion + ";platform=" + Application.platform);
                 }
                 _ready = true;
@@ -200,10 +200,14 @@ namespace Fracture.QA
             _world.Prepare(_source, step, _config.Teleport);
             // En continuo el cliente navega con su propia entrada y sus snapshots. El host observa
             // la entrada consumida y sus resultados; no inventa otro reloj de navegación para él.
-            if (_world.Runner && _world.Runner.IsServer && _peer != null && !_peer.Continuous)
+            if (_world.Runner && _world.Runner.IsServer && _peer != null)
                 foreach (var player in NetPlayer.All)
                     if (player && player.Object && player.Object.IsValid && player.Runner == _world.Runner && !player.HasInputAuthority)
-                        _world.Prepare(_peer, step, _config.Teleport, player);
+                    {
+                        // Incluso en continuo el prólogo es artificial y lo coloca el host.
+                        if (_peer.Continuous && _peer.PreparingDevice) _world.PrepareDevice(_peer, step, player);
+                        else if (!_peer.Continuous) _world.Prepare(_peer, step, _config.Teleport, player);
+                    }
         }
 
         public void InputConsumed(in PlayerInputFrame input, in SimulationStep step, ulong player)

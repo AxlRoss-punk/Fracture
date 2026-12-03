@@ -14,8 +14,62 @@ namespace Fracture.Tests.EditMode
     /// <summary>LOS real del YAML de N1; no sustituye la prueba de recorrido/IA en build.</summary>
     public sealed class EquivalenceRouteSceneTests
     {
+        [TestCase(1.65f, 0f), TestCase(1.68f, 0f), TestCase(1.65f, 1.2f), TestCase(1.68f, 1.2f)]
+        public void D053BIsOccludedOrOutOfRangeFromNorthOfTheUnmovedCrate(float eyeHeight, float jump)
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            try
+            {
+                var pickup = Object.FindObjectsByType<DevicePiecePickup>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(p => p.PieceId == EquivalenceDevicePrologue.SecondPiece);
+                var driver = Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b && b.GetType().FullName == "Fracture.Offline.OfflineSimulationDriver");
+                using var serialized = new SerializedObject(driver);
+                var query = (RaycastInteractionWorld)serialized.FindProperty("_interactionWorld").objectReferenceValue;
+                var data = (InteractionData)serialized.FindProperty("_interactionData").objectReferenceValue;
+                for (Transform parent = query.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                UnityEngine.Physics.SyncTransforms();
+                var box = pickup.transform.Find("Visual").GetComponent<BoxCollider>();
+                foreach (float z in new[] { 10.2f, 11f })
+                foreach (float aimHeight in new[] { .8f, 1.55f })
+                {
+                    Vector3 eye = new Vector3(-5.8f, eyeHeight + jump, z);
+                    Vector3 aim = box.transform.TransformPoint(new Vector3(0, aimHeight, 0));
+                    var result = query.Query(new InteractionQuery(eye, aim - eye, data.Range));
+                    Assert.That(result.IsValid && ReferenceEquals(result.Target, pickup), Is.False,
+                        "B no debe concederse apuntando por encima de Caja_05 sin despejarla.");
+                }
+            }
+            finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+        }
+
+        [TestCase(1.65f), TestCase(1.68f)]
+        public void D053ElevatedACannotBeCollectedFromTheGroundWestOfItsPlatform(float eyeHeight)
+        {
+            EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
+            try
+            {
+                var pickup = Object.FindObjectsByType<DevicePiecePickup>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(p => p.PieceId == EquivalenceDevicePrologue.FirstPiece);
+                var driver = Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Single(b => b && b.GetType().FullName == "Fracture.Offline.OfflineSimulationDriver");
+                using var serialized = new SerializedObject(driver);
+                var query = (RaycastInteractionWorld)serialized.FindProperty("_interactionWorld").objectReferenceValue;
+                var data = (InteractionData)serialized.FindProperty("_interactionData").objectReferenceValue;
+                for (Transform parent = query.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
+                UnityEngine.Physics.SyncTransforms();
+                var box = pickup.transform.Find("Visual").GetComponent<BoxCollider>();
+                Vector3 eye = new Vector3(7.9f, eyeHeight, 15.3f);
+                Vector3 aim = box.transform.TransformPoint(box.center);
+                var result = query.Query(new InteractionQuery(eye, aim - eye, data.Range));
+                Assert.That(result.IsValid && ReferenceEquals(result.Target, pickup), Is.False,
+                    "A debe exigir subir. El alcance hasta el primer impacto permite E desde el suelo al oeste.");
+            }
+            finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+        }
+
         [TestCase(-2f, .35f, 1.8f, 1.65f), TestCase(-2f, .5f, 2f, 1.68f), TestCase(2f, .5f, 2f, 1.68f)]
-        public void DevicePrologueWalksToBothVisualCollidersAndAimsInsideInteractionRange(
+        public void ArtificialDevicePreparationHasStaticSupportClearCapsulesAndNormalInteraction(
             float spawnX, float radius, float height, float eyeHeight)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
@@ -33,7 +87,6 @@ namespace Fracture.Tests.EditMode
                 for (Transform parent = query.transform; parent; parent = parent.parent) parent.gameObject.SetActive(true);
                 var interactionData = (InteractionData)serializedDriver.FindProperty("_interactionData").objectReferenceValue;
                 Assert.That(interactionData && interactionData.IsValid, Is.True);
-                Vector3 start = new Vector3(spawnX, 0, 3);
                 foreach (ulong id in new[] { EquivalenceDevicePrologue.FirstPiece, EquivalenceDevicePrologue.SecondPiece })
                 {
                     var pickup = pickups.Single(p => p.PieceId == id);
@@ -42,24 +95,27 @@ namespace Fracture.Tests.EditMode
                     UnityEngine.Physics.SyncTransforms();
                     Vector3 aim = collider.transform.TransformPoint(collider.center);
                     Assert.That(aim.y, Is.GreaterThan(pickup.transform.position.y + .5f), "No apuntar al suelo/pivote.");
-                    Vector3 destination = EquivalenceDevicePrologue.Approach(aim);
-                    Vector3 delta = destination - start;
+                    Vector3 destination = EquivalenceDevicePrologue.PreparationFeet(id, pickup.transform.position);
                     float sweepRadius = radius + .08f;
-                    Vector3 bottom = start + Vector3.up * (sweepRadius + .08f);
-                    Vector3 top = start + Vector3.up * (height - sweepRadius + .08f);
-                    foreach (var hit in UnityEngine.Physics.CapsuleCastAll(bottom, top, sweepRadius,
-                        delta.normalized, delta.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                    Vector3 bottom = destination + Vector3.up * (sweepRadius + .08f);
+                    Vector3 top = destination + Vector3.up * (height - sweepRadius + .08f);
+                    // Solo verifica la pose de colocación: no certifica los caminos A/B de D-053.
+                    foreach (var solid in UnityEngine.Physics.OverlapCapsule(bottom, top, sweepRadius,
+                        ~0, QueryTriggerInteraction.Ignore))
                     {
-                        if (hit.collider is CharacterController) continue;
-                        Assert.Fail(id + ": " + start + " -> " + destination + ";bloqueo=" + hit.collider.name);
+                        if (solid is CharacterController) continue;
+                        Assert.Fail(id + ": preparación=" + destination + ";bloqueo=" + solid.name);
                     }
+                    Assert.That(UnityEngine.Physics.Raycast(destination + Vector3.up * .1f, Vector3.down,
+                        out var support, .2f, ~0, QueryTriggerInteraction.Ignore), Is.True);
+                    Assert.That(support.collider.attachedRigidbody, Is.Null, "Pies sobre geometría estática.");
                     Vector3 eye = destination + Vector3.up * eyeHeight;
                     var result = query.Query(new InteractionQuery(eye, aim - eye, interactionData.Range));
                     Assert.That(result.IsValid, Is.True, id + ": " + result.Reason);
                     Assert.That(result.Target, Is.SameAs(pickup));
-                    start = destination;
                 }
-                // El recorrido continuo ya no empieza en el spawn: sale de la segunda pieza.
+                // Tras confirmar se vuelve artificialmente al refugio; el reloj del caso empieza allí.
+                Vector3 start = EquivalenceDevicePrologue.PreparationExit(spawnX > 0);
                 Vector3 firstStage = EquivalenceContinuousRoute.Waypoints("C1")[0];
                 Vector3 toFirstStage = firstStage - start;
                 float routeRadius = radius + .08f;
@@ -188,7 +244,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(rb.mass, Is.EqualTo(10));
                 Assert.That(speed, Is.EqualTo(8), "Push: min(80 N·s / 10 kg, 12 m/s).");
                 var s1 = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                    .OrderBy(s => s.transform.position.z).First();
+                    .Single(s => s.Id.Value == 1000);
                 Assert.That(s1.Data.ChaseSpeed, Is.EqualTo(3.8f));
                 var obstacle = EquivalenceShotGeometry.ObservedBounds(s1.GetComponentInChildren<Collider>());
                 float corridor = Mathf.Min(box.extents.x, box.extents.z) + Mathf.Min(obstacle.extents.x, obstacle.extents.z);

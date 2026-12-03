@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace Fracture.QA
 {
-    /// <summary>Preparación por entrada normal. Solo una foto vigente de la autoridad abre el guion.</summary>
+    /// <summary>Preparación QA con colocaciones artificiales y recogida por E normal.
+    /// No valida el recorrido de D-053. Solo una foto vigente de la autoridad abre el guion.</summary>
     public sealed class EquivalenceDevicePrologue
     {
         public const ulong FirstPiece = 1001, SecondPiece = 1002;
@@ -21,6 +22,8 @@ namespace Fracture.QA
         public bool Interact { get; private set; }
         private double _started = double.NaN;
         private bool _atPickup;
+        private bool _placed;
+        private ulong _placedTarget;
 
         public EquivalenceDevicePrologue(bool collector, LevelId level = LevelId.N1)
         {
@@ -57,8 +60,24 @@ namespace Fracture.QA
             return changed ? "waiting" : null;
         }
 
-        // Aproximación por el sur de los dos recogibles; usa su collider, no el pivote de la raíz.
-        public static Vector3 Approach(Vector3 colliderCenter) => new Vector3(colliderCenter.x, 0, colliderCenter.z - 1.7f);
+        /// <summary>La autoridad consume una colocación por pieza y una vuelta al refugio al confirmar.
+        /// Los polls de entrada y los proxies no deben consumir estas órdenes.</summary>
+        public bool TryTakePlacement(out ulong pickup)
+        {
+            pickup = 0;
+            if (!Collector || Level != LevelId.N1 || (!Ready && Target == 0)) return false;
+            ulong next = Ready ? 0 : Target;
+            if ((!_placed && next == 0) || (_placed && _placedTarget == next)) return false;
+            _placed = true; _placedTarget = next; pickup = next;
+            return true;
+        }
+
+        // Coordenadas de pies respecto del apoyo estático de la pieza, no de su collider alto.
+        // A: sobre Plataforma_A; B: dentro de SalaB, al este del recogible (el sur es una pared).
+        public static Vector3 PreparationFeet(ulong pickup, Vector3 support) => pickup == FirstPiece
+            ? support + Vector3.back * 1.2f : pickup == SecondPiece ? support + Vector3.right * 1.2f
+            : throw new ArgumentOutOfRangeException(nameof(pickup));
+        public static Vector3 PreparationExit(bool peer) => new Vector3(peer ? 2 : -2, 0, 3);
         public static bool Arrived(Vector3 feet, Vector3 destination) =>
             EquivalenceContinuousRoute.Horizontal(destination - feet) <= .08f && Math.Abs(destination.y - feet.y) <= .18f;
     }
