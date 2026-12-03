@@ -114,3 +114,5 @@ Todos llevan extensión `.cs`, relativos a `Assets/01_Scripts/`, salvo la fila d
 | Assets/Tests/EditMode | CampaignSaveProjectionTests, CampaignSaveQueueTests, CampaignSaveSessionTests, D058ManualMenuTests, D058SaveCompositionTests | — |
 
 Informe: `docs/LevelDesign/D-058_B4_PARTE2_INTEGRACION.md`. No se marca Completado; la integración y la evidencia observada corresponden a Claude/QA.
+
+**Montaje real (Claude, 3a2d0b0; revisión Codex APROBADO):** las escenas D058 tienen un único Canvas `HUD` compartido por Offline y Fusion. `HUD/Energia_D058`, `HUD/Inventario_D058` y `HUD/Guardado_D058` son vistas únicas: `OfflineResourceAdapter/OfflineEquipmentAdapter/OfflineSaveAdapter` y `NetHud._energy/_inventory/_saves` apuntan a la misma vista. No existen copias bajo `HUD_Red`; no duplicarlas.
