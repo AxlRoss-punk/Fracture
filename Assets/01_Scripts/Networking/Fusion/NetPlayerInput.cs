@@ -27,6 +27,8 @@ namespace Fracture.Networking.FusionAdapter
         public float Pitch;       // grados; el host lo acota
         public NetworkButtons Buttons;
         public NetworkBool Capturing;
+        public ulong EquipmentSequence;
+        public NetworkBool ToggleWeapon;
         // F3-08d: eco de la vida observada; una muestra en vuelo no actúa después de una recolocación.
         public int LifeGeneration;
         public ulong CampaignEpoch;

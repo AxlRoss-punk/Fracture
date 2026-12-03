@@ -28,13 +28,16 @@ namespace Fracture.Contracts
         public MagneticPolarity MagneticPolarity { get; }
         public bool MagnetismRemovePressed { get; }
         public bool MagnetismResetPressed { get; }
+        public ulong EquipmentSequence { get; }
+        public bool ToggleWeapon { get; }
 
         /// <summary>Crea un frame; yaw y pitch deben ser finitos.</summary>
         public PlayerInputFrame(Vector2 move, float yaw, float pitch, bool sprintHeld,
             bool jumpPressed, ulong jumpSequence, bool abilityPressed = false, ulong abilitySequence = 0,
             AbilityKind selectedAbility = AbilityKind.Push, bool interactHeld = false, bool retryHeld = false,
             MagneticPolarity magneticPolarity = MagneticPolarity.Positive,
-            bool magnetismRemovePressed = false, bool magnetismResetPressed = false)
+            bool magnetismRemovePressed = false, bool magnetismResetPressed = false,
+            ulong equipmentSequence = 0, bool toggleWeapon = false)
         {
             Move = Vector2.ClampMagnitude(move, 1f);
             Yaw = yaw;
@@ -50,6 +53,7 @@ namespace Fracture.Contracts
             MagneticPolarity = magneticPolarity;
             MagnetismRemovePressed = magnetismRemovePressed;
             MagnetismResetPressed = magnetismResetPressed;
+            EquipmentSequence = equipmentSequence; ToggleWeapon = toggleWeapon;
         }
     }
 }

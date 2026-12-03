@@ -54,6 +54,8 @@ namespace Fracture.Offline
         private OfflineNexusComposition _nexus;
         private OfflineProgressionAdapter _progression;
         private OfflineResourceAdapter _resources;
+        private OfflineEquipmentAdapter _equipment;
+        public EquipmentRules Equipment => _equipment ? _equipment.Rules : null;
         private bool _started;
         private bool _nexusPending;
         private FpsMotor _fpsMotor;
@@ -120,7 +122,8 @@ namespace Fracture.Offline
             Abilities = new AbilityService(new PlayerId(_playerId), _targets.World,
                 _targets.Ability, _targets.GravityAbility);
             Abilities.BindCampaign(Features);
-            _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
+            _device = Features != null && Features.Profile.Uses(CampaignSystems.Equipment)
+                ? null : DeviceAssemblySceneConfig.FindFor(gameObject.scene);
             if (_device)
             {
                 _deviceRules = _device.CreateRules();
@@ -215,6 +218,7 @@ namespace Fracture.Offline
             // D-058 y N3 arbitran R antes del mundo hostil. El orden Legacy se conserva.
             bool prepareRetry = _nexus || (_progression && _progression.Rules != null);
             RetryAction nexusRetry = prepareRetry && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
+            _equipment?.BeginStep(input, step, canAct && nexusRetry != RetryAction.RestartMission);
             _resources?.BeginStep(step, canAct && nexusRetry != RetryAction.RestartMission,
                 canAct && nexusRetry != RetryAction.RestartMission, input.SelectedAbility);
             if (canAct && (nexusRetry != RetryAction.RestartMission || !_progression || _progression.Rules == null))
@@ -222,6 +226,16 @@ namespace Fracture.Offline
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
                 _motor.Simulate(input, step);
                 _targets.CameraPivot.localRotation = Quaternion.Euler(input.Pitch, 0f, 0f);
+                if (Equipment != null) SimulateInteraction(input, step);
+                if (_equipment && Equipment != null && Equipment.SelectionFor(Abilities.State.Player) is IWeaponSelectionSource equipmentSelection)
+                {
+                    var selection = equipmentSelection.Selection;
+                    input = new PlayerInputFrame(input.Move, input.Yaw, input.Pitch, input.SprintHeld, input.JumpPressed,
+                        input.JumpSequence, input.AbilityPressed, input.AbilitySequence,
+                        selection.Ability == AbilityKind.None ? AbilityKind.BaseShot : selection.Ability,
+                        input.InteractHeld, input.RetryHeld, selection.Polarity,
+                        input.MagnetismRemovePressed, input.MagnetismResetPressed, input.EquipmentSequence, input.ToggleWeapon);
+                }
                 _wind?.Submit(input, _targets.CameraPivot.position, _targets.CameraPivot.forward);
                 if (input.SelectedAbility == AbilityKind.Magnetism)
                     _magnetism?.Submit(input, _targets.CameraPivot.position, _targets.CameraPivot.forward);
@@ -236,16 +250,7 @@ namespace Fracture.Offline
                     _progression?.Fire(input, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
                 else if (input.AbilityPressed && input.SelectedAbility != AbilityKind.Wind && CanUseAbility(input.SelectedAbility))
                     AdditionalAbilityRequested?.Invoke(input, step, _targets.CameraPivot.position, _targets.CameraPivot.forward);
-                if (Interactions != null && Features != null)
-                {
-                    var target = Interactions.CurrentFocus as ICampaignActionTarget;
-                    var context = Features.Context(new CommandId(Interactions.Player, checked(step.Tick + 1), Interactions.Generation),
-                        target?.ActionTargetId ?? default, target?.ActionTargetGeneration ?? 0);
-                    Interactions.SimulateCampaign(input, Interactions.Generation, _targets.CameraPivot.position,
-                        _targets.CameraPivot.forward, step, context);
-                }
-                else Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position,
-                    _targets.CameraPivot.forward, step);
+                if (Equipment == null) SimulateInteraction(input, step);
             }
             else if (_input) _input.DiscardPendingActions();
             // La gracia vence sin emitir SnapshotChanged: revisar antes de la percepción.
@@ -282,13 +287,27 @@ namespace Fracture.Offline
                 Campaign.EndStep(step, _mission.Snapshot.IsCompleted, restartRequested);
             else if (restartRequested) RestartMission();
             _nexus?.Integrate(step, restartRequested);
-            _resources?.EndStep(canAct && !restartRequested && (Life == null || Life.State == PlayerLifeState.Active)
-                && (!_mission || !_mission.Snapshot.IsCompleted));
+            bool finalActive = canAct && !restartRequested && (Life == null || Life.State == PlayerLifeState.Active)
+                && (!_mission || !_mission.Snapshot.IsCompleted);
+            _equipment?.EndStep(finalActive);
+            _resources?.EndStep(finalActive);
             SimulationInstrumentation.Observer?.AfterStep(step);
             ++_tick;
             _simulationTime += step.DeltaTime;
         }
 
+        private void SimulateInteraction(in PlayerInputFrame input, in SimulationStep step)
+        {
+            if (Interactions != null && Features != null)
+            {
+                var target = Interactions.CurrentFocus as ICampaignActionTarget;
+                var context = Features.Context(new CommandId(Interactions.Player, checked(step.Tick + 1), Interactions.Generation),
+                    target?.ActionTargetId ?? default, target?.ActionTargetGeneration ?? 0);
+                Interactions.SimulateCampaign(input, Interactions.Generation, _targets.CameraPivot.position,
+                    _targets.CameraPivot.forward, step, context);
+            }
+            else Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
+        }
         private Vector3 PlayerCenter => _capsule.transform.TransformPoint(_capsule.center);
 
         private void ResolveDowning(in SimulationStep step)
@@ -427,6 +446,17 @@ namespace Fracture.Offline
                     _input.SetBaseShotAvailable(true); _input.SelectAbility(AbilityKind.BaseShot);
                 }
                 catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+                { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; return; }
+            }
+            if (Features != null && Features.Profile.Uses(CampaignSystems.Equipment))
+            {
+                try
+                {
+                    _equipment = GetComponent<OfflineEquipmentAdapter>();
+                    if (!_equipment || !_equipment.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineEquipmentAdapter activo para D058/Equipment.");
+                    _equipment.Initialize(this, _input);
+                }
+                catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
                 { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; }
             }
         }
@@ -454,6 +484,7 @@ namespace Fracture.Offline
 
         private void OnDestroy()
         {
+            if (_equipment) _equipment.Shutdown();
             if (Features != null) Features.PermissionsChanged -= OnCampaignPermissions;
             if (Features != null) Features.WorldInvalidated -= OnWorldInvalidated;
             Abilities?.BindCampaign(null);

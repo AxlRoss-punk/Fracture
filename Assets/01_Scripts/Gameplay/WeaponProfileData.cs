@@ -34,5 +34,14 @@ namespace Fracture.Gameplay
     {
         [SerializeField, Range(0.01f, 1f)] private float _consumptionMultiplier = 0.8f;
         public WeaponProfile CreateProfile() => new WeaponProfile(_consumptionMultiplier);
+        /// <summary>Componer sobre la firma B1+B2 completa, no sobre el balance energético aislado.</summary>
+        public ulong CombineSignature(ulong otherSharedRules, WeaponRecipeData recipes)
+        {
+            if (otherSharedRules == 0 || !recipes) throw new ArgumentException("Falta firma previa o recetas.");
+            ulong hash = 14695981039346656037UL;
+            foreach (ulong value in new[] { 5832UL, otherSharedRules, recipes.CreateCatalog().Signature, CreateProfile().Signature })
+                for (int i = 0; i < 8; ++i) hash = unchecked((hash ^ (byte)(value >> (i * 8))) * 1099511628211UL);
+            return hash == 0 ? 1 : hash;
+        }
     }
 }
