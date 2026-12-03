@@ -24,6 +24,11 @@ namespace Fracture.Tests.EditMode
                     .Single(b => b.name == "Caja_02").GetComponentInChildren<BoxCollider>(true);
                 var sentinel = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                     .Single(s => s.Id.Value == 1002 || s.name == "Centinela_Z1").GetComponent<CapsuleCollider>();
+                // Los cuerpos y actores empiezan inactivos hasta que la composición los activa;
+                // ComputePenetration ignora colliders desactivados.
+                foreach (Component c in new Component[] { box, sentinel })
+                    for (Transform p = c.transform; p; p = p.parent) p.gameObject.SetActive(true);
+                UnityEngine.Physics.SyncTransforms();
                 // CSV c12 T1_tp Offline, t=2,65999895 s: el vuelco ya recibe despenetración lateral.
                 var position = new Vector3(-.0009107962f, .6922021508f, 14.04735565f);
                 var rotation = new Quaternion(.5898897648f, -.0407035649f, .0376550481f, .8055776954f);
