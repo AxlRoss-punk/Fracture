@@ -878,6 +878,8 @@ namespace Fracture.Tests.EditMode
                 {
                     Vector3 delta = route.Destination - feet; delta.y = 0;
                     feet += delta.normalized * (4.5f * EquivalenceContinuousRoute.Steering(feet, route.Destination).y * dt);
+                    // Modelo plano: la altura (salto o apoyo sobre el umbral de D-053) sigue al punto de paso.
+                    feet.y = Mathf.MoveTowards(feet.y, route.Destination.y, 4.5f * dt);
                     time += dt;
                     Assert.That(time - start, Is.LessThan(EquivalenceContinuousRoute.TravelLimit), plan[stage].Name);
                 }
