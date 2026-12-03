@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.CampaignFeatureData
   _ruleset: 58
   _contentVersion: D058.1
-  _systems: 7
+  _systems: 39
   _parts: 9
   _weapons: 3
   _grenades: 1
@@ -26,4 +26,4 @@ MonoBehaviour:
   - Id: recipes
     Signature: 7770595672249813719
   - Id: shared-rules
-    Signature: 8232518715576469074
+    Signature: 17717294176000733235

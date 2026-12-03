@@ -9285,8 +9285,6 @@ GameObject:
   - component: {fileID: 98135836}
   - component: {fileID: 98135840}
   - component: {fileID: 98135839}
-  - component: {fileID: 98135838}
-  - component: {fileID: 98135837}
   m_Layer: 5
   m_Name: Seleccion
   m_TagString: Untagged
@@ -9313,33 +9311,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 28}
   m_Pivot: {x: 1, y: 0}
---- !u!114 &98135837
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 98135835}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
-  _text: {fileID: 98135839}
-  _group: {fileID: 98135838}
-  _duration: 1.2
---- !u!225 &98135838
-CanvasGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 98135835}
-  m_Enabled: 1
-  m_Alpha: 0
-  m_Interactable: 0
-  m_BlocksRaycasts: 0
-  m_IgnoreParentGroups: 0
 --- !u!114 &98135839
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -39353,8 +39324,6 @@ GameObject:
   - component: {fileID: 495909718}
   - component: {fileID: 495909722}
   - component: {fileID: 495909721}
-  - component: {fileID: 495909720}
-  - component: {fileID: 495909719}
   m_Layer: 5
   m_Name: Texto
   m_TagString: Untagged
@@ -39381,33 +39350,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &495909719
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 495909717}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
-  _text: {fileID: 495909721}
-  _group: {fileID: 495909720}
-  _duration: 1.2
---- !u!225 &495909720
-CanvasGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 495909717}
-  m_Enabled: 1
-  m_Alpha: 0
-  m_Interactable: 0
-  m_BlocksRaycasts: 0
-  m_IgnoreParentGroups: 0
 --- !u!114 &495909721
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -55731,6 +55673,69 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 697399903}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &697914422
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 697914424}
+  - component: {fileID: 697914423}
+  m_Layer: 0
+  m_Name: Persistencia_Receptor_D058
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &697914423
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 697914422}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 194bdf4bb0ec0154bb6470f242ae069c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.MagnetismSaveBinding
+  _mechanismId: 584220
+  _poseId: 5842210
+  _items:
+  - Id: 584250
+    Template: {fileID: 523707488}
+  - Id: 584251
+    Template: {fileID: 538703525}
+  - Id: 584252
+    Template: {fileID: 1465974910}
+  - Id: 584253
+    Template: {fileID: 1261176693}
+  - Id: 584254
+    Template: {fileID: 1342049711}
+  - Id: 584255
+    Template: {fileID: 1015081587}
+  - Id: 584256
+    Template: {fileID: 76421814}
+  _capturedPose: {fileID: 1184979581}
+  _capturedPolarity: -1
+--- !u!4 &697914424
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 697914422}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1039995617}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &700375527
 GameObject:
   m_ObjectHideFlags: 0
@@ -82598,6 +82603,7 @@ Transform:
   - {fileID: 1184979581}
   - {fileID: 1643759967}
   - {fileID: 1820752512}
+  - {fileID: 697914424}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1040416931
@@ -113616,8 +113622,6 @@ GameObject:
   - component: {fileID: 1415307143}
   - component: {fileID: 1415307147}
   - component: {fileID: 1415307146}
-  - component: {fileID: 1415307145}
-  - component: {fileID: 1415307144}
   m_Layer: 5
   m_Name: Texto
   m_TagString: Untagged
@@ -113644,33 +113648,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 18}
   m_SizeDelta: {x: 0, y: -18}
   m_Pivot: {x: 0, y: 0}
---- !u!114 &1415307144
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1415307142}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
-  _text: {fileID: 1415307146}
-  _group: {fileID: 1415307145}
-  _duration: 1.2
---- !u!225 &1415307145
-CanvasGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1415307142}
-  m_Enabled: 1
-  m_Alpha: 0
-  m_Interactable: 0
-  m_BlocksRaycasts: 0
-  m_IgnoreParentGroups: 0
 --- !u!114 &1415307146
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -114699,7 +114676,8 @@ MonoBehaviour:
   - Id: 584213
     Pose: {fileID: 471893953}
   _enemyIds: e803000000000000e903000000000000ea03000000000000eb03000000000000
-  _mechanisms: []
+  _mechanisms:
+  - {fileID: 697914423}
   _nexusSource: {fileID: 0}
   _transientState: {fileID: 0}
 --- !u!1 &1423348455

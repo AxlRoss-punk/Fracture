@@ -59819,8 +59819,6 @@ GameObject:
   - component: {fileID: 812178676}
   - component: {fileID: 812178680}
   - component: {fileID: 812178679}
-  - component: {fileID: 812178678}
-  - component: {fileID: 812178677}
   m_Layer: 5
   m_Name: Seleccion
   m_TagString: Untagged
@@ -59847,33 +59845,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 28}
   m_Pivot: {x: 1, y: 0}
---- !u!114 &812178677
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 812178675}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
-  _text: {fileID: 812178679}
-  _group: {fileID: 812178678}
-  _duration: 1.2
---- !u!225 &812178678
-CanvasGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 812178675}
-  m_Enabled: 1
-  m_Alpha: 0
-  m_Interactable: 0
-  m_BlocksRaycasts: 0
-  m_IgnoreParentGroups: 0
 --- !u!114 &812178679
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -66813,8 +66784,6 @@ GameObject:
   - component: {fileID: 908066319}
   - component: {fileID: 908066323}
   - component: {fileID: 908066322}
-  - component: {fileID: 908066321}
-  - component: {fileID: 908066320}
   m_Layer: 5
   m_Name: Texto
   m_TagString: Untagged
@@ -66841,33 +66810,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 18}
   m_SizeDelta: {x: 0, y: -18}
   m_Pivot: {x: 0, y: 0}
---- !u!114 &908066320
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 908066318}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
-  _text: {fileID: 908066322}
-  _group: {fileID: 908066321}
-  _duration: 1.2
---- !u!225 &908066321
-CanvasGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 908066318}
-  m_Enabled: 1
-  m_Alpha: 0
-  m_Interactable: 0
-  m_BlocksRaycasts: 0
-  m_IgnoreParentGroups: 0
 --- !u!114 &908066322
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -118768,8 +118710,6 @@ GameObject:
   - component: {fileID: 1650161614}
   - component: {fileID: 1650161618}
   - component: {fileID: 1650161617}
-  - component: {fileID: 1650161616}
-  - component: {fileID: 1650161615}
   m_Layer: 5
   m_Name: Texto
   m_TagString: Untagged
@@ -118796,33 +118736,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &1650161615
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1650161613}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7c14c561ce539fd45ae7d731082e1374, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fracture.UI::Fracture.UI.ActionMessageView
-  _text: {fileID: 1650161617}
-  _group: {fileID: 1650161616}
-  _duration: 1.2
---- !u!225 &1650161616
-CanvasGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1650161613}
-  m_Enabled: 1
-  m_Alpha: 0
-  m_Interactable: 0
-  m_BlocksRaycasts: 0
-  m_IgnoreParentGroups: 0
 --- !u!114 &1650161617
 MonoBehaviour:
   m_ObjectHideFlags: 0
