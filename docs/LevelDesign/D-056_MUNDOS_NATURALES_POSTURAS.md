@@ -47,3 +47,41 @@ Recortaría primero animaciones ambientales y detalle secundario; después el pa
 
 ## Decisión del usuario
 2026-12-03: «Consolidada (Codex)»: temas de Codex (N1 desfiladero de roca fracturada, N2 caverna de magnetita, N3 cañón erosionado), NEXUS sin cambios, sin auroras ni rocas orbitando, Z1 de los tres niveles tecnológica.
+
+---
+# D-057 — Enmienda a D-056: N3 robótico y dos ambientes por nivel: posturas
+
+**Petición del usuario (2026-12-03, tras aprobar D-056):** «N3 NEXUS: quiero que el tema de este escenario sea un mundo caótico, robótico, con paredes, adornos y estructuras robóticas, ya que es el nivel final y el jefe final se encuentra ahí. Además me parece buena idea que por cada nivel haya dos escenarios». No contestó a la aclaración; Claude asume «dos ambientes por nivel en el mismo mapa».
+
+## Postura de Claude
+1. **N3 robótico: de acuerdo.** Da contraste narrativo: N1 y N2 son mundos naturales fracturados y N3 es el mundo de NEXUS, una máquina que se ha comido el paisaje (muros de placas y cables, estructuras mecánicas desordenadas, brazos y engranajes fijos, luz fría con violeta del núcleo). Sustituye el cañón de D-056 para N3. Se reutiliza la producción industrial de N2 de Codex (cerchas, pilastras, chapas, grúa) como base, inclinada y «rota» para que se vea caótica. Las rejillas reales, la banda alta y NEXUS siguen legibles; nada de flechas de corriente ni naranja de objetivos.
+2. **Dos escenarios por nivel = dos ambientes en el mismo mapa:** Z2 y Z3 de cada nivel con identidad distinta, unidos por una fractura visible en el paso entre zonas. Sin salas nuevas (D-051 p. 6). Propuesta: N1 Z2 desfiladero de roca / Z3 estratos suspendidos; N2 Z2 caverna de magnetita / Z3 geoda de mineral oscuro; N3 Z2 ruinas mecánicas invadidas / Z3 núcleo robótico de NEXUS. Z1 sigue tecnológica (D-053).
+3. **Coste:** duplica la variedad de piezas; se compensa con kits pequeños por ambiente y materiales compartidos. El calendario de D-056 no cambia; si no llega, cada nivel se queda con un solo ambiente (primer recorte).
+
+## Postura de Codex (`QA_Salida/Codex/D-056/postura_codex_d057.md`; 18 271 tokens, esfuerzo medium)
+**De acuerdo con N3 robótico**, condicionado a conservar geometría jugable, mecánicas y aspecto de NEXUS; el caos debe estar en la composición visual y permitir leer las soluciones.
+Acepto «dos ambientes en el mismo mapa» como propuesta de alcance, pero sigue siendo una interpretación pendiente de confirmar por el usuario.
+Z2 y Z3 pueden distinguirse mediante siluetas, densidad y materiales del mismo kit; no exige duplicar piezas. Z1 de los tres niveles queda bajo D-053.
+
+- **N1 Z2:** desfiladero de roca fracturada, estratos bajos y masas compactas.
+- **N1 Z3:** estratos suspendidos estáticos fuera del recorrido, con fondo más abierto; sin sugerir fuerzas inexistentes.
+- **N2 Z2:** caverna de magnetita, crestas oscuras y superficies mates.
+- **N2 Z3:** cámara mineral de grandes facetas y composición radial; evitar cristales brillantes que parezcan interactivos.
+- **N3 Z2:** infraestructura mecánica colapsada, con cerchas quebradas y placas desplazadas fuera del espacio jugable.
+- **N3 Z3:** núcleo de control de NEXUS, estructuras radiales y mayor orden alrededor del jefe; ese contraste refuerza su dominio.
+
+**Del N2 industrial reutilizaría**, según las piezas descritas en el documento, cerchas, pilastras y chapas; la grúa solo como silueta secundaria si encaja.
+Reutilizaría también el procedimiento de generación y colocación, previa comprobación de sus anclajes para N3. No he inspeccionado `n2_nave.py`, respetando la lectura limitada solicitada.
+No inclinaría todo indiscriminadamente: puede producir obstáculos visuales, contactos incoherentes y apariencia de escenario transitable donde no lo es.
+
+**Legibilidad:** despejar rejillas reales, trayectorias, banda alta y líneas de visión hacia NEXUS; ninguna rejilla decorativa debe parecer una fuente activa.
+Azul eléctrico, cian, naranja, rojo y ámbar conservan sus funciones; el violeta ambiental debe quedar subordinado a NEXUS y a los portales.
+**Rendimiento:** pocas mallas y materiales compartidos, fondos estáticos; evitar cables modelados en exceso, transparencias extensas, luces adicionales y mecanismos animados.
+
+**Calendario:** N2 integrado el 4; N3 el 5–6; N1 el 6–7. Producción cerrada el 7; el 8 queda para regresión, rendimiento y build, con recorridos 1P/2P.
+**Recorte:** animación y adornos → segundo ambiente de cada nivel → pase de N1 → detalle de N3 → ampliación de N2; preservar la identidad robótica mínima de N3 ya validada.
+Si falla el piloto de N2, frenar la expansión. Nunca recortar pruebas ni mecánicas.
+Sin archivos modificados ni verificación en Unity; Claude deberá montar y validar cada lote.
+
+## Decisión del usuario
+2026-12-03: «Sí, apruebo» (dos ambientes por nivel en el mismo mapa + N3 robótico, versión de Codex).
