@@ -1,0 +1,1379 @@
+{
+  "version": 1,
+  "nivel": "N2",
+  "encargo": "D-056-N2 iteración 2",
+  "base": "19666b7",
+  "conversion": "Unity (X,Y,Z) = Blender (X,Z,-Y); FBX -Z/Y, metros. PNG reflejado en composición como D-055.",
+  "entradas": [
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_MagnetitaB.fbx",
+      "nombre": "Roca_Oeste_Z2_0",
+      "posicion": [
+        -12,
+        0,
+        21.1
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.8,
+        1.0,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_MagnetitaA.fbx",
+      "nombre": "Roca_Oeste_Z2_1",
+      "posicion": [
+        -12,
+        0,
+        27.45
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1.1538461538461537,
+        1.025,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_MagnetitaB.fbx",
+      "nombre": "Roca_Oeste_Z2_2",
+      "posicion": [
+        -12,
+        0,
+        34.6
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1.0461538461538462,
+        1.05,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Oeste_Z3_0",
+      "posicion": [
+        -12,
+        0,
+        41.0
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.9230769230769231,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Oeste_Z3_1",
+      "posicion": [
+        -12,
+        0,
+        46.5
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.7692307692307693,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Oeste_Z3_2",
+      "posicion": [
+        -12,
+        0,
+        52.5
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1.0769230769230769,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_FisuraMural.fbx",
+      "nombre": "Fractura_Oeste_0",
+      "posicion": [
+        -12,
+        0,
+        18.8
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_FisuraMural.fbx",
+      "nombre": "Fractura_Oeste_1",
+      "posicion": [
+        -12,
+        0,
+        37.9
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_MagnetitaB.fbx",
+      "nombre": "Roca_Este_Z2_0",
+      "posicion": [
+        12,
+        0,
+        21.1
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.8,
+        1.0,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_MagnetitaA.fbx",
+      "nombre": "Roca_Este_Z2_1",
+      "posicion": [
+        12,
+        0,
+        27.45
+      ],
+      "rotacionY": -90,
+      "escala": [
+        1.1538461538461537,
+        1.025,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_MagnetitaB.fbx",
+      "nombre": "Roca_Este_Z2_2",
+      "posicion": [
+        12,
+        0,
+        34.6
+      ],
+      "rotacionY": -90,
+      "escala": [
+        1.0461538461538462,
+        1.05,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Este_Z3_0",
+      "posicion": [
+        12,
+        0,
+        41.0
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.9230769230769231,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Este_Z3_1",
+      "posicion": [
+        12,
+        0,
+        46.5
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.7692307692307693,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Este_Z3_2",
+      "posicion": [
+        12,
+        0,
+        52.5
+      ],
+      "rotacionY": -90,
+      "escala": [
+        1.0769230769230769,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_FisuraMural.fbx",
+      "nombre": "Fractura_Este_0",
+      "posicion": [
+        12,
+        0,
+        18.8
+      ],
+      "rotacionY": -90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_FisuraMural.fbx",
+      "nombre": "Fractura_Este_1",
+      "posicion": [
+        12,
+        0,
+        37.9
+      ],
+      "rotacionY": -90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Norte_-9.5625",
+      "posicion": [
+        -9.5625,
+        0,
+        56
+      ],
+      "rotacionY": 180,
+      "escala": [
+        0.75,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Norte_-4.6875",
+      "posicion": [
+        -4.6875,
+        0,
+        56
+      ],
+      "rotacionY": 180,
+      "escala": [
+        0.75,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Norte_4.6875",
+      "posicion": [
+        4.6875,
+        0,
+        56
+      ],
+      "rotacionY": 180,
+      "escala": [
+        0.75,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Faceta.fbx",
+      "nombre": "Roca_Norte_9.5625",
+      "posicion": [
+        9.5625,
+        0,
+        56
+      ],
+      "rotacionY": 180,
+      "escala": [
+        0.75,
+        1,
+        1
+      ],
+      "grupo": "envolvente"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BovedaMagnetita.fbx",
+      "nombre": "Techo_Z2_0",
+      "posicion": [
+        0,
+        6.08,
+        18.5
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "techo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BovedaMagnetita.fbx",
+      "nombre": "Techo_Z2_1",
+      "posicion": [
+        0,
+        6.08,
+        25.0
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "techo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BovedaMagnetita.fbx",
+      "nombre": "Techo_Z2_2",
+      "posicion": [
+        0,
+        6.08,
+        31.5
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "techo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BovedaRadial.fbx",
+      "nombre": "Techo_Radial_Z3",
+      "posicion": [
+        0,
+        6.08,
+        38
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "techo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_CosturaFractura.fbx",
+      "nombre": "Costura_Transicion_0",
+      "posicion": [
+        0,
+        6.025,
+        18.5
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "techo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_CosturaFractura.fbx",
+      "nombre": "Costura_Transicion_1",
+      "posicion": [
+        0,
+        6.025,
+        37.7
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "techo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_RestoViga.fbx",
+      "nombre": "Resto_Oeste",
+      "posicion": [
+        -12,
+        0.35,
+        23.4
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "restos"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_RestoViga.fbx",
+      "nombre": "Resto_Este",
+      "posicion": [
+        12,
+        0.35,
+        44.2
+      ],
+      "rotacionY": -90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "restos"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ArcoPortal.fbx",
+      "nombre": "Arco_Roca_Salida",
+      "posicion": [
+        0,
+        0,
+        53.24
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "marco_portal"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_PortalPlano.fbx",
+      "nombre": "Superficie_Portal",
+      "posicion": [
+        0,
+        0,
+        53.85
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "portal"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesMagnetita.fbx",
+      "nombre": "Colgante_Oeste_Z2_0",
+      "posicion": [
+        -6.9,
+        4.55,
+        20.5
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesMagnetita.fbx",
+      "nombre": "Colgante_Este_Z2_0",
+      "posicion": [
+        6.9,
+        4.55,
+        20.5
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesMagnetita.fbx",
+      "nombre": "Colgante_Oeste_Z2_1",
+      "posicion": [
+        -6.9,
+        4.55,
+        27.8
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesMagnetita.fbx",
+      "nombre": "Colgante_Este_Z2_1",
+      "posicion": [
+        6.9,
+        4.55,
+        27.8
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesMagnetita.fbx",
+      "nombre": "Colgante_Oeste_Z2_2",
+      "posicion": [
+        -6.9,
+        4.55,
+        34.1
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesMagnetita.fbx",
+      "nombre": "Colgante_Este_Z2_2",
+      "posicion": [
+        6.9,
+        4.55,
+        34.1
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesFacetas.fbx",
+      "nombre": "Colgante_Oeste_Z3_0",
+      "posicion": [
+        -6.9,
+        4.55,
+        42
+      ],
+      "rotacionY": 30.96375653207352,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesFacetas.fbx",
+      "nombre": "Colgante_Este_Z3_0",
+      "posicion": [
+        6.9,
+        4.55,
+        42
+      ],
+      "rotacionY": -30.96375653207352,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesFacetas.fbx",
+      "nombre": "Colgante_Oeste_Z3_1",
+      "posicion": [
+        -6.9,
+        4.55,
+        46.9
+      ],
+      "rotacionY": 46.2730300200567,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesFacetas.fbx",
+      "nombre": "Colgante_Este_Z3_1",
+      "posicion": [
+        6.9,
+        4.55,
+        46.9
+      ],
+      "rotacionY": -46.2730300200567,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesFacetas.fbx",
+      "nombre": "Colgante_Oeste_Z3_2",
+      "posicion": [
+        -6.9,
+        4.55,
+        52.2
+      ],
+      "rotacionY": 79.33021719550335,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ColgantesFacetas.fbx",
+      "nombre": "Colgante_Este_Z3_2",
+      "posicion": [
+        6.9,
+        4.55,
+        52.2
+      ],
+      "rotacionY": -79.33021719550335,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_CrestaMagnetita.fbx",
+      "nombre": "Colgante_Cresta_Central_0",
+      "posicion": [
+        0,
+        5.05,
+        24.9
+      ],
+      "rotacionY": -8,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_CrestaMagnetita.fbx",
+      "nombre": "Colgante_Cresta_Central_1",
+      "posicion": [
+        0,
+        5.05,
+        31.6
+      ],
+      "rotacionY": 10,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_CrestaMagnetita.fbx",
+      "nombre": "Colgante_Cresta_Central_2",
+      "posicion": [
+        0,
+        5.05,
+        36.3
+      ],
+      "rotacionY": -8,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "colgantes"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteMagnetita.fbx",
+      "nombre": "Estribo_Oeste_0",
+      "posicion": [
+        -12,
+        0,
+        19.6
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.4074074074074066,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BloquesMagnetita.fbx",
+      "nombre": "Derrubio_Oeste_1",
+      "posicion": [
+        -12,
+        0,
+        24.9
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.7200000000000003,
+        1,
+        1
+      ],
+      "grupo": "bloques_suelo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteMagnetita.fbx",
+      "nombre": "Estribo_Oeste_2",
+      "posicion": [
+        -12,
+        0,
+        32.9
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.6666666666666655,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteFacetas.fbx",
+      "nombre": "Estribo_Oeste_3",
+      "posicion": [
+        -12,
+        0,
+        40.3
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.5925925925925931,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BloquesFacetas.fbx",
+      "nombre": "Derrubio_Oeste_4",
+      "posicion": [
+        -12,
+        0,
+        44.8
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.6400000000000006,
+        1,
+        1
+      ],
+      "grupo": "bloques_suelo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteFacetas.fbx",
+      "nombre": "Estribo_Oeste_5",
+      "posicion": [
+        -12,
+        0,
+        51.8
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.5925925925925931,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BloquesFacetas.fbx",
+      "nombre": "Derrubio_Oeste_6",
+      "posicion": [
+        -12,
+        0,
+        55.275000000000006
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.5400000000000006,
+        1,
+        1
+      ],
+      "grupo": "bloques_suelo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_EsquinaMagnetita.fbx",
+      "nombre": "Mineral_Esquina_Oeste_0",
+      "posicion": [
+        -12,
+        0,
+        19.6
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.32,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_EsquinaFacetas.fbx",
+      "nombre": "Mineral_Esquina_Oeste_1",
+      "posicion": [
+        -12,
+        0,
+        55.1
+      ],
+      "rotacionY": 90,
+      "escala": [
+        0.32,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteMagnetita.fbx",
+      "nombre": "Estribo_Este_0",
+      "posicion": [
+        12,
+        0,
+        19.6
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.4074074074074066,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BloquesMagnetita.fbx",
+      "nombre": "Derrubio_Este_1",
+      "posicion": [
+        12,
+        0,
+        24.9
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.7200000000000003,
+        1,
+        1
+      ],
+      "grupo": "bloques_suelo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteMagnetita.fbx",
+      "nombre": "Estribo_Este_2",
+      "posicion": [
+        12,
+        0,
+        32.9
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.6666666666666655,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteFacetas.fbx",
+      "nombre": "Estribo_Este_3",
+      "posicion": [
+        12,
+        0,
+        40.3
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.5925925925925931,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BloquesFacetas.fbx",
+      "nombre": "Derrubio_Este_4",
+      "posicion": [
+        12,
+        0,
+        44.8
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.6400000000000006,
+        1,
+        1
+      ],
+      "grupo": "bloques_suelo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_ContrafuerteFacetas.fbx",
+      "nombre": "Estribo_Este_5",
+      "posicion": [
+        12,
+        0,
+        51.8
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.5925925925925931,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_BloquesFacetas.fbx",
+      "nombre": "Derrubio_Este_6",
+      "posicion": [
+        12,
+        0,
+        55.275000000000006
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.5400000000000006,
+        1,
+        1
+      ],
+      "grupo": "bloques_suelo"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_EsquinaMagnetita.fbx",
+      "nombre": "Mineral_Esquina_Este_0",
+      "posicion": [
+        12,
+        0,
+        19.6
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.32,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_EsquinaFacetas.fbx",
+      "nombre": "Mineral_Esquina_Este_1",
+      "posicion": [
+        12,
+        0,
+        55.1
+      ],
+      "rotacionY": -90,
+      "escala": [
+        0.32,
+        1,
+        1
+      ],
+      "grupo": "formaciones_murales"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Piel_Muro_Cobertura.fbx",
+      "nombre": "Revestimiento_Muro_Cobertura",
+      "posicion": [
+        2,
+        0,
+        22
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "piel_tabique"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Piel_Pantalla_Z2.fbx",
+      "nombre": "Revestimiento_Pantalla_Z2",
+      "posicion": [
+        -7,
+        0,
+        25
+      ],
+      "rotacionY": 90,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "piel_tabique"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Piel_Pantalla_Puesto.fbx",
+      "nombre": "Revestimiento_Pantalla_Puesto",
+      "posicion": [
+        -2,
+        0,
+        30.7
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "piel_tabique"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Piel_G_Tabique_Oeste.fbx",
+      "nombre": "Revestimiento_G_Tabique_Oeste",
+      "posicion": [
+        -6.9,
+        0,
+        38
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "piel_tabique"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Piel_G_Tabique_Este.fbx",
+      "nombre": "Revestimiento_G_Tabique_Este",
+      "posicion": [
+        6.9,
+        0,
+        38
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "piel_tabique"
+    },
+    {
+      "fbx": "Assets/06_Models/Blender/N2/N2_D056_Piel_Cobertura_Z3.fbx",
+      "nombre": "Revestimiento_Cobertura_Z3",
+      "posicion": [
+        -8,
+        0,
+        49
+      ],
+      "rotacionY": 0,
+      "escala": [
+        1,
+        1,
+        1
+      ],
+      "grupo": "piel_tabique"
+    }
+  ],
+  "materiales": {
+    "MB_N2_Magnetita": {
+      "base_hex": "#3C3530",
+      "metalico": 0.08,
+      "suavidad": 0.09,
+      "rugosidad": 0.91
+    },
+    "MB_N2_RocaOscura": {
+      "base_hex": "#242323",
+      "metalico": 0.02,
+      "suavidad": 0.04,
+      "rugosidad": 0.96
+    },
+    "MB_N2_Cresta": {
+      "base_hex": "#665547",
+      "metalico": 0.1,
+      "suavidad": 0.16,
+      "rugosidad": 0.84
+    },
+    "MB_N2_HierroMate": {
+      "base_hex": "#785641",
+      "metalico": 0.18,
+      "suavidad": 0.07,
+      "rugosidad": 0.93
+    },
+    "MB_N2_Faceta": {
+      "base_hex": "#3B4654",
+      "metalico": 0.08,
+      "suavidad": 0.28,
+      "rugosidad": 0.72
+    },
+    "MB_N2_FacetaSombra": {
+      "base_hex": "#242B36",
+      "metalico": 0.03,
+      "suavidad": 0.12,
+      "rugosidad": 0.88
+    },
+    "MB_N2_Grieta": {
+      "base_hex": "#23202B",
+      "metalico": 0,
+      "suavidad": 0.05,
+      "rugosidad": 0.95
+    },
+    "MB_N2_SueloRoca": {
+      "base_hex": "#414746",
+      "metalico": 0.02,
+      "suavidad": 0.08,
+      "rugosidad": 0.92
+    },
+    "MB_N2_RestoAcero": {
+      "base_hex": "#424747",
+      "metalico": 0.45,
+      "suavidad": 0.18,
+      "rugosidad": 0.82
+    },
+    "MB_N2_Portal": {
+      "base_hex": "#6B4FA0",
+      "metalico": 0,
+      "suavidad": 0.12,
+      "emision_hex": "#6B4FA0",
+      "emision_intensidad": 1.25,
+      "rugosidad": 0.88
+    },
+    "MB_N2_FacetaClara": {
+      "base_hex": "#5F6978",
+      "metalico": 0.12,
+      "suavidad": 0.38,
+      "rugosidad": 0.62
+    }
+  },
+  "ambientes": {
+    "Z2": {
+      "materiales": [
+        "MB_N2_RocaOscura",
+        "MB_N2_Magnetita",
+        "MB_N2_Cresta",
+        "MB_N2_HierroMate"
+      ],
+      "luz": {
+        "color_hex": "#E5D5C1",
+        "intensidad_urp_inicial": 2.8,
+        "potencia_cycles_w": 1400,
+        "rango_m": 14,
+        "radio_fuente_m": 0.65,
+        "sombras": true,
+        "puntos": [
+          [
+            3,
+            4.2,
+            19.6
+          ],
+          [
+            -2.5,
+            4.9,
+            28
+          ],
+          [
+            -8,
+            5.6,
+            32.8
+          ],
+          [
+            7,
+            5.8,
+            35.2
+          ]
+        ]
+      },
+      "niebla": {
+        "modo": "Linear",
+        "color_hex": "#403832",
+        "inicio_m": 25,
+        "fin_m": 115,
+        "densidad_cycles_m_1": 0.002
+      }
+    },
+    "Z3": {
+      "materiales": [
+        "MB_N2_FacetaSombra",
+        "MB_N2_Faceta",
+        "MB_N2_FacetaClara"
+      ],
+      "luz": {
+        "color_hex": "#DBDEE5",
+        "intensidad_urp_inicial": 3.0,
+        "potencia_cycles_w": 1600,
+        "rango_m": 14,
+        "radio_fuente_m": 0.8,
+        "sombras": true,
+        "puntos": [
+          [
+            -8,
+            5.8,
+            41.5
+          ],
+          [
+            8,
+            6.1,
+            44
+          ],
+          [
+            -6,
+            6.2,
+            51.5
+          ],
+          [
+            6,
+            5.8,
+            53
+          ]
+        ]
+      },
+      "niebla": {
+        "modo": "Linear",
+        "color_hex": "#343D4C",
+        "inicio_m": 29,
+        "fin_m": 125,
+        "densidad_cycles_m_1": 0.002
+      }
+    }
+  },
+  "limites_visuales": {
+    "colgantes_min_y_m": 4.5,
+    "relieve_mural_m": 0.6,
+    "bloques_max_y_m": 0.4,
+    "piel_max_m": 0.08,
+    "colliders": false,
+    "franjas_murales_libres_z": [
+      [
+        19.05,
+        20.15
+      ],
+      [
+        24.0,
+        25.8
+      ],
+      [
+        32.0,
+        33.8
+      ],
+      [
+        39.5,
+        41.1
+      ],
+      [
+        44.0,
+        45.6
+      ],
+      [
+        51.0,
+        52.6
+      ],
+      [
+        54.6,
+        55.95
+      ]
+    ],
+    "nota": "Franjas x+-11.4..12, cada triángulo comprobado contra exclusiones. Sin piezas en Z1Z2_A/C. G_Tabique deja sin piel el extremo x+-1.5..2.1 junto al imán."
+  },
+  "integracion": {
+    "automatica_con_colocador_iteracion_1": false,
+    "nota": "El colocador de iteración 1 desconoce los FBX/grupos nuevos y exige techo >6m y banda mural 30cm. Claude debe ampliar su catálogo/guardas con este validador o colocar los módulos manualmente. No aplicar directamente con el colocador antiguo. Mantener transformaciones JSON, sólo MeshRenderer/MeshFilter, sin colliders/Rigidbody ni cambio en objetos físicos."
+  },
+  "envolvente": {
+    "aplicar_automaticamente": false,
+    "restriccion": "Sólo renderers íntegramente z>=18.5; clonar materiales. Si cruzan Z1, omitir. Pieles sólo en seis tabiques autorizados, sin tocar foso/rejillas ni objetos físicos.",
+    "propuestas": [
+      {
+        "ruta": "Entorno/Suelo/*",
+        "material": "MB_N2_SueloRoca",
+        "nota": "Roca mate; grietas planas con Voronoi DistanceToEdge en coordenadas mundo XZ: celdas 2.8m, borde 0.018m, distorsión Noise 0.28m a escala 0.45/m. Mezclar #414746/#252C2F, normal opcional <=0.08; SIN displacement ni geometría superpuesta. Omitir tramos compartidos con Z1."
+      },
+      {
+        "ruta": "Entorno/Paredes/Pared_* y Decoracion_F5-10/Muros/*",
+        "material": "MB_N2_Magnetita",
+        "nota": "Fondo oscuro sólo fuera de Z1. El FBX cubre muros exteriores con <=0.30m; retirar revestimientos industriales D-054/055 y acentos cobre decorativos. Conservar tabiques y señales."
+      },
+      {
+        "ruta": "Decoracion_F5-10/Pasarelas/*",
+        "material": "MB_N2_RestoAcero",
+        "nota": "Conservar elementos reales de juego. Retirar sólo bobinas/chapas decorativas anteriores si dominan el ambiente; no sustituir la silueta del imán."
+      }
+    ],
+    "skybox": {
+      "color_hex": "#242F30",
+      "exposicion": 0.35,
+      "nota": "Fondo cerrado por roca, sin cielo visible. RenderSettings es global: conservar Z1 si no se puede aislar."
+    },
+    "niebla": {
+      "aplicar": false,
+      "nota": "Propuestas por ambiente bajo ambientes/Z2,Z3. La maqueta usa veladura volumétrica tenue sólo dentro de esas cámaras. URP Linear global no se puede separar por zona con dos volúmenes estándar: Claude debe interpolar parámetros por posición de cámara, preservar Z1, o dejar niebla desactivada. No se autoriza nuevo código de juego aquí."
+    },
+    "luz": {
+      "ambiente_sky": "#44434B",
+      "ambiente_equator": "#323238",
+      "ambiente_ground": "#252323",
+      "nota": "Cuatro puntos por ambiente en ambientes, sin direccional adicional. Intensidades URP iniciales a calibrar en escena. Maqueta Cycles: potencias W explícitas, mundo neutro tenue; sin luces extra."
+    }
+  },
+  "portal": {
+    "aplicar_shader_animado_automaticamente": false,
+    "entrada_marco": "Arco_Roca_Salida",
+    "entrada_superficie": "Superficie_Portal",
+    "centro_compuerta": [
+      0,
+      2,
+      53.5
+    ],
+    "hueco_libre": {
+      "x": [
+        -2.25,
+        2.25
+      ],
+      "y": [
+        0,
+        4.65
+      ]
+    },
+    "material": "MB_N2_Portal",
+    "base_hex": "#6B4FA0",
+    "emision_intensidad": 1.25,
+    "opaco": true,
+    "shader_opcional": "URP simple/Lit Shader Graph: UV0 + Time*(0.015,0.025), Noise escala 5, modula base/emisión entre 0.75 y 1.0. Sin alpha, displacement de vértices, luces, partículas ni cámaras.",
+    "nota": "Plano opaco z53.85 detrás de compuerta cerrada z53.5; permanece estático sin shader opcional. Conservar material rojo, collider, señales, lógica y transición existentes. Claude debe validar señal real: si invade el marco, mover sólo roca/plano o desactivar portal, nunca señal."
+  },
+  "sustitucion": "El colocador reemplaza sólo Blender_N2. Se retiran TODAS las entradas industriales; sobreviven dos fragmentos de viga propios. Retirar manualmente pilotos/antiguos adornos fuera de ese grupo; no borrar FBX históricos ni elementos de juego."
+}
