@@ -41,12 +41,16 @@ namespace Fracture.UI
             Render();
         }
         public void ShowResult(MagneticReason reason) { _message = Message(reason); Render(); }
+        private bool _insufficientEnergy;
+        public void SetEnergy(float energy, float cost) { _insufficientEnergy = energy + 1e-6f < cost; Render(); }
+        public void ClearEnergy() { _insufficientEnergy = false; Render(); }
         private void Render()
         {
             if (!_text) return;
             _text.text = _locked.Length > 0 ? "3/4 Magnetismo · " + _locked : !_available ? string.Empty
                 : (_selected == AbilityKind.Magnetism ? "MAGNETISMO " + Sign(_sign) : "3/4 Magnetismo")
                     + "    + " + _state.Positive + "/" + _state.Capacity + "    − " + _state.Negative + "/" + _state.Capacity
+                    + (_insufficientEnergy ? " · Energía insuficiente" : string.Empty)
                     + (_state.AccessEnabled ? "    ACCESO HABILITADO · COMPUERTA ABIERTA"
                         : _state.MechanismActive ? "    ANCLAJE UNIDO · COMPUERTA ABIERTA" : "    Anclaje libre")
                     + (_state.RecoveryPending ? " · Despeja las posiciones iniciales para recuperar las cajas" : string.Empty)
@@ -62,6 +66,7 @@ namespace Fracture.UI
             switch (reason)
             {
                 case MagneticReason.ChargeLimit: return "Límite de cargas del equipo: retira una de ese signo";
+                case MagneticReason.InsufficientResource: return "Energía insuficiente";
                 case MagneticReason.AlreadyCharged: return "Ya tiene ese signo; clic derecho para retirar";
                 case MagneticReason.AdhesionImmune: return "Centinela inmune temporalmente a la adhesión";
                 case MagneticReason.NotCharged: return "El objeto no tiene carga";

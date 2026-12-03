@@ -86,7 +86,10 @@ namespace Fracture.Offline
             int target = 0;
             if (action != MagneticAction.Reset && !_simulation.TryQuery(origin, forward, out target, out var reason))
             { if (_hud) _hud.ShowResult(reason); return; }
-            _simulation.Enqueue(new MagneticCommand(_player, ++_sequence, target, action, input.MagneticPolarity));
+            var command = new CommandId(new PlayerId((ulong)_player), input.AbilitySequence, _driver ? _driver.Abilities.Generation : 1);
+            var context = _driver && _driver.Features != null ? _driver.Features.Context(command) : default;
+            _simulation.Rules.Budget = _driver && _driver.Features != null && _driver.Features.Profile.Uses(CampaignSystems.Energy) ? _driver.Features.Budget : null;
+            _simulation.Enqueue(new MagneticCommand(_player, ++_sequence, target, action, input.MagneticPolarity, context));
         }
         public void Step(ulong tick, float delta)
         {

@@ -107,6 +107,8 @@ namespace Fracture.UI
         }
         public void SetTrapInteraction(bool armed)
         { if (_interaction) _interaction.ShowAction(armed ? "Liberar peso" : "Rearmar peso — despeja la posición"); }
+        public void SetInstantInteraction(string name)
+        { if (_interaction) _interaction.ShowAction("Recoger " + name); }
 
         public void Bind(Func<double> simulationTime, float pushCooldown, float gravityCooldown)
         {

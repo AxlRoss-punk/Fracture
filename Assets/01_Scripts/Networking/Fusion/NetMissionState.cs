@@ -28,6 +28,8 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public byte TrapArmedMask { get; set; }
         [Networked, Capacity(EnvironmentalTrapSceneConfig.Capacity)] public NetworkArray<ulong> TrapGenerations => default;
         public NetProgressionAdapter Progression { get; private set; }
+        public NetResourceWorld Resources { get; private set; }
+        private readonly EnergyCarry _energyCarry = new EnergyCarry();
         private CampaignFeatureSceneConfig _features;
         private CampaignFeatureProfile _profile = CampaignFeatureProfile.Legacy;
         public CampaignRuntimePorts Features => _features ? _features.Runtime : null;
@@ -117,7 +119,22 @@ namespace Fracture.Networking.FusionAdapter
             }
             else if (HasStateAuthority) PublishDevice(DeviceAssemblySnapshot.Unrestricted);
             EnsureProgression();
+            EnsureResources();
         }
+        private void EnsureResources()
+        {
+            if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.Energy) || Resources) return;
+            try
+            {
+                var resources = GetComponent<NetResourceWorld>();
+                if (!resources || !resources.isActiveAndEnabled) throw new System.ArgumentException("Mision_Estado_Red D058/Energy sin NetResourceWorld activo.");
+                resources.Initialize(this, FusionCampaignAdapter.ForRunner(Runner)?.EnergyResources ?? _energyCarry);
+                Resources = resources;
+            }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+            { RejectProfile(error.Message); }
+        }
+        internal void RejectResourceConfiguration(string diagnostic) => RejectProfile(diagnostic);
         private void EnsureProgression()
         {
             if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.BossPermissions) || Progression != null) return;
@@ -235,6 +252,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!Runner.IsResimulation) campaign?.EndMissionTick(step, Completed);
             if (nexus) nexus.PublishAndIntegrate(step, nexusRestart);
             Progression?.PublishTraps();
+            Resources?.EndStep();
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
             if (Runner.SessionInfo.IsValid && Runner.SessionInfo.IsOpen != open)
@@ -272,6 +290,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!HasStateAuthority) ValidateProfile();
             if (!ProfileCompatible) return;
             EnsureProgression();
+            EnsureResources();
             if (!ProfileCompatible) return;
             if (Progression != null && !Progression.Present()) { RejectProfile("Progresión de jefes incompatible con el anfitrión."); return; }
             PresentDevice();

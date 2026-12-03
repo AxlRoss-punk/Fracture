@@ -61,8 +61,10 @@ namespace Fracture.Offline
             if (input.SelectedAbility != AbilityKind.Wind || !input.AbilityPressed) return;
             if (!_driver.CanUseAbility(AbilityKind.Wind)) return;
             _simulation.Rules.SetPlayerGeneration(_player, _driver.Abilities.Generation);
+            _simulation.Rules.Budget = _driver.Features != null && _driver.Features.Profile.Uses(CampaignSystems.Energy) ? _driver.Features.Budget : null;
             _simulation.Enqueue(_player, input.AbilitySequence, _simulation.Rules.Epoch,
-                _driver.Abilities.Generation, origin, forward);
+                _driver.Abilities.Generation, origin, forward, _driver.Features?.Context(new CommandId(new PlayerId((ulong)_player),
+                    input.AbilitySequence, _driver.Abilities.Generation)) ?? default);
         }
         public void Step(ulong tick, float delta)
         {

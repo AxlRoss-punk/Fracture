@@ -13,7 +13,8 @@ namespace Fracture.Contracts
         InactivePlayer,
         Obsolete,
         UnknownObjective,
-        AlreadyCollected
+        AlreadyCollected,
+        ResourceFull
     }
 
     public readonly struct InteractionResult

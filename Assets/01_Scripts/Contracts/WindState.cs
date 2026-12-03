@@ -6,7 +6,7 @@ namespace Fracture.Contracts
     {
         Invalid, Accepted, Unavailable, NoTarget, Blocked, OutOfRange, NotAffectable,
         ExcessiveMass, Captured, InvalidDirection, Cooldown, PlayerLimit, TeamLimit,
-        Duplicate, Obsolete, ResetInProgress
+        Duplicate, Obsolete, ResetInProgress, InsufficientResource
     }
 
     /// <summary>Intención ya consultada por autoridad; las épocas impiden reutilizar una vida o pieza.</summary>
@@ -16,11 +16,12 @@ namespace Fracture.Contracts
         public readonly ulong Sequence, Epoch, PlayerGeneration, TargetEpoch;
         public readonly Vector3 Direction;
         public readonly WindReason QueryReason;
+        public readonly CampaignActionContext Context;
         public WindCommand(int player, ulong sequence, ulong epoch, ulong playerGeneration,
-            int target, ulong targetEpoch, Vector3 direction, WindReason queryReason = WindReason.Accepted)
+            int target, ulong targetEpoch, Vector3 direction, WindReason queryReason = WindReason.Accepted, CampaignActionContext context = default)
         {
             Player = player; Sequence = sequence; Epoch = epoch; PlayerGeneration = playerGeneration;
-            Target = target; TargetEpoch = targetEpoch; Direction = direction; QueryReason = queryReason;
+            Target = target; TargetEpoch = targetEpoch; Direction = direction; QueryReason = queryReason; Context = context;
         }
     }
 

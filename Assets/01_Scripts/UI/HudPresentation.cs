@@ -51,6 +51,7 @@ namespace Fracture.UI
                 case ActionReason.NoTarget: return "Sin objetivo";
                 case ActionReason.MissingCapability: return "No se puede manipular";
                 case ActionReason.AbilityLocked: return "BLOQUEADO — recoge las piezas del dispositivo";
+                case ActionReason.InsufficientResource: return "Energía insuficiente";
                 default: return string.Empty;
             }
         }

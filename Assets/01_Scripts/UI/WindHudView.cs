@@ -22,6 +22,8 @@ namespace Fracture.UI
         public void SetSelection(AbilityKind kind) { _presentation.Selected = kind; Render(); }
         public void SetState(WindPlayerSnapshot state) { _presentation.State = state; Render(); }
         public void ShowResult(WindReason reason) { _presentation.Result = reason; Render(); }
+        public void SetEnergy(float energy, float cost) { _presentation.InsufficientEnergy = energy + 1e-6f < cost; Render(); }
+        public void ClearEnergy() { _presentation.InsufficientEnergy = false; Render(); }
         private void Render() { if (_text) _text.text = _locked.Length > 0 ? "5 Viento · " + _locked : _presentation.Text; }
         private void OnDisable() { if (_text) _text.text = string.Empty; }
     }

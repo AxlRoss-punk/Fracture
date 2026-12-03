@@ -33,6 +33,7 @@ namespace Fracture.Networking.FusionAdapter
         private TMP_Text _loading;
         public CampaignData Data => _campaignData;
         internal BossProgressionCarry BossProgression { get; private set; } = new BossProgressionCarry();
+        internal Fracture.Gameplay.EnergyCarry EnergyResources { get; } = new Fracture.Gameplay.EnergyCarry();
         public LevelId SceneLevel => _levelId;
         public bool IsActive => _requested && _runner != null;
         public CampaignSnapshot Snapshot { get; private set; }

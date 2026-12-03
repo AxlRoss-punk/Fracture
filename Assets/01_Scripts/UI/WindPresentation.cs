@@ -12,11 +12,13 @@ namespace Fracture.UI
         public string SelectionLabel { get; set; } = string.Empty;
         public WindPlayerSnapshot State { get; set; }
         public WindReason Result { get; set; } = WindReason.Duplicate;
+        public bool InsufficientEnergy { get; set; }
         public double RemainingSeconds => State.ReadyTick > State.Tick
             ? (State.ReadyTick - State.Tick) * (double)State.StepSeconds : 0;
         public string Text => !Available ? string.Empty
             : (Selected == AbilityKind.Wind ? "VIENTO" : SelectionLabel + " Viento")
-                + (RemainingSeconds > 0 ? " · Recarga " + RemainingSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" : " · Listo")
+                + (RemainingSeconds > 0 ? " · Recarga " + RemainingSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s"
+                    : InsufficientEnergy ? " · Energía insuficiente" : " · Listo")
                 + " · Corrientes " + State.ActiveCurrents + "/" + State.TeamCapacity
                 + (Message(Result).Length == 0 ? string.Empty : "\n" + Message(Result));
         public static string Message(WindReason reason)
@@ -24,6 +26,7 @@ namespace Fracture.UI
             switch (reason)
             {
                 case WindReason.Accepted: return "Corriente iniciada";
+                case WindReason.InsufficientResource: return "Energía insuficiente";
                 case WindReason.Unavailable: return "Viento no disponible en esta escena";
                 case WindReason.NoTarget: return "Sin objetivo";
                 case WindReason.Blocked: return "Bloqueado por geometría";
