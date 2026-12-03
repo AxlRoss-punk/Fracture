@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a666611a49fd7488af4631122728f8, type: 3}
+  m_Name: EnergyData_D058_B2
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.EnergyData
+  _capacity: 100
+  _initial: 100
+  _push: 10
+  _gravity: 20
+  _magnetism: 15
+  _wind: 25
+  _capsule: 25
+  _neutralization: 20
+  _delay: 3
+  _rate: 5
+  _ceiling: 40
+  _breakImpulse: 20

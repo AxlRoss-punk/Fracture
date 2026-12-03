@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4dfae9b76b9899d489cdb1098f4cb32b, type: 3}
+  m_Name: EnergyWorldData_N2_D058_B2
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.EnergyWorldData
+  _level: 2
+  _entries:
+  - Id: 582001
+    Kind: 0
+    ReleasedBy: 0
+  - Id: 582002
+    Kind: 0
+    ReleasedBy: 0
+  - Id: 582003
+    Kind: 0
+    ReleasedBy: 0
+  - Id: 582004
+    Kind: 0
+    ReleasedBy: 0
+  - Id: 582101
+    Kind: 1
+    ReleasedBy: 0
+  - Id: 582102
+    Kind: 1
+    ReleasedBy: 0
+  - Id: 582103
+    Kind: 1
+    ReleasedBy: 0
+  - Id: 582201
+    Kind: 0
+    ReleasedBy: 582101
+  - Id: 582202
+    Kind: 0
+    ReleasedBy: 582102
+  - Id: 582203
+    Kind: 0
+    ReleasedBy: 582103
