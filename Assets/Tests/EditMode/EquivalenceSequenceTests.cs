@@ -199,7 +199,153 @@ namespace Fracture.Tests.EditMode
             int s1 = EquivalenceSequence.Plan(scenario).Count(l => EquivalenceSequence.NeedsSentinelWindow(l.Name)
                 && (l.Name != "C2_impacto" || l.Fire));
             int s2 = EquivalenceSequence.Plan(scenario).Count(l => l.Target == "B" || EquivalenceSequence.NeedsEvasionWindow(l.Name));
-            Assert.That(EquivalenceSequence.WaitBudget(scenario), Is.EqualTo(s1 * EquivalenceSequence.SentinelWaitLimit + s2 * 21));
+            double z1 = EquivalenceSequence.NeedsZ1Window(scenario, "rodeo_Z1") ? EquivalenceSequence.Z1WaitLimit : 0;
+            Assert.That(EquivalenceSequence.WaitBudget(scenario), Is.EqualTo(s1 * EquivalenceSequence.SentinelWaitLimit + s2 * 21 + z1));
+        }
+
+        [TestCase("T1"), TestCase("T12a")]
+        public void Z1WaitFreezesOnlyScriptClockAndPreservesTheFollowingImpactShot(string scenario)
+        {
+            var sequence = new EquivalenceInputSequence(scenario);
+            sequence.ResumeAt(3);
+            Assert.That(sequence.ObserveSentinelWindow(Step(0), false, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("waiting"));
+            var waiting = sequence.SampleProjected(Step(20));
+            Assert.That(sequence.Time, Is.EqualTo(3));
+            Assert.That(sequence.WaitElapsed, Is.Zero, "El poll futuro no abre ni consume la espera observada.");
+            Assert.That(waiting.Move, Is.EqualTo(Vector2.zero));
+            Assert.That(waiting.AbilityPressed || waiting.InteractHeld || waiting.JumpPressed || waiting.RetryHeld, Is.False);
+            Assert.That(sequence.ObserveSentinelWindow(Step(20), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("ready"));
+            Assert.That(sequence.ElapsedTime, Is.EqualTo(23));
+            sequence.Clock(Step(29));
+            Assert.That(sequence.Legs[sequence.Index].Name, Is.EqualTo("C2_impacto"));
+            sequence.ObserveSentinelWindow(Step(29), false);
+            sequence.ObserveSentinelWindow(Step(30), true);
+            Assert.That(sequence.SampleProjected(Step(30.3)).AbilityPressed, Is.True);
+            Assert.That(sequence.SampleProjected(Step(30.32)).AbilityPressed, Is.False);
+            Assert.That(sequence.Failure, Is.Null);
+        }
+
+        [TestCase(1), TestCase(21), TestCase(53)]
+        public void ProjectedTeleportCannotRunPastTheUnobservedZ1Gate(int batch)
+        {
+            var sequence = new EquivalenceInputSequence("T1");
+            sequence.ResumeAt(2.98); sequence.Clock(Step(0));
+            for (int tick = 1; tick <= batch; ++tick)
+            {
+                using (sequence.ProjectClock(Step(tick * .02)))
+                    Assert.That(sequence.StageBlocked, Is.True);
+                sequence.SampleProjected(Step(tick * .02));
+            }
+            Assert.That(sequence.Index, Is.Zero);
+            Assert.That(sequence.WaitElapsed, Is.Zero);
+            Assert.That(sequence.ObserveSentinelWindow(Step(.02), false, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("waiting"));
+            Assert.That(sequence.ObserveSentinelWindow(Step(.04), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("ready"));
+            Assert.That(sequence.StageBlocked, Is.False);
+            sequence.ResumeAt(3); sequence.Clock(Step(100));
+            using (sequence.ProjectClock(Step(100))) Assert.That(sequence.StageBlocked, Is.True, "R rearma la ventana.");
+        }
+
+        [Test]
+        public void Z1GateIsLimitedToTeleportT1AndT12aAndDoesNotChangeTheirPlans()
+        {
+            foreach (string scenario in EquivalenceSequence.Cases)
+                Assert.That(EquivalenceSequence.NeedsZ1Window(scenario, "rodeo_Z1"),
+                    Is.EqualTo(scenario == "T1" || scenario == "T12a"));
+            var continuous = new EquivalenceInputSequence("T1", continuous: true);
+            continuous.ResumeAt(3); continuous.Clock(Step(0));
+            using (continuous.ProjectClock(Step(0))) Assert.That(continuous.StageBlocked, Is.False);
+            Assert.That(EquivalenceSequence.NeedsZ1Window("T1", "C1"), Is.False);
+            Assert.That(EquivalenceSequence.Duration("T1"), Is.EqualTo(51));
+            Assert.That(EquivalenceSequence.Duration("T12a"), Is.EqualTo(60));
+        }
+
+        [Test]
+        public void Z1DeadlineDoesNotOpenEvenIfThePatrolWindowArrivesOnItsLastTick()
+        {
+            var sequence = new EquivalenceInputSequence("T1"); sequence.ResumeAt(3);
+            sequence.ObserveSentinelWindow(Step(0), false, EquivalenceSequence.Z1WaitLimit);
+            Assert.That(sequence.ObserveSentinelWindow(Step(32), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("timeout"));
+            Assert.That(sequence.StageBlocked, Is.True);
+            var input = sequence.SampleProjected(Step(32.2));
+            Assert.That(input.AbilityPressed || input.InteractHeld || input.JumpPressed || input.RetryHeld, Is.False);
+            Assert.That(sequence.ObserveSentinelWindow(Step(32.2), true, EquivalenceSequence.Z1WaitLimit), Is.Null);
+        }
+
+        [TestCase(SentinelState.Chase), TestCase(SentinelState.Search), TestCase(SentinelState.Manipulated)]
+        public void Z1WindowRejectsAnotherStateAndAllowsOnlyObservedNeutralization(SentinelState state)
+        {
+            var p = new Vector3(-4.7f, .083334f, 13.6f);
+            Assert.That(EquivalenceSequence.Z1Window(p, Vector3.right, Vector3.right * 2.5f, state), Is.False);
+            Assert.That(EquivalenceSequence.Z1Window(p, Vector3.zero, Vector3.zero, SentinelState.Neutralized), Is.True);
+        }
+
+        [Test]
+        public void Z1WindowRejectsC11HostNorthRowReturnStoppedCornerAndInvalidObservations()
+        {
+            var valid = new Vector3(-4.7f, .083334f, 13.6f);
+            Assert.That(EquivalenceSequence.Z1Window(valid, Vector3.right, Vector3.right * 2.5f, SentinelState.Patrol), Is.True);
+            foreach (var p in new[] { new Vector3(1.450224f, .083334f, 15), new Vector3(-5, .083334f, 14.994207f),
+                new Vector3(-5, .083334f, 13.6f), new Vector3(-4.49f, .083334f, 13.6f), new Vector3(-4.7f, 1, 13.6f),
+                new Vector3(-4.7f, .083334f, 13.66f), new Vector3(float.NaN, 0, 13.6f) })
+                Assert.That(EquivalenceSequence.Z1Window(p, Vector3.right, Vector3.right * 2.5f, SentinelState.Patrol), Is.False);
+            foreach (var v in new[] { Vector3.zero, Vector3.left * 2.5f, Vector3.forward, new Vector3(1, float.NaN, 0) })
+            {
+                Assert.That(EquivalenceSequence.Z1Window(valid, Vector3.right, v, SentinelState.Patrol), Is.False);
+                Assert.That(EquivalenceSequence.Z1Window(valid, v, Vector3.right * 2.5f, SentinelState.Patrol), Is.False);
+            }
+        }
+
+        [TestCase(.02f), TestCase(1f / 64)]
+        public void EveryNominalS3PhaseOpensZ1WithinBudgetAndKeepsTheWholeFiveSecondsOutsideDetection(float dt)
+        {
+            var points = new[] { new Vector3(-5, .083334f, 13.6f), new Vector3(5, .083334f, 13.6f),
+                new Vector3(5, .083334f, 15), new Vector3(-5, .083334f, 15) };
+            const float speed = 2.5f, wait = 1;
+            double cycle = 4 * wait;
+            for (int edge = 0; edge < points.Length; ++edge)
+                cycle += Vector3.Distance(points[edge], points[(edge + 1) % points.Length]) / speed;
+            void Observe(double time, out Vector3 position, out Vector3 forward, out Vector3 velocity)
+            {
+                double phase = time % cycle;
+                position = forward = velocity = Vector3.zero;
+                for (int edge = 0; edge < points.Length; ++edge)
+                {
+                    Vector3 delta = points[(edge + 1) % points.Length] - points[edge];
+                    double travel = delta.magnitude / speed;
+                    if (phase < travel + wait)
+                    {
+                        forward = delta.normalized;
+                        velocity = phase < travel ? forward * speed : Vector3.zero;
+                        position = points[edge] + forward * (float)(Math.Min(phase, travel) * speed);
+                        return;
+                    }
+                    phase -= travel + wait;
+                }
+            }
+            foreach (string scenario in new[] { "T1", "T12a" })
+                for (double initial = 0; initial < cycle; initial += .1)
+                {
+                    var sequence = new EquivalenceInputSequence(scenario); sequence.ResumeAt(3);
+                    bool opened = false;
+                    for (int tick = 0; tick * dt < EquivalenceSequence.Z1WaitLimit; ++tick)
+                    {
+                        double elapsed = tick * (double)dt;
+                        Observe(initial + elapsed, out var p, out var f, out var v);
+                        string transition = sequence.ObserveSentinelWindow(new SimulationStep((ulong)tick, dt, elapsed),
+                            EquivalenceSequence.Z1Window(p, f, v, SentinelState.Patrol), EquivalenceSequence.Z1WaitLimit);
+                        if (transition != "ready") continue;
+                        opened = true;
+                        Assert.That(sequence.Time, Is.EqualTo(3).Within(1e-6));
+                        // Barrido cinemático conservador sin paredes; no acredita PhysX/NavMesh.
+                        for (double exposure = 0; exposure <= 5.25; exposure += dt)
+                        {
+                            Observe(initial + elapsed + exposure, out p, out f, out _);
+                            Assert.That(EquivalenceSequence.OutsideDetection(p, f, new Vector3(-8.5f, 0, 16), 12, 110, 2.5f), Is.True);
+                        }
+                        break;
+                    }
+                    Assert.That(opened, Is.True, "Fase inicial=" + initial);
+                }
         }
 
         [Test]

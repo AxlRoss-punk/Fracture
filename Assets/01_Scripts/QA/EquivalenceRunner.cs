@@ -128,6 +128,8 @@ namespace Fracture.QA
                     Emit("run_start", "", "", "1", Vector3.zero, "teleport=" + _config.Teleport
                         + ";duration=" + EquivalenceCsv.N(DeclaredDuration)
                         + ";device_prologue=required;device_preparation=teleport;device_route_validated=0;clock=after_device"
+                        + (_config.Teleport && (EquivalenceSequence.NeedsZ1Window(_config.Scenario, "rodeo_Z1")
+                            || EquivalenceSequence.NeedsZ1Window(_config.PeerScenario, "rodeo_Z1")) ? ";teleport_z1_window=required" : "")
                         + ";unity=" + Application.unityVersion + ";platform=" + Application.platform);
                 }
                 _ready = true;

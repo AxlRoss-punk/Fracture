@@ -104,8 +104,8 @@ namespace Fracture.Tests.EditMode
             finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
         }
 
-        [TestCase(false), TestCase(true), Category("Escena")]
-        public void DeclaredQaBypassRestoresOnDisposeOrRetirementWithoutNeutralizingTheSentinel(bool retire)
+        [TestCase(false, false), TestCase(true, false), TestCase(false, true), TestCase(true, true), Category("Escena")]
+        public void DeclaredQaBypassRestoresOnDisposeOrRetirementWithoutNeutralizingTheSentinel(bool retire, bool continuous)
         {
             var scene = EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             IDisposable world = null;
@@ -129,7 +129,7 @@ namespace Fracture.Tests.EditMode
                 world = (IDisposable)Activator.CreateInstance(type, new object[] { emit });
                 const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
                 type.GetField("_boundScene", fields).SetValue(world, scene);
-                var source = new EquivalenceInputSequence("T1", continuous: true);
+                var source = new EquivalenceInputSequence("T1", continuous: continuous);
                 source.RequireDevicePrologue();
                 var bypass = type.GetMethod("BypassDeviceGate", fields);
                 Assert.That((bool)bypass.Invoke(world, new object[] { source }), Is.True);
@@ -164,8 +164,8 @@ namespace Fracture.Tests.EditMode
             }
         }
 
-        [Test, Category("Escena")]
-        public void N1C1SynchronizationWindowIsOnTheNaturalS3PatrolAndBothWaitingPlayersAreHidden()
+        [TestCase(false), TestCase(true), Category("Escena")]
+        public void N1SynchronizationWindowIsOnTheNaturalS3PatrolAndBothWaitingPlayersAreHidden(bool continuous)
         {
             EditorSceneManager.OpenScene("Assets/00_Scenes/Campana/N1_Experimento.unity", OpenSceneMode.Single);
             try
@@ -186,8 +186,9 @@ namespace Fracture.Tests.EditMode
                     for (int sample = 0; sample <= 100; ++sample)
                     {
                         Vector3 position = Vector3.Lerp(start, end, sample / 100f) + Vector3.up * .083334f;
-                        reachable |= EquivalenceContinuousRoute.C1DepartureWindow(position, forward,
-                            forward * data.PatrolSpeed, SentinelState.Patrol);
+                        reachable |= continuous ? EquivalenceContinuousRoute.C1DepartureWindow(position, forward,
+                            forward * data.PatrolSpeed, SentinelState.Patrol)
+                            : EquivalenceSequence.Z1Window(position, forward, forward * data.PatrolSpeed, SentinelState.Patrol);
                         // Raíces Offline a nivel de pies; los avatares Fusion tienen centro a 1 m.
                         foreach (float rootHeight in new[] { 0f, 1f })
                         {

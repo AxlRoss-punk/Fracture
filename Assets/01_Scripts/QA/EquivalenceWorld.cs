@@ -586,18 +586,22 @@ namespace Fracture.QA
                     "logical_target=" + leg.Target + ";corredor_lateral_impacto;sin_fuerza_inyectada");
             }
             bool evasion = EquivalenceSequence.NeedsEvasionWindow(leg.Name);
+            bool z1Window = teleport && EquivalenceSequence.NeedsZ1Window(source.Scenario, leg.Name);
             bool sentinelWindow = (leg.Name != "C2_impacto" || leg.Fire)
-                && (EquivalenceSequence.NeedsSentinelWindow(leg.Name) || leg.Target == "B" || evasion);
+                && (EquivalenceSequence.NeedsSentinelWindow(leg.Name) || leg.Target == "B" || evasion || z1Window);
             if (sentinelWindow && (place || !teleport))
             {
-                Transform threat = _targets[leg.Target == "B" || evasion ? "S2" : "S1"];
+                string threatId = z1Window ? "S3" : leg.Target == "B" || evasion ? "S2" : "S1";
+                Transform threat = _targets[threatId];
                 var sentinel = threat.GetComponent<SentinelController>();
                 var net = threat.GetComponent<NetSentinel>();
                 if (net && (!net.Object || !net.Object.IsValid)) { source.Move = Vector2.zero; return; }
                 // El host consulta al controlador vivo: State replicado se publica después de simular.
                 SentinelState state = Authority || !net ? sentinel.State : (SentinelState)net.State;
                 ObserveSentinel(threat, out var observedPosition, out var observedForward);
-                bool ready = leg.Target == "B" || evasion ? EvasionWindow(leg, source.Scenario, observedPosition, state)
+                Vector3 velocity = z1Window ? ContinuousVelocity(threat, observedForward, state) : Vector3.zero;
+                bool ready = z1Window ? EquivalenceSequence.Z1Window(observedPosition, observedForward, velocity, state)
+                    : leg.Target == "B" || evasion ? EvasionWindow(leg, source.Scenario, observedPosition, state)
                     : EquivalenceSequence.SentinelWindow(leg.Name, observedPosition, observedForward, state);
                 if (leg.Name == "C2_impacto")
                     ready &= ImpactGeometry(leg, sentinel, observedPosition, observedForward, state, (float)leg.FireAt);
@@ -620,21 +624,24 @@ namespace Fracture.QA
                     Vector3 distance = position - leg.Feet; distance.y = 0;
                     ready &= distance.magnitude >= 6.9f;
                 }
-                string transition = source.ObserveSentinelWindow(step, ready, leg.Target == "B" || evasion ? 21 : EquivalenceSequence.SentinelWaitLimit);
+                string transition = source.ObserveSentinelWindow(step, ready, z1Window ? EquivalenceSequence.Z1WaitLimit
+                    : leg.Target == "B" || evasion ? 21 : EquivalenceSequence.SentinelWaitLimit);
+                if (z1Window && transition == "timeout") source.Fail("timeout_ventana_Z1:" + leg.Name);
                 if (transition != null)
                     _emit(Authority ? "stage_wait" : "stage_wait_snapshot", remote ? "peer" : "local", leg.Name, transition,
-                        observedPosition, "sentinel=" + (leg.Target == "B" || evasion ? "S2" : "S1") + ";state=" + state
+                        observedPosition, "sentinel=" + threatId + ";state=" + state
                         + ";forward=" + Vector(observedForward) + ";wait_s=" + EquivalenceCsv.N(source.WaitElapsed)
                         + ";logical_t=" + EquivalenceCsv.N(source.Time) + ";source_tick=" + step.Tick
                           + (leg.Name == "C2_impacto" ? ";box=" + Vector(_targets[leg.Target].GetComponent<Rigidbody>().position)
                               + ";operator=" + Vector(leg.Feet) + ";refuge=" + Vector(EquivalenceSequence.ImpactRefuge)
                               + ";geometry_ready=" + (ready ? "1" : "0") : "")
-                        + (safeExpulsion ? ";body_gravity_active=" + (expulsionGravityActive ? "1" : "0") : ""));
+                        + (safeExpulsion ? ";body_gravity_active=" + (expulsionGravityActive ? "1" : "0") : "")
+                        + (z1Window ? ";velocity=" + Vector(velocity) + ";preparation=teleport;validates_neutralization=0" : ""));
             }
-            // Esperar fuera de la exposición a S1. El timeout conserva al operador aquí y suprime acciones.
+            // Esperar fuera de la exposición al Centinela. El timeout conserva el refugio y suprime acciones.
             bool impactHeld = teleport && leg.Name == "C2_impacto" && leg.Fire
                 && (!_impactShots.Contains(actorKey) || _impactRetired.Contains(actorKey));
-            Vector3 destination = impactHeld ? EquivalenceSequence.ImpactRefuge : source.StageBlocked ? (safeExpulsion ? new Vector3(-2, 0, 3)
+            Vector3 destination = impactHeld ? EquivalenceSequence.ImpactRefuge : source.StageBlocked ? (safeExpulsion || z1Window ? new Vector3(-2, 0, 3)
                 : leg.Name == "captura" || leg.Target == "B" || evasion
                     ? new Vector3(-10.5f, 1, 40.5f) : new Vector3(-8.5f, 0, 22)) : leg.Feet;
             int placement = source.Index * 2 + (source.StageBlocked || impactHeld ? 0 : 1);
