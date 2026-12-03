@@ -178,7 +178,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(Reference<ExitGate>(gate, "_gate").IsOpen, Is.False);
                 var targets = new[] { new GameObject("QA_espera_local").transform, new GameObject("QA_espera_peer").transform };
                 UnityEngine.Physics.SyncTransforms();
-                bool reachable = false;
+                bool reachable = false, firstBoxReachable = false;
                 for (int edge = 0; edge < patrol.Length; ++edge)
                 {
                     Vector3 start = patrol[edge].position, end = patrol[(edge + 1) % patrol.Length].position;
@@ -189,6 +189,8 @@ namespace Fracture.Tests.EditMode
                         reachable |= continuous ? EquivalenceContinuousRoute.C1DepartureWindow(position, forward,
                             forward * data.PatrolSpeed, SentinelState.Patrol)
                             : EquivalenceSequence.Z1Window(position, forward, forward * data.PatrolSpeed, SentinelState.Patrol);
+                        firstBoxReachable |= EquivalenceSequence.FirstBoxWindow(position, forward,
+                            forward * data.PatrolSpeed, SentinelState.Patrol);
                         // Raíces Offline a nivel de pies; los avatares Fusion tienen centro a 1 m.
                         foreach (float rootHeight in new[] { 0f, 1f })
                         {
@@ -201,6 +203,7 @@ namespace Fracture.Tests.EditMode
                     }
                 }
                 Assert.That(reachable, Is.True, "La ventana no debe exigir una pose ajena a la patrulla montada.");
+                Assert.That(firstBoxReachable, Is.True, "C1 también debe sincronizar con la patrulla natural.");
             }
             finally { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
         }

@@ -199,8 +199,65 @@ namespace Fracture.Tests.EditMode
             int s1 = EquivalenceSequence.Plan(scenario).Count(l => EquivalenceSequence.NeedsSentinelWindow(l.Name)
                 && (l.Name != "C2_impacto" || l.Fire));
             int s2 = EquivalenceSequence.Plan(scenario).Count(l => l.Target == "B" || EquivalenceSequence.NeedsEvasionWindow(l.Name));
-            double z1 = EquivalenceSequence.NeedsZ1Window(scenario, "rodeo_Z1") ? EquivalenceSequence.Z1WaitLimit : 0;
+            double z1 = EquivalenceSequence.Plan(scenario).Count(l => EquivalenceSequence.NeedsZ1Window(scenario, l.Name))
+                * EquivalenceSequence.Z1WaitLimit;
             Assert.That(EquivalenceSequence.WaitBudget(scenario), Is.EqualTo(s1 * EquivalenceSequence.SentinelWaitLimit + s2 * 21 + z1));
+        }
+
+        [TestCase("T1"), TestCase("T12a")]
+        public void FirstBoxWaitBlocksFuturePollsAndReleasesExactlyOneOriginalShot(string scenario)
+        {
+            var sequence = new EquivalenceInputSequence(scenario);
+            sequence.Clock(Step(0));
+            Assert.That(sequence.SampleProjected(Step(2.3)).AbilityPressed, Is.False,
+                "Un poll adelantado no puede disparar antes de observar S3.");
+            Assert.That(sequence.ObserveSentinelWindow(Step(0), false, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("waiting"));
+            Assert.That(sequence.SampleProjected(Step(20)).AbilityPressed, Is.False);
+            Assert.That(sequence.ObserveSentinelWindow(Step(20), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("ready"));
+            Assert.That(sequence.Time, Is.Zero);
+            Assert.That(sequence.SampleProjected(Step(22.2)).AbilityPressed, Is.True);
+            Assert.That(sequence.SampleProjected(Step(22.22)).AbilityPressed, Is.False);
+            // La segunda espera protege el rodeo, incluso tras sincronizar el primer tiro.
+            sequence.Clock(Step(23));
+            using (sequence.ProjectClock(Step(23))) Assert.That(sequence.StageBlocked, Is.True);
+            sequence.ResumeAt(0); sequence.Clock(Step(100));
+            Assert.That(sequence.SampleProjected(Step(102.3)).AbilityPressed, Is.False, "R rearma también C1.");
+        }
+
+        [Test]
+        public void C12RecordedFirstBoxHasContactWithOfflineS3Only()
+        {
+            // Geometría exacta de c12 T1_tp t=2,65999895; no integra PhysX ni mueve IA.
+            var box = new Vector3(-.0009107962f, .6922021508f, 14.04735565f);
+            var rotation = new Quaternion(.5898897648f, -.0407035649f, .0376550481f, .8055776954f);
+            foreach (bool offline in new[] { true, false })
+            {
+                var s3 = offline ? new Vector3(-.8605489731f, .0833339691f, 13.6f)
+                    : new Vector3(-4.95f, .0833339691f, 15);
+                bool contact = EquivalenceShotGeometry.PredictContact(box, rotation, Vector3.one * .5f,
+                    Vector3.zero, Vector3.zero, s3 + Vector3.up * .45f, s3 + Vector3.up * 1.45f,
+                    .45f, Vector3.zero, 0, .02f, .02f, out _, out _);
+                Assert.That(contact, Is.EqualTo(offline));
+            }
+        }
+
+        [Test]
+        public void FirstBoxWindowRejectsTheC12OfflinePhaseAndEveryOtherDirectionOrState()
+        {
+            var valid = new Vector3(-2.65f, .083334f, 13.6f);
+            Assert.That(EquivalenceSequence.FirstBoxWindow(valid, Vector3.right, Vector3.right * 2.5f, SentinelState.Patrol), Is.True);
+            // c12 al comenzar C1: Offline x=-5,z=13.6; Host en el regreso norte.
+            foreach (var p in new[] { new Vector3(-5, .083334f, 13.6f), new Vector3(-5, .083334f, 15),
+                new Vector3(-2.81f, .083334f, 13.6f), new Vector3(-2.49f, .083334f, 13.6f),
+                new Vector3(-2.65f, .083334f, 15), new Vector3(float.NaN, 0, 13.6f) })
+                Assert.That(EquivalenceSequence.FirstBoxWindow(p, Vector3.right, Vector3.right * 2.5f, SentinelState.Patrol), Is.False);
+            foreach (var state in new[] { SentinelState.Chase, SentinelState.Search, SentinelState.Manipulated, SentinelState.Neutralized })
+                Assert.That(EquivalenceSequence.FirstBoxWindow(valid, Vector3.right, Vector3.right * 2.5f, state), Is.False);
+            foreach (var v in new[] { Vector3.zero, Vector3.left, Vector3.forward, new Vector3(float.NaN, 0, 0) })
+            {
+                Assert.That(EquivalenceSequence.FirstBoxWindow(valid, Vector3.right, v, SentinelState.Patrol), Is.False);
+                Assert.That(EquivalenceSequence.FirstBoxWindow(valid, v, Vector3.right, SentinelState.Patrol), Is.False);
+            }
         }
 
         [TestCase("T1"), TestCase("T12a")]
@@ -249,20 +306,24 @@ namespace Fracture.Tests.EditMode
         public void Z1GateIsLimitedToTeleportT1AndT12aAndDoesNotChangeTheirPlans()
         {
             foreach (string scenario in EquivalenceSequence.Cases)
+            {
                 Assert.That(EquivalenceSequence.NeedsZ1Window(scenario, "rodeo_Z1"),
                     Is.EqualTo(scenario == "T1" || scenario == "T12a"));
+                Assert.That(EquivalenceSequence.NeedsZ1Window(scenario, "C1"),
+                    Is.EqualTo(scenario == "T1" || scenario == "T12a"));
+            }
             var continuous = new EquivalenceInputSequence("T1", continuous: true);
             continuous.ResumeAt(3); continuous.Clock(Step(0));
             using (continuous.ProjectClock(Step(0))) Assert.That(continuous.StageBlocked, Is.False);
-            Assert.That(EquivalenceSequence.NeedsZ1Window("T1", "C1"), Is.False);
+            Assert.That(EquivalenceSequence.NeedsZ1Window("T1", "C1"), Is.True);
             Assert.That(EquivalenceSequence.Duration("T1"), Is.EqualTo(51));
             Assert.That(EquivalenceSequence.Duration("T12a"), Is.EqualTo(60));
         }
 
-        [Test]
-        public void Z1DeadlineDoesNotOpenEvenIfThePatrolWindowArrivesOnItsLastTick()
+        [TestCase(0), TestCase(3)]
+        public void Z1DeadlineDoesNotOpenEvenIfThePatrolWindowArrivesOnItsLastTick(int logical)
         {
-            var sequence = new EquivalenceInputSequence("T1"); sequence.ResumeAt(3);
+            var sequence = new EquivalenceInputSequence("T1"); sequence.ResumeAt(logical);
             sequence.ObserveSentinelWindow(Step(0), false, EquivalenceSequence.Z1WaitLimit);
             Assert.That(sequence.ObserveSentinelWindow(Step(32), true, EquivalenceSequence.Z1WaitLimit), Is.EqualTo("timeout"));
             Assert.That(sequence.StageBlocked, Is.True);
@@ -295,8 +356,8 @@ namespace Fracture.Tests.EditMode
             }
         }
 
-        [TestCase(.02f), TestCase(1f / 64)]
-        public void EveryNominalS3PhaseOpensZ1WithinBudgetAndKeepsTheWholeFiveSecondsOutsideDetection(float dt)
+        [TestCase(.02f, false), TestCase(1f / 64, false), TestCase(.02f, true), TestCase(1f / 64, true)]
+        public void EveryNominalS3PhaseOpensWithinBudgetAndKeepsThePreparedActionClear(float dt, bool firstBox)
         {
             var points = new[] { new Vector3(-5, .083334f, 13.6f), new Vector3(5, .083334f, 13.6f),
                 new Vector3(5, .083334f, 15), new Vector3(-5, .083334f, 15) };
@@ -325,17 +386,29 @@ namespace Fracture.Tests.EditMode
             foreach (string scenario in new[] { "T1", "T12a" })
                 for (double initial = 0; initial < cycle; initial += .1)
                 {
-                    var sequence = new EquivalenceInputSequence(scenario); sequence.ResumeAt(3);
+                    var sequence = new EquivalenceInputSequence(scenario); sequence.ResumeAt(firstBox ? 0 : 3);
                     bool opened = false;
                     for (int tick = 0; tick * dt < EquivalenceSequence.Z1WaitLimit; ++tick)
                     {
                         double elapsed = tick * (double)dt;
                         Observe(initial + elapsed, out var p, out var f, out var v);
                         string transition = sequence.ObserveSentinelWindow(new SimulationStep((ulong)tick, dt, elapsed),
-                            EquivalenceSequence.Z1Window(p, f, v, SentinelState.Patrol), EquivalenceSequence.Z1WaitLimit);
+                            firstBox ? EquivalenceSequence.FirstBoxWindow(p, f, v, SentinelState.Patrol)
+                                : EquivalenceSequence.Z1Window(p, f, v, SentinelState.Patrol), EquivalenceSequence.Z1WaitLimit);
                         if (transition != "ready") continue;
                         opened = true;
-                        Assert.That(sequence.Time, Is.EqualTo(3).Within(1e-6));
+                        Assert.That(sequence.Time, Is.EqualTo(firstBox ? 0 : 3).Within(1e-6));
+                        if (firstBox)
+                        {
+                            // Desde el tiro a 2,2 s hasta 2,3 s después, S3 queda lateralmente
+                            // fuera del barrido de un cubo de 1 m, incluso volcado (+ radio 0,45).
+                            for (double flight = 2.2; flight <= 4.5; flight += dt)
+                            {
+                                Observe(initial + elapsed + flight, out p, out _, out _);
+                                Assert.That(Mathf.Abs(p.x), Is.GreaterThan(1.5f));
+                            }
+                            break;
+                        }
                         // Barrido cinemático conservador sin paredes; no acredita PhysX/NavMesh.
                         for (double exposure = 0; exposure <= 5.25; exposure += dt)
                         {
