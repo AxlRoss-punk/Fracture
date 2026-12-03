@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48dad2d0f13ce5d4baf3f791d3208776, type: 3}
+  m_Name: CampaignFeatureData_D058
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.CampaignFeatureData
+  _ruleset: 58
+  _contentVersion: D058.1
+  _systems: 1
+  _parts: 9
+  _weapons: 3
+  _grenades: 1
+  _players: 2
+  _milestones: 8
+  _catalogs:
+  - Id: parts
+    Signature: 58000101
+  - Id: recipes
+    Signature: 58000201
+  - Id: shared-rules
+    Signature: 58000302

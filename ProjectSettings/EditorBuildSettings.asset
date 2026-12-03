@@ -32,5 +32,14 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/00_Scenes/Pruebas/Sandbox_Viento.unity
     guid: 537d9786e2d47b24a9057418b35a7d5c
+  - enabled: 1
+    path: Assets/00_Scenes/Campana/D058/N1_Experimento_D058.unity
+    guid: 36f4f6f00978eb04f801288622f86a8b
+  - enabled: 1
+    path: Assets/00_Scenes/Campana/D058/N2_CampoMagnetico_D058.unity
+    guid: 451b7edba83daf34ca175710c6f28921
+  - enabled: 1
+    path: Assets/00_Scenes/Campana/D058/N3_AccesoNucleo_D058.unity
+    guid: c4cc4960ec4b3d342b9084c1a33ff214
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
