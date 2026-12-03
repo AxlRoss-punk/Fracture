@@ -13,6 +13,21 @@ namespace Fracture.Networking.FusionAdapter
     {
         /// <summary>Estado listo para consumidores locales; nunca leer propiedades antes de Spawned.</summary>
         public static NetMissionState Current { get; private set; }
+        [Networked] public CampaignRuleset FeatureRuleset { get; set; }
+        [Networked] public ulong FeatureSignature { get; set; }
+        [Networked] public uint FeatureRevision { get; set; }
+        [Networked] public ulong RunId { get; set; }
+        [Networked] public ulong WorldEpoch { get; set; }
+        private CampaignFeatureSceneConfig _features;
+        private CampaignFeatureProfile _profile = CampaignFeatureProfile.Legacy;
+        public CampaignRuntimePorts Features => _features ? _features.Runtime : null;
+        public bool ProfileCompatible { get; private set; }
+        private bool _profileRejected;
+        private bool _featureRestartPending;
+        public bool AcceptsFeatures(in NetPlayerInput input) => !_profileRejected
+            && (_profile.Ruleset == CampaignRuleset.Legacy || (ProfileCompatible && Features != null))
+            && (Features == null || Features.AdmissionOpen)
+            && NetWindInputPolicy.MatchesFeatures(input, _profile, Features?.RunId ?? RunId, Features?.WorldEpoch ?? WorldEpoch);
         [Networked] public uint Revision { get; set; }
         [Networked] public ulong CampaignEpoch { get; set; }
         [Networked] public NetworkBool FirstActivated { get; set; }
@@ -53,6 +68,21 @@ namespace Fracture.Networking.FusionAdapter
             _deviceReplica.Clear(); _shownDeviceEpoch = 0; _shownDeviceCount = -1; _deviceMismatchReported = false;
             _deviceRules = null;
             Current = this;
+            var scene = NetMissionWorld.Instance ? NetMissionWorld.Instance.gameObject.scene : gameObject.scene;
+            if (!CampaignFeatureSceneConfig.TryResolve(scene, out _features, out _profile, out string diagnostic))
+            { RejectProfile(diagnostic); return; }
+            if (HasStateAuthority)
+            {
+                FeatureRuleset = _profile.Ruleset; FeatureSignature = _profile.Signature; FeatureRevision = 1;
+                if (_features && _profile.Ruleset == CampaignRuleset.D058)
+                {
+                    var campaignScope = FusionCampaignAdapter.ForRunner(Runner);
+                    var ports = _features.BindAuthority(this, campaignScope?.ActionRunId ?? 0, CampaignEpoch);
+                    RunId = ports.RunId; WorldEpoch = ports.WorldEpoch;
+                }
+                ProfileCompatible = true;
+            }
+            else ValidateProfile();
             foreach (string argument in System.Environment.GetCommandLineArgs())
                 if (argument == "-fracture-report") _report = true;
             NetMissionWorld world = NetMissionWorld.Instance;
@@ -147,7 +177,11 @@ namespace Fracture.Networking.FusionAdapter
         public void AfterTick()
         {
             NetMissionWorld world = NetMissionWorld.Instance;
-            if (!HasStateAuthority || world == null || !world.IsHostReady) return;
+            if (!HasStateAuthority || !ProfileCompatible || world == null || !world.IsHostReady) return;
+            if (_profile.Ruleset == CampaignRuleset.D058 && Features == null)
+            { RejectProfile("Se perdió la configuración de campaña. Vuelve a iniciar la partida."); return; }
+            if (Features != null && WorldEpoch != Features.WorldEpoch)
+            { WorldEpoch = Features.WorldEpoch; ++FeatureRevision; }
             var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime);
             var nexus = NetNexusWorld.EnsureForRunner(Runner);
             if (nexus && !Runner.IsForward) return;
@@ -163,6 +197,11 @@ namespace Fracture.Networking.FusionAdapter
             foreach (NetLife life in NetLife.All)
                 if (life != null) life.ResolveAfterTick(step);
             world.EndStepOnce(step, restarting: nexus && nexusRestart);
+            if (_featureRestartPending && !world.IsRestarting)
+            {
+                Features.ResumeAfterRestore();
+                _featureRestartPending = false;
+            }
             foreach (NetPlayer player in NetPlayer.All)
             {
                 if (player == null || !player.CampaignReady || (nexus && nexusRestart)) continue;
@@ -186,10 +225,18 @@ namespace Fracture.Networking.FusionAdapter
         private void CloseAdmission()
         {
             if (Runner.SessionInfo.IsValid) Runner.SessionInfo.IsOpen = false;
+            if (Features != null)
+            {
+                Features.InvalidateWorld(checked(Features.WorldEpoch + 1));
+                WorldEpoch = Features.WorldEpoch; ++FeatureRevision;
+                _featureRestartPending = true;
+            }
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (_features) _features.Release(this);
+            _features = null; ProfileCompatible = false;
             if (_deviceRules != null) _deviceRules.SnapshotChanged -= PublishDevice;
             if (_device) _device.Release(this);
             _deviceRules = null; _device = null;
@@ -200,6 +247,8 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Render()
         {
+            if (!HasStateAuthority) ValidateProfile();
+            if (!ProfileCompatible) return;
             PresentDevice();
             NetMissionWorld world = NetMissionWorld.Instance;
             if (world == null) return;
@@ -211,6 +260,31 @@ namespace Fracture.Networking.FusionAdapter
             _shown = true;
             _shownRevision = Revision;
             _shownEpoch = MissionEpoch;
+        }
+        private void ValidateProfile()
+        {
+            if (_profileRejected) return;
+            if (FeatureRevision == 0) { ProfileCompatible = false; return; }
+            if (!_profile.Matches(FeatureRuleset, FeatureSignature))
+            { RejectProfile("Contenido de campaña incompatible. Usa la misma versión que el anfitrión."); return; }
+            try
+            {
+                if (_features && FeatureRuleset == CampaignRuleset.D058)
+                    _features.ObserveReplica(this, FeatureRuleset, FeatureSignature, RunId, WorldEpoch);
+                ProfileCompatible = true;
+            }
+            catch (System.ArgumentException error) { RejectProfile(error.Message); }
+        }
+        private void RejectProfile(string diagnostic)
+        {
+            ProfileCompatible = false;
+            if (_profileRejected) return;
+            _profileRejected = true;
+            if (_features) _features.Reject(diagnostic);
+            SessionLaunch.SetNotice(diagnostic);
+            Debug.LogError("[Campaña] " + diagnostic, this);
+            var gateway = FusionSessionGateway.Active;
+            if (gateway && gateway.Runner == Runner) gateway.RejectFeatureProfile(diagnostic);
         }
 
         /// <summary>Entrada tardía reconstruye el estado vigente usando el catálogo de la escena; nunca fuentes locales.</summary>

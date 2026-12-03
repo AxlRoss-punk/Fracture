@@ -9,13 +9,15 @@ namespace Fracture.Contracts
         public AbilityKind Kind { get; }
         public Vector3 AimDirection { get; }
         public EntityId SuggestedTarget { get; }
+        public CampaignActionContext Context { get; }
         public AbilityRequest(CommandId command, AbilityKind kind, Vector3 aimDirection,
-            EntityId suggestedTarget = default)
+            EntityId suggestedTarget = default, CampaignActionContext context = default)
         {
             Command = command;
             Kind = kind;
             AimDirection = aimDirection;
             SuggestedTarget = suggestedTarget;
+            Context = context;
         }
     }
 }

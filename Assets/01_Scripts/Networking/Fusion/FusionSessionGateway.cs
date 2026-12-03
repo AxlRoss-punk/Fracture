@@ -24,6 +24,8 @@ namespace Fracture.Networking.FusionAdapter
         private bool _persistent, _sceneReady, _sceneRetired;
         private FusionSessionGateway _sceneBinding;
         private byte[] _connectionToken;
+        private CampaignFeatureProfile _featureProfile = CampaignFeatureProfile.Legacy;
+        private string _featureRejection;
         private bool _hasBoundScene;
         private UnityEngine.SceneManagement.Scene _retiredScene;
         private readonly HashSet<PlayerRef> _campaignMembers = new HashSet<PlayerRef>();
@@ -83,6 +85,13 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!request.IsValid || _current.State != SessionState.Inactive || _runner != null || _closeTask != null) return;
             if (Active != null && Active != this) return;
+            if (!CampaignFeatureSceneConfig.TryResolve(gameObject.scene, out _, out _featureProfile, out string featureDiagnostic))
+            {
+                SessionLaunch.SetNotice(featureDiagnostic);
+                Debug.LogError("[Campaña] " + featureDiagnostic, this);
+                GetComponent<SessionDebugMenu>()?.ReturnToMenu(); return;
+            }
+            _featureRejection = null;
             NetWorldLayout physicsLayout = NetPhysicsWorld.Instance != null ? NetPhysicsWorld.Instance.Layout : null;
             if (_layout != physicsLayout || (_layout != null && !_layout.IsComplete))
             {
@@ -117,8 +126,8 @@ namespace Fracture.Networking.FusionAdapter
             bool campaign = Campaign != null && Campaign.IsActive;
             try
             {
-                _connectionToken = CampaignConnectionToken.Create(Campaign != null ? Campaign.Data : null,
-                    FusionCampaignAdapter.SceneIndex, campaign);
+                _connectionToken = CampaignConnectionToken.CreateWithProfile(Campaign != null ? Campaign.Data : null,
+                    FusionCampaignAdapter.SceneIndex, campaign, _featureProfile);
             }
             catch (Exception)
             {
@@ -193,6 +202,7 @@ namespace Fracture.Networking.FusionAdapter
 
             if (!result.Ok)
             {
+                RememberRefusal(result.ShutdownReason);
                 await Close(Map(result.ShutdownReason));
                 return;
             }
@@ -205,6 +215,14 @@ namespace Fracture.Networking.FusionAdapter
         // F3-08b: si todas las poses estaban ocupadas, esperar a una libre sin inventar otra aparición.
         private void Update()
         {
+            if (_featureRejection != null)
+            {
+                string diagnostic = _featureRejection; _featureRejection = null;
+                SessionLaunch.SetNotice(diagnostic);
+                if (Campaign != null && Campaign.IsActive) Campaign.Fail(diagnostic);
+                else RequestLeave();
+                return;
+            }
             if (Campaign != null && Campaign.IsActive && _runner != null && _runner.IsRunning)
             {
                 if (_sceneReady && _players == null) BindLoadedScene();
@@ -216,6 +234,11 @@ namespace Fracture.Networking.FusionAdapter
             if (_runner != null && _runner.IsRunning && _runner.IsServer) _players?.TrySpawnPending(_runner);
             if (_current.State == SessionState.Playing && _players != null && _players.TakeAutoMagSessionAction(out bool newSession))
                 RunAutoMagSessionAction(newSession);
+        }
+        internal void RejectFeatureProfile(string diagnostic)
+        {
+            _featureRejection = diagnostic;
+            if (_runner != null && _runner.IsServer && _runner.SessionInfo.IsValid) _runner.SessionInfo.IsOpen = false;
         }
 
         private void EnsureWindWorld()
@@ -331,6 +354,12 @@ namespace Fracture.Networking.FusionAdapter
                 default: return SessionEndReason.ConnectionLost;
             }
         }
+        private static void RememberRefusal(ShutdownReason reason)
+        {
+            // Fusion no devuelve la causa particular de ConnectRequest.Refuse: puede ser firma o admisión.
+            if (reason == ShutdownReason.ConnectionRefused && string.IsNullOrEmpty(SessionLaunch.Notice))
+                SessionLaunch.SetNotice("El anfitrión rechazó la conexión. Comprueba que ambos usan la misma versión y perfil y que la sala admite jugadores.");
+        }
 
         private void OnDestroy()
         {
@@ -386,6 +415,9 @@ namespace Fracture.Networking.FusionAdapter
                 || binding._layout == null || !binding._layout.IsComplete || binding._input == null
                 || NetPhysicsWorld.Instance == null || !NetPhysicsWorld.Instance.IsReady
                 || NetPhysicsWorld.Instance.Layout != binding._layout || NetMissionWorld.Instance == null) return;
+            if (!CampaignFeatureSceneConfig.TryResolve(binding._layout.gameObject.scene, out _, out var profile, out string diagnostic)
+                || !_featureProfile.Matches(profile.Ruleset, profile.Signature))
+            { RejectFeatureProfile(string.IsNullOrEmpty(diagnostic) ? "El perfil del nivel es incompatible con la campaña." : diagnostic); return; }
             if (!Campaign.BindScene(binding.GetComponent<FusionCampaignAdapter>(), path))
             { Campaign.Fail("El nivel cargado no coincide con la campaña de la sala."); return; }
             _sceneBinding = binding;
@@ -446,6 +478,7 @@ namespace Fracture.Networking.FusionAdapter
             if (runner != _runner || _current.State == SessionState.Inactive) return;
             // Cierre iniciado por Fusion (no por nosotros): conserva la causa real.
             Debug.Log("[Sesión] Fusion OnShutdown: " + shutdownReason + " (rol " + _current.Role + ")");
+            RememberRefusal(shutdownReason);
             SessionEndReason reason = shutdownReason == ShutdownReason.Ok
                 ? (_current.Role == SessionRole.Client ? SessionEndReason.HostLeft : SessionEndReason.Cancelled)
                 : Map(shutdownReason);
@@ -462,7 +495,8 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         // --- Callbacks sin uso en F3-03 ---
-        public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
+        public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason)
+        { if (runner == _runner && reason == NetConnectFailedReason.ServerRefused) RememberRefusal(ShutdownReason.ConnectionRefused); }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)
         {
             if (!runner.IsServer) return;

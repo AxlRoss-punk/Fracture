@@ -20,13 +20,26 @@ namespace Fracture.Gameplay
         private double _lastTime;
         public ulong Generation { get; private set; } = 1;
         public bool IsActive { get; private set; } = true;
-        private DeviceAssemblySnapshot _device;
-        public bool IsGranted(AbilityKind kind) => _device.Allows(kind);
+        private AbilityPermissionPolicy _permissions;
+        private CampaignRuntimePorts _campaign;
+        public bool IsGranted(AbilityKind kind) => _campaign != null
+            ? _campaign.Permissions.Allows(kind) : _permissions.Allows(kind);
+        public void BindCampaign(CampaignRuntimePorts campaign)
+        {
+            if (ReferenceEquals(_campaign, campaign)) return;
+            if (_campaign != null) _campaign.PermissionsChanged -= OnCampaignPermissions;
+            _campaign = campaign;
+            if (_campaign != null) _campaign.PermissionsChanged += OnCampaignPermissions;
+        }
+        private void OnCampaignPermissions(AbilityPermissionSnapshot permissions)
+        { foreach (var kind in _data.Keys) AbilityStateChanged?.Invoke(GetState(kind)); }
         public void SetDevicePermissions(DeviceAssemblySnapshot state)
+        { if (_campaign == null) SetPermissions(new AbilityPermissionPolicy(state)); }
+        public void SetPermissions(AbilityPermissionPolicy state)
         {
             bool changed = false;
-            foreach (var kind in _data.Keys) if (_device.Allows(kind) != state.Allows(kind)) { changed = true; break; }
-            _device = state;
+            foreach (var kind in _data.Keys) if (_permissions.Allows(kind) != state.Allows(kind)) { changed = true; break; }
+            _permissions = state;
             if (changed) foreach (var kind in _data.Keys) AbilityStateChanged?.Invoke(GetState(kind));
         }
         // Compatibilidad con el consumidor de F1-03; UI multihabilidad usa GetState por tipo.
@@ -84,6 +97,9 @@ namespace Fracture.Gameplay
             CommandId id = request.Command;
             if (!id.IsValid || id.Player != _player)
                 return ActionReason.Invalid;
+            if (_campaign != null && (request.Context.Command != id
+                || !_campaign.Accepts(request.Context, _player, Generation)))
+                return ActionReason.DuplicateOrObsolete;
             if (id.Generation != Generation || id.Sequence <= _lastSequence)
                 return ActionReason.DuplicateOrObsolete;
             // Registrar incluso los rechazos: un reintento tardío no se convierte en otra pulsación.
@@ -116,9 +132,24 @@ namespace Fracture.Gameplay
                 data.Impulse, data.MaxSpeed, data.MaxMass, step.Tick, step.Time,
                 data.Duration, data.GravityFactor, data.MaxRiseSpeed, data.AdditionalDamping,
                 data.ReferenceMass, data.MinRiseScale);
-            ManipulationResult applied = _world.Apply(manipulation);
-            if (!applied.Accepted)
-                return applied.Reason;
+            IActionBudget budget = _campaign?.Budget;
+            ActionBudgetReservation reservation = default;
+            if (budget != null && !budget.TryReserve(request.Context, request.Kind, out reservation))
+                return ActionReason.InsufficientResource;
+            if (budget != null && (!reservation.IsValid || !reservation.Context.Equals(request.Context)))
+            { budget.Cancel(reservation); return ActionReason.Invalid; }
+            bool accepted = false;
+            try
+            {
+                ManipulationResult applied = _world.Apply(manipulation);
+                if (!applied.Accepted) return applied.Reason;
+                accepted = true;
+                budget?.Commit(reservation);
+            }
+            finally
+            {
+                if (!accepted) budget?.Cancel(reservation);
+            }
             _readyAt[request.Kind] = step.Time + data.Cooldown;
             AbilityStateChanged?.Invoke(GetState(request.Kind));
             return ActionReason.Accepted;
