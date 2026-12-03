@@ -53,15 +53,67 @@ namespace Fracture.Tests.EditMode
                 Assert.That(bodies.Select(b => b.name), Is.EqualTo(new[]
                     { "Caja_01", "Caja_02", "Caja_03", "Caja_04", "Caja_Grande", "Caja_05" }));
                 Assert.That(bodies[5].GetComponent<Rigidbody>().mass, Is.EqualTo(12));
-                Assert.That(bodies[5].transform.lossyScale, Is.EqualTo(Vector3.one * 1.5f));
+                Assert.That(bodies[5].transform.lossyScale, Is.EqualTo(Vector3.one * 1.2f));
                 var driver = Single(components, "Fracture.Offline.OfflineSimulationDriver");
                 var sentinels = References(driver, "_sentinels").Cast<SentinelController>().ToArray();
                 Assert.That(sentinels.Select(s => s.Id.Value), Is.EqualTo(new ulong[] { 1000, 1001, 1002 }));
                 Assert.That(References(layout, "_sentinelTemplates"), Is.EqualTo(sentinels));
                 var targets = Single(components, "Fracture.Offline.OfflineTargetComposition");
                 var expectedRegistry = bodies.Concat(sentinels.Select(s => s.GetComponent<ManipulableBody>())).ToArray();
-                Assert.That(References(targets, "_initialBodies"), Is.EquivalentTo(expectedRegistry),
+                Assert.That(References(targets, "_initialBodies"), Is.EqualTo(expectedRegistry),
                     "Caja_05 y el cuerpo de Centinela_Z1 deben registrarse para habilidades y recuperación offline.");
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        [TestCase("N2_CampoMagnetico", 7, 4, "Caja_07", 25f, 1.5f)]
+        [TestCase("N3_AccesoNucleo", 11, 3, "Caja_Bloque_60", 60f, 2f)]
+        public void D053CampaignCatalogsAppendNewActorsAndShareTheFullOfflineRegistry(
+            string level, int bodyCount, int sentinelCount, string addedBody, float mass, float scale)
+        {
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/00_Scenes/Campana/" + level + ".unity");
+            try
+            {
+                var components = Components(scene);
+                var layout = Single(components, "Fracture.Networking.FusionAdapter.NetWorldLayout");
+                Assert.That((bool)layout.GetType().GetProperty("IsComplete").GetValue(layout), Is.True);
+                var bodies = References(layout, "_bodyTemplates").Cast<ManipulableBody>().ToArray();
+                var driver = Single(components, "Fracture.Offline.OfflineSimulationDriver");
+                var sentinels = References(driver, "_sentinels").Cast<SentinelController>().ToArray();
+                Assert.That(bodies.Length, Is.EqualTo(bodyCount));
+                Assert.That(bodies.Last().name, Is.EqualTo(addedBody));
+                Assert.That(bodies.Last().GetComponent<Rigidbody>().mass, Is.EqualTo(mass));
+                Assert.That(bodies.Last().transform.lossyScale, Is.EqualTo(Vector3.one * scale));
+                Assert.That(bodies.Last().GetComponent<Rigidbody>().constraints, Is.EqualTo(RigidbodyConstraints.None),
+                    "Las restricciones no se copian al prefab de red; no usarlas para evitar acuñamientos.");
+                Assert.That(sentinels.Length, Is.EqualTo(sentinelCount));
+                Assert.That(sentinels.Select(s => s.Id.Value),
+                    Is.EqualTo(Enumerable.Range(1000, sentinelCount).Select(id => (ulong)id)));
+                Assert.That(sentinels.Last().name, Is.EqualTo("Centinela_Z1"));
+                Assert.That(References(layout, "_sentinelTemplates"), Is.EqualTo(sentinels));
+                var targets = Single(components, "Fracture.Offline.OfflineTargetComposition");
+                Assert.That(References(targets, "_initialBodies"),
+                    Is.EqualTo(bodies.Concat(sentinels.Select(s => s.GetComponent<ManipulableBody>())).ToArray()),
+                    "Todas las cajas preceden a los Centinelas en el registro Offline.");
+                var magnetism = Single(components, "Fracture.Physics.MagnetismSceneConfig");
+                Assert.That(References(magnetism, "_offlineBodies"),
+                    Is.EqualTo(bodies.Select(b => b.GetComponent<MagnetismBody>()).ToArray()));
+                if (level == "N3_AccesoNucleo")
+                {
+                    var wind = Single(components, "Fracture.Physics.WindSceneConfig");
+                    Assert.That(References(wind, "_offlineBodies"),
+                        Is.EqualTo(bodies.Select(b => b.GetComponent<WindBody>()).ToArray()));
+                }
+                // Misma captura que consume el prefab de red al aparecer, también en entrada tardía.
+                for (int i = 0; i < bodies.Length; ++i)
+                {
+                    object[] args = { i, null };
+                    Assert.That((bool)layout.GetType().GetMethod("TryGetBody").Invoke(layout, args), Is.True);
+                    object entry = args[1];
+                    Assert.That(entry.GetType().GetField("Mass").GetValue(entry), Is.EqualTo(bodies[i].GetComponent<Rigidbody>().mass));
+                    Assert.That(entry.GetType().GetField("Scale").GetValue(entry), Is.EqualTo(bodies[i].transform.lossyScale));
+                    Assert.That(entry.GetType().GetField("Data").GetValue(entry), Is.EqualTo(bodies[i].Data));
+                }
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }

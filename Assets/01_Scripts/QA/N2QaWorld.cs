@@ -111,7 +111,8 @@ namespace Fracture.QA
                 Bodies = NetMagnetismBody.All.Where(b => b && b.Object && b.Object.IsValid && b.Runner == Runner)
                     .OrderBy(b => b.GetComponent<NetManipulableBody>().CatalogId).Select(b => b.GetComponent<MagnetismBody>()).Take(5).ToArray();
                 Sentinels = NetSentinel.All.Where(s => s && s.TryGetComponent<NetSentinel>(out var n)
-                    && n.Object && n.Object.IsValid && n.Runner == Runner && s.Data.Kind == SentinelKind.Sentinel)
+                    && n.Object && n.Object.IsValid && n.Runner == Runner && s.Data.Kind == SentinelKind.Sentinel
+                    && n.CatalogId >= 1 && n.CatalogId <= 2)
                     .OrderBy(s => s.GetComponent<NetSentinel>().CatalogId).ToArray();
                 Guardian = NetSentinel.All.FirstOrDefault(s => s && s.TryGetComponent<NetSentinel>(out var n)
                     && n.Object && n.Object.IsValid && n.Runner == Runner && s.Data.Kind == SentinelKind.Guardian);
@@ -127,10 +128,12 @@ namespace Fracture.QA
                 var offline = Driver.GetComponent<OfflineMagnetismComposition>();
                 if (!offline || !offline.IsReady) return false;
                 Simulation = EquivalenceWorld.Read<MagnetismSimulation>(offline, "_simulation");
-                // F5-08.b: M1–M5 y S1/S2 son el catálogo del arnés; Caja_06 (final) y el Guardián quedan fuera.
+                // Catálogo histórico E/F/G/S: M1–M5 y S1/S2. D-053 añade Caja_07/S4 al final;
+                // se observan por el banco de escena sin cambiar objetivos ni métricas de estos casos.
                 Bodies = Config.OfflineBodies.Take(5).ToArray();
                 Sentinels = Object.FindObjectsByType<SentinelController>().Where(s => s.isActiveAndEnabled
-                    && s.gameObject.scene == Config.gameObject.scene && s.Data.Kind == SentinelKind.Sentinel).OrderBy(s => s.Id.Value).ToArray();
+                    && s.gameObject.scene == Config.gameObject.scene && s.Data.Kind == SentinelKind.Sentinel
+                    && (s.Id.Value == 1000 || s.Id.Value == 1001)).OrderBy(s => s.Id.Value).ToArray();
                 Guardian = Object.FindObjectsByType<SentinelController>().FirstOrDefault(s => s.isActiveAndEnabled
                     && s.gameObject.scene == Config.gameObject.scene && s.Data.Kind == SentinelKind.Guardian);
                 GuardianBox = Config.OfflineBodies.Skip(5).FirstOrDefault();

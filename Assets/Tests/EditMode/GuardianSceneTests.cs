@@ -58,7 +58,7 @@ namespace Fracture.Tests.EditMode
             finally { Object.DestroyImmediate(instance); }
         }
 
-        [TestCase("N1_Experimento", 3), TestCase("N3_AccesoNucleo", 2), Category("Escena")]
+        [TestCase("N1_Experimento", 3), TestCase("N3_AccesoNucleo", 3), Category("Escena")]
         public void OtherCampaignLevelsKeepTheirSentinelCatalogsAndNoGuardian(string level, int count)
         {
             var scene = EditorSceneManager.OpenPreviewScene("Assets/00_Scenes/Campana/" + level + ".unity");
@@ -114,23 +114,23 @@ namespace Fracture.Tests.EditMode
                 var driver = components.Single(c => c && c.GetType().FullName == "Fracture.Offline.OfflineSimulationDriver");
                 var targets = components.Single(c => c && c.GetType().FullName == "Fracture.Offline.OfflineTargetComposition");
                 var actors = References(driver, "_sentinels").Cast<SentinelController>().ToArray();
-                Assert.That(actors.Length, Is.EqualTo(3));
+                Assert.That(actors.Length, Is.EqualTo(4));
                 Assert.That(References(layout, "_sentinelTemplates"), Is.EqualTo(actors));
-                Assert.That(actors.Select(actor => actor.Id.Value), Is.EqualTo(new ulong[] { 1000, 1001, 1002 }));
+                Assert.That(actors.Select(actor => actor.Id.Value), Is.EqualTo(new ulong[] { 1000, 1001, 1002, 1003 }));
                 var guardian = actors.Single(actor => actor.Data.Kind == SentinelKind.Guardian);
                 Assert.That(References(targets, "_initialBodies"), Does.Contain(guardian.GetComponent<ManipulableBody>()));
                 Assert.That(guardian.transform.position.z, Is.GreaterThan(38).And.LessThan(53));
                 Assert.That(guardian.GetComponent<MagnetismBody>(), Is.Null);
                 Assert.That(guardian.GetComponent<WindBody>(), Is.Null);
                 Assert.That(guardian.GetComponent<Rigidbody>().mass, Is.EqualTo(guardian.Data.BodyMassOverride));
-                // Solución ambiental en Z3: Caja_06, copia de Caja_03, al final de los catálogos; Caja_03 sigue en Z2.
+                // Caja_06 conserva su índice antes del tapón nuevo de Z1, Caja_07.
                 var bodies = References(layout, "_bodyTemplates").Cast<ManipulableBody>().ToArray();
-                Assert.That(bodies.Select(b => b.name), Is.EqualTo(new[] { "Caja_01", "Caja_02", "Caja_03", "Caja_04", "Caja_Grande", "Caja_06" }));
+                Assert.That(bodies.Select(b => b.name), Is.EqualTo(new[] { "Caja_01", "Caja_02", "Caja_03", "Caja_04", "Caja_Grande", "Caja_06", "Caja_07" }));
                 Assert.That(bodies[2].transform.position, Is.EqualTo(new Vector3(-1, .5f, 25)));
                 Assert.That(bodies[5].transform.position, Is.EqualTo(new Vector3(9, .5f, 42)));
                 Assert.That(bodies[5].GetComponent<Rigidbody>().mass, Is.EqualTo(10));
                 var config = components.Single(c => c && c.GetType() == typeof(MagnetismSceneConfig));
-                Assert.That(References(config, "_offlineBodies").Last(), Is.EqualTo(bodies[5].GetComponent<MagnetismBody>()));
+                Assert.That(References(config, "_offlineBodies")[5], Is.EqualTo(bodies[5].GetComponent<MagnetismBody>()));
                 TypeMarker(guardian.gameObject);
                 TypeMarker(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/02_Prefabs/Enemigos/Centinela_Red.prefab"));
                 Assert.That((bool)layout.GetType().GetProperty("IsComplete").GetValue(layout), Is.True);
