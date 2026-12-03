@@ -82,7 +82,10 @@ namespace Fracture.Networking.FusionAdapter
                         input.Buttons.IsSet(NetPlayerInput.ButtonInteract), input.Buttons.IsSet(NetPlayerInput.ButtonRetry)),
                         new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime),
                         (ulong)Object.InputAuthority.PlayerId);
-                bool valid = CampaignReady && input.MatchesContext(life != null ? life.LifeGeneration : 0, CampaignEpoch)
+                bool valid = CampaignReady
+                    && (NetMissionState.Current == null || NetMissionState.Current.Runner != Runner
+                        || NetMissionState.Current.AcceptsFeatures(input))
+                    && input.MatchesContext(life != null ? life.LifeGeneration : 0, CampaignEpoch)
                     && float.IsFinite(input.Move.x) && float.IsFinite(input.Move.y) && float.IsFinite(input.Yaw);
                 if (valid && !downed && !completed)
                 {

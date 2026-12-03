@@ -47,6 +47,8 @@ namespace Fracture.Gameplay
         public bool WindAvailable => _selection.WindAvailable;
         public void SetDevicePermissions(DeviceAssemblySnapshot state)
         { _selection.SetPermissions(state); DiscardPendingActions(); }
+        public void SetCampaignPermissions(AbilityPermissionSnapshot state)
+        { _selection.SetPermissionPolicy(new AbilityPermissionPolicy(state)); DiscardPendingActions(); }
         public bool IsAbilityAvailable(AbilityKind kind) => _selection.IsAvailable(kind);
         public void SetAbilityAvailable(AbilityKind kind, bool available) => _selection.SetAvailable(kind, available);
         public void SelectAbility(AbilityKind kind) => _selection.Select(kind);

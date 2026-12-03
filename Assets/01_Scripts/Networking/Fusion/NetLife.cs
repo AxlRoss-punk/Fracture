@@ -119,7 +119,9 @@ namespace Fracture.Networking.FusionAdapter
             => AdvanceRetryHeld(ReadRetryHeld(), step, completed);
         private bool ReadRetryHeld()
         {
-            bool current = GetInput(out NetPlayerInput input) && input.MatchesContext(LifeGeneration, _player.CampaignEpoch);
+            bool current = GetInput(out NetPlayerInput input) && input.MatchesContext(LifeGeneration, _player.CampaignEpoch)
+                && (NetMissionState.Current == null || NetMissionState.Current.Runner != Runner
+                    || NetMissionState.Current.AcceptsFeatures(input));
             bool held = current && input.Buttons.IsSet(NetPlayerInput.ButtonRetry);
             if (_retryLocked)
             { if (current && !held) _retryLocked = false; held = false; }

@@ -35,6 +35,7 @@ namespace Fracture.Networking.FusionAdapter
         public LevelId SceneLevel => _levelId;
         public bool IsActive => _requested && _runner != null;
         public CampaignSnapshot Snapshot { get; private set; }
+        internal ulong ActionRunId => _flow != null ? CampaignActionContext.RunKey(_flow.Snapshot.RunId) : 0;
         public string ProgressMessage => _progress?.Message ?? string.Empty;
         public event Action<CampaignSnapshot> SnapshotChanged;
         public static FusionCampaignAdapter ForRunner(NetworkRunner runner)

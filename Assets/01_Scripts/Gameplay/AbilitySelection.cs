@@ -10,12 +10,14 @@ namespace Fracture.Gameplay
         public AbilityKind Selected { get; private set; } = AbilityKind.Push;
         public event Action<AbilityKind> SelectedAbilityChanged;
         private readonly List<AbilityKind> _configured = new List<AbilityKind> { AbilityKind.Push, AbilityKind.Gravity };
-        private DeviceAssemblySnapshot _permissions;
+        private AbilityPermissionPolicy _permissions;
         public bool MagnetismAvailable => IsAvailable(AbilityKind.Magnetism);
         public bool WindAvailable => IsAvailable(AbilityKind.Wind);
         public bool IsAvailable(AbilityKind kind) => _configured.Contains(kind) && _permissions.Allows(kind);
 
         public void SetPermissions(DeviceAssemblySnapshot permissions)
+            => SetPermissionPolicy(new AbilityPermissionPolicy(permissions));
+        public void SetPermissionPolicy(AbilityPermissionPolicy permissions)
         { _permissions = permissions; ValidateSelection(); }
         /// <summary>Los adaptadores futuros registran su AbilityKind sin ampliar esta regla.</summary>
         public void SetAvailable(AbilityKind kind, bool available)

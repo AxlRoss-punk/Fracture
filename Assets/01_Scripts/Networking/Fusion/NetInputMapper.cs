@@ -79,6 +79,7 @@ namespace Fracture.Networking.FusionAdapter
 
         private void ClearEdges()
         { _jumps = _shots = _removals = _resets = 0; _jump = _shot = _removal = _reset = false; }
+        public void DiscardPendingActions() { ClearEdges(); _scriptedCached = false; }
 
         private static bool Pulse(bool requested, ref int pending, ref bool previous)
         {

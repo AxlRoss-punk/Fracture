@@ -34,6 +34,8 @@ namespace Fracture.Networking.FusionAdapter
         private bool _gravitySelected;
         private readonly PlayerInputReader _input;
         private readonly DeviceAssemblySceneConfig _device;
+        private CampaignRuntimePorts _featurePorts;
+        private readonly bool _usesD058;
         private readonly NetInputMapper _inputMapper = new NetInputMapper();
         private NetPlayer _local;
         private bool _inputAllowed = true, _completed, _captureOnResume = true;
@@ -114,6 +116,9 @@ namespace Fracture.Networking.FusionAdapter
             bool enableAutoMag = true)
         {
             _input = input;
+            if (_input && CampaignFeatureSceneConfig.TryResolve(_input.gameObject.scene, out _, out var profile, out _))
+                _usesD058 = profile.Ruleset == CampaignRuleset.D058;
+            if (_usesD058) _input.SetCampaignPermissions(default);
             _device = _input ? DeviceAssemblySceneConfig.FindFor(_input.gameObject.scene) : null;
             if (_device) _device.SnapshotChanged += OnDevice;
             OnDevice(_device ? _device.Snapshot : DeviceAssemblySnapshot.Unrestricted);
@@ -186,6 +191,20 @@ namespace Fracture.Networking.FusionAdapter
                     }
             }
             if (_input == null) return;
+            var featureState = NetMissionState.Current;
+            var ports = featureState && _local && featureState.Runner == _local.Runner ? featureState.Features : null;
+            if (!ReferenceEquals(_featurePorts, ports))
+            {
+                if (_featurePorts != null) _featurePorts.PermissionsChanged -= OnPermissions;
+                if (_featurePorts != null) _featurePorts.WorldInvalidated -= OnWorldInvalidated;
+                _featurePorts = ports;
+                if (ports != null)
+                {
+                    ports.PermissionsChanged += OnPermissions; ports.WorldInvalidated += OnWorldInvalidated;
+                    OnPermissions(ports.Permissions);
+                }
+                else if (_usesD058) _input.SetCampaignPermissions(default);
+            }
             bool completed = NetMissionState.Current != null && NetMissionState.Current.Completed;
             NetLife life = _local != null ? _local.GetComponent<NetLife>() : null;
             if (life != null && life.LifeGeneration != _lifeGeneration)
@@ -195,6 +214,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             bool ready = Campaign == null || !Campaign.IsActive || (_local != null && _local.CampaignReady);
             bool allowed = _local != null && ready && (life == null || !life.IsDowned) && !completed;
+            if (_usesD058) allowed &= featureState && featureState.ProfileCompatible && ports != null && ports.AdmissionOpen;
             if (_completed && !completed) _captureOnResume = true;
             bool capture = allowed && _captureOnResume;
             if (allowed != _inputAllowed || completed != _completed || capture)
@@ -356,8 +376,19 @@ namespace Fracture.Networking.FusionAdapter
                     _input.ScriptedInput is IScriptedAbilityHold hold && hold.AbilityHeld)
                 : _inputMapper.Map(frame, _input != null && _input.IsCapturing);
             data.LifeGeneration = life != null ? life.LifeGeneration : 0;
+            var features = NetMissionState.Current;
+            if (features && features.Runner == runner)
+            {
+                // Eco de la foto ya validada/presentada. Un snapshot nuevo aún sin Render no puede
+                // convertir flancos encolados bajo la época anterior en órdenes de la nueva.
+                data.FeatureSignature = _featurePorts?.Profile.Signature ?? 0;
+                data.RunId = _featurePorts?.RunId ?? 0; data.WorldEpoch = _featurePorts?.WorldEpoch ?? 0;
+                if (_usesD058 && !features.ProfileCompatible) data.Capturing = false;
+            }
             data.DeviceEpoch = _device ? _device.Snapshot.Epoch : 0;
             data.DevicePieceId = _local ? _local.GetComponent<NetAbilities>()?.FocusDevicePiece ?? 0 : 0;
+            data.ActionTargetId = _local ? _local.GetComponent<NetAbilities>()?.FocusActionTarget ?? 0 : 0;
+            data.ActionTargetGeneration = _local ? _local.GetComponent<NetAbilities>()?.FocusActionGeneration ?? 0 : 0;
             Campaign?.StampInput(ref data, _local);
             _gravitySelected = frame.SelectedAbility == AbilityKind.Gravity;
             if (_autoWalk) data.Move = new Vector2(0f, 1f);
@@ -475,12 +506,20 @@ namespace Fracture.Networking.FusionAdapter
             _input?.SetGameplayEnabled(false, releaseCursor: true);
             _input?.SetMagnetismAvailable(false);
             if (_device) _device.SnapshotChanged -= OnDevice;
+            if (_featurePorts != null) _featurePorts.PermissionsChanged -= OnPermissions;
+            if (_featurePorts != null) _featurePorts.WorldInvalidated -= OnWorldInvalidated;
+            _featurePorts = null;
             _input?.SetDevicePermissions(DeviceAssemblySnapshot.Unrestricted);
             if (_autoMag != null && _input && ReferenceEquals(_input.ScriptedInput, _autoMag)) _input.ScriptedInput = null;
             LocalSelectedAbility = AbilityKind.Push;
         }
         public void OnConnectedToServer(NetworkRunner runner) { }
-        private void OnDevice(DeviceAssemblySnapshot state) { if (_input) _input.SetDevicePermissions(state); }
+        private void OnDevice(DeviceAssemblySnapshot state)
+        { if (_input && !_usesD058) _input.SetDevicePermissions(state); }
+        private void OnPermissions(AbilityPermissionSnapshot state)
+        { if (_input) _input.SetCampaignPermissions(state); }
+        private void OnWorldInvalidated(ulong epoch)
+        { _input?.DiscardPendingActions(); _inputMapper.DiscardPendingActions(); }
         public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)
         {

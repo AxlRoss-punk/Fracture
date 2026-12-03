@@ -26,11 +26,15 @@ namespace Fracture.Offline
         public AbilityService Abilities { get; private set; }
         private DeviceAssemblySceneConfig _device;
         private DeviceAssemblyRules _deviceRules;
+        private CampaignFeatureSceneConfig _features;
+        private bool _featureConfigurationValid = true, _requiresFeatures;
+        public CampaignRuntimePorts Features => _features ? _features.Runtime : null;
         public DeviceAssemblySnapshot DeviceSnapshot => _deviceRules?.Snapshot ?? DeviceAssemblySnapshot.Unrestricted;
         public event System.Action<DeviceAssemblySnapshot> DeviceChanged;
         /// <summary>Extensión de autoridad para adaptadores nuevos; conserva pose, secuencia y paso del conductor.</summary>
         public event System.Action<PlayerInputFrame, SimulationStep, Vector3, Vector3> AdditionalAbilityRequested;
-        public bool IsAbilityGranted(AbilityKind kind) => DeviceSnapshot.Allows(kind);
+        public bool IsAbilityGranted(AbilityKind kind) => _featureConfigurationValid && (Features != null
+            ? Features.AdmissionOpen && Features.Permissions.Allows(kind) : !_requiresFeatures && DeviceSnapshot.Allows(kind));
         public bool CanUseAbility(AbilityKind kind) => Abilities != null && Abilities.IsActive && IsAbilityGranted(kind)
             && (Life == null || Life.State == PlayerLifeState.Active) && (!_mission || !_mission.Snapshot.IsCompleted)
             && (!Campaign || !Campaign.BlocksGameplay);
@@ -64,6 +68,22 @@ namespace Fracture.Offline
 
         private void Awake()
         {
+            _featureConfigurationValid = CampaignFeatureSceneConfig.TryResolve(gameObject.scene, out _features,
+                out var profile, out string diagnostic);
+            if (!_featureConfigurationValid)
+            {
+                Debug.LogError("[Campaña] " + diagnostic, this);
+                if (_input) _input.SetGameplayEnabled(false);
+                enabled = false; return;
+            }
+            _requiresFeatures = profile.Ruleset == CampaignRuleset.D058;
+            if (_features && _requiresFeatures)
+            {
+                var arrival = CampaignLaunch.Pending;
+                _features.BindAuthority(this, CampaignActionContext.RunKey(arrival.RunId), arrival.Epoch);
+                Features.PermissionsChanged += OnCampaignPermissions;
+                Features.WorldInvalidated += OnWorldInvalidated;
+            }
             DisableSentinelsForQA(System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fracture-nosentinel") >= 0);
             _motor = _motorComponent as IPlayerMotor;
             // El sandbox puede omitir el bloque completo; una asignación parcial es un error.
@@ -96,6 +116,7 @@ namespace Fracture.Offline
             }
             Abilities = new AbilityService(new PlayerId(_playerId), _targets.World,
                 _targets.Ability, _targets.GravityAbility);
+            Abilities.BindCampaign(Features);
             _device = DeviceAssemblySceneConfig.FindFor(gameObject.scene);
             if (_device)
             {
@@ -120,6 +141,7 @@ namespace Fracture.Offline
                 return;
             }
             Interactions = new InteractionService(new PlayerId(_playerId), _interactionWorld, _interactionData);
+            Interactions.BindCampaign(Features);
             Life = new PlayerLife(new PlayerId(_playerId), _lifeData.DownedDuration, _lifeData.GraceDuration);
             Life.SnapshotChanged += OnLifeChanged;
             _retry = new RetryHold(_lifeData.CheckpointHold, _lifeData.RestartHold);
@@ -147,11 +169,20 @@ namespace Fracture.Offline
         }
         private void OnDeviceChanged(DeviceAssemblySnapshot state)
         {
-            Abilities?.SetDevicePermissions(state);
-            if (_input) _input.SetDevicePermissions(state);
+            if (Features == null)
+            {
+                Abilities?.SetDevicePermissions(state);
+                if (_input) _input.SetDevicePermissions(state);
+            }
+            else OnCampaignPermissions(Features.Permissions);
             if (_device) _device.Publish(this, state);
             DeviceChanged?.Invoke(state);
         }
+        private void OnCampaignPermissions(AbilityPermissionSnapshot state)
+        {
+            if (_input) _input.SetCampaignPermissions(state);
+        }
+        private void OnWorldInvalidated(ulong epoch) { if (_input) _input.DiscardPendingActions(); }
         private static bool ValidVolume(BoxCollider volume) => volume && volume.enabled && volume.gameObject.activeInHierarchy;
         private bool ValidFallZones()
         {
@@ -169,6 +200,7 @@ namespace Fracture.Offline
             SimulationInstrumentation.Observer?.BeforeStep(step);
             bool completed = _mission && _mission.Snapshot.IsCompleted;
             bool canAct = Available(_motorComponent) && Available(_input) && Abilities.IsActive
+                && (!_requiresFeatures || (Features != null && Features.AdmissionOpen))
                 && (Life == null || Life.State == PlayerLifeState.Active) && !completed
                 && (!Campaign || !Campaign.BlocksGameplay)
                 && (Interactions == null || Available(_mission));
@@ -189,12 +221,21 @@ namespace Fracture.Offline
                 else if (input.AbilityPressed && (input.SelectedAbility == AbilityKind.Push || input.SelectedAbility == AbilityKind.Gravity))
                 {
                     var id = new CommandId(new PlayerId(_playerId), input.AbilitySequence, Abilities.Generation);
-                    var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward);
+                    var request = new AbilityRequest(id, input.SelectedAbility, _targets.CameraPivot.forward,
+                        context: Features?.Context(id) ?? default);
                     Abilities.Simulate(request, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
                 }
                 else if (input.AbilityPressed && input.SelectedAbility != AbilityKind.Wind && CanUseAbility(input.SelectedAbility))
                     AdditionalAbilityRequested?.Invoke(input, step, _targets.CameraPivot.position, _targets.CameraPivot.forward);
-                Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position,
+                if (Interactions != null && Features != null)
+                {
+                    var target = Interactions.CurrentFocus as ICampaignActionTarget;
+                    var context = Features.Context(new CommandId(Interactions.Player, checked(step.Tick + 1), Interactions.Generation),
+                        target?.ActionTargetId ?? default, target?.ActionTargetGeneration ?? 0);
+                    Interactions.SimulateCampaign(input, Interactions.Generation, _targets.CameraPivot.position,
+                        _targets.CameraPivot.forward, step, context);
+                }
+                else Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position,
                     _targets.CameraPivot.forward, step);
             }
             else if (_input) _input.DiscardPendingActions();
@@ -378,6 +419,10 @@ namespace Fracture.Offline
 
         private void OnDestroy()
         {
+            if (Features != null) Features.PermissionsChanged -= OnCampaignPermissions;
+            if (Features != null) Features.WorldInvalidated -= OnWorldInvalidated;
+            Abilities?.BindCampaign(null);
+            if (_features) _features.Release(this);
             if (_deviceRules != null) _deviceRules.SnapshotChanged -= OnDeviceChanged;
             if (_mission) _mission.MissionCompleted -= OnMissionCompleted;
             if (Life != null) Life.SnapshotChanged -= OnLifeChanged;

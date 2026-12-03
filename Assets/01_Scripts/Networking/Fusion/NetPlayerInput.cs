@@ -33,6 +33,12 @@ namespace Fracture.Networking.FusionAdapter
         public ulong CampaignOperation;
         public LevelId CampaignLevel;
         public NetworkBool CampaignReady;
+        // Eco del perfil/ámbito observado; no sustituir con los valores actuales al procesar el paquete.
+        public ulong FeatureSignature;
+        public ulong RunId;
+        public ulong WorldEpoch;
+        public ulong ActionTargetId;
+        public ulong ActionTargetGeneration;
         // Eco de la foto observada. E solicita esta pieza; el host vuelve a consultar su propio rayo.
         public ulong DeviceEpoch;
         public ulong DevicePieceId;

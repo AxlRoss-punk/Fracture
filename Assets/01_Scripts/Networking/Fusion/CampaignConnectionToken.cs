@@ -11,6 +11,9 @@ namespace Fracture.Networking.FusionAdapter
     {
         // Se compara el catálogo incluido, no solo nombres o niveles escritos en disco.
         public static byte[] Create(CampaignData catalog, Func<CampaignLevel, int> sceneIndex, bool campaign = true)
+            => CreateWithProfile(catalog, sceneIndex, campaign, null);
+        public static byte[] CreateWithProfile(CampaignData catalog, Func<CampaignLevel, int> sceneIndex, bool campaign,
+            CampaignFeatureProfile profile = null)
         {
             var content = new StringBuilder("fracture/fusion-host/campaign/2|");
             content.Append(campaign).Append('|');
@@ -30,6 +33,10 @@ namespace Fracture.Networking.FusionAdapter
                         .Append(':').Append(sceneIndex(level));
                 }
             }
+            // Legacy conserva exactamente el token anterior. La firma D058 incluye recetas y reglas compartidas.
+            if (profile != null && profile.Ruleset != CampaignRuleset.Legacy)
+                content.Append("|features/1|").Append((int)profile.Ruleset).Append('|')
+                    .Append(profile.Signature.ToString(CultureInfo.InvariantCulture));
             using (var hash = SHA256.Create()) return hash.ComputeHash(Encoding.UTF8.GetBytes(content.ToString()));
         }
         public static bool Matches(byte[] expected, byte[] received)

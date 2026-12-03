@@ -3,7 +3,7 @@ namespace Fracture.Contracts
     public enum ActionReason
     {
         Invalid = 0, Accepted, NoTarget, Blocked, OutOfRange, MissingCapability,
-        Cooldown, DuplicateOrObsolete, ExcessiveMass, Downed, UnavailableBody, AbilityLocked
+        Cooldown, DuplicateOrObsolete, ExcessiveMass, Downed, UnavailableBody, AbilityLocked, InsufficientResource
     }
 
     /// <summary>Confirmación autoritativa; los rechazos no consumen recarga.</summary>

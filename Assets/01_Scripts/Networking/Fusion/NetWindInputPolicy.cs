@@ -8,6 +8,10 @@ namespace Fracture.Networking.FusionAdapter
         public static bool CanActivate(NetPlayerInput input, DeviceAssemblySnapshot device, AbilityKind kind)
             => input.DeviceEpoch == device.Epoch && device.Allows(kind)
                 && input.TrySelection(out var selection) && selection == kind;
+        public static bool MatchesFeatures(in NetPlayerInput input, CampaignFeatureProfile profile, ulong runId, ulong epoch)
+            => profile != null && (profile.Ruleset == CampaignRuleset.Legacy
+                || (input.FeatureSignature == profile.Signature && input.RunId == runId && runId != 0
+                    && input.WorldEpoch == epoch && epoch != 0));
         public static bool CanAct(NetPlayerInput input, bool active, bool ready, bool completed, bool restarting,
             int lifeGeneration, ulong campaignEpoch) => active && ready && !completed && !restarting
                 && input.Capturing && input.MatchesContext(lifeGeneration, campaignEpoch);

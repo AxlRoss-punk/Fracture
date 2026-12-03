@@ -12,6 +12,8 @@ namespace Fracture.Gameplay
         private bool _hasStep;
         private ulong _lastTick;
         private double _lastTime;
+        private CampaignRuntimePorts _campaign;
+        public void BindCampaign(CampaignRuntimePorts campaign) => _campaign = campaign;
         public PlayerId Player { get; }
         public ulong Generation { get; private set; } = 1;
         public bool IsActive { get; private set; } = true;
@@ -49,7 +51,17 @@ namespace Fracture.Gameplay
         /// <summary>El parámetro de generación procede del conductor, nunca concede permiso remoto.</summary>
         public InteractionResult Simulate(in PlayerInputFrame input, ulong generation,
             Vector3 origin, Vector3 forward, in SimulationStep step, DevicePickupIntent? devicePickup = null)
+            => SimulateCore(input, generation, origin, forward, step, devicePickup, default);
+        public InteractionResult SimulateCampaign(in PlayerInputFrame input, ulong generation,
+            Vector3 origin, Vector3 forward, in SimulationStep step, CampaignActionContext context,
+            DevicePickupIntent? devicePickup = null)
+            => SimulateCore(input, generation, origin, forward, step, devicePickup, context);
+        private InteractionResult SimulateCore(in PlayerInputFrame input, ulong generation,
+            Vector3 origin, Vector3 forward, in SimulationStep step, DevicePickupIntent? devicePickup,
+            CampaignActionContext context)
         {
+            if (_campaign != null && !_campaign.Accepts(context, Player, Generation, context.Target, context.TargetGeneration))
+            { SetFocus(null); return new InteractionResult(default, InteractionReason.Obsolete); }
             if (generation != Generation) return new InteractionResult(default, InteractionReason.Obsolete);
             if (!IsActive) return new InteractionResult(default, InteractionReason.InactivePlayer);
             if (step.DeltaTime <= 0f || (_hasStep && (step.Tick <= _lastTick || step.Time < _lastTime)))
@@ -80,11 +92,18 @@ namespace Fracture.Gameplay
                 return Publish(new InteractionResult(CurrentFocus.Id, InteractionReason.Interrupted,
                     CurrentFocus.GetState(Player).Progress));
             }
+            if (_campaign != null)
+            {
+                var target = CurrentFocus as ICampaignActionTarget;
+                if (context.Target != (target?.ActionTargetId ?? default)
+                    || context.TargetGeneration != (target?.ActionTargetGeneration ?? 0))
+                    return Publish(new InteractionResult(CurrentFocus.Id, InteractionReason.Obsolete));
+            }
             // Offline resuelve la identidad desde el mismo rayo validado. Fusion siempre aporta la intención
             // observada por el cliente; ni una identidad ni una época se corrigen a favor de una solicitud vieja.
             DevicePickupIntent intent = devicePickup ?? (CurrentFocus is IDevicePieceInteractable piece
                 ? new DevicePickupIntent(piece.PieceId, piece.DeviceEpoch) : default);
-            var interaction = new ValidatedInteraction(Player, Generation, step, true, intent);
+            var interaction = new ValidatedInteraction(Player, Generation, step, true, intent, context);
             return Publish(CurrentFocus.TryInteract(interaction));
         }
 
