@@ -67,6 +67,16 @@ namespace Fracture.Missions
                     Add(o.AlternativeMechanisms.Length); foreach (var m in o.AlternativeMechanisms)
                     { Add(m.Id); Add(m.StateId); Add(m.ItemId); Add(m.Polarity); Add(m.PoseId); }
                 }
+                // No altera la firma de perfiles anteriores sin mecanismos independientes.
+                if (p.Mechanisms.Length != 0)
+                {
+                    Add("IndependentMechanisms.B4c.1"); Add(p.Mechanisms.Length);
+                    foreach (var m in p.Mechanisms)
+                    { Add(m.Id); Add(m.StateId); Add(m.ItemId); Add(m.Polarity); Add(m.PoseId); }
+                    Add(p.AlternativeMechanisms.Length);
+                    foreach (var m in p.AlternativeMechanisms)
+                    { Add(m.Id); Add(m.StateId); Add(m.ItemId); Add(m.Polarity); Add(m.PoseId); }
+                }
             }
             Add(_parts.Length); foreach (var p in _parts) { Add(p.Id); Add(p.Weapon); Add(p.Locations.Length); foreach (var id in p.Locations) Add(id); }
             foreach (var boss in _bosses.Capture()) { Add(boss.Bit); Add(boss.Actor.Value); Add(boss.Level); Add(boss.Grants); }

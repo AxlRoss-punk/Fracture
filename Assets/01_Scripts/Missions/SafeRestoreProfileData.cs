@@ -36,12 +36,21 @@ namespace Fracture.Missions
         [SerializeField] private Vector3[] _playerPositions = new Vector3[3];
         [SerializeField] private float[] _playerYaw = new float[3];
         [SerializeField] private Objective[] _objectives = Array.Empty<Objective>();
+        [SerializeField, Tooltip("Mecanismos independientes de objetivos; se admite tanto capturado como sin capturar.")]
+        private Mechanism[] _mechanisms = Array.Empty<Mechanism>();
         [SerializeField] private ulong[] _enemies = Array.Empty<ulong>(), _breakables = Array.Empty<ulong>(),
             _capsules = Array.Empty<ulong>(), _rewards = Array.Empty<ulong>();
         public CampaignSafeRestoreProfile Capture(ulong station, string stationName)
             => new CampaignSafeRestoreProfile(_id, stationName, station, _level, _playerPoseIds,
                 Array.ConvertAll(_objectives, o => o.Capture()), _enemies, _breakables, _capsules, _rewards,
-                _isLevelStart, _allowsCompletion);
+                _isLevelStart, _allowsCompletion, Array.ConvertAll(_mechanisms, m => m.Capture()), CaptureAlternatives());
+        private CampaignMechanismState[] CaptureAlternatives()
+        {
+            var result = new System.Collections.Generic.List<CampaignMechanismState>();
+            foreach (var m in _mechanisms) foreach (ulong item in m.AlternativeItems)
+                result.Add(new CampaignMechanismState(m.Id, m.State, item, m.Polarity, m.Pose));
+            return result.ToArray();
+        }
         public Vector3[] PlayerPositions
         {
             get
@@ -64,9 +73,11 @@ namespace Fracture.Missions
             {
                 var result = new System.Collections.Generic.List<Mechanism>();
                 foreach (var objective in _objectives) foreach (var mechanism in objective.Mechanisms)
+                    result.Add(mechanism);
+                result.AddRange(_mechanisms);
+                foreach (var mechanism in result)
                 {
                     if (!Finite(mechanism.Position) || !Finite(mechanism.Euler)) throw new ArgumentException("Pose de mecanismo no finita.");
-                    result.Add(mechanism);
                 }
                 return result.ToArray();
             }

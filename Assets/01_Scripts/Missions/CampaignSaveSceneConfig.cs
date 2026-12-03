@@ -80,9 +80,13 @@ namespace Fracture.Missions
                     || !ids.Add(m.PersistentMechanismId)) throw new ArgumentException("Mecanismo persistente inválido.");
             foreach (var profile in content.Profiles)
                 if (profile.Level == _level)
+                {
+                    foreach (var mechanism in profile.Mechanisms)
+                        if (!ids.Contains(mechanism.Id)) throw new ArgumentException("Falta un mecanismo independiente del perfil de restauración.");
                     foreach (var objective in profile.Objectives)
                         foreach (var mechanism in objective.Mechanisms)
                             if (!ids.Contains(mechanism.Id)) throw new ArgumentException("Falta un mecanismo del perfil de restauración.");
+                }
             if (_enemyIds.Length == 0) throw new ArgumentException("ManualSaves requiere el censo completo de enemigos.");
             ids.Clear(); foreach (ulong id in _enemyIds) if (id == 0 || !ids.Add(id)) throw new ArgumentException("Censo de enemigos inválido.");
         }
