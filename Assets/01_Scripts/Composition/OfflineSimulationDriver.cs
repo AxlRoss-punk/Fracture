@@ -233,6 +233,7 @@ namespace Fracture.Offline
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
             PlayerInputFrame input = _input ? _input.ConsumeFrame(step) : default;
             SimulationInstrumentation.Observer?.InputConsumed(input, step, _playerId);
+            PlayerInputFrame camouflageInput = input;
             // D-058 y N3 arbitran R antes del mundo hostil. El orden Legacy se conserva.
             bool prepareRetry = _nexus || (_progression && _progression.Rules != null);
             RetryAction nexusRetry = prepareRetry && _retry != null ? AdvanceRetry(input, step) : RetryAction.None;
@@ -278,6 +279,10 @@ namespace Fracture.Offline
                 if (Equipment == null) SimulateInteraction(input, step);
             }
             else if (_input) _input.DiscardPendingActions();
+            // B7: el camuflaje se muestrea tras el motor y antes de la percepción de los Centinelas.
+            GetComponent<OfflineCamouflageAdapter>()?.Sample(camouflageInput, step,
+                canAct && (Life == null || Life.State == PlayerLifeState.Active), Features?.Profile,
+                _motorComponent.transform, _sentinels);
             // La gracia vence sin emitir SnapshotChanged: revisar antes de la percepción.
             RefreshTargetAvailability(step.Time);
             // Neutralización antes de alcance. El mundo sigue durante derribo y victoria.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Fracture.Contracts;
 using UnityEngine;
 
 namespace Fracture.AI
@@ -8,7 +9,8 @@ namespace Fracture.AI
     {
         /// <summary>Recibe la base y el frente del Centinela y raíces de objetivos; ignora nulos e inactivos.</summary>
         public static SentinelPerception Sense(Vector3 position, Vector3 forward, Transform[] targets, SentinelData data,
-            ISet<Transform> unavailable = null)
+            ISet<Transform> unavailable = null, IReadOnlyDictionary<Transform, CamouflageEffect> camouflage = null,
+            Transform exempt = null)
         {
             var result = new SentinelPerception(-1, default, false);
             if (targets == null) return result;
@@ -27,16 +29,24 @@ namespace Fracture.AI
                 Vector3 horizontal = targetPosition - position;
                 horizontal.y = 0f;
                 float distanceSquared = horizontal.sqrMagnitude;
-                if (distanceSquared > rangeSquared || distanceSquared >= nearestSquared) continue;
+                // Alcance por objetivo (B7): nunca baja del radio de proximidad ni toca SentinelData.
+                var effect = CamouflageEffect.None;
+                if (camouflage != null && target != exempt && camouflage.TryGetValue(target, out var found)) effect = found;
+                float targetRangeSquared = effect.IsNone ? rangeSquared
+                    : Square(SentinelDetectionRules.EffectiveRange(data.DetectionRange, data.ProximityRadius, effect.RangeMultiplier));
+                if (distanceSquared > targetRangeSquared || distanceSquared >= nearestSquared) continue;
                 bool proximity = distanceSquared <= proximitySquared;
                 if (!proximity && Vector3.Dot(forward, horizontal.normalized) < minimumDot) continue;
                 if (!Clear(eye, targetPosition + Vector3.up * 0.9f, data.OccluderMask)
                     && !Clear(eye, targetPosition + Vector3.up * 1.6f, data.OccluderMask)) continue;
                 nearestSquared = distanceSquared;
-                result = new SentinelPerception(i, targetPosition, proximity);
+                result = new SentinelPerception(i, targetPosition, proximity,
+                    SentinelDetectionRules.DetectionMultiplier(effect.DetectionMultiplier));
             }
             return result;
         }
+
+        private static float Square(float value) => value * value;
 
         public static bool Clear(Vector3 origin, Vector3 target, LayerMask mask)
         {

@@ -10,11 +10,15 @@ namespace Fracture.AI
         public int VisibleTarget { get; }
         public Vector3 TargetPosition { get; }
         public bool InProximity { get; }
-        public SentinelPerception(int visibleTarget, Vector3 targetPosition, bool inProximity)
+        /// <summary>B7: multiplica el tiempo de detección del candidato; 1 sin camuflaje (también el valor por defecto).</summary>
+        public float DetectionMultiplier => _detectionMultiplier > 1f ? _detectionMultiplier : 1f;
+        private readonly float _detectionMultiplier;
+        public SentinelPerception(int visibleTarget, Vector3 targetPosition, bool inProximity, float detectionMultiplier = 1f)
         {
             VisibleTarget = visibleTarget;
             TargetPosition = targetPosition;
             InProximity = inProximity;
+            _detectionMultiplier = float.IsFinite(detectionMultiplier) ? detectionMultiplier : 1f;
         }
     }
 
@@ -70,7 +74,7 @@ namespace Fracture.AI
                 if (visible)
                 {
                     _visibleTime += step.DeltaTime;
-                    if (perception.InProximity || Elapsed(_visibleTime, _detectionDelay))
+                    if (perception.InProximity || Elapsed(_visibleTime, _detectionDelay * perception.DetectionMultiplier))
                     {
                         ChangeState(SentinelState.Chase);
                         TargetIndex = perception.VisibleTarget;

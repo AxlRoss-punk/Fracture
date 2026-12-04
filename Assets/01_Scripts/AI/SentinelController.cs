@@ -106,6 +106,7 @@ namespace Fracture.AI
         private double _lastRepathTime;
         private bool _destinationApplied;
         private readonly HashSet<Transform> _unavailableTargets = new HashSet<Transform>();
+        private readonly Dictionary<Transform, CamouflageEffect> _camouflage = new Dictionary<Transform, CamouflageEffect>();
         public SentinelState State => _neutralized ? SentinelState.Neutralized
             : _manipulated || _adhered ? SentinelState.Manipulated : _brain != null ? _brain.State : SentinelState.Patrol;
         public EntityId Id => new EntityId(_entityId);
@@ -270,7 +271,11 @@ namespace Fracture.AI
                 return;
             }
             if (stunned) { ApplyNavigation(step); return; }
-            SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data, _unavailableTargets);
+            // B7: el camuflaje no anula una persecución ya establecida sobre ese objetivo.
+            Transform exempt = _brain.State == SentinelState.Chase && _brain.TrackedTargetIndex >= 0
+                && _brain.TrackedTargetIndex < _targets.Length ? _targets[_brain.TrackedTargetIndex] : null;
+            SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data,
+                _unavailableTargets, _camouflage.Count == 0 ? null : _camouflage, exempt);
             bool reachedNavigableEnd = _agent.isActiveAndEnabled && _agent.isOnNavMesh
                 && !_agent.pathPending && _destinationApplied
                 && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath)
@@ -362,6 +367,8 @@ namespace Fracture.AI
             if (!ValidTargets(targets)) return false;
             _targets = (Transform[])targets.Clone();
             _unavailableTargets.RemoveWhere(target => !target || System.Array.IndexOf(_targets, target) < 0);
+            foreach (var stale in new List<Transform>(_camouflage.Keys))
+                if (!stale || System.Array.IndexOf(_targets, stale) < 0) _camouflage.Remove(stale);
             return true;
         }
 
@@ -440,6 +447,14 @@ namespace Fracture.AI
             _body.position = position;
             _body.rotation = rotation;
             transform.SetPositionAndRotation(position, rotation);
+        }
+
+        /// <summary>B7: efecto por objetivo que la autoridad publica cada paso; nunca modifica SentinelData.</summary>
+        public void SetTargetCamouflage(Transform target, CamouflageEffect effect)
+        {
+            if (!target) return;
+            if (effect.IsNone) _camouflage.Remove(target);
+            else _camouflage[target] = effect;
         }
 
         public void SetTargetAvailable(Transform target, bool available)
