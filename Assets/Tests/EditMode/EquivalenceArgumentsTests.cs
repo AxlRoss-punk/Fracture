@@ -30,6 +30,29 @@ namespace Fracture.Tests.EditMode
                 "-fracture-qa-out", "QA_Salida/N2", extra, "E1" }, out var c, out var error), Is.False);
             Assert.That(c, Is.Null); Assert.That(error, Is.Not.Empty);
         }
+        [Test]
+        public void D058ClosureFlagsDoNotActivateNorBreakTheLegacyN1Harness()
+        {
+            // Línea real de los automáticos B8e: el observador D058 consume sus flags; N1 no se activa ni registra error.
+            Assert.That(EquivalenceArguments.TryParse(new[] { "game.exe", Fracture.Contracts.CampaignQaCommandLine.ProfileFlag, "D058",
+                Fracture.Contracts.CampaignQaCommandLine.CampaignFlag, "new", "sala", Fracture.Contracts.CampaignQaCommandLine.ProgressFlag, "clave",
+                "-fracture-qa-d058-scenario", "Q6b", "-fracture-qa-d058-control", "QA_Salida/x.control",
+                "-fracture-qa-d058-operator", "Host", "-fracture-qa-d058-auto", "-fracture-qa-d058-cut", "Loading",
+                Fracture.Contracts.CampaignQaCommandLine.OfflineFlag },
+                out var c, out var error), Is.False);
+            Assert.That(c, Is.Null); Assert.That(error, Is.Null);
+            // Una opción QA ajena sigue exigiendo el plan N1 completo.
+            Assert.That(EquivalenceArguments.TryParse(new[] { "game.exe", "-fracture-qa-d058-auto", "-fracture-qa-plan", "x" },
+                out _, out error), Is.False);
+            Assert.That(error, Is.Not.Empty);
+        }
+        [TestCase("-fracture-qa-d058-run")][TestCase("-fracture-qa-d058-scenairo")][TestCase("-fracture-qa-d058-")]
+        public void UnknownD058LookalikeFlagsStillFailClosed(string flag)
+        {
+            Assert.That(EquivalenceArguments.TryParse(new[] { "game.exe", "-fracture-qa-d058-scenario", "Q6b", flag, "x" },
+                out var c, out var error), Is.False);
+            Assert.That(c, Is.Null); Assert.That(error, Is.Not.Empty);
+        }
         [TestCase("E0")][TestCase("E9")][TestCase("F6")][TestCase("e1")][TestCase("All")][TestCase("")]
         public void N2UnknownCasesFailClosed(string scenario)
         {

@@ -28,7 +28,15 @@ namespace Fracture.QA
             || a == CampaignQaCommandLine.QuitAtFlag || a == CampaignQaCommandLine.WindowFlag
             || a == CampaignQaCommandLine.WindowAtFlag || a == CampaignQaCommandLine.Q3Flag
             || a == CampaignQaCommandLine.DeferFlag || a == CampaignQaCommandLine.SoloFlag
-            || a == CampaignQaCommandLine.ProfileFlag || a == CampaignQaCommandLine.OfflineFlag || a == CampaignQaCommandLine.SeedFlag;
+            || a == CampaignQaCommandLine.ProfileFlag || a == CampaignQaCommandLine.OfflineFlag || a == CampaignQaCommandLine.SeedFlag
+            || Array.IndexOf(D058ClosureFlags, a) >= 0;
+
+        /// <summary>Opciones exactas del observador de cierre D058 (las valida D058QaClosureRuntime); cualquier otra variante sigue siendo desconocida.</summary>
+        public static readonly string[] D058ClosureFlags =
+        {
+            "-fracture-qa-d058-scenario", "-fracture-qa-d058-control", "-fracture-qa-d058-operator",
+            "-fracture-qa-d058-auto", "-fracture-qa-d058-cut",
+        };
 
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
         {
