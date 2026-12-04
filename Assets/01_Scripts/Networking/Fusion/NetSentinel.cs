@@ -23,6 +23,10 @@ namespace Fracture.Networking.FusionAdapter
         private readonly List<Transform> _targets = new List<Transform>();
         private bool _report;
         private SentinelStatePresenter _presenter;
+        [SerializeField, Tooltip("Renderers del modelo base que se ocultan solo al montar una variante de NetWorldLayout. Conservar visor e indicadores.")]
+        private Renderer[] _variantHiddenRenderers = System.Array.Empty<Renderer>();
+        private readonly Dictionary<Renderer, bool> _variantRendererStates = new Dictionary<Renderer, bool>();
+        private GameObject _variantVisual;
 
         /// <summary>Estado replicado (SentinelState) para presentación en los clientes.</summary>
         [Networked] public byte State { get; set; }
@@ -73,6 +77,14 @@ namespace Fracture.Networking.FusionAdapter
                 _presenter.SetKind(_controller.Data.Kind);
                 _presenter.SetState((SentinelState)State);
             }
+            // CatalogId selecciona la misma presentación en host, cliente y entrada tardía; no hay RPC histórico.
+            if (world && world.Layout && world.Layout.TryGetSentinel(CatalogId - 1, out var entry) && entry.Visual)
+            {
+                _variantVisual = SentinelVisualPresentation.Create(entry.Visual, transform);
+                if (_variantHiddenRenderers != null) foreach (var renderer in _variantHiddenRenderers)
+                    if (renderer && !_variantRendererStates.ContainsKey(renderer))
+                    { _variantRendererStates.Add(renderer, renderer.enabled); renderer.enabled = false; }
+            }
             if (!HasStateAuthority) _controller.PresentAdhesion(AdhesionSign, AdhesionExpiresTick);
             All.Add(_controller);
             foreach (string argument in System.Environment.GetCommandLineArgs())
@@ -121,6 +133,10 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            // También si un proveedor reutiliza el prefab: no arrastrar la malla ni sus ocultaciones al actor siguiente.
+            if (_variantVisual) { _variantVisual.SetActive(false); Destroy(_variantVisual); _variantVisual = null; }
+            foreach (var pair in _variantRendererStates) if (pair.Key) pair.Key.enabled = pair.Value;
+            _variantRendererStates.Clear();
             if (_magnetism) _magnetism.UnregisterSentinel(_magneticId);
             _magnetism = null;
             if (HasStateAuthority) NetPhysicsWorld.Instance?.Unregister(GetComponent<ManipulableBody>());

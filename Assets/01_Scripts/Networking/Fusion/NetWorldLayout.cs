@@ -16,6 +16,8 @@ namespace Fracture.Networking.FusionAdapter
         [SerializeField] private Transform _sentinelTemplate;
         [Tooltip("Lista ordenada de Centinelas offline (EntityId únicos). Vacía usa la plantilla antigua, si existe.")]
         [SerializeField] private SentinelController[] _sentinelTemplates = Array.Empty<SentinelController>();
+        [Tooltip("Opcional: raíz visual hija directa por cada plantilla, en el mismo orden. Null conserva el visual del prefab de red. Sin cambiar IDs.")]
+        [SerializeField] private Transform[] _sentinelVisualTemplates = Array.Empty<Transform>();
         [SerializeField] private Transform[] _patrolPoints = Array.Empty<Transform>();
         [SerializeField] private BoxCollider[] _neutralizationZones = Array.Empty<BoxCollider>();
         [SerializeField] private BoxCollider _playableVolume;
@@ -58,12 +60,13 @@ namespace Fracture.Networking.FusionAdapter
             public readonly SentinelData Data;
             public readonly float Mass;
             public readonly Vector3 Scale;
+            public readonly Transform Visual;
             public SentinelKind Kind => Data ? Data.Kind : SentinelKind.Sentinel;
             private readonly Transform[] _patrol;
             private readonly BoxCollider[] _zones;
 
             public SentinelEntry(Transform template, Fracture.Contracts.EntityId id, SentinelData data,
-                Transform[] patrol, BoxCollider[] zones)
+                Transform[] patrol, BoxCollider[] zones, Transform visual = null)
             {
                 Pose = new Pose(template.position, template.rotation);
                 Id = id;
@@ -72,6 +75,7 @@ namespace Fracture.Networking.FusionAdapter
                 Mass = data && data.BodyMassOverride > 0f ? data.BodyMassOverride
                     : template.TryGetComponent(out Rigidbody body) ? body.mass : 0f;
                 Scale = template.lossyScale;
+                Visual = visual;
                 _patrol = (Transform[])patrol.Clone();
                 _zones = (BoxCollider[])zones.Clone();
             }
@@ -91,7 +95,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             get
             {
-                if (BodyCount == 0 || !ValidSentinels()
+                if (BodyCount == 0 || !ValidSentinels() || !ValidSentinelVisuals()
                     || !_playableVolume || !SameScene(_playableVolume)
                     || !ValidReferences(_fallZones, 1) || !ValidReferences(_spawnPoints, 3)) return false;
                 if (!ValidVolume(_playableVolume)) return false;
@@ -110,6 +114,20 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         private bool SameScene(Component component) => component.gameObject.scene == gameObject.scene;
+        private bool ValidSentinelVisuals()
+        {
+            if (_sentinelVisualTemplates == null || _sentinelVisualTemplates.Length == 0) return true;
+            if (_sentinelVisualTemplates.Length != SentinelCount) return false;
+            bool legacy = _sentinelTemplates == null || _sentinelTemplates.Length == 0;
+            for (int i = 0; i < _sentinelVisualTemplates.Length; ++i)
+            {
+                var visual = _sentinelVisualTemplates[i];
+                if (!visual) continue;
+                var template = legacy ? _sentinelTemplate : _sentinelTemplates[i].transform;
+                if (!SameScene(visual) || visual.parent != template || !SentinelVisualPresentation.CanCopy(visual)) return false;
+            }
+            return true;
+        }
         private bool ValidSentinels()
         {
             if (_sentinelTemplates == null || _sentinelTemplates.Length == 0)
@@ -161,7 +179,8 @@ namespace Fracture.Networking.FusionAdapter
                     template && template.Id.IsValid ? template.Id : new Fracture.Contracts.EntityId(1000),
                     template ? template.Data : null,
                     legacy ? _patrolPoints : template.CapturePatrolPoints(),
-                    legacy ? _neutralizationZones : template.CaptureNeutralizationZones());
+                    legacy ? _neutralizationZones : template.CaptureNeutralizationZones(),
+                    _sentinelVisualTemplates != null && _sentinelVisualTemplates.Length > 0 ? _sentinelVisualTemplates[i] : null);
             }
         }
 

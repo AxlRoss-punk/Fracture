@@ -31,6 +31,7 @@ namespace Fracture.Networking.FusionAdapter
         public NetResourceWorld Resources { get; private set; }
         public NetEquipmentAdapter Equipment { get; private set; }
         public NetGrenadeWorld Grenades { get; private set; }
+        public NetCamouflageAdapter Camouflage { get; private set; }
         public NetSaveAdapter Saves { get; private set; }
         public PlayerHealthSceneConfig HealthConfig { get; private set; }
         private readonly EquipmentCarry _equipmentCarry = new EquipmentCarry();
@@ -130,6 +131,20 @@ namespace Fracture.Networking.FusionAdapter
             EnsureGrenades();
             EnsureHealth();
             EnsureSaves();
+            EnsureCamouflage();
+        }
+        private void EnsureCamouflage()
+        {
+            if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.Camouflage) || Camouflage) return;
+            try
+            {
+                var camouflage = GetComponent<NetCamouflageAdapter>();
+                if (!camouflage || !camouflage.isActiveAndEnabled)
+                    throw new System.ArgumentException("Falta NetCamouflageAdapter activo en Mision_Estado_Red B7.");
+                camouflage.Initialize(this); Camouflage = camouflage;
+            }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
+            { RejectProfile(error.Message); }
         }
         private void EnsureHealth()
         {
@@ -300,8 +315,8 @@ namespace Fracture.Networking.FusionAdapter
             {
                 try
                 {
-                    if (!Saves.PrepareArrival(step)) return;
-                    if (HealthConfig && Saves.BlocksGameplay) { Saves.EndStep(step, false); return; }
+                    if (!Saves.PrepareArrival(step)) { Camouflage?.EndStep(); return; }
+                    if (HealthConfig && Saves.BlocksGameplay) { Camouflage?.EndStep(); Saves.EndStep(step, false); return; }
                 }
                 catch (System.Exception error) { RejectProfile(error.Message); return; }
             }
@@ -314,9 +329,11 @@ namespace Fracture.Networking.FusionAdapter
             bool nexusRestart = world.IsRestarting || (campaign != null && campaign.RestartPending(step.Tick))
                 || (Saves && Saves.FullRestartRequested);
             if (HealthConfig && nexusRestart)
-            { Saves.ResolveHealthRecovery(step); Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, true); return; }
+            { Saves.ResolveHealthRecovery(step); Camouflage?.EndStep(true); Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, true); return; }
             if (!nexusRestart) Progression?.SyncWorld();
             if (nexus) nexus.PrepareTick(step, nexusRestart);
+            // B7: todas las poses ya avanzaron. Publicar todos los objetivos antes del primer sensor.
+            if (Camouflage && !Camouflage.SampleBeforePerception(step, nexusRestart)) return;
             // Relevo A1 (D-017): ordenar Centinela, TODAS las vidas y victoria tras habilidades/movimiento.
             foreach (var sentinel in NetSentinel.All)
                 if (sentinel != null && (Progression == null || !nexusRestart)) sentinel.GetComponent<NetSentinel>()?.ResolveAfterTick(step);
@@ -324,7 +341,7 @@ namespace Fracture.Networking.FusionAdapter
             {
                 foreach (var life in NetLife.All) if (life && life.Runner == Runner) life.ResolveHealthDamage(step);
                 if (Saves.ResolveHealthRecovery(step))
-                { Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, false); return; }
+                { Camouflage?.EndStep(); Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, false); return; }
                 foreach (var life in NetLife.All) if (life && life.Runner == Runner) life.ResolveHealthRespawn(step);
             }
             else foreach (NetLife life in NetLife.All)
@@ -351,6 +368,7 @@ namespace Fracture.Networking.FusionAdapter
             Progression?.PublishTraps();
             Equipment?.EndStep();
             Resources?.EndStep();
+            Camouflage?.EndStep(nexusRestart);
             Saves?.EndStep(step, nexusRestart);
             // Relevo A4 (D-029): incluye el tick completo del reinicio y el resultado definitivo de victoria.
             bool open = world.CanAcceptPlayers && (campaign == null || campaign.CanAcceptPlayers);
@@ -373,6 +391,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (Camouflage) Camouflage.Shutdown(); Camouflage = null;
             if (Grenades) Grenades.Shutdown(); Grenades = null;
             if (Equipment) Equipment.Shutdown(); Equipment = null;
             Progression?.Dispose(); Progression = null;
@@ -398,6 +417,7 @@ namespace Fracture.Networking.FusionAdapter
             EnsureHealth();
             if (!ProfileCompatible) return;
             EnsureSaves();
+            EnsureCamouflage();
             if (Progression != null && !Progression.Present()) { RejectProfile("Progresión de jefes incompatible con el anfitrión."); return; }
             PresentDevice();
             NetMissionWorld world = NetMissionWorld.Instance;

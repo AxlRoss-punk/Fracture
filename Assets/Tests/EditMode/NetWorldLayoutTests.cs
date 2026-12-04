@@ -282,6 +282,33 @@ namespace Fracture.Tests.EditMode
             return args[1];
         }
 
+        [Test] public void OptionalVisualCatalogPreservesIdsAndSelectsOnlyItsVariant()
+        {
+            var regular = CreateSentinel(1000); var rival = CreateSentinel(1004);
+            var visual = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            visual.SetParent(rival.transform, false);
+            Set(_layout, "_sentinelTemplates", new[] { regular, rival });
+            Set(_layout, "_sentinelVisualTemplates", new[] { null, visual });
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.True);
+            Assert.That(Entry<Transform>(SentinelEntry(0), "Visual"), Is.Null, "El Centinela regular conserva su prefab.");
+            Assert.That(Entry<Transform>(SentinelEntry(1), "Visual"), Is.SameAs(visual));
+            Assert.That(Entry<Fracture.Contracts.EntityId>(SentinelEntry(1), "Id"), Is.EqualTo(new Fracture.Contracts.EntityId(1004)));
+            Assert.That(Entry<SentinelData>(SentinelEntry(1), "Data"), Is.SameAs(_sentinelData));
+        }
+
+        [Test] public void VisualCatalogRejectsWrongLengthAndVisualFromAnotherActor()
+        {
+            var one = CreateSentinel(1000); var two = CreateSentinel(1001);
+            var visual = GameObject.CreatePrimitive(PrimitiveType.Cube).transform; visual.SetParent(one.transform, false);
+            Set(_layout, "_sentinelTemplates", new[] { one, two });
+            Set(_layout, "_sentinelVisualTemplates", new[] { visual });
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.False);
+            Set(_layout, "_sentinelVisualTemplates", new[] { null, visual });
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.False, "La malla debe pertenecer a la plantilla de ese índice.");
+            Set(_layout, "_sentinelVisualTemplates", Array.Empty<Transform>());
+            Assert.That(Property<bool>(_layout, "IsComplete"), Is.True, "El catálogo visual vacío mantiene Legacy.");
+        }
+
         private List<Pose> SentinelSpawns(Component layout, bool suppress = false)
         {
             var callbacks = Activator.CreateInstance(NetType("PlayerSyncCallbacks"), new object[]
