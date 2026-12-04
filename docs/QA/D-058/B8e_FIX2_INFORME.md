@@ -1,0 +1,31 @@
+# D-058 B8e-fix2 — arnés automático
+
+**En revisión — No verificado en Unity.** Rama `codex/D058-B8e-fix2`, base/HEAD `82261b5f622efce7685e51630b34bb457589a6d7`. Parche sin commit. Conserva FileShare, RunnerReady y la corrección de NetHud incluidos en la base. No se abrió Unity ni se ejecutó la build.
+
+## Diagnóstico de tanda 02
+
+Se leyeron en streaming los logs indicados de `D:/RV/Fracture/QA_Salida/D-058/B8e/{Q6b-auto-02,T1-sint-auto-02}` y sus manifiestos/controles. Los logs N3 2P son los recortados: no permiten descartar sucesos del tramo eliminado.
+
+- **Q6b Offline:** no hay evidencia de un retorno espontáneo al menú. Las ocho marcas `auto-menu` corresponden a ocho ciclos ordenados `play1…8 → auto-menu → menu1…8`; las ocho `auto-new` son reingresos sucesivos, con el mismo identificador de observador y una sola ejecución de cada marca. El último reingreso alcanza N1 listo, frame 7.788.686. El lanzador releía, parseaba y convertía a objetos tipados TODO el historial en cada consulta; cada espera costaba más y finalmente venció al observar `auto-new`. El mensaje QA-N1 es otro defecto: se pasaba `-fracture-report`, activando el informe legado sin `-fracture-qa-run/-fracture-qa-out`. Se retira ese flag; el observador y el monitor D058 conservan su CLI.
+- **Q6b 2P, ambos operadores:** el cliente registra `play1`, `auto-menu`, `Closing/Inactive · Cancelled`; termina limpio, sin runner ni avatar. Su control queda en `2 auto-menu`. **No se envió `auto-join`**, ni siquiera la salida posterior del host: este conserva un jugador. Cancelled sigue a la salida normal solicitada, no demuestra un fallo de reconexión. Además de NetHud ya corregido, quedan el error QA-N1 y la inundación de snapshots; ambos casos terminan con OutOfMemory en el manifiesto. No se encontró otra excepción de Player en esos logs.
+- **T1 N3 2P Host:** control `1 start`, sin orden `auto-push`; ambos peers siguen listos en Playing al final conservado. Por tanto no se llegó a solicitar Empuje: el bloqueo está en la espera/lectura anterior a esa orden, coherente con la conversión repetida de gigabytes. `OnChanged` capturaba dos veces el mundo y escribía `phase` por cada snapshot, incluso sin transición. N2 2P también queda en `1 start` y acaba por memoria: sus logs contienen 718.129 marcas `phase` del host y 938.943 del cliente. **Ese caso tampoco acredita acción/efecto.**
+- **T1 1P N2/N3:** sí llegaron a `auto-push`, pero ninguno emitió `auto-done`: ambos fallan por falta de efecto. Las posiciones quedan estancadas alrededor de z=5,21, con gasto y movimiento de cuerpos en cero. La conducción exigía acercarse a 3 m antes de intentar disparar; un obstáculo que impida esa aproximación bloquea todos los intentos aunque exista alcance válido. El collider concreto no se identifica con estas trazas.
+
+## Parche
+
+- `Assets/01_Scripts/QA/D058QaClosureRuntime.cs`: captura inmediata solo al cambiar fase, época, operación, partida o niveles; mantiene el sondeo periódico y los eventos de recuperación. Caché independiente del snapshot actualizado por el flujo puro. Empuje solicita entrada normal también durante la aproximación, como máximo una vez por segundo; la autoridad sigue validando alcance, coste y permisos. Se sigue exigiendo gasto y movimiento efectivos para `auto-done`.
+- `tools/D058Qa.Common.ps1`: lector incremental con FileShare, líneas parciales, dos muestras recientes y contadores de marcas; sin reconstruir el historial en cada consulta. Aborta ante errores, logs mayores de 128 MiB o líneas mayores de 256 KiB; limita cada lectura y comprueba el deadline durante el parseo.
+- `tools/Run-D058Scenario.ps1`: las fachadas Q6b/T1 delegan aquí, por eso la corrección del lanzador reside en este archivo. Usa el lector y los contadores, retira el flag legado y convierte `TimeoutSeconds` en **tope global por caso**, además de los límites de cada paso. Un watchdog en proceso independiente cierra los PID propios verificados por StartTime; el motor registra el timeout como `SIN EVIDENCIA / FALLA`, conserva logs y limpia lectores/procesos. La limpieza tolera el cierre simultáneo del watchdog. No cambia reglas ni validación final.
+- `Assets/Tests/EditMode/D058QaClosureContractTests.cs`: cinco casos nuevos de `D058QaClosureRuntimeTests`: 10.000 snapshots sin inundación, transiciones breves y cambios de época/operación/partida.
+- `tools/Test-D058B8eFix2.ps1`: regresión del lector, memoria acotada, errores, deadlines, watchdog con dos procesos inertes, protección ante PID reutilizado y ejecución del motor con Launch sustituido por un proceso inerte para comprobar cierre y FALLA persistida.
+- Creado este informe. Las fachadas, NetHud, escenas, perfiles, reglas y registros de progreso no se modifican. No hay componentes nuevos que conectar ni `.meta` nuevos que generar.
+
+## Verificación y pendientes
+
+- **13 assemblies compilados externamente** con Roslyn/referencias locales; recompilación final de `Assembly-CSharp` y `Fracture.Tests.EditMode` tras añadir los casos y ajustar Empuje: cero errores. Evidencia en `Temp/D058-B8e/compilacion-fix2.log` y `*-fix2-final.log`.
+- **162/162 pruebas puras:** 133 de `D058QaClosureContractTests` y 29 de `D058QaContractTests`. No equivale a ejecutar EditMode.
+- **114/114 regresiones PowerShell existentes** y **18/18 específicas del parche** en PowerShell 5.1. Estas últimas prueban también 10.000 muestras con memoria acotada y un timeout real del motor con proceso inerte. Evidencia: `QA_Salida/Codex/D-058/B8e-fix2-validator-01/tests.json` y `QA_Salida/Codex/D-058/B8e-fix2-final/tests.json`. Auditoría de logs: `Temp/D058-B8e/auditoria-logs-fix2.json`.
+
+Claude/QA debe ejecutar `D058QaClosureRuntimeTests` y `D058QaClosureContractTests` en EditMode, reconstruir `Builds/D058-B8` y repetir Q6b/T1 sintético con carpetas nuevas. Verificar especialmente desaparición del error QA-N1, diez ciclos Q6b en los mismos procesos y acción/efecto real N2/N3 en ambos operadores. El ajuste de aproximación necesita esa comprobación en Player; los resultados antiguos siguen siendo FALLA.
+
+Reproducción sin Unity: ejecutar `tools/Test-D058B8eFix2.ps1` con una salida nueva dentro de `QA_Salida`, y `tools/Test-D058Qa.ps1` para la regresión existente. `git diff --check` limpio. No se hizo commit.

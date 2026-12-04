@@ -30,6 +30,7 @@ namespace Fracture.QA
         public const string AutoFlag = "-fracture-qa-d058-auto";
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private string _scenario, _control, _operator, _watch;
+        private int _controlConflicts;
         private int _lastCommand, _charged, _motion, _recovered, _checkpoints, _shots, _traps;
         private double _next, _releaseAt, _arrivalAt, _freshAt;
         private int _checkpointTicks;
@@ -47,6 +48,8 @@ namespace Fracture.QA
         private NetSaveAdapter _saveObserver;
         private OfflineSaveAdapter _offlineSaveObserver;
         private CampaignSnapshot _campaign;
+        private CampaignSnapshot _phaseSnapshot;
+        private bool _hasPhaseSnapshot;
         private CampaignFlow _observedFlow;
         private long _deadline;
         private ulong _countdownEpoch;
@@ -142,13 +145,15 @@ namespace Fracture.QA
                 var sample = Capture(""); Write(sample); Automatic(sample);
                 if (!SafePath(_control) || !File.Exists(_control)) return;
                 string text;
-                // El lanzador sustituye el archivo con File.Replace: un conflicto de E/S momentáneo se reintenta al siguiente muestreo.
+                // El lanzador sustituye el archivo con File.Replace: un conflicto de uso compartido momentáneo
+                // se reintenta al siguiente muestreo (máx. 50 seguidos, ~5 s); cualquier otro error o la persistencia fallan.
                 try
                 {
                     using (var stream = new FileStream(_control, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                     using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+                    _controlConflicts = 0;
                 }
-                catch (IOException) { return; }
+                catch (IOException error) when (TransientControlConflict(error) && ++_controlConflicts <= MaxControlConflicts) { return; }
                 var command = text.Trim().Split(' ');
                 if (command.Length != 2 || !int.TryParse(command[0], out int id) || id <= _lastCommand) return;
                 string label = command[1];
@@ -174,8 +179,20 @@ namespace Fracture.QA
             Debug.LogError("[QA-D058-Closure-Failure] " + error.Message);
         }
         // Fusion no permite leer RuntimeConfig (DeltaTime) hasta el primer estado del servidor: el observador espera a que sea legible.
+        // Solo se tolera esa excepción concreta de inicialización; cualquier otra llega a Fail con su mensaje original.
         private static bool RunnerReady(NetworkRunner runner)
-        { try { return runner.DeltaTime > 0; } catch (Exception) { return false; } }
+        {
+            try { return runner.DeltaTime > 0; }
+            catch (Exception error) when (error.Message.Contains("RuntimeConfig can only be read after the first state update")) { return false; }
+        }
+        public const int MaxControlConflicts = 50;
+        // Conflictos de uso compartido/bloqueo (Win32 32 y 33, o el mensaje de Mono) y el hueco de File.Replace (archivo ausente).
+        public static bool TransientControlConflict(IOException error)
+        {
+            int code = error.HResult & 0xFFFF;
+            return code == 32 || code == 33 || error is FileNotFoundException
+                || error.Message.StartsWith("Sharing violation", StringComparison.Ordinal);
+        }
         private void Attach()
         {
             var scene = SceneManager.GetActiveScene();
@@ -187,7 +204,7 @@ namespace Fracture.QA
             var offline = _driver ? _driver.Campaign : null;
             if (ReferenceEquals(scope, _scope) && net == _netCampaign && offline == _offlineCampaign) return;
             Unbind(); _scope = scope; _resources.Clear(); _positions.Clear(); _retryEvidence.Clear(); _trapState = null;
-            _netCampaign = net; _offlineCampaign = offline; _campaign = default;
+            _netCampaign = net; _offlineCampaign = offline; _campaign = default; _hasPhaseSnapshot = false;
             if (scope == null) return;
             scope.ResourcesChanged += Resource; _unsub.Add(() => scope.ResourcesChanged -= Resource);
             if (_netCampaign)
@@ -301,8 +318,19 @@ namespace Fracture.QA
                 _q3Epoch = _scope.WorldEpoch;
                 AdvanceQ3();
             }
-            Write(Capture("phase")); // Retiene Loading/Final aunque dure menos que el intervalo de sondeo.
-            Automatic(Capture(""));
+            // Fusion publica también cambios de reloj en Playing. Solo las transiciones necesitan
+            // captura inmediata; LateUpdate ya conserva el muestreo periódico y RecoveryChanged la recuperación.
+            if (!PhaseChanged(snapshot)) return;
+            var sample = Capture("phase"); Write(sample); Automatic(sample);
+        }
+        private bool PhaseChanged(CampaignSnapshot snapshot)
+        {
+            bool changed = !_hasPhaseSnapshot || snapshot.State != _phaseSnapshot.State || snapshot.Epoch != _phaseSnapshot.Epoch
+                || snapshot.RunId != _phaseSnapshot.RunId
+                || snapshot.Current.Id != _phaseSnapshot.Current.Id || snapshot.Target.Id != _phaseSnapshot.Target.Id
+                || snapshot.OperationId != _phaseSnapshot.OperationId;
+            _phaseSnapshot = snapshot; _hasPhaseSnapshot = true;
+            return changed;
         }
         private void Automatic(D058QaClosureSample sample)
         {
@@ -517,7 +545,10 @@ namespace Fracture.QA
             // Andar y mirar usan los mismos comandos que teclado/ratón. Los sólidos, rango, E y coste los valida la autoridad.
             float stop = _autoStation ? Mathf.Min(1.8f, _autoStation.Data.Range * .75f) : 3;
             bool near = distance <= stop;
-            bool fire = _autoAction == "push" && near && Time.realtimeSinceStartupAsDouble >= _autoShotAt;
+            // Intentar también durante la aproximación: una baranda puede detener el andar antes
+            // del stop de 3 m, aunque el objetivo siga visible y dentro del alcance real del arma.
+            // El raycast autoritativo conserva alcance/coste/permisos; un intento rechazado no acredita efecto.
+            bool fire = _autoAction == "push" && Time.realtimeSinceStartupAsDouble >= _autoShotAt;
             if (fire) { ++_autoSequence; _autoShotAt = Time.realtimeSinceStartupAsDouble + 1; }
             return new PlayerInputFrame(near ? Vector2.zero : Vector2.up, yaw, pitch, false, false, 0,
                 abilityPressed: fire, abilitySequence: _autoSequence, selectedAbility: AbilityKind.Push,

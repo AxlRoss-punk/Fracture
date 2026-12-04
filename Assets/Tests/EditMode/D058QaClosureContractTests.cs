@@ -525,6 +525,58 @@ namespace Fracture.Tests.EditMode
         private static void Set(object target, string field, object value) => target.GetType().GetField(field, Private).SetValue(target, value);
         private sealed class InputDouble : IScriptedPlayerInput
         { public PlayerInputFrame Sample(in SimulationStep step) => default; }
+        [Test] public void RepeatedPlayingSnapshotsDoNotEmitPerTickPhaseCaptures()
+        {
+            var root = new GameObject("D058-QA-phase-test"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType);
+                var changed = RuntimeType.GetMethod("PhaseChanged", Private);
+                var run = Guid.NewGuid();
+                for (int tick = 0; tick < 10000; ++tick)
+                {
+                    var snapshot = new CampaignSnapshot(CampaignState.Playing, default, default, run, 1, 0, tick * .02, true);
+                    Assert.That(changed.Invoke(observer, new object[] { snapshot }), Is.EqualTo(tick == 0));
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+        [TestCase("phase")] [TestCase("epoch")] [TestCase("operation")] [TestCase("run")]
+        public void BriefTransitionsAndRecoveryEpochsKeepTheirImmediateCapture(string change)
+        {
+            var root = new GameObject("D058-QA-transition-test"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType); var run = Guid.NewGuid();
+                var changed = RuntimeType.GetMethod("PhaseChanged", Private);
+                var playing = new CampaignSnapshot(CampaignState.Playing, default, default, run, 1, 0, 0, true);
+                var next = new CampaignSnapshot(change == "phase" ? CampaignState.Loading : CampaignState.Playing,
+                    default, default, change == "run" ? Guid.NewGuid() : run, change == "epoch" ? 2UL : 1UL,
+                    change == "operation" ? 1UL : 0UL, 0, true);
+                Assert.That(changed.Invoke(observer, new object[] { playing }), Is.True);
+                Assert.That(changed.Invoke(observer, new object[] { next }), Is.True);
+                Assert.That(changed.Invoke(observer, new object[] { next }), Is.False);
+                // Una transición que regrese antes del sondeo periódico también se conserva.
+                Assert.That(changed.Invoke(observer, new object[] { playing }), Is.True);
+                Set(observer, "_hasPhaseSnapshot", false); // Reasociación al entrar en otra composición/escena.
+                Assert.That(changed.Invoke(observer, new object[] { playing }), Is.True);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+        [Test]
+        public void ControlRetriesOnlySharingConflictsAndHasABoundedLimit()
+        {
+            var transient = RuntimeType.GetMethod("TransientControlConflict", BindingFlags.Public | BindingFlags.Static);
+            Func<System.IO.IOException, bool> check = e => (bool)transient.Invoke(null, new object[] { e });
+            Assert.IsTrue(check(new System.IO.IOException("Sharing violation on path x.control")));
+            Assert.IsTrue(check(new System.IO.IOException("bloqueado", unchecked((int)0x80070020))));
+            Assert.IsTrue(check(new System.IO.IOException("bloqueo", unchecked((int)0x80070021))));
+            Assert.IsTrue(check(new System.IO.FileNotFoundException("hueco de File.Replace")));
+            Assert.IsFalse(check(new System.IO.IOException("disco lleno", unchecked((int)0x80070070))));
+            Assert.IsFalse(check(new System.IO.IOException("error genérico")));
+            var limit = (int)RuntimeType.GetField("MaxControlConflicts", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Assert.That(limit, Is.InRange(1, 100), "los reintentos del .control deben estar acotados");
+        }
         [TestCase(false, false)] [TestCase(false, true)] [TestCase(true, false)] [TestCase(true, true)]
         public void CanonicalBodiesCheckRotationAndTheCapturedMechanismPosition(bool captured, bool displaced)
         {

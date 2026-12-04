@@ -19,7 +19,7 @@ param(
 $ErrorActionPreference='Stop'
 $toolsDir=if ($PSScriptRoot) {$PSScriptRoot} else {Join-Path (Get-Location).Path 'tools'}
 $repo=Split-Path -Parent $toolsDir
-foreach ($helper in 'CampaignQa.Common.ps1','D058Qa.Closure.ps1') {
+foreach ($helper in 'CampaignQa.Common.ps1','D058Qa.Common.ps1','D058Qa.Closure.ps1') {
     . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir $helper))))
 }
 Import-D058ClosureContract $repo
@@ -49,15 +49,20 @@ if ($ValidateOnly) {
     $provenance=if ($Auto) {'auto-script'} else {'guiado'}
     $manifest=[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind=$(if ($Auto) {'player-auto-script'} else {'player-guided'});provenance=$provenance;build=$buildPath;
         sha256=(Get-FileHash -LiteralPath $buildPath).Hash;contractSha256=(Get-FileHash (Join-Path $repo 'Assets/01_Scripts/Contracts/D058QaClosureContract.cs')).Hash;
-        region='sa';warmup=$Warmup;utc=[DateTime]::UtcNow.ToString('o');cases=@();
+        region='sa';warmup=$Warmup;caseTimeoutSeconds=$TimeoutSeconds;utc=[DateTime]::UtcNow.ToString('o');cases=@();
         request=[ordered]@{scenarios=$Scenario;mode=$Mode;operator=$Operator;levels=$Levels;repetitions=$Repetitions;cut=$Cut;auto=[bool]$Auto};
         scope='Procedencia declarada por caso y Player. Una máquina, máximo dos procesos; no certifica dos equipos. T1Synthetic solo acredita acción/efecto sintéticos. FPS carga natural medida.'}
     function Persist { $manifest | ConvertTo-Json -Depth 14 | Set-Content -LiteralPath $manifestPath -Encoding UTF8 }
     function Stop-Owned {
-        foreach ($entry in @($script:live.Values)) { if (!$entry.process.HasExited) { $entry.process.Kill();$null=$entry.process.WaitForExit(10000) } }
+        foreach ($entry in @($script:live.Values)) {
+            try {if (!$entry.process.HasExited) { $entry.process.Kill();$null=$entry.process.WaitForExit(10000) }}
+            catch [InvalidOperationException] {} # El watchdog puede haberlo cerrado entre HasExited y Kill.
+            finally {if ($entry.cursor.reader) {$entry.cursor.reader.Dispose()}}
+        }
         $script:live=@{}
     }
     function Start-Peer([string]$Role,[string]$Action,[string]$Stage='initial',[string]$Purpose='scenario',[string]$Seed='N1') {
+        if ([DateTime]::UtcNow -ge $script:caseDeadline) {throw 'Timeout global del caso D058 antes del lanzamiento'}
         $key=$script:keys[$Role]
         $room=$case.room+'-'+$Stage
         $logTag=if ($Purpose -eq 'scenario') {$Stage} else {$Purpose}
@@ -66,35 +71,49 @@ if ($ValidateOnly) {
         $control=Join-Path $script:dir ($logTag+'-'+$Role.ToLowerInvariant()+'.control')
         $arguments=@('-fracture-qa-profile','D058','-fracture-qa-campaign',$Action,$room,'-fracture-qa-progress-key',$key,
             '-fracture-qa-d058-scenario',$case.scenario,'-fracture-qa-d058-control',$control,'-fracture-qa-d058-operator',$case.operator,
-            '-fracture-report','-logFile',$log,'-screen-fullscreen','0','-screen-width','1280','-screen-height','720')
+            '-logFile',$log,'-screen-fullscreen','0','-screen-width','1280','-screen-height','720')
         if ($Role -eq 'Offline') {$arguments+='-fracture-qa-offline'} else {$arguments+=@('-fracture-region','sa')}
         if ($Seed -ne 'N1' -and $Role -ne 'Client') {$arguments+=@('-fracture-qa-seed-level',$Seed)}
         if ($case.scenario -eq 'Q5a') {$arguments+=@('-fracture-qa-d058-cut',$case.cut)}
         if ($Auto) {$arguments+='-fracture-qa-d058-auto'}
         $Visible=!$Auto -and ($case.scenario -notin @('FPSb','FPSc') -or $Role -eq $case.operator)
         $p=Launch $arguments
-        $entry=[pscustomobject]@{process=$p;log=$log;control=$control;id=0;role=$Role}
+        $entry=[pscustomobject]@{process=$p;log=$log;control=$control;id=0;role=$Role;cursor=(New-D058LogCursor $log)}
         $script:live[$Role]=$entry
+        $script:owned+=(''+$p.Id+'|'+$p.StartTime.ToUniversalTime().Ticks)
+        $next=$script:registry+'.next'
+        [IO.File]::WriteAllLines($next,[string[]]$script:owned)
+        [IO.File]::Replace($next,$script:registry,[NullString]::Value)
         $case.launches+=,[pscustomobject]@{role=$Role;purpose=$Purpose;key=$key;room=$room;log=$logName;pid=$p.Id;arguments=$arguments}
         Persist
         if ($Auto) {
-            Wait-For { (Read-Log $log) -match '(?m)^\[QA-D058-Closure-Auto-Capabilities\] b8e-v1\r?$' } @($p) ([DateTime]::UtcNow.AddSeconds(30)) 'build con Auto B8e'
+            Wait-Step { Update-D058LogCursor $entry.cursor $script:caseDeadline; $entry.cursor.autoReady } 'build con Auto B8e' 30
         }
         return $entry
     }
-    function Rows([string]$Role) { @(Get-D058ClosureEvents (Read-Log $script:live[$Role].log)) }
-    function Last([string]$Role) { @(Rows $Role) | Select-Object -Last 1 }
+    function Rows([string]$Role) {
+        $cursor=$script:live[$Role].cursor;Update-D058LogCursor $cursor $script:caseDeadline
+        $cursor.rows.ToArray()
+    }
+    function Label-Count([string]$Role,[string]$Label) {
+        $cursor=$script:live[$Role].cursor;Update-D058LogCursor $cursor $script:caseDeadline
+        [int]$cursor.labels[$Label]
+    }
+    function Last([string]$Role) {
+        $cursor=$script:live[$Role].cursor;Update-D058LogCursor $cursor $script:caseDeadline
+        if ($cursor.rows.Count) {$cursor.rows[$cursor.rows.Count-1]}
+    }
     function Wait-Step([scriptblock]$Condition,[string]$Message,[int]$Seconds=$TimeoutSeconds) {
-        Wait-For $Condition @($script:live.Values | ForEach-Object process) ([DateTime]::UtcNow.AddSeconds($Seconds)) $Message
+        Wait-D058Condition $Condition @($script:live.Values | ForEach-Object process) ([DateTime]::UtcNow.AddSeconds($Seconds)) $script:caseDeadline $Message
     }
     function Send([string]$Role,[string]$Label) {
-        $previous=@(Rows $Role | Where-Object label -ceq $Label).Count
+        $previous=Label-Count $Role $Label
         $entry=$script:live[$Role];$entry.id++
         $next=$entry.control+'.next'
         [IO.File]::WriteAllText($next,"$($entry.id) $Label",[Text.UTF8Encoding]::new($false))
         if (Test-Path -LiteralPath $entry.control) { [IO.File]::Replace($next,$entry.control,[NullString]::Value) }
         else {[IO.File]::Move($next,$entry.control)}
-        Wait-Step { @(Rows $Role | Where-Object label -ceq $Label).Count -gt $previous } "marca nueva $Role/$Label" 15
+        Wait-Step { (Label-Count $Role $Label) -gt $previous } "marca nueva $Role/$Label" 15
     }
     function Mark([string]$Label,[string[]]$Roles=@($script:live.Keys)) {
         foreach ($r in $Roles) {Send $r $Label}
@@ -113,7 +132,7 @@ if ($ValidateOnly) {
     function Auto-Save([string]$Role,[string]$Label,[string[]]$Roles=@($script:live.Keys)) {
         $before=(Last $Role).saveRevision
         Send $Role 'auto-save'
-        Wait-Step { @(Rows $Role | Where-Object label -ceq 'auto-done').Count -eq 1 } 'E real y confirmación durable' 45
+        Wait-Step { (Label-Count $Role 'auto-done') -eq 1 } 'E real y confirmación durable' 45
         Wait-Step { @($Roles | Where-Object { $s=Last $_; !$s.ready -or !$s.writeSucceeded -or $s.pendingWrites -or $s.saveRevision -le $before }).Count -eq 0 } 'réplica de guardado confirmada'
         Mark $Label $Roles
     }
@@ -133,7 +152,7 @@ if ($ValidateOnly) {
     function Observe([string]$Label,[string]$Instruction) {
         foreach ($r in @($script:live.Keys)) {Send $r ('watch-'+$Label)}
         Write-Host "[$($case.name)] $Label : $Instruction (captura automática; mantén el foco del juego)"
-        Wait-Step { @($script:live.Keys | Where-Object { @(Rows $_ | Where-Object label -ceq $Label).Count -ne 1 }).Count -eq 0 } $Label
+        Wait-Step { @($script:live.Keys | Where-Object { (Label-Count $_ $Label) -ne 1 }).Count -eq 0 } $Label
     }
     function Start-Composition([string]$Action='new',[string]$Stage='initial',[string]$Seed='N1',[switch]$HostOnly) {
         $authority=if ($case.mode -eq '1P') {'Offline'} else {'Host'}
@@ -154,8 +173,13 @@ if ($ValidateOnly) {
                 $manifest.cases+=,$case;$script:dir=Join-Path $out $name;$null=New-Item -ItemType Directory -Path $script:dir
                 $script:keys=@{Offline="fracture.qa.campaign.D058.B8b.$uid.$($manifest.cases.Count).Offline";
                     Host="fracture.qa.campaign.D058.B8b.$uid.$($manifest.cases.Count).Host";Client="fracture.qa.campaign.D058.B8b.$uid.$($manifest.cases.Count).Client"}
-                $script:live=@{};$authority=if ($modeName -eq '1P') {'Offline'} else {'Host'}
+                $script:live=@{};$script:owned=@();$script:caseDeadline=[DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+                $script:registry=Join-Path $script:dir 'owned-processes.txt'
+                $timeoutSignal=Join-Path $script:dir 'case-timeout.txt'
+                [IO.File]::WriteAllText($script:registry,'')
+                $watchdog=$null;$authority=if ($modeName -eq '1P') {'Offline'} else {'Host'}
                 try {
+                    $watchdog=Start-D058CaseWatchdog $script:registry $timeoutSignal $script:caseDeadline
                     if ($scenarioName -eq 'Q5b') {
                         # Guardado previo del cliente en su propio espacio QA, mediante estación real.
                         $script:keys.Offline=$script:keys.Client
@@ -197,7 +221,7 @@ if ($ValidateOnly) {
                                 Send 'Host' ('watch-'+$closed)
                                 Write-Host "Provoca $closed en el host. El script intentará conectar un cliente durante esa fase; no se alarga ningún estado."
                                 Wait-Step {
-                                    @(Rows 'Host' | Where-Object label -ceq $closed).Count -eq 1
+                                    (Label-Count 'Host' $closed) -eq 1
                                 } $closed
                                 $entry=Start-Peer 'Client' 'join' 'initial' $closed
                                 # Nombre de log único por intento, conservado antes del siguiente arranque.
@@ -215,7 +239,7 @@ if ($ValidateOnly) {
                         'Q5a' {
                             Guide 'savedN1' 'Guarda en una estación N1 con E. El destino de Continuar debe seguir siendo esta estación.'
                             Write-Host "Completa N1 y sal. El cierre automático será en $cutAt; después se reabren los mismos espacios QA en una sala nueva."
-                            Wait-For { @(Rows $authority | Where-Object label -ceq 'beforeClose').Count -eq 1 } @() ([DateTime]::UtcNow.AddSeconds($TimeoutSeconds)) "cierre en $cutAt"
+                            Wait-D058Condition { (Label-Count $authority 'beforeClose') -eq 1 } @() $script:caseDeadline $script:caseDeadline "cierre en $cutAt"
                             Stop-Owned
                             Start-Composition 'continue' 'resume';Mark 'resumed'
                         }
@@ -267,7 +291,7 @@ if ($ValidateOnly) {
                         'T1Synthetic' {
                             if ($Auto) {
                                 Send $actor 'auto-push'
-                                Wait-Step { @(Rows $actor | Where-Object label -ceq 'auto-done').Count -eq 1 } 'gasto y movimiento reales' 45
+                                Wait-Step { (Label-Count $actor 'auto-done') -eq 1 } 'gasto y movimiento reales' 45
                                 Wait-Step { @($script:live.Keys | Where-Object { $s=Last $_; $s.charged -le 0 -or $s.movingBodies -le 0 }).Count -eq 0 } 'acción/efecto en ambos peers'
                                 Mark 'regression'
                             } else {Guide 'regression' 'Importación QA declarada (N2/N3): usa una habilidad desbloqueada sobre una caja; verifica gasto aceptado y movimiento efectivo. NO acredita prólogo, búsqueda ni campaña completa ni el resto del antiguo T1.'}
@@ -280,7 +304,7 @@ if ($ValidateOnly) {
                             $until=[DateTime]::UtcNow.AddSeconds($Warmup)
                             while ([DateTime]::UtcNow -lt $until) {Start-Sleep -Milliseconds 250}
                             Mark 'window'
-                            Wait-Step { @($script:live.Keys | Where-Object { @(Rows $_ | Where-Object label -ceq 'windowEnd').Count -ne 1 }).Count -eq 0 } 'ventana de 60 s y CSV de frames' 90
+                            Wait-Step { @($script:live.Keys | Where-Object { (Label-Count $_ 'windowEnd') -ne 1 }).Count -eq 0 } 'ventana de 60 s y CSV de frames' 90
                         }
                         'Camouflage' {
                             Guide 'hidden' 'Operador: entra lento en un escondite; espera Camuflado (>=1 s). Compañero permanece fuera.'
@@ -296,7 +320,19 @@ if ($ValidateOnly) {
                         }
                     }
                 } catch {$case.failure=$_.Exception.Message}
-                finally {$case.endUtcTicks=[DateTime]::UtcNow.Ticks;Stop-Owned;Persist}
+                finally {
+                    if ([DateTime]::UtcNow -ge $script:caseDeadline -or (Test-Path -LiteralPath $timeoutSignal)) {
+                        $case.failure='Timeout global del caso D058 ('+$TimeoutSeconds+' s); '+$case.failure
+                    }
+                    $case.endUtcTicks=[DateTime]::UtcNow.Ticks
+                    Stop-Owned
+                    if ($watchdog) {
+                        Stop-Job $watchdog
+                        if ($watchdog.State -eq 'Failed') {$case.failure='Watchdog D058 falló; '+$case.failure}
+                        Remove-Job $watchdog
+                    }
+                    Persist
+                }
             }
         } } }
     } }

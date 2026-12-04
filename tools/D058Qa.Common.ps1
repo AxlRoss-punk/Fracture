@@ -1,4 +1,79 @@
 # Contrato B8 completo B7.2. No redefine ninguna función del validador D-053.
+# Sondeo del cierre: lector persistente, JSON ligero una sola vez y límites de memoria.
+# La conversión tipada y el contrato completo siguen ejecutándose al validar la evidencia final.
+function New-D058LogCursor([string]$Path) {
+    return @{path=$Path;reader=$null;pending='';rows=[Collections.Generic.List[object]]::new();labels=@{};autoReady=$false;bytes=0L}
+}
+function Update-D058LogCursor($Cursor,[DateTime]$Deadline) {
+    if ([DateTime]::UtcNow -ge $Deadline) {throw 'Timeout global del caso D058'}
+    if (!$Cursor.reader) {
+        if (!(Test-Path -LiteralPath $Cursor.path)) {return}
+        $stream=[IO.FileStream]::new($Cursor.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        $Cursor.reader=[IO.StreamReader]::new($stream,[Text.Encoding]::UTF8)
+    }
+    # Falla acotada incluso frente a una build antigua que todavía inunde los logs.
+    if ($Cursor.reader.BaseStream.Length -gt 134217728) {throw 'Log D058 supera 128 MiB; posible inundación de snapshots'}
+    $buffer=New-Object char[] 16384
+    $readThisPoll=0
+    do {
+        if ([DateTime]::UtcNow -ge $Deadline) {throw 'Timeout global del caso D058'}
+        $count=$Cursor.reader.Read($buffer,0,$buffer.Length)
+        if ($count -eq 0) {break}
+        $readThisPoll+=$count;$Cursor.bytes+=$count
+        $text=$Cursor.pending+[string]::new($buffer,0,$count)
+        $lines=$text.Split([char]10);$Cursor.pending=$lines[-1]
+        for ($i=0;$i -lt $lines.Length-1;$i++) {
+            if ([DateTime]::UtcNow -ge $Deadline) {throw 'Timeout global del caso D058'}
+            $line=$lines[$i].TrimEnd([char]13)
+            if ($line.Length -gt 262144) {throw 'Línea D058 supera 256 KiB'}
+            if ($line -match '(?i)\[QA-Campaign-Error\]|\[QA-D058-Closure-Failure\]|Exception|Assertion failed|error CS\d+|^Error:') {
+                throw ('Error en Player: '+$line.Substring(0,[Math]::Min(500,$line.Length)))
+            }
+            if ($line -ceq '[QA-D058-Closure-Auto-Capabilities] b8e-v1') {$Cursor.autoReady=$true}
+            if ($line.StartsWith('[QA-D058-Closure] ')) {
+                $row=$line.Substring(18) | ConvertFrom-Json
+                $Cursor.rows.Add($row)
+                if ($Cursor.rows.Count -gt 2) {$Cursor.rows.RemoveAt(0)}
+                $Cursor.labels[$row.label]=1+[int]$Cursor.labels[$row.label]
+            }
+        }
+        if ($Cursor.pending.Length -gt 262144) {throw 'Línea D058 incompleta supera 256 KiB'}
+    } while ($readThisPoll -lt 4194304)
+}
+function Wait-D058Condition([scriptblock]$Condition,[Diagnostics.Process[]]$Processes,[DateTime]$Deadline,[DateTime]$CaseDeadline,[string]$Message) {
+    do {
+        if ([DateTime]::UtcNow -ge $CaseDeadline) {throw "Timeout global del caso D058: $Message"}
+        foreach ($process in $Processes) {if ($process.HasExited) {throw "Proceso terminó: $Message"}}
+        $done=& $Condition
+        # Una condición costosa nunca convierte una observación tardía en éxito.
+        if ([DateTime]::UtcNow -ge $CaseDeadline) {throw "Timeout global del caso D058: $Message"}
+        if ([DateTime]::UtcNow -ge $Deadline) {throw "Timeout: $Message"}
+        if ($done) {return}
+        Start-Sleep -Milliseconds 250
+    } while ($true)
+}
+function Start-D058CaseWatchdog([string]$Registry,[string]$Signal,[DateTime]$Deadline) {
+    # Proceso independiente: el límite se cumple aunque PowerShell esté bloqueado convirtiendo JSON.
+    # Solo mata PID + StartTime registrados por ESTE caso; evita actuar sobre PID reutilizados.
+    Start-Job -ArgumentList $Registry,$Signal,$Deadline -ScriptBlock {
+        param($registry,$signal,$deadline)
+        while ([DateTime]::UtcNow -lt $deadline) {Start-Sleep -Milliseconds 200}
+        [IO.File]::WriteAllText($signal,'Timeout global del caso D058')
+        $stream=[IO.FileStream]::new($registry,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        $reader=[IO.StreamReader]::new($stream)
+        try {$owned=$reader.ReadToEnd()} finally {$reader.Dispose()}
+        foreach ($line in $owned.Split([char]10)) {
+            $parts=$line.Trim().Split('|')
+            if ($parts.Length -ne 2) {continue}
+            try {
+                $process=[Diagnostics.Process]::GetProcessById([int]$parts[0])
+                if (!$process.HasExited -and $process.StartTime.ToUniversalTime().Ticks -eq [long]$parts[1]) {
+                    $process.Kill();$null=$process.WaitForExit(5000)
+                }
+            } catch [ArgumentException] {} catch [InvalidOperationException] {}
+        }
+    }
+}
 function Get-D058Events([string]$Log) {
     foreach ($m in [regex]::Matches($Log,'(?m)^\[QA-D058\] (\{[^\r\n]*\})\r?$')) { $m.Groups[1].Value | ConvertFrom-Json }
 }
