@@ -20,6 +20,7 @@ namespace Fracture.Offline
         [SerializeField] private PlayerHealthData _health;
         [SerializeField] private GrenadeData _grenades;
         [SerializeField] private PartRecoveryData _partRecovery;
+        [SerializeField] private CamouflageData _camouflage;
         [SerializeField] private PlayerHazardData[] _healthHazards = new PlayerHazardData[0];
         [SerializeField] private string _qaSavePrefix;
 
@@ -44,6 +45,13 @@ namespace Fracture.Offline
                         ulong signature = GrenadeSceneConfig.Signature(_grenades, _partRecovery); bool signed = false;
                         foreach (var stamp in profile.Catalogs) if (stamp.Id == "grenades") signed = stamp.Signature == signature;
                         if (!signed) throw new System.ArgumentException("Firma grenades del menú incompatible.");
+                    }
+                    if (profile.Uses(CampaignSystems.Camouflage))
+                    {
+                        if (!_camouflage) throw new System.ArgumentException("Menú Camouflage sin balance.");
+                        bool signed = false;
+                        foreach (var stamp in profile.Catalogs) if (stamp.Id == "camouflage") signed = stamp.Signature == _camouflage.Signature;
+                        if (!signed) throw new System.ArgumentException("Firma camouflage del menú incompatible.");
                     }
                     if (profile.Uses(CampaignSystems.Health))
                     {

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.CampaignFeatureData
   _ruleset: 58
   _contentVersion: D058.1
-  _systems: 63
+  _systems: 127
   _parts: 9
   _weapons: 3
   _grenades: 1
@@ -28,6 +28,8 @@ MonoBehaviour:
   - Id: health
     Signature: 9684032936166661994
   - Id: shared-rules
-    Signature: 1378824473814419325
+    Signature: 5866021895740062589
   - Id: grenades
     Signature: 18030427957089480159
+  - Id: camouflage
+    Signature: 11655338556207884149
