@@ -475,7 +475,14 @@ namespace Fracture.QA
                 && s.station == _autoStation.Data.StationId && s.durableRevision == s.saveRevision && s.durableStation == s.station
                 : s.ready && s.players.Single(p => p.local).charged > _autoCharged && s.movingBodies > _autoMotion;
             if (done) { _autoAction = null; _autoTarget = null; _autoStation = null; Write(Capture("auto-done")); return; }
-            if (Time.realtimeSinceStartupAsDouble > _autoLimit) throw new TimeoutException("Auto: sin efecto real de entrada " + _autoAction);
+            if (Time.realtimeSinceStartupAsDouble > _autoLimit)
+            {
+                var abilities = _autoAction == "save" && !_driver ? LocalTransform()?.GetComponent<NetAbilities>() : null;
+                throw new TimeoutException("Auto: sin efecto real de entrada " + _autoAction + (abilities
+                    ? "; BaseShot disponible=" + _input.IsAbilityAvailable(AbilityKind.BaseShot)
+                        + "; foco estación=" + abilities.FocusSaveStation + "; objetivo=" + abilities.FocusActionTarget
+                        + "; generación=" + abilities.FocusActionGeneration + "; progreso=" + abilities.FocusProgress : ""));
+            }
         }
         private void AutoCommand(string label)
         {
@@ -513,6 +520,8 @@ namespace Fracture.QA
             var player = LocalTransform(); var eye = AutoEye(player);
             if (label == "auto-save" && _scenario == "Q5b" && Role != "Client")
             {
+                if (!_driver && !_input.IsAbilityAvailable(AbilityKind.BaseShot))
+                    throw new InvalidOperationException("Auto: Q5b sin selección base disponible para registrar BaseShot en Fusion");
                 _autoStation = FindObjectsByType<SaveStation>().Where(s => s.Data && s.Data.StationId % 10 == 0)
                     .OrderBy(s => Vector3.Distance(player.position, s.transform.position)).FirstOrDefault();
                 _autoTarget = _autoStation ? _autoStation.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger) : null;
@@ -545,7 +554,11 @@ namespace Fracture.QA
         private PlayerInputFrame AutoInput()
         {
             float yaw = _input ? _input.Orientation.x : 0, pitch = _input ? _input.Orientation.y : 0;
-            if (_autoAction == null) return new PlayerInputFrame(Vector2.zero, yaw, pitch, false, false, 0);
+            // Q5b guarda antes de desbloquear Empuje. La entrada normal de arma base usa BaseShot
+            // (sin disparar); None se traduce a Empuje en NetInputMapper y bloquearía igual el foco.
+            var selection = _scenario == "Q5b" ? AbilityKind.BaseShot : AbilityKind.Push;
+            if (_autoAction == null) return new PlayerInputFrame(Vector2.zero, yaw, pitch, false, false, 0,
+                selectedAbility: selection);
             if (!_autoTarget || !LocalTransform()) throw new InvalidOperationException("Auto: objetivo/avatar perdido");
             var player = LocalTransform(); var eye = AutoEye(player); var direction = _autoTarget.bounds.center - eye;
             yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
@@ -560,7 +573,7 @@ namespace Fracture.QA
             bool fire = _autoAction == "push" && Time.realtimeSinceStartupAsDouble >= _autoShotAt;
             if (fire) { ++_autoSequence; _autoShotAt = Time.realtimeSinceStartupAsDouble + 1; }
             return new PlayerInputFrame(near ? Vector2.zero : Vector2.up, yaw, pitch, false, false, 0,
-                abilityPressed: fire, abilitySequence: _autoSequence, selectedAbility: AbilityKind.Push,
+                abilityPressed: fire, abilitySequence: _autoSequence, selectedAbility: _autoAction == "push" ? AbilityKind.Push : selection,
                 // La cápsula puede detenerse antes del umbral conservador ojo-centro, especialmente
                 // en Fusion (origen vertical distinto de Offline). Mantener E durante la aproximación
                 // deja que la estación real valide su rango, oclusión y duración; near solo frena el andar.
