@@ -65,6 +65,9 @@ namespace Fracture.Networking.FusionAdapter
         private CampaignSaveSceneConfig _config;
         private CampaignSaveSession _session;
         public bool HasLocalSaveSession => _session != null;
+        /// <summary>Diagnóstico B8: último motivo por el que la restauración del host sigue esperando.</summary>
+        public string ArrivalBlocker { get; private set; }
+        private bool Wait(string reason) { ArrivalBlocker = reason; return false; }
         private CampaignSaveQueue _queue;
         private CampaignRestorePlan _plan;
         private EnergyObjectDefinition[] _energyCatalog;
@@ -152,7 +155,7 @@ namespace Fracture.Networking.FusionAdapter
             if (!_owner || !HasStateAuthority || !Runner.IsForward) return true;
             if (!_session.RestorePending)
             {
-                if (HealthRecovery != null && !_config.WorldReady(Enemies())) return false;
+                if (HealthRecovery != null && !_config.WorldReady(Enemies())) return Wait("EntryEnemies");
                 if (!_entryCaptured && HealthRecovery != null && _session.Run.Recovery == CampaignRecoveryPhase.Playing)
                 {
                     _session.SetLevelEntry(Capture(_session.Rules.Content.FindStart(_config.Level)).Station);
@@ -160,7 +163,7 @@ namespace Fracture.Networking.FusionAdapter
                 }
                 if (_session.Latest == null)
                 {
-                    if (!_config.WorldReady(Enemies())) return false;
+                    if (!_config.WorldReady(Enemies())) return Wait("InitialEnemies");
                     _session.SetInitialStation(Capture(_session.Rules.Content.FindStart(_config.Level)));
                 }
                 if (HealthRecovery != null && _restoredAnchor == 0 && _session.Run.Recovery == CampaignRecoveryPhase.Playing)
@@ -168,14 +171,16 @@ namespace Fracture.Networking.FusionAdapter
                 RestoreReady = true;
                 return true;
             }
-            if (FusionCampaignAdapter.ForRunner(Runner).LoadPending) return false;
+            if (FusionCampaignAdapter.ForRunner(Runner).LoadPending) return Wait("LoadPending");
             ObservePlayers();
             var campaign = FusionCampaignAdapter.ForRunner(Runner);
-            if (!campaign.SceneMechanicsReady || !FusionSessionGateway.Active.WorldReady) return false;
-            if (_players.Count == 0 || _players[0].Object.InputAuthority != Runner.LocalPlayer || !_config.WorldReady(Enemies())) return false;
+            if (!campaign.SceneMechanicsReady) return Wait("SceneMechanics");
+            if (!FusionSessionGateway.Active.WorldReady) return Wait("GatewayWorld");
+            if (_players.Count == 0 || _players[0].Object.InputAuthority != Runner.LocalPlayer) return Wait("HostPlayer");
+            if (!_config.WorldReady(Enemies())) return Wait("Enemies");
             foreach (var p in _players)
                 if (!p.GetComponent<NetLife>() || !p.GetComponent<NetLife>().IsHostInitialized
-                    || !_owner.Features.TryGetResources(PlayerIdFor(p), out _)) return false;
+                    || !_owner.Features.TryGetResources(PlayerIdFor(p), out _)) return Wait("PlayerResources");
             if (_plan == null)
             {
                 var host = _players[0]; var abilities = host.GetComponent<NetAbilities>();
@@ -188,7 +193,8 @@ namespace Fracture.Networking.FusionAdapter
                     companion ? companion.GetComponent<NetAbilities>().InteractionGeneration : 0))
                     throw new InvalidOperationException(error);
             }
-            if (!_owner.Features.PrepareRestore(_plan.Request, out _)) return false;
+            if (!_owner.Features.PrepareRestore(_plan.Request, out string prepareError)) return Wait("PrepareRestore:" + prepareError);
+            ArrivalBlocker = null;
             _owner.Features.ApplyPreparedRestore();
             campaign.ObserveWorldEpoch(_owner.Features.WorldEpoch);
             _session.Restored(_plan.Request.Run);

@@ -120,7 +120,9 @@ namespace Fracture.Networking.FusionAdapter
             // R completo invalida todas las órdenes de este paso antes de conceder recursos o aplicar habilidades.
             foreach (var player in players) player.GetComponent<NetLife>()?.PrepareNexusRetry(step);
             if (!_scope.AdmissionOpen || NetMissionWorld.Instance.IsRestarting
-                || (_owner.Saves && (_owner.Saves.FullRestartRequested || _owner.Saves.BlocksGameplay))
+                // BlocksGameplay no sale aquí: la restauración del host espera estos recursos enlazados (B8 humo N2/N3 2P).
+                // Mientras bloquea, active=false congela la energía y la salida posterior impide usar habilidades.
+                || (_owner.Saves && _owner.Saves.FullRestartRequested)
                 || (FusionCampaignAdapter.ForRunner(Runner)?.RestartPending(step.Tick) ?? false)) return;
             if (_rebind) { ClearActors(); _rebind = false; BindProps(); }
             if (_scope.Profile.Uses(CampaignSystems.Equipment)
