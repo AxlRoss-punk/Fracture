@@ -7,11 +7,13 @@ namespace Fracture.Contracts
     // C# 5 intencional: PowerShell carga ESTE contrato con Add-Type; no hay un segundo validador.
     [Serializable] public sealed class D058QaActor
     {
-        public string damageCause = "";
+        public string damageCause = "", playerRole = "";
         public int id, camouflage, checkpoint;
         public bool local, active;
         public ulong generation, camouflageRevision;
         public float health, energy, x, y, z, retrySeconds, checkpointSeconds, restartSeconds;
+        public float qx, qy, qz, qw = 1;
+        public double regenerationAt;
     }
     [Serializable] public sealed class D058QaPart
     {
@@ -21,14 +23,17 @@ namespace Fracture.Contracts
     [Serializable] public sealed class D058QaClosureSample
     {
         public string contract = "d058-closure-v1", scenario = "", role = "", operatorRole = "", key = "", room = "", label = "";
-        public string scene = "", level = "", phase = "", recovery = "", cause = "", diagnostic = "", notice = "", pursuers = "";
+        public string scene = "", level = "", target = "", phase = "", recovery = "", cause = "", diagnostic = "", notice = "", pursuers = "";
         public string inventory = "", logical = "", world = "", census = "", subscriptions = "", durable = "", durableLevel = "", process = "";
         public ulong run, epoch, operation, saveRevision, station, recoveryId, anchor, durableRevision, durableStation;
-        public long utcTicks, tick, deadline, inputTick, requestTick;
+        public ulong campaignEpoch;
+        public long utcTicks, tick, deadline, inputTick, decisionTick;
+        public long requestTick = -1;
+        public double simulationTime, sceneStartTime, regenerationRate, regenerationCeiling;
         public int frame, lives, permissions, bosses, weapons, actorCount, avatars, runners, offline, gateways, subject;
         public int charged, movingBodies, bodyRecoveries, retryCheckpoints, baseShots, trapChanges;
         public bool compatible, ready, authority, authorityRules, admission, menu, focused, grenade, flight, canonical;
-        public bool writeSucceeded, chasingLocal, canCatchLocal, inCamouflageVolume, pendingWrites, synthetic;
+        public bool writeSucceeded, chasingLocal, canCatchLocal, inCamouflageVolume, pendingWrites, synthetic, canRestart;
         public float delta, reserveHost, reserveCompanion;
         public D058QaActor[] players = new D058QaActor[0];
         public D058QaPart[] parts = new D058QaPart[0];
@@ -77,6 +82,41 @@ namespace Fracture.Contracts
         { return s.players.Single(p => p.id == s.subject); }
         private static bool SameEquipment(D058QaClosureSample a, D058QaClosureSample b)
         { return a.inventory.Length > 0 && a.inventory == b.inventory && a.permissions == b.permissions; }
+        private static bool Finite(double value) { return !double.IsNaN(value) && !double.IsInfinity(value); }
+        // Los roles son las plazas del carry, no la autoridad de entrada del proceso que observa.
+        private static void EnergyTransfer(D058QaClosureSample from, D058QaClosureSample to, bool carried, bool sameWorld)
+        {
+            Need(from.players.Length > 0 && from.players.Length == to.players.Length
+                && from.players.Select(p => p.playerRole).Distinct().Count() == from.players.Length
+                && from.players.All(p => p.playerRole == "Host" || p.playerRole == "Companion"), "Q2 sin plazas energéticas únicas");
+            Need(Finite(from.regenerationRate) && from.regenerationRate > 0 && Finite(from.regenerationCeiling)
+                && from.regenerationCeiling > 0 && from.regenerationRate == to.regenerationRate
+                && from.regenerationCeiling == to.regenerationCeiling, "Q2 sin balance energético coherente");
+            foreach (var a in from.players)
+            {
+                var matches = to.players.Where(p => p.playerRole == a.playerRole && p.id == a.id).ToArray();
+                Need(matches.Length == 1 && Finite(a.energy) && Finite(matches[0].energy), "Q2 cambió las plazas/recursos personales");
+                double maximum = a.energy;
+                if (carried)
+                {
+                    // Solo ticks de la nueva escena: la carga y su reloj anterior no dan energía.
+                    double seconds = sameWorld ? 0 : to.simulationTime - Math.Max(to.sceneStartTime, matches[0].regenerationAt);
+                    Need(Finite(seconds) && to.sceneStartTime >= 0, "Q2 reloj de llegada inválido");
+                    maximum = Math.Max(a.energy, Math.Min(from.regenerationCeiling, a.energy + Math.Max(0, seconds) * from.regenerationRate));
+                }
+                else
+                {
+                    Need(!sameWorld || (to.epoch == from.epoch && to.simulationTime >= from.simulationTime), "Q2 cambió de mundo/reloj entre extremos");
+                    // Entre marcas se exige reposo. Solo se admite la regeneración, nunca cápsulas/gasto.
+                    double seconds = sameWorld ? to.simulationTime - Math.Max(from.simulationTime, a.regenerationAt)
+                        : (to.utcTicks - from.utcTicks) / 10000000d;
+                    Need(Finite(seconds) && Finite(a.regenerationAt) && a.regenerationAt >= 0, "Q2 reloj energético inválido");
+                    maximum = Math.Max(a.energy, Math.Min(from.regenerationCeiling, a.energy + Math.Max(0, seconds) * from.regenerationRate));
+                }
+                Need(matches[0].energy >= a.energy - .1 && matches[0].energy <= maximum + .1,
+                    "Q2 rellenó/perdió energía de " + a.playerRole);
+            }
+        }
         private static void Saved(D058QaClosureSample s)
         {
             Need(s.ready && !s.pendingWrites && s.saveRevision > 0 && s.station > 0 && s.writeSucceeded, "Sin confirmación de estación: " + s.label);
@@ -119,7 +159,27 @@ namespace Fracture.Contracts
                 && s.players.Count(p => p.local) == 1 && s.run > 0 && s.epoch > 0
                 && s.parts.Select(p => p.id).OrderBy(id => id).SequenceEqual(PartIds) && s.parts.All(p => p.generation > 0)
                 && s.inventory.Length > 0 && s.logical.Length > 0), "Composición/autoridad/inventario inválidos");
-            if (scenario == "T1") Need(samples.All(s => !s.synthetic) && samples.Select(s => s.process).Distinct().Count() == 1, "T1 continuo contiene preparación sintética o relanzamiento");
+            if (scenario == "T1")
+            {
+                long finalTicks = At(samples, "final").utcTicks;
+                var continuous = samples.Where(s => s.utcTicks >= start.utcTicks && s.utcTicks <= finalTicks).ToArray();
+                Need(continuous.All(s => !s.synthetic && !s.menu && s.recovery != "GameOver" && (s.run == 0 || s.run == start.run))
+                    && samples.Select(s => s.process).Distinct().Count() == 1, "T1 continuo contiene otra partida, reinicio de campaña, menú o preparación sintética");
+                var epochs = continuous.Where(s => s.run != 0 && s.epoch != 0).ToArray();
+                Need(epochs.Zip(epochs.Skip(1), (a, b) => b.epoch >= a.epoch).All(v => v), "T1 retrocedió la época del mundo");
+                var operations = continuous.Where(s => s.run != 0 && s.campaignEpoch != 0 && s.operation != 0).ToArray();
+                Need(operations.Zip(operations.Skip(1), (a, b) => b.campaignEpoch >= a.campaignEpoch && b.operation >= a.operation).All(v => v),
+                    "T1 retrocedió la llegada/operación durante una carga o recuperación");
+                // Loading puede conservar RestoreReady del mundo saliente mientras publica la nueva operación.
+                var ready = continuous.Where(s => s.ready && (s.phase == "Playing" || s.phase == "Final")).ToArray();
+                Need(ready.All(s => (s.level == "N1" || s.level == "N2" || s.level == "N3") && s.campaignEpoch > 0
+                    && s.epoch >= s.campaignEpoch && s.epoch - s.campaignEpoch <= 1)
+                    && ready.Zip(ready.Skip(1), (a, b) =>
+                    b.operation >= a.operation && b.campaignEpoch >= a.campaignEpoch && b.lives <= a.lives
+                    && (b.level == a.level ? b.epoch >= a.epoch : b.level[1] == a.level[1] + 1
+                        && b.epoch > a.epoch && b.campaignEpoch > a.campaignEpoch && b.operation > a.operation)).All(v => v),
+                    "T1 niveles/épocas/operaciones/vidas no forman una campaña continua");
+            }
             if (scenario == "Q2" || scenario == "Q5a" || scenario.StartsWith("Q3", StringComparison.Ordinal) || scenario == "T1")
             {
                 Need(start.level == "N1" && start.permissions == 0 && start.bosses == 0 && start.weapons == 0 && start.parts.Length == 9
@@ -138,7 +198,23 @@ namespace Fracture.Contracts
                     Need(arrival.ready && arrival.level == "N2" && arrival.run == saved.run && arrival.epoch > saved.epoch
                         && arrival.saveRevision == saved.saveRevision && arrival.station == saved.station && arrival.lives == saved.lives
                         && (role == "Client" || arrival.durable == saved.durable), "Llegada N2 inventó un guardado o cambió la partida");
-                    Need(SameEquipment(At(samples, "beforeExit"), arrival), "La transición inventó/perdió inventario o permisos");
+                    var exit = At(samples, "beforeExit");
+                    Need(SameEquipment(exit, arrival), "La transición inventó/perdió inventario o permisos");
+                    EnergyTransfer(exit, arrival, false, false);
+                    if (role != "Client")
+                    {
+                        var frozen = At(samples, "q2_frozen"); var departure = At(samples, "q2_departure"); var entry = At(samples, "q2_entry");
+                        Need(departure.run == exit.run && entry.run == exit.run && departure.level == "N1" && entry.level == "N2"
+                            && departure.utcTicks >= exit.utcTicks && entry.utcTicks >= departure.utcTicks && entry.utcTicks <= arrival.utcTicks
+                            && departure.phase == "Loading" && entry.epoch > departure.epoch && entry.operation == departure.operation,
+                            "Q2 sin extremos observados del transporte energético");
+                        Need(frozen.level == "N1" && frozen.run == exit.run && frozen.phase == "VictoryCountdown"
+                            && frozen.utcTicks >= exit.utcTicks && frozen.utcTicks <= departure.utcTicks, "Q2 sin comienzo de la suspensión energética");
+                        EnergyTransfer(exit, frozen, false, true);
+                        EnergyTransfer(frozen, departure, true, true);
+                        EnergyTransfer(departure, entry, true, false); // La carga no regenera ni repone el carry.
+                        EnergyTransfer(entry, arrival, false, true);
+                    }
                     var n2 = At(samples, "savedN2"); Saved(n2);
                     Need(n2.level == "N2" && n2.saveRevision > saved.saveRevision && n2.station != saved.station, "Llegada y guardado no son evidencias distintas");
                 }
@@ -167,6 +243,7 @@ namespace Fracture.Contracts
                 Need(samples.Where(s => s.ready).All(s => s.lives >= end.lives), "R arrastrada produjo pérdidas adicionales");
                 if (role != "Client") Need(samples.Any(s => s.label == "restart_request"), "Q3 sin solicitud observada por la autoridad");
                 if (role == start.operatorRole) Need(samples.Any(s => s.label == "q3_checked"), "Q3 sin observación de R arrastrada/soltada en destino");
+                if (role != "Client") Q3Arbitration(scenario, samples, role == start.operatorRole ? At(samples, "q3_press") : null);
             }
             if (scenario == "Q4a")
             {
@@ -253,6 +330,58 @@ namespace Fracture.Contracts
                     && Subject(At(samples, "caught")).damageCause == "Sentinel", "Sin captura próxima efectiva del Centinela");
                 Need(Subject(At(samples, "caught")).camouflage == 2, "Captura observada después de perder el camuflaje");
             }
+        }
+        private static void Q3Arbitration(string scenario, D058QaClosureSample[] authority, D058QaClosureSample press)
+        {
+            var origin = At(authority, "q3_countdown"); var arrival = At(authority, "q3_arrival"); var end = At(authority, "returned");
+            Need(origin.authority && origin.run == At(authority, "start").run && origin.phase == "VictoryCountdown" && origin.level == "N1" && origin.target == "N2"
+                && origin.canRestart && origin.deadline > 0 && origin.campaignEpoch > 0, "Q3 sin deadline/política autoritativos");
+            var requests = authority.Where(s => s.label == "restart_request").ToArray();
+            var initial = requests.Where(s => s.campaignEpoch == origin.campaignEpoch).ToArray();
+            Need(initial.Length <= 1 && requests.All(s => s.authority && s.run == origin.run && s.requestTick >= 0
+                && s.requestTick == s.tick && s.subject == origin.subject), "Q3 solicitudes duplicadas/ajenas");
+            var r = initial.SingleOrDefault();
+            if (r != null) Need(r.level == origin.level && r.utcTicks >= origin.utcTicks
+                && (r.phase == "VictoryCountdown" ? r.operation == origin.operation && r.canRestart : r.phase == "Loading"),
+                "Q3 solicitud fuera del nivel/operación/política originales");
+            bool before = r != null && r.phase == "VictoryCountdown" && r.requestTick <= origin.deadline;
+            if (press != null)
+                Need(press.deadline == origin.deadline && (r == null || r.requestTick >= press.inputTick)
+                    && (r == null || r.subject == press.subject), "Q3 solicitud anterior/ajena a la pulsación programada");
+            Need(scenario != "Q3early" || (before && r.requestTick < origin.deadline), "Q3 no alcanzó el lado anterior en la autoridad");
+            Need(scenario != "Q3late" || !before, "Q3 late fue recibido antes del deadline");
+            string target = before ? "N1" : "N2";
+            var decisions = authority.Where(s => s.label == "q3_decision").ToArray();
+            Need(decisions.Length == (before ? 1 : 2), "Q3 decisiones de carga ausentes/duplicadas");
+            var d = decisions[0];
+            Need(d.authority && d.run == origin.run && d.phase == "Loading" && !d.canRestart && d.target == target
+                && d.level == origin.level && d.campaignEpoch == origin.campaignEpoch && d.operation == origin.operation + 1 && d.decisionTick == d.tick
+                && d.utcTicks >= origin.utcTicks && arrival.utcTicks >= d.utcTicks && arrival.level == target && arrival.run == origin.run
+                && arrival.campaignEpoch == origin.campaignEpoch + 1 && arrival.epoch > origin.epoch
+                && arrival.operation == d.operation && arrival.ready && arrival.authority && arrival.phase == "Playing",
+                "Q3 destino/operación de la primera carga no coincide con el arbitraje");
+            if (before)
+                Need(requests.Length == 1 && d.requestTick == r.requestTick && d.decisionTick >= r.requestTick && d.utcTicks >= r.utcTicks,
+                    "Q3 carga no procede de la solicitud ganadora (persistencia puede demorarla)");
+            else
+            {
+                Need(d.decisionTick == origin.deadline && d.requestTick == -1 && (r == null || (r.phase == "Loading"
+                    && r.requestTick >= origin.deadline && r.utcTicks >= d.utcTicks)), "Q3 avance fuera del deadline o ignoró una solicitud ganadora");
+                var fresh = requests.Where(s => s.campaignEpoch == arrival.campaignEpoch).ToArray(); var last = decisions[1];
+                Need(fresh.Length == 1 && requests.Length == initial.Length + 1 && fresh[0].subject == origin.subject
+                    && fresh[0].phase == "Playing" && fresh[0].level == target && fresh[0].utcTicks >= arrival.utcTicks
+                    && last.authority && last.run == origin.run && last.target == target && last.phase == "Loading" && !last.canRestart
+                    && last.operation == d.operation + 1 && last.campaignEpoch == arrival.campaignEpoch
+                    && last.requestTick == fresh[0].requestTick && last.decisionTick == last.tick && last.tick >= fresh[0].tick
+                    && last.utcTicks >= fresh[0].utcTicks, "Q3 nueva R reinició otro destino o carece de arbitraje");
+            }
+            Need(end.run == origin.run && end.level == target && end.phase == "Playing" && end.epoch >= arrival.epoch && end.operation == decisions.Last().operation
+                && end.campaignEpoch == decisions.Last().campaignEpoch + 1, "Q3 terminó en un destino/época incorrectos");
+        }
+        public static void ValidateQ3Pair(string scenario, D058QaClosureSample[] host, D058QaClosureSample[] client)
+        {
+            var actor = host[0].operatorRole == "Host" ? host : client;
+            Q3Arbitration(scenario, host, At(actor, "q3_press"));
         }
         public static void ValidateFps(string scenario, D058QaClosureSample[] samples)
         {

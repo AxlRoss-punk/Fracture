@@ -46,12 +46,18 @@ namespace Fracture.QA
         private NetSaveAdapter _saveObserver;
         private OfflineSaveAdapter _offlineSaveObserver;
         private CampaignSnapshot _campaign;
+        private CampaignFlow _observedFlow;
+        private long _deadline;
+        private ulong _countdownEpoch;
+        private double _sceneStartTime;
+        private int _q2Players;
         private string _trapState;
         private PlayerInputReader _input;
         private IScriptedPlayerInput _previous;
         private CampaignQaTickPlan _plan;
         private bool _armed, _pressed, _released;
-        private long _firstInput, _requestTick;
+        private long _firstInput, _requestTick = -1;
+        private ulong _offlineRequestEpoch;
         private long _clockOffset, _lastClockTick;
         private int _hiddenShots;
         private float _nearHealth;
@@ -112,7 +118,7 @@ namespace Fracture.QA
         {
             try
             {
-                Attach(); ObserveRecovery(); AdvanceQ3();
+                Attach(); ObserveFlow(); ObserveRecovery(); AdvanceQ3();
                 if (_measuring)
                 {
                     _frames.Add(Time.unscaledDeltaTime); _focusLost |= !Application.isFocused || SceneManager.GetActiveScene().path != _fpsScene;
@@ -121,8 +127,6 @@ namespace Fracture.QA
                 if (Time.realtimeSinceStartupAsDouble < _next) return;
                 _next = Time.realtimeSinceStartupAsDouble + .1;
                 var sample = Capture(""); Write(sample); Automatic(sample);
-                if (_driver && sample.cause == "LevelRestart" && _requestTick == 0)
-                { _requestTick = sample.tick; sample.label = "restart_request"; Write(sample); }
                 if (!SafePath(_control) || !File.Exists(_control)) return;
                 var command = File.ReadAllText(_control).Trim().Split(' ');
                 if (command.Length != 2 || !int.TryParse(command[0], out int id) || id <= _lastCommand) return;
@@ -139,8 +143,12 @@ namespace Fracture.QA
                 if (label == "window")
                 { _frames.Clear(); _focusLost = !Application.isFocused; _fpsScene = SceneManager.GetActiveScene().path; _fpsStart = Time.realtimeSinceStartupAsDouble; _measuring = true; }
             }
-            catch (Exception error) when (error is ArgumentException || error is InvalidOperationException || error is IOException)
-            { Debug.LogError("[QA-D058-Closure-Failure] " + error.Message); enabled = false; }
+            catch (Exception error) { Fail(error); }
+        }
+        private void Fail(Exception error)
+        {
+            Cleanup(); enabled = false;
+            Debug.LogError("[QA-D058-Closure-Failure] " + error.Message);
         }
         private void Attach()
         {
@@ -209,14 +217,58 @@ namespace Fracture.QA
                 _offlineSaveObserver = offline; if (_offlineSaveObserver) _offlineSaveObserver.RecoveryChanged += RecoveryChanged;
             }
         }
-        private void RecoveryChanged() { var sample = Capture("recovery"); Write(sample); Automatic(sample); }
+        private void RecoveryChanged()
+        {
+            Guard(() =>
+            {
+                var sample = Capture("recovery");
+                // Offline publica el comienzo de recuperación dentro del paso que aceptó R.
+                if (_driver && sample.cause == "LevelRestart" && sample.recoveryId > 0 && _offlineRequestEpoch != sample.campaignEpoch)
+                { _requestTick = sample.tick; _offlineRequestEpoch = sample.campaignEpoch; sample = Capture("restart_request"); Write(sample); }
+                else Write(sample);
+                Automatic(sample);
+            });
+        }
+        private void Guard(Action action) { try { action(); } catch (Exception error) { Fail(error); } }
+        // Como en D-053, escuchar el flujo puro conserva el tick de decisión dentro de Step.
+        // SnapshotChanged del adaptador Fusion se publica en Pump y puede llegar varios ticks después.
+        private void ObserveFlow()
+        {
+            var flow = _netCampaign ? Field<CampaignFlow>(_netCampaign, "_flow")
+                : _offlineCampaign ? Field<CampaignFlow>(_offlineCampaign, "_flow") : null;
+            if (ReferenceEquals(flow, _observedFlow)) return;
+            if (_observedFlow != null) _observedFlow.SnapshotChanged -= FlowChanged;
+            _observedFlow = flow;
+            if (flow != null) flow.SnapshotChanged += FlowChanged;
+        }
+        private void FlowChanged(CampaignSnapshot snapshot)
+        {
+            Guard(() =>
+            {
+                _campaign = snapshot;
+                if (_scenario == "Q2" && snapshot.State == CampaignState.VictoryCountdown) Write(Capture("q2_frozen"));
+                if (_scenario.StartsWith("Q3", StringComparison.Ordinal) && snapshot.State == CampaignState.VictoryCountdown)
+                {
+                    _deadline = Deadline(snapshot); _countdownEpoch = snapshot.Epoch;
+                    Write(Capture("q3_countdown"));
+                }
+                if (snapshot.State != CampaignState.Loading) return;
+                if (_scenario == "Q2")
+                { var departure = Capture("q2_departure"); _q2Players = departure.players.Length; Write(departure); }
+                if (_scenario.StartsWith("Q3", StringComparison.Ordinal))
+                { var sample = Capture("q3_decision"); sample.decisionTick = sample.tick; Write(sample); }
+            });
+        }
+        private long Deadline(CampaignSnapshot snapshot) => (long)Math.Ceiling(snapshot.CountdownUntil / (_runner ? (double)_runner.DeltaTime : Time.fixedDeltaTime));
         private void Changed(CampaignSnapshot snapshot)
+        { Guard(() => OnChanged(snapshot)); }
+        private void OnChanged(CampaignSnapshot snapshot)
         {
             _campaign = snapshot;
             if (_armed && _plan == null && snapshot.State == CampaignState.VictoryCountdown)
             {
                 double dt = _runner ? _runner.DeltaTime : Time.fixedDeltaTime;
-                long deadline = (long)Math.Ceiling(snapshot.CountdownUntil / dt);
+                long deadline = Deadline(snapshot);
                 int offset = _scenario == "Q3early" ? -8 : _scenario == "Q3late" ? 8 : 0;
                 _checkpointTicks = CampaignQaTickPlan.DurationTicks(_driver ? _driver.Retry.CheckpointSeconds : LocalLife().CheckpointHold, dt);
                 _plan = new CampaignQaTickPlan(deadline, CampaignQaTickPlan.DurationTicks(_driver ? _driver.Retry.RestartSeconds : LocalLife().RestartHold, dt), offset);
@@ -228,6 +280,12 @@ namespace Fracture.QA
         }
         private void Automatic(D058QaClosureSample sample)
         {
+            if (_scenario == "Q2" && sample.authority && sample.ready && sample.level == "N2" && _q2Players > 0 && sample.players.Length == _q2Players
+                && sample.players.All(p => p.generation > 0) && _automatic.Add("q2_entry"))
+            { var entry = Capture("q2_entry"); Write(entry); }
+            if (_scenario.StartsWith("Q3", StringComparison.Ordinal) && sample.authority && _countdownEpoch > 0
+                && sample.ready && sample.phase == "Playing" && sample.campaignEpoch > _countdownEpoch && _automatic.Add("q3_arrival"))
+            { var arrival = Capture("q3_arrival"); Write(arrival); }
             string label = null;
             if (_scenario == "Q5a" && Role != "Client" && sample.phase == Argument("-fracture-qa-d058-cut")) label = "beforeClose";
             if (_scenario == "Q4a" && Role == "Host")
@@ -246,10 +304,22 @@ namespace Fracture.QA
             if (_scenario == "Q5a") Application.Quit(); // Salida QA exacta dentro de la publicación de fase; no altera el flujo.
         }
         private void Log(string message, string stack, UnityEngine.LogType type)
+        { Guard(() => OnLog(message)); }
+        private void OnLog(string message)
         {
             if (message.StartsWith("[QA-D058", StringComparison.Ordinal)) return;
             if (message.StartsWith("[Vida] jugador ", StringComparison.Ordinal) && message.EndsWith(" reinicia la misión (D-028)", StringComparison.Ordinal))
-            { _requestTick = _runner && _runner.IsRunning ? _runner.Tick.Raw : 0; Write(Capture("restart_request")); }
+            {
+                if (!_runner || !_runner.IsServer || _runner.IsResimulation) return;
+                var life = NetLife.All.FirstOrDefault(l => l && l.Object && l.Object.IsValid && l.Runner == _runner
+                    && message == "[Vida] jugador " + l.Object.InputAuthority + " reinicia la misión (D-028)");
+                if (!life) return;
+                _requestTick = _runner.Tick.Raw;
+                var sample = Capture("restart_request");
+                sample.subject = life.Object.InputAuthority.PlayerId;
+                if (_observedFlow != null) ApplySnapshot(sample, _observedFlow.Snapshot);
+                Write(sample);
+            }
             if (_runner && _runner.IsServer && message.Contains(" reaparece en el checkpoint "))
                 foreach (var life in NetLife.All.Where(l => l && l.Object && l.Object.IsValid && l.Runner == _runner))
                     if (message.StartsWith("[Vida] jugador " + life.Object.InputAuthority + " reaparece en el checkpoint ", StringComparison.Ordinal))
@@ -271,10 +341,15 @@ namespace Fracture.QA
         private NetLife LocalLife() => NetPlayer.All.First(p => p && p.Object && p.Object.IsValid && p.Runner == _runner && p.HasInputAuthority).GetComponent<NetLife>();
         private void SceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            Guard(() => OnSceneLoaded());
+        }
+        private void OnSceneLoaded()
+        {
             // Fusion ya tiene reloj continuo. Offline reinicia su tick al cargar: conservamos el
             // orden del reloj de entrada QA, sin modificar el reloj que recibe ninguna regla.
             if (_plan != null && CampaignQaCommandLine.Current.Offline) _clockOffset = _lastClockTick + 1;
-            Attach(); AdvanceQ3();
+            Attach(); ObserveFlow(); AdvanceQ3();
+            _sceneStartTime = _runner ? _runner.SimulationTime : 0;
         }
         private void AdvanceQ3()
         {
@@ -290,7 +365,7 @@ namespace Fracture.QA
                         .Select(f => f.GetValue(g) as PlayerInputReader)).FirstOrDefault(i => i && i.gameObject.scene == scene);
             }
             if (input && !ReferenceEquals(input.ScriptedInput, this))
-            { _input = input; _previous = input.ScriptedInput; input.ScriptedInput = this; }
+            { RestoreInput(); _input = input; _previous = input.ScriptedInput; input.ScriptedInput = this; }
             if (_scope != null && _scope.WorldEpoch > _q3Epoch && _campaign.State == CampaignState.Playing && Capture("").ready)
             {
                 double now = Time.realtimeSinceStartupAsDouble;
@@ -305,10 +380,15 @@ namespace Fracture.QA
                 if (!_checked && now >= _releaseAt)
                 { _checked = true; _freshAt = now + .5; Write(Capture("q3_checked")); }
                 if (_checked && (!_fresh || (_scope.WorldEpoch > _q3Epoch + 1)))
-                { _released = true; if (_input && ReferenceEquals(_input.ScriptedInput, this)) _input.ScriptedInput = _previous; }
+                { _released = true; RestoreInput(); }
             }
         }
         public PlayerInputFrame Sample(in SimulationStep step)
+        {
+            try { return SampleInput(step); }
+            catch (Exception error) { Fail(error); return default; }
+        }
+        private PlayerInputFrame SampleInput(in SimulationStep step)
         {
             long inputTick = (long)step.Tick + _clockOffset; _lastClockTick = inputTick;
             bool held = !_released && _plan != null && (_arrivalAt == 0 ? _plan.Held(inputTick)
@@ -327,7 +407,8 @@ namespace Fracture.QA
                 utcTicks = DateTime.UtcNow.Ticks, frame = Time.frameCount, focused = Application.isFocused, process = _process, synthetic = qa.SeedLevel != LevelId.None,
                 scene = scene.path, menu = scene.name == "Menu_Principal", notice = SessionLaunch.Notice ?? "", charged = _charged, movingBodies = _motion,
                 bodyRecoveries = _recovered, retryCheckpoints = _checkpoints, baseShots = _shots, trapChanges = _traps,
-                deadline = _plan?.Deadline ?? 0, inputTick = _firstInput, requestTick = _requestTick,
+                deadline = _plan?.Deadline ?? _deadline, inputTick = _firstInput, requestTick = _requestTick,
+                sceneStartTime = _sceneStartTime,
                 delta = _runner ? _runner.DeltaTime : Time.fixedDeltaTime };
             var all = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include).Where(b => b).ToArray();
             var behaviours = all.Where(b => b.isActiveAndEnabled).ToArray();
@@ -346,7 +427,9 @@ namespace Fracture.QA
             s.compatible = D058QaContract.ProfileReady(_scope.Profile);
             s.run = _scope.RunId; s.epoch = _scope.WorldEpoch; s.admission = _scope.AdmissionOpen;
             s.permissions = (int)_scope.Permissions.Granted;
-            s.phase = _campaign.State.ToString(); s.level = _campaign.Current.Id.ToString(); s.operation = _campaign.OperationId;
+            ApplySnapshot(s, _campaign);
+            var energyConfig = EnergySceneConfig.FindFor(scene);
+            if (energyConfig) { s.regenerationRate = energyConfig.Settings.Rate; s.regenerationCeiling = energyConfig.Settings.Ceiling; }
             var catalog = _driver ? _driver.Campaign?.Data : _netCampaign ? _netCampaign.Data : null;
             s.compatible &= catalog && D058QaContract.CatalogReady(catalog, catalog.name, catalog.NetworkContentVersion)
                 && _campaign.IsValid && scene.path == D058QaContract.ScenePath(_campaign.Current.Id);
@@ -359,7 +442,7 @@ namespace Fracture.QA
             {
                 var d = _driver; session = d.Saves.Session;
                 s.authority = true; s.authorityRules = d.Health != null && d.GetComponent<OfflineCamouflageAdapter>()?.Active == true;
-                s.tick = (long)d.SimulationTick; s.lives = session.Run.Lives; s.recovery = session.Run.Recovery.ToString();
+                s.tick = (long)d.SimulationTick; s.simulationTime = d.SimulationTime; s.lives = session.Run.Lives; s.recovery = session.Run.Recovery.ToString();
                 s.cause = d.Saves.RecoveryCause.ToString(); s.recoveryId = d.Saves.RecoveryId;
                 s.saveRevision = session.ConfirmedRevision; s.station = session.ConfirmedStation; s.writeSucceeded = session.LastWriteSucceeded;
                 var config = FindObjectsByType<OfflineTargetComposition>().FirstOrDefault(c => c.IsReady);
@@ -372,6 +455,7 @@ namespace Fracture.QA
                     d.GetComponent<OfflineCamouflageAdapter>().State.Revision, localTransform) };
                 s.players[0].retrySeconds = (float)d.Retry.HeldSeconds; s.players[0].checkpointSeconds = d.Retry.CheckpointSeconds; s.players[0].restartSeconds = d.Retry.RestartSeconds;
                 s.players[0].damageCause = d.Health.Snapshot.Cause.ToString();
+                s.players[0].playerRole = "Host"; s.players[0].regenerationAt = r.RegenerationAt;
                 inventory = d.Equipment.Snapshot;
                 s.bosses = d.GetComponent<OfflineProgressionAdapter>()?.Rules?.Progression.DefeatedMask ?? 0;
                 s.flight = d.GetComponent<OfflineGrenadeAdapter>()?.Runtime?.GrenadeInFlight == true;
@@ -388,7 +472,7 @@ namespace Fracture.QA
                 s.authorityRules = m.ProfileCompatible && save.HasStateAuthority == _runner.IsServer
                     && save.HasLocalSaveSession == _runner.IsServer && (m.Equipment.Rules != null) == _runner.IsServer
                     && (m.Resources.Budget != null) == _runner.IsServer && (m.Grenades.Runtime != null) == _runner.IsServer;
-                s.tick = _runner.Tick.Raw; s.lives = save.TeamLives; s.recovery = save.Recovery.ToString();
+                s.tick = _runner.Tick.Raw; s.simulationTime = _runner.SimulationTime; s.lives = save.TeamLives; s.recovery = save.Recovery.ToString();
                 s.cause = save.RecoveryCause.ToString(); s.recoveryId = save.RecoveryId; s.anchor = ReadAnchor(save);
                 s.saveRevision = save.ConfirmedRevision; s.station = save.StationId; s.writeSucceeded = save.WriteSucceeded;
                 s.bosses = m.DefeatedBossMask; inventory = m.Equipment.Snapshot; s.flight = m.Grenades.FlightGeneration != 0;
@@ -404,6 +488,8 @@ namespace Fracture.QA
                     actor.retrySeconds = life.RetryHeldSeconds; actor.checkpointSeconds = life.CheckpointHold; actor.restartSeconds = life.RestartHold;
                     actor.damageCause = life.DamageCause.ToString(); return actor;
                 }).ToArray();
+                for (int i = 0; i < s.players.Length; ++i)
+                { s.players[i].playerRole = i == 0 ? "Host" : "Companion"; s.players[i].regenerationAt = peers[i].GetComponent<NetPlayerResources>().RegenerationAt; }
                 var subject = peers.FirstOrDefault(p => (_operator == Role) == p.HasInputAuthority);
                 localTransform = subject ? subject.transform : null;
                 s.subject = subject ? subject.Object.InputAuthority.PlayerId : 0;
@@ -441,12 +527,13 @@ namespace Fracture.QA
                 s.canCatchLocal = sentinels.Any(c => c.CanCatchTarget(localTransform, center));
             }
             ObserveBodies(s, behaviours);
-            if (s.canonical && s.authority)
-                s.canonical = behaviours.OfType<ManipulableBody>().Where(b => !b.GetComponent<SentinelController>()).All(b =>
-                    Field<object>(b, "_recovery") is object recovery && (Vector3.Distance(Field<Vector3>(recovery, "_position"), b.transform.position) < .5f
-                    // Un mecanismo capturado usa su pose lógica firmada en vez de la pose de arranque.
-                    || (saveConfig && saveConfig.CaptureMechanisms().Any(m => m.ItemId == b.Id.Value))));
+            if (s.canonical && s.authority) s.canonical = CanonicalBodies(saveConfig, s.anchor, behaviours);
             return s;
+        }
+        private static void ApplySnapshot(D058QaClosureSample s, CampaignSnapshot snapshot)
+        {
+            s.phase = snapshot.State.ToString(); s.level = snapshot.Current.Id.ToString(); s.target = snapshot.Target.Id.ToString();
+            s.operation = snapshot.OperationId; s.campaignEpoch = snapshot.Epoch; s.canRestart = snapshot.CanRestart;
         }
         private static ulong ReadAnchor(NetSaveAdapter save) => save.HasStateAuthority ? Field<ulong>(save, "_restoredAnchor") : save.RecoveryStationId;
         private static bool TargetIs(SentinelController sentinel, Transform local)
@@ -458,16 +545,58 @@ namespace Fracture.QA
             CamouflageStatus camouflage, ulong revision, Transform pose)
         {
             Vector3 p = pose ? pose.position : Vector3.zero;
+            Quaternion q = pose ? pose.rotation : Quaternion.identity;
             return new D058QaActor { id = (int)id, local = local, active = active, generation = generation,
-                health = health, energy = energy, camouflage = (int)camouflage, camouflageRevision = revision, x = p.x, y = p.y, z = p.z };
+                health = health, energy = energy, camouflage = (int)camouflage, camouflageRevision = revision, x = p.x, y = p.y, z = p.z,
+                qx = q.x, qy = q.y, qz = q.z, qw = q.w };
         }
         private static bool Canonical(CampaignSaveSceneConfig config, D058QaClosureSample s)
         {
             Pose[] poses;
             try { poses = config.CapturePlayerPoses(s.anchor); } catch (ArgumentException) { return false; }
-            return s.players.All(p => poses.Any(a => Vector3.Distance(s.role == "Offline" ? a.position : NetSpawnSelection.AvatarPosition(a), new Vector3(p.x, p.y, p.z)) < .8f))
+            return s.players.All(p => poses.Any(a => PoseMatches(new Pose(s.role == "Offline" ? a.position : NetSpawnSelection.AvatarPosition(a), a.rotation),
+                    new Pose(new Vector3(p.x, p.y, p.z), new Quaternion(p.qx, p.qy, p.qz, p.qw)), .8f)))
                 && s.players.SelectMany((p, i) => s.players.Skip(i + 1).Select(q =>
                     Vector3.Distance(new Vector3(p.x, p.y, p.z), new Vector3(q.x, q.y, q.z)) > .6f)).All(v => v);
+        }
+        private static bool PoseMatches(Pose expected, Pose actual, float distance)
+            => Vector3.Distance(expected.position, actual.position) < distance && Quaternion.Angle(expected.rotation, actual.rotation) < 5f;
+        private static bool CanonicalBodies(CampaignSaveSceneConfig config, ulong anchor, MonoBehaviour[] behaviours)
+        {
+            var bodies = behaviours.OfType<ManipulableBody>().Where(b => b.gameObject.scene == config.gameObject.scene && !b.GetComponent<SentinelController>()).ToArray();
+            var captured = new Dictionary<ManipulableBody, Pose>();
+            foreach (var state in config.CaptureMechanisms())
+            {
+                if (!TryMechanismPose(config, anchor, state, out var body, out var pose) || !bodies.Contains(body) || captured.ContainsKey(body)) return false;
+                captured.Add(body, pose);
+            }
+            return bodies.All(body =>
+            {
+                if (!captured.TryGetValue(body, out var expected))
+                {
+                    var recovery = Field<object>(body, "_recovery"); if (recovery == null) return false;
+                    expected = new Pose(Field<Vector3>(recovery, "_position"), Field<Quaternion>(recovery, "_rotation"));
+                }
+                return PoseMatches(expected, new Pose(body.transform.position, body.transform.rotation), .5f);
+            });
+        }
+        private static bool TryMechanismPose(CampaignSaveSceneConfig config, ulong anchor, CampaignMechanismState state, out ManipulableBody body, out Pose pose)
+        {
+            body = null; pose = default;
+            var station = config.Stations.SingleOrDefault(s => s.Data.StationId == anchor);
+            if (!station || !station.Data.RestoreProfile) return false;
+            var matches = station.Data.RestoreProfile.MechanismPoses.Where(p => p.Id == state.Id && p.Pose == state.PoseId && p.State == state.StateId
+                && p.Polarity == state.Polarity && (p.Item == state.ItemId || p.AlternativeItems.Contains(state.ItemId))).ToArray();
+            var bindings = Field<MonoBehaviour[]>(config, "_mechanisms").OfType<MagnetismSaveBinding>().Where(b => b.PersistentMechanismId == state.Id).ToArray();
+            if (matches.Length != 1 || bindings.Length != 1 || !bindings[0].MatchesPose(state.PoseId, matches[0].Position, matches[0].Euler)) return false;
+            // ItemId es de contenido. ManipulableBody.Id se asigna por registro y puede ser distinto.
+            // Reutilizar el resolvedor de la composición identifica tanto la plantilla Offline como el clon Fusion.
+            var items = Field<MagnetismSaveBinding.Item[]>(bindings[0], "_items").Where(i => i.Id == state.ItemId).ToArray();
+            var resolve = Field<Func<MagnetismBody, MagnetismBody>>(bindings[0], "_resolve");
+            var live = items.Length == 1 ? resolve?.Invoke(items[0].Template) : null;
+            if (!live) return false;
+            body = live.GetComponent<ManipulableBody>(); pose = new Pose(matches[0].Position, Quaternion.Euler(matches[0].Euler));
+            return body;
         }
         private void ObserveBodies(D058QaClosureSample s, MonoBehaviour[] behaviours)
         {
@@ -540,13 +669,24 @@ namespace Fracture.QA
             File.WriteAllLines(path + ".csv", new[] { "frame,delta_s" }.Concat(_frames.Select((f, i) => i + "," + f.ToString("R", CultureInfo.InvariantCulture))));
         }
         private void Unbind() { foreach (var action in _unsub) action(); _unsub.Clear(); }
-        private void OnDestroy()
+        private void RestoreInput()
         {
+            if (_input && ReferenceEquals(_input.ScriptedInput, this)) _input.ScriptedInput = _previous;
+            _input = null; _previous = null;
+        }
+        private void OnDisable() => Cleanup();
+        private void OnDestroy() => Cleanup();
+        private void Cleanup()
+        {
+            _released = true; _armed = _measuring = false; RestoreInput();
             Unbind(); Application.logMessageReceived -= Log;
             SceneManager.sceneLoaded -= SceneLoaded;
             if (_saveObserver) _saveObserver.RecoveryChanged -= RecoveryChanged;
             if (_offlineSaveObserver) _offlineSaveObserver.RecoveryChanged -= RecoveryChanged;
-            if (_input && ReferenceEquals(_input.ScriptedInput, this)) _input.ScriptedInput = _previous;
+            if (_observedFlow != null) _observedFlow.SnapshotChanged -= FlowChanged;
+            _observedFlow = null; _saveObserver = null; _offlineSaveObserver = null;
+            _scope = null; _netCampaign = null; _offlineCampaign = null;
+            _resources.Clear(); _positions.Clear(); _retryEvidence.Clear();
         }
     }
 }

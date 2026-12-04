@@ -91,6 +91,9 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                 if ($case.scenario -eq 'Q4b') {$labels=@('joined')}
                 if ($case.scenario -eq 'Q5a') {$labels=@('savedN1','resumed')}
                 [Fracture.Contracts.D058QaClosureContract]::ValidatePair($peers.Host,$peers.Client,$labels)
+                if ($case.scenario -like 'Q3*') {
+                    [Fracture.Contracts.D058QaClosureContract]::ValidateQ3Pair($case.scenario,$peers.Host,$peers.Client)
+                }
             }
             if ($case.scenario -in @('FPSb','FPSc')) {
                 Require ($Manifest.request.repetitions -eq 3 -and $Manifest.warmup -ge 10) 'FPS sin tres repeticiones/calentamiento'

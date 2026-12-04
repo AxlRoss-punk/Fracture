@@ -1,7 +1,15 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
 using Fracture.Contracts;
+using Fracture.Gameplay;
+using Fracture.Missions;
+using Fracture.Physics;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using EntityId = Fracture.Contracts.EntityId;
 
 namespace Fracture.Tests.EditMode
 {
@@ -14,12 +22,13 @@ namespace Fracture.Tests.EditMode
             return new D058QaClosureSample {
                 scenario = scenario, role = role, operatorRole = role, label = label, process = "test-process",
                 key = "fracture.qa.campaign.D058.synthetic." + role, room = "test", utcTicks = 10000000L * (index + 1), frame = index + 1,
-                run = 58, epoch = 1, level = "N1", scene = "N1", phase = "Playing", recovery = "Playing", subject = 1,
+                run = 58, epoch = 1, campaignEpoch = 1, operation = 1, level = "N1", scene = "N1", phase = "Playing", recovery = "Playing", subject = 1,
+                simulationTime = index, regenerationCeiling = 40, regenerationRate = 5,
                 ready = true, compatible = true, authority = role != "Client", authorityRules = true, admission = true, focused = true,
                 lives = 3, avatars = 1, runners = role == "Offline" ? 0 : 1, offline = role == "Offline" ? 1 : 0,
                 actorCount = 3, inventory = "all-identities-and-generations", logical = "logical-state", world = "canonical-world",
                 census = "declared-census", subscriptions = "declared-subscriptions", reserveHost = 70, reserveCompanion = 40,
-                players = new[] { new D058QaActor { id = 1, local = true, active = true, generation = 1, health = 100, energy = 70 } }, parts = Parts()
+                players = new[] { new D058QaActor { id = 1, playerRole = "Host", local = true, active = true, generation = 1, health = 100, energy = 70 } }, parts = Parts()
             };
         }
         private static void Save(D058QaClosureSample s, ulong station = 581000)
@@ -42,15 +51,39 @@ namespace Fracture.Tests.EditMode
                 Save(At(rows, "savedN1")); Save(At(rows, "beforeExit")); Save(At(rows, "arrivedN2"));
                 var n2 = At(rows, "arrivedN2"); n2.level = "N2"; n2.epoch = 2;
                 n2 = At(rows, "savedN2"); Save(n2, 582000); n2.saveRevision = n2.durableRevision = 3; n2.level = "N2"; n2.epoch = 2;
+                var departure = Row(scenario, role, "q2_departure", 3); departure.utcTicks += 100; departure.phase = "Loading"; departure.operation = 2;
+                var frozen = Row(scenario, role, "q2_frozen", 3); frozen.utcTicks += 50; frozen.phase = "VictoryCountdown";
+                var entry = Row(scenario, role, "q2_entry", 3); entry.utcTicks += 200; entry.level = "N2"; entry.epoch = entry.campaignEpoch = 2; entry.operation = 2;
+                rows = rows.Concat(new[] { frozen, departure, entry }).OrderBy(s => s.utcTicks).ToArray();
             }
             if (scenario.StartsWith("Q3", StringComparison.Ordinal))
             {
-                var end = At(rows, "returned"); end.epoch = 2; end.lives = 2; end.cause = "LevelRestart"; end.recoveryId = 1;
-                var press = Row(scenario, role, "q3_press", 2); press.utcTicks += 100; press.deadline = 100;
-                press.inputTick = scenario == "Q3early" ? 92 : scenario == "Q3late" ? 108 : 100;
-                var request = Row(scenario, role, "restart_request", 2); request.utcTicks += 200;
-                var check = Row(scenario, role, "q3_checked", 2); check.utcTicks += 300;
-                rows = rows.Concat(new[] { press, request, check }).OrderBy(s => s.utcTicks).ToArray();
+                bool late = scenario == "Q3late";
+                var end = At(rows, "returned"); end.epoch = end.campaignEpoch = late ? 3UL : 2UL; end.operation = late ? 3UL : 2UL;
+                end.level = late ? "N2" : "N1"; end.lives = 2; end.cause = "LevelRestart"; end.recoveryId = 1;
+                var origin = Row(scenario, role, "q3_countdown", 2); origin.utcTicks += 10; origin.phase = "VictoryCountdown";
+                origin.target = "N2"; origin.deadline = 100; origin.canRestart = true;
+                var press = Row(scenario, role, "q3_press", 2); press.utcTicks += late ? 40 : 20; press.deadline = 100;
+                press.inputTick = scenario == "Q3early" ? 92 : late ? 108 : 100;
+                var request = Row(scenario, role, "restart_request", 2); request.utcTicks += 30; request.requestTick = request.tick = press.inputTick;
+                request.phase = "VictoryCountdown"; request.canRestart = true;
+                var decision = Row(scenario, role, "q3_decision", 2); decision.utcTicks += late ? 30 : 40;
+                decision.phase = "Loading"; decision.target = end.level; decision.operation = 2;
+                decision.decisionTick = decision.tick = late ? 100 : press.inputTick + 2; decision.requestTick = late ? -1 : press.inputTick;
+                var arrival = Row(scenario, role, "q3_arrival", 2); arrival.utcTicks += 50; arrival.level = end.level;
+                arrival.epoch = arrival.campaignEpoch = 2; arrival.operation = 2; arrival.lives = late ? 3 : 2;
+                var check = Row(scenario, role, "q3_checked", 2); check.utcTicks += 60;
+                var extra = new[] { origin, press, decision, arrival, check };
+                if (late)
+                {
+                    request.utcTicks = arrival.utcTicks + 20; request.phase = "Playing"; request.level = "N2";
+                    request.epoch = request.campaignEpoch = 2; request.operation = 2; request.requestTick = request.tick = 400;
+                    var fresh = Row(scenario, role, "q3_decision", 2); fresh.utcTicks = request.utcTicks + 10;
+                    fresh.epoch = fresh.campaignEpoch = 2; fresh.operation = 3; fresh.level = fresh.target = "N2";
+                    fresh.phase = "Loading"; fresh.requestTick = 400; fresh.decisionTick = fresh.tick = 402;
+                    extra = extra.Concat(new[] { fresh }).ToArray();
+                }
+                rows = rows.Concat(extra).Concat(new[] { request }).OrderBy(s => s.utcTicks).ToArray();
             }
             if (scenario == "Q4a")
             {
@@ -99,9 +132,11 @@ namespace Fracture.Tests.EditMode
                 var recovered = At(rows, "grenadeRecovered"); foreach (var p in recovered.parts.Take(2)) { p.state = 1; p.generation = 2; p.bank = 1; }
                 var flight = Row(scenario, role, "", 2); flight.utcTicks += 100; flight.flight = true;
                 Save(At(rows, "saved")); var defeated = At(rows, "defeated"); defeated.lives = 2; defeated.epoch = 2; defeated.cause = "TeamDown";
-                var n2 = At(rows, "N2boss"); n2.level = "N2"; n2.bosses = 3; n2.permissions = 7;
-                var n3 = At(rows, "N3boss"); n3.level = "N3"; n3.bosses = 7; n3.permissions = 15;
+                defeated.campaignEpoch = 2; defeated.operation = 2;
+                var n2 = At(rows, "N2boss"); n2.level = "N2"; n2.bosses = 3; n2.permissions = 7; n2.epoch = n2.campaignEpoch = 3; n2.operation = 3; n2.lives = 2;
+                var n3 = At(rows, "N3boss"); n3.level = "N3"; n3.bosses = 7; n3.permissions = 15; n3.epoch = n3.campaignEpoch = 4; n3.operation = 4; n3.lives = 2;
                 var final = At(rows, "final"); final.level = "N3"; final.phase = "Final"; final.weapons = 7; final.parts = Parts(3);
+                final.epoch = final.campaignEpoch = 4; final.operation = 4; final.lives = 2;
                 rows = rows.Concat(new[] { flight }).OrderBy(s => s.utcTicks).ToArray();
             }
             if (scenario == "T1Synthetic") { foreach (var s in rows) { s.synthetic = true; s.level = "N2"; } rows.Last().charged = rows.Last().movingBodies = 1; }
@@ -166,6 +201,89 @@ namespace Fracture.Tests.EditMode
             rows = Fixture(scenario); At(rows, "returned").lives = 1;
             Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate(scenario, "Offline", rows));
         }
+        [TestCase("Q3early")] [TestCase("Q3edge")] [TestCase("Q3late")]
+        public void Q3RejectsTheWrongDestinationEvenWithOneLifeSpent(string scenario)
+        {
+            var rows = Fixture(scenario); At(rows, "returned").level = scenario == "Q3late" ? "N1" : "N2";
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate(scenario, "Offline", rows));
+        }
+        [TestCase("target")] [TestCase("deadline")] [TestCase("early-received-late")] [TestCase("late-received-early")]
+        [TestCase("decision-before-request")] [TestCase("unrelated-request")] [TestCase("operation")] [TestCase("arrival")]
+        [TestCase("requester")] [TestCase("request-level")] [TestCase("request-operation")] [TestCase("request-policy")]
+        [TestCase("decision-level")] [TestCase("arrival-phase")] [TestCase("arrival-epoch")] [TestCase("end-phase")]
+        public void Q3RequiresAuthoritativeArbitrationRatherThanScheduledInput(string defect)
+        {
+            string scenario = defect == "late-received-early" || defect == "deadline" ? "Q3late" : "Q3early";
+            var rows = Fixture(scenario); var d = rows.First(s => s.label == "q3_decision"); var r = At(rows, "restart_request");
+            if (defect == "target") d.target = "N2";
+            if (defect == "deadline") d.decisionTick = d.tick = 101;
+            if (defect == "early-received-late") r.requestTick = r.tick = 101;
+            if (defect == "late-received-early") { r.campaignEpoch = 1; r.phase = "VictoryCountdown"; r.requestTick = r.tick = 99; }
+            if (defect == "decision-before-request") d.decisionTick = d.tick = 91;
+            if (defect == "unrelated-request") d.requestTick = 91;
+            if (defect == "operation") d.operation++;
+            if (defect == "arrival") At(rows, "q3_arrival").level = "N2";
+            if (defect == "requester") r.subject++;
+            if (defect == "request-level") r.level = "N2";
+            if (defect == "request-operation") r.operation++;
+            if (defect == "request-policy") r.canRestart = false;
+            if (defect == "decision-level") d.level = "N2";
+            if (defect == "arrival-phase") At(rows, "q3_arrival").phase = "Loading";
+            if (defect == "arrival-epoch") At(rows, "q3_arrival").epoch = 1;
+            if (defect == "end-phase") At(rows, "returned").phase = "Loading";
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate(scenario, "Offline", rows));
+        }
+        [Test] public void Q3EdgeUsesTheReceivedTickWhenClientLatencyCrossesTheDeadline()
+        {
+            var host = Fixture("Q3late", "Host"); var client = Fixture("Q3late", "Client");
+            foreach (var s in host.Concat(client)) { s.scenario = "Q3edge"; s.operatorRole = "Client"; }
+            At(client, "q3_press").inputTick = 100; // Entrada edge, entrega después del deadline: N2.
+            D058QaClosureContract.ValidateQ3Pair("Q3edge", host, client);
+            At(client, "q3_press").deadline++;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.ValidateQ3Pair("Q3edge", host, client));
+        }
+        private static void Companion(D058QaClosureSample[] rows, bool client)
+        {
+            foreach (var s in rows)
+            {
+                s.avatars = 2; s.players[0].local = !client;
+                s.players = new[] { s.players[0], new D058QaActor { id = 2, playerRole = "Companion", local = client,
+                    active = true, health = 100, energy = s.label == "start" ? 100 : 70, generation = 1 } };
+            }
+        }
+        [TestCase("Offline", "Host")] [TestCase("Host", "Host")] [TestCase("Host", "Companion")]
+        [TestCase("Client", "Host")] [TestCase("Client", "Companion")]
+        public void Q2RejectsEnergyRefillFromSeventyToOneHundred(string role, string playerRole)
+        {
+            var rows = Fixture("Q2", role); if (role != "Offline") Companion(rows, role == "Client");
+            D058QaClosureContract.Validate("Q2", role, rows);
+            At(rows, "arrivedN2").players.Single(p => p.playerRole == playerRole).energy = 100;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q2", role, rows));
+        }
+        [Test] public void MatchingPeersCannotHideAnIncorrectEnergyCarry()
+        {
+            var host = Fixture("Q2", "Host"); var client = Fixture("Q2", "Client"); Companion(host, false); Companion(client, true);
+            foreach (var rows in new[] { host, client }) At(rows, "arrivedN2").players[1].energy = 100;
+            D058QaClosureContract.ValidatePair(host, client, new[] { "arrivedN2" });
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q2", "Host", host));
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q2", "Client", client));
+        }
+        [TestCase("regeneration")] [TestCase("load-time")] [TestCase("countdown-regeneration")] [TestCase("role-swap")] [TestCase("loss")]
+        public void Q2OnlyAllowsTimedRegenerationWithinTheCeiling(string defect)
+        {
+            var rows = Fixture("Q2");
+            At(rows, "beforeExit").players[0].energy = At(rows, "q2_departure").players[0].energy = 20;
+            At(rows, "q2_frozen").players[0].energy = 20;
+            var entry = At(rows, "q2_entry"); entry.simulationTime = entry.sceneStartTime = 0; entry.players[0].energy = 20;
+            var arrival = At(rows, "arrivedN2"); arrival.simulationTime = 1; arrival.players[0].energy = 25;
+            D058QaClosureContract.Validate("Q2", "Offline", rows);
+            if (defect == "regeneration") arrival.players[0].energy = 26;
+            if (defect == "load-time") { entry.players[0].energy = 25; entry.utcTicks += 500000; }
+            if (defect == "countdown-regeneration") At(rows, "q2_departure").players[0].energy = 25;
+            if (defect == "role-swap") arrival.players[0].playerRole = "Companion";
+            if (defect == "loss") arrival.players[0].energy = 19;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q2", "Offline", rows));
+        }
         [TestCase("closedVictory")] [TestCase("closedLoading")] [TestCase("closedRestore")] [TestCase("closedGameOver")]
         public void EveryClosedPhaseRejectsPartiallyAdmittedAvatars(string label)
         {
@@ -206,6 +324,63 @@ namespace Fracture.Tests.EditMode
             if (defect == "grenade") At(rows, "grenadeRecovered").parts[0].generation = 1;
             if (defect == "parts") At(rows, "final").parts[8].state = 0;
             if (defect == "defeat") At(rows, "defeated").lives = 3;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1", "Offline", rows));
+        }
+        [TestCase("new-run")] [TestCase("transient-run")] [TestCase("world-epoch")] [TestCase("campaign-epoch")] [TestCase("epoch-jump")]
+        [TestCase("no-new-epoch")] [TestCase("operation")] [TestCase("game-over")] [TestCase("menu")] [TestCase("back-to-N1")]
+        public void ContinuousT1CannotSpliceCampaignsInTheSameProcess(string defect)
+        {
+            var rows = Fixture("T1"); var n2 = At(rows, "N2boss");
+            if (defect == "new-run") foreach (var s in rows.Where(s => s.utcTicks >= n2.utcTicks)) s.run++;
+            if (defect == "transient-run") rows[3].run++;
+            if (defect == "world-epoch") n2.epoch = 1;
+            if (defect == "campaign-epoch") n2.campaignEpoch = 8;
+            if (defect == "epoch-jump") foreach (var s in rows.Where(s => s.utcTicks >= n2.utcTicks)) s.epoch += 20;
+            if (defect == "no-new-epoch") n2.epoch = n2.campaignEpoch = 2;
+            if (defect == "operation") n2.operation = 1;
+            if (defect == "game-over") n2.recovery = "GameOver";
+            if (defect == "menu") n2.menu = true;
+            if (defect == "back-to-N1") { var transient = rows[3]; transient.level = "N2"; transient.epoch = transient.campaignEpoch = 2; transient.operation = 2; }
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1", "Offline", rows));
+        }
+        [Test] public void MatchingPeersCannotSpliceAnotherCampaignIntoContinuousT1()
+        {
+            var host = Fixture("T1", "Host"); var client = Fixture("T1", "Client"); Companion(host, false); Companion(client, true);
+            foreach (var rows in new[] { host, client })
+            {
+                long cutoff = At(rows, "N2boss").utcTicks;
+                foreach (var s in rows.Where(s => s.utcTicks >= cutoff)) s.run++;
+            }
+            D058QaClosureContract.ValidatePair(host, client, new[] { "start", "N2boss", "N3boss", "final" });
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1", "Host", host));
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1", "Client", client));
+        }
+        [Test] public void ContinuousT1AllowsTheMenuBeforeTheMeasuredPrologue()
+        {
+            var rows = Fixture("T1"); var menu = Row("T1", "Offline", "", 0); menu.utcTicks = 1; menu.frame = 0;
+            menu.menu = true; menu.ready = false; menu.run = menu.epoch = menu.campaignEpoch = 0;
+            D058QaClosureContract.Validate("T1", "Offline", new[] { menu }.Concat(rows).ToArray());
+        }
+        [Test] public void ContinuousT1AllowsTheOutgoingReadyFlagWhilePublishingALoad()
+        {
+            var rows = Fixture("T1"); var loading = Row("T1", "Offline", "", 5);
+            loading.phase = "Loading"; loading.utcTicks = At(rows, "N2boss").utcTicks - 1;
+            loading.epoch = loading.campaignEpoch = 2; loading.operation = 3; loading.lives = 2;
+            rows = rows.Concat(new[] { loading }).OrderBy(s => s.utcTicks).ToArray();
+            for (int i = 0; i < rows.Length; ++i) rows[i].frame = i + 1;
+            D058QaClosureContract.Validate("T1", "Offline", rows);
+        }
+        [TestCase("campaign-epoch")] [TestCase("operation")]
+        public void ContinuousT1ChecksEpochsWhileTheWorldIsNotReady(string defect)
+        {
+            var rows = Fixture("T1"); var loading = Row("T1", "Offline", "", 6);
+            loading.ready = false; loading.phase = "Loading"; loading.lives = 2; loading.level = "N2";
+            loading.utcTicks = At(rows, "N3boss").utcTicks - 1;
+            loading.epoch = loading.campaignEpoch = 3; loading.operation = 4;
+            rows = rows.Concat(new[] { loading }).OrderBy(s => s.utcTicks).ToArray();
+            for (int i = 0; i < rows.Length; ++i) rows[i].frame = i + 1;
+            D058QaClosureContract.Validate("T1", "Offline", rows);
+            if (defect == "campaign-epoch") loading.campaignEpoch = 1; else loading.operation = 1;
             Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1", "Offline", rows));
         }
         [TestCase("fire")] [TestCase("chase")] [TestCase("capture")] [TestCase("other-damage")]
@@ -254,6 +429,115 @@ namespace Fracture.Tests.EditMode
             Assert.Throws<ArgumentException>(() => D058QaClosureContract.CapsulesNeeded(1, float.NaN, 0, 10));
             var rows = Fixture("Q2"); rows[0].key = "production-save";
             Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q2", "Offline", rows));
+        }
+    }
+
+    // Requieren Unity: el lanzador puro externo solo ejecuta la clase de contrato anterior.
+    // Reflexión porque QA pertenece a Assembly-CSharp y EditMode tiene referencias asmdef explícitas.
+    public sealed class D058QaClosureRuntimeTests
+    {
+        private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static Type RuntimeType => Type.GetType("Fracture.QA.D058QaClosureRuntime, Assembly-CSharp", true);
+        private static void Set(object target, string field, object value) => target.GetType().GetField(field, Private).SetValue(target, value);
+        private sealed class InputDouble : IScriptedPlayerInput
+        { public PlayerInputFrame Sample(in SimulationStep step) => default; }
+        [TestCase(false, false)] [TestCase(false, true)] [TestCase(true, false)] [TestCase(true, true)]
+        public void CanonicalBodiesCheckRotationAndTheCapturedMechanismPosition(bool captured, bool displaced)
+        {
+            var root = new GameObject("D058-QA-pose-test"); root.SetActive(false);
+            var profile = ScriptableObject.CreateInstance<SafeRestoreProfileData>();
+            var data = ScriptableObject.CreateInstance<SaveStationData>();
+            try
+            {
+                var config = root.AddComponent<CampaignSaveSceneConfig>(); var station = root.AddComponent<SaveStation>();
+                Set(data, "_stationId", 582001UL); Set(data, "_restoreProfile", profile); Set(station, "_data", data);
+                Set(config, "_stations", new[] { station });
+                var child = new GameObject("body"); child.transform.SetParent(root.transform);
+                child.transform.SetPositionAndRotation(Vector3.one, Quaternion.identity);
+                var body = child.AddComponent<ManipulableBody>();
+                typeof(ManipulableBody).GetProperty("Id").SetValue(body, new EntityId(1));
+                var recoveryType = typeof(ManipulableBody).Assembly.GetType("Fracture.Physics.BodyRecovery", true);
+                var recovery = Activator.CreateInstance(recoveryType, new object[] { child.GetComponent<Rigidbody>() });
+                // En EditMode, un Rigidbody en un objeto inactivo no expone su pose: fijar el origen capturado como en Play.
+                recoveryType.GetField("_position", Private).SetValue(recovery, Vector3.one);
+                recoveryType.GetField("_rotation", Private).SetValue(recovery, Quaternion.identity);
+                Set(body, "_recovery", recovery);
+                Vector3 expected = captured ? new Vector3(4, 1, 2) : Vector3.one;
+                var canonical = RuntimeType.GetMethod("CanonicalBodies", BindingFlags.Static | BindingFlags.NonPublic);
+                Func<bool> check = () => (bool)canonical.Invoke(null, new object[] { config, 582001UL, new MonoBehaviour[] { body } });
+                if (captured)
+                {
+                    var mechanism = root.AddComponent<MagnetismSaveBinding>();
+                    var capturedPose = new GameObject("capture-pose"); capturedPose.transform.SetParent(root.transform); capturedPose.transform.position = expected;
+                    var template = new GameObject("template"); template.transform.SetParent(root.transform); var magneticTemplate = template.AddComponent<MagnetismBody>();
+                    var live = child.AddComponent<MagnetismBody>();
+                    Set(mechanism, "_mechanismId", 10UL); Set(mechanism, "_poseId", 20UL); Set(mechanism, "_capturedPose", capturedPose.transform);
+                    Set(mechanism, "_items", new[] { new MagnetismSaveBinding.Item { Id = 101, Template = magneticTemplate } });
+                    Set(mechanism, "_resolve", (Func<MagnetismBody, MagnetismBody>)(t => t == magneticTemplate ? live : null));
+                    Set(config, "_mechanisms", new MonoBehaviour[] { mechanism });
+                    Set(profile, "_mechanisms", new[] { new SafeRestoreProfileData.Mechanism {
+                        Id = 10, Item = 101, Pose = 20, Polarity = -1, Position = expected, Euler = Vector3.zero } });
+                    check = () =>
+                    {
+                        var args = new object[] { config, 582001UL, new CampaignMechanismState(10, 1, 101, -1, 20), null, default(Pose) };
+                        Assert.That(RuntimeType.GetMethod("TryMechanismPose", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args), Is.True);
+                        Assert.That(args[3], Is.SameAs(body)); // ID persistente 101 != ID de registro 1; resolver el clon vivo.
+                        return (bool)RuntimeType.GetMethod("PoseMatches", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null,
+                            new object[] { (Pose)args[4], new Pose(child.transform.position, child.transform.rotation), .5f });
+                    };
+                }
+                child.transform.SetPositionAndRotation(expected, Quaternion.identity);
+                Assert.That(check(), Is.True);
+                if (displaced) child.transform.position = captured ? Vector3.one : Vector3.one + Vector3.right;
+                else child.transform.rotation = Quaternion.Euler(0, 0, 90); // Misma posición, caja volcada.
+                Assert.That(check(), Is.False);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(data); UnityEngine.Object.DestroyImmediate(profile); }
+        }
+        [Test] public void PlayerPoseWithTheRightPositionAndWrongYawIsNotCanonical()
+        {
+            var check = RuntimeType.GetMethod("PoseMatches", BindingFlags.Static | BindingFlags.NonPublic);
+            var expected = new Pose(Vector3.one, Quaternion.Euler(0, 45, 0));
+            Assert.That(check.Invoke(null, new object[] { expected, expected, .8f }), Is.True);
+            Assert.That(check.Invoke(null, new object[] { expected, new Pose(Vector3.one, Quaternion.identity), .8f }), Is.False);
+        }
+        [TestCase("disable")] [TestCase("failure")] [TestCase("another-owner")]
+        public void DisableAndFailureRestoreTheInputAndReleaseSubscriptionsOnce(string reason)
+        {
+            var root = new GameObject("D058-QA-cleanup-test");
+            var inputObject = new GameObject("inactive-input"); inputObject.SetActive(false);
+            var catalog = CampaignTestObjects.Catalog();
+            try
+            {
+                var observer = (MonoBehaviour)root.AddComponent(RuntimeType); Set(observer, "_scenario", "Q3early");
+                var input = inputObject.AddComponent<PlayerInputReader>(); var previous = new InputDouble();
+                Set(observer, "_input", input); Set(observer, "_previous", previous); input.ScriptedInput = (IScriptedPlayerInput)observer;
+                Set(input, "_scriptedRetry", true);
+                var flow = new CampaignFlow(catalog, CampaignTestObjects.Context()); Set(observer, "_observedFlow", flow);
+                var callback = (Action<CampaignSnapshot>)Delegate.CreateDelegate(typeof(Action<CampaignSnapshot>), observer,
+                    RuntimeType.GetMethod("FlowChanged", Private)); flow.SnapshotChanged += callback;
+                int released = 0;
+                var unsub = (List<Action>)RuntimeType.GetField("_unsub", Private).GetValue(observer); unsub.Add(() => ++released);
+                var other = new InputDouble(); if (reason == "another-owner") input.ScriptedInput = other;
+                if (reason == "failure")
+                {
+                    LogAssert.Expect(LogType.Error, "[QA-D058-Closure-Failure] forced-test");
+                    RuntimeType.GetMethod("Guard", Private).Invoke(observer, new object[] { (Action)(() => { throw new InvalidOperationException("forced-test"); }) });
+                }
+                else
+                {
+                    observer.enabled = false;
+                    // En EditMode Unity no llama a OnDisable de un MonoBehaviour sin ExecuteAlways: invocarlo como en Play.
+                    RuntimeType.GetMethod("OnDisable", Private).Invoke(observer, null);
+                }
+                Assert.That(input.ScriptedInput, Is.SameAs(reason == "another-owner" ? other : previous));
+                Assert.That(typeof(PlayerInputReader).GetField("_scriptedRetry", Private).GetValue(input), Is.False);
+                Assert.That(typeof(CampaignFlow).GetField("SnapshotChanged", Private).GetValue(flow), Is.Null);
+                Assert.That(unsub.Count, Is.Zero); Assert.That(released, Is.EqualTo(1));
+                RuntimeType.GetMethod("OnDestroy", Private).Invoke(observer, null);
+                Assert.That(released, Is.EqualTo(1)); // OnDisable + OnDestroy son idempotentes.
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(inputObject); UnityEngine.Object.DestroyImmediate(catalog); }
         }
     }
 }
