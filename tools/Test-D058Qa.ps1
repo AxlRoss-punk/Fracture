@@ -216,6 +216,12 @@ function Set-ClosureAuto($f,[string]$Operator='Host') {
         $rows=@($f.peers[$role]);$scenario=$case.scenario
         $actor=if ($case.mode -eq '1P') {'Offline'} else {$Operator}
         foreach ($s in $rows) {$s.provenance='auto-script';$s.operatorRole=$actor}
+        if ($scenario -eq 'T1Synthetic') {
+            foreach ($s in $rows) {
+                $s.subject=if ($actor -eq 'Client') {2} else {1}
+                foreach ($p in $s.players) {$p.charged=if ($s.label -eq 'regression' -and $p.id -eq $s.subject) {1} else {0}}
+            }
+        }
         function Auto-Receipt([string]$label,[long]$ticks) {
             $r=ConvertTo-D058Typed ($rows[0] | ConvertTo-Json -Depth 10 | ConvertFrom-Json) ([Fracture.Contracts.D058QaClosureSample])
             $r.label=$label;$r.utcTicks=$ticks;return $r

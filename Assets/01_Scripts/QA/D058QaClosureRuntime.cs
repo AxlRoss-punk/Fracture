@@ -39,6 +39,7 @@ namespace Fracture.QA
         private readonly List<Action> _unsub = new List<Action>();
         private readonly Dictionary<ManipulableBody, Vector3> _positions = new Dictionary<ManipulableBody, Vector3>();
         private readonly Dictionary<ulong, PlayerResourceSnapshot> _resources = new Dictionary<ulong, PlayerResourceSnapshot>();
+        private readonly Dictionary<ulong, int> _playerCharges = new Dictionary<ulong, int>();
         private readonly Dictionary<int, D058QaActor> _retryEvidence = new Dictionary<int, D058QaActor>();
         private CampaignRuntimePorts _scope;
         private NetworkRunner _runner;
@@ -241,8 +242,16 @@ namespace Fracture.QA
         private void Resource(PlayerResourceSnapshot r)
         {
             if (_resources.TryGetValue(r.Player.Value, out var old) && old.Generation == r.Generation && r.Energy < old.Energy - .001f)
-                ++_charged; // Evento autoritativo de gasto confirmado, sin inferir pulsaciones de teclado.
+            {
+                ++_charged; // Gasto confirmado por regla o foto replicada, sin inferir pulsaciones de teclado.
+                _playerCharges[r.Player.Value] = Charges(r.Player.Value) + 1;
+            }
             _resources[r.Player.Value] = r;
+        }
+        private int Charges(ulong player)
+        {
+            int count;
+            return _playerCharges.TryGetValue(player, out count) ? count : 0;
         }
         private void ObserveRecovery()
         {
@@ -464,7 +473,7 @@ namespace Fracture.QA
             var s = Capture("");
             bool done = _autoAction == "save" ? s.ready && !s.pendingWrites && s.writeSucceeded && s.saveRevision > _autoRevision
                 && s.station == _autoStation.Data.StationId && s.durableRevision == s.saveRevision && s.durableStation == s.station
-                : s.ready && s.charged > _autoCharged && s.movingBodies > _autoMotion;
+                : s.ready && s.players.Single(p => p.local).charged > _autoCharged && s.movingBodies > _autoMotion;
             if (done) { _autoAction = null; _autoTarget = null; _autoStation = null; Write(Capture("auto-done")); return; }
             if (Time.realtimeSinceStartupAsDouble > _autoLimit) throw new TimeoutException("Auto: sin efecto real de entrada " + _autoAction);
         }
@@ -516,7 +525,7 @@ namespace Fracture.QA
                             : b.GetComponent<NetManipulableBody>() is NetManipulableBody net && net.Object && net.Object.IsValid && net.Runner == _runner))
                     .Select(b => b.GetComponentInChildren<Collider>()).Where(c => c && c.enabled && !c.isTrigger && AutoVisible(c, eye, player))
                     .OrderBy(c => Vector3.Distance(eye, c.bounds.center)).FirstOrDefault();
-                _autoCharged = before.charged; _autoMotion = before.movingBodies; _autoAction = "push";
+                _autoCharged = before.players.Single(p => p.local).charged; _autoMotion = before.movingBodies; _autoAction = "push";
             }
             else throw new InvalidOperationException("Orden Auto desconocida/rol incorrecto: " + label);
             if (!_autoTarget || Vector3.Distance(eye, _autoTarget.bounds.center) > 15)
@@ -552,7 +561,10 @@ namespace Fracture.QA
             if (fire) { ++_autoSequence; _autoShotAt = Time.realtimeSinceStartupAsDouble + 1; }
             return new PlayerInputFrame(near ? Vector2.zero : Vector2.up, yaw, pitch, false, false, 0,
                 abilityPressed: fire, abilitySequence: _autoSequence, selectedAbility: AbilityKind.Push,
-                interactHeld: _autoAction == "save" && near);
+                // La cápsula puede detenerse antes del umbral conservador ojo-centro, especialmente
+                // en Fusion (origen vertical distinto de Offline). Mantener E durante la aproximación
+                // deja que la estación real valide su rango, oclusión y duración; near solo frena el andar.
+                interactHeld: _autoAction == "save");
         }
         public PlayerInputFrame Sample(in SimulationStep step)
         {
@@ -656,6 +668,11 @@ namespace Fracture.QA
                 s.players = peers.Select(p =>
                 {
                     var life = p.GetComponent<NetLife>(); var resources = p.GetComponent<NetPlayerResources>();
+                    // El scope no reenvía todos los eventos personales remotos. Render sí actualiza
+                    // Resources para cada avatar: observar esa foto permite acreditar el gasto remoto.
+                    // Resource conserva una sola línea base por jugador, también para eventos locales.
+                    if (resources.ResourceEpoch == _scope.WorldEpoch && resources.Resources.Generation != 0)
+                        Resource(resources.Resources);
                     var c = p.GetComponents<MonoBehaviour>().OfType<ID058QaCamouflageDiagnostics>().SingleOrDefault();
                     if (c == null || !c.QaCamouflageReady || c.QaCamouflageHasRules != _runner.IsServer || c.QaCamouflageAuthority != _runner.IsServer
                         || c.QaCamouflageRun != s.run || c.QaCamouflageEpoch != s.epoch) s.authorityRules = false;
@@ -703,6 +720,8 @@ namespace Fracture.QA
                 s.canCatchLocal = sentinels.Any(c => c.CanCatchTarget(localTransform, center));
             }
             ObserveBodies(s, behaviours);
+            foreach (var actor in s.players) actor.charged = Charges((ulong)actor.id);
+            s.charged = _charged; // Incluir las fotos personales observadas durante esta captura.
             if (s.canonical && s.authority) s.canonical = CanonicalBodies(saveConfig, s.anchor, behaviours);
             return s;
         }

@@ -40,6 +40,31 @@ function Update-D058LogCursor($Cursor,[DateTime]$Deadline) {
         if ($Cursor.pending.Length -gt 262144) {throw 'Línea D058 incompleta supera 256 KiB'}
     } while ($readThisPoll -lt 4194304)
 }
+function Test-D058SyntheticEffect($Before,$After,[string]$Actor,[string]$Authority) {
+    if (!$Before -or !$After -or !$Before.ContainsKey($Actor) -or !$Before.ContainsKey($Authority)) {return $false}
+    $actorPlayers=@($Before[$Actor].players | Where-Object local)
+    if ($actorPlayers.Count -ne 1) {return $false}
+    $actorId=$actorPlayers[0].id
+    $actorGeneration=$actorPlayers[0].generation
+    if ($null -eq $actorId -or $actorGeneration -le 0) {return $false}
+    foreach ($role in $Before.Keys) {
+        $old=$Before[$role];$sample=$After[$role]
+        if (!$old -or !$sample -or !$old.ready -or !$sample.ready -or $sample.run -ne $old.run -or $sample.epoch -ne $old.epoch -or
+            $old.run -ne $Before[$Actor].run -or $old.epoch -ne $Before[$Actor].epoch -or
+            $sample.movingBodies -le $old.movingBodies) {return $false}
+    }
+    # Actor/Authority son procesos. El ID local del proceso actor fija el MISMO jugador en ambos.
+    foreach ($role in @($Actor,$Authority)) {
+        $oldPlayers=@($Before[$role].players | Where-Object {$_.id -eq $actorId})
+        $newPlayers=@($After[$role].players | Where-Object {$_.id -eq $actorId})
+        if ($oldPlayers.Count -ne 1 -or $newPlayers.Count -ne 1) {return $false}
+        $oldPlayer=$oldPlayers[0];$newPlayer=$newPlayers[0]
+        if ($oldPlayer.generation -ne $actorGeneration -or $newPlayer.generation -ne $actorGeneration -or
+            $null -eq $oldPlayer.charged -or $null -eq $newPlayer.charged -or $oldPlayer.charged -lt 0 -or
+            $newPlayer.charged -le $oldPlayer.charged -or ($role -eq $Actor -and !$newPlayer.local)) {return $false}
+    }
+    return $true
+}
 function Wait-D058Condition([scriptblock]$Condition,[Diagnostics.Process[]]$Processes,[DateTime]$Deadline,[DateTime]$CaseDeadline,[string]$Message) {
     do {
         if ([DateTime]::UtcNow -ge $CaseDeadline) {throw "Timeout global del caso D058: $Message"}

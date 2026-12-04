@@ -9,6 +9,8 @@ namespace Fracture.Contracts
     {
         public string damageCause = "", playerRole = "";
         public int id, camouflage, checkpoint;
+        // Aditivo en v1: -1 significa evidencia antigua sin contador personal, nunca gasto probado.
+        public int charged = -1;
         public bool local, active;
         public ulong generation, camouflageRevision;
         public float health, energy, x, y, z, retrySeconds, checkpointSeconds, restartSeconds;
@@ -350,6 +352,21 @@ namespace Fracture.Contracts
             if (scenario == "T1Synthetic") Need(start.synthetic && At(samples, "regression").ready
                 && (start.level == "N2" || start.level == "N3") && At(samples, "regression").charged > start.charged
                 && At(samples, "regression").movingBodies > start.movingBodies, "Regresión sintética sin preparación declarada o sin acción/efecto real");
+            if (scenario == "T1Synthetic" && start.provenance == "auto-script")
+            {
+                var end = At(samples, "regression");
+                Need(start.players.Count(p => p.id == start.subject) == 1 && end.subject == start.subject
+                    && end.players.Count(p => p.id == start.subject) == 1 && end.operatorRole == start.operatorRole
+                    && (start.operatorRole == "Offline" || start.operatorRole == "Host" || start.operatorRole == "Client")
+                    && (role == "Offline") == (start.operatorRole == "Offline")
+                    && end.run == start.run && end.epoch == start.epoch && end.level == start.level && end.process == start.process,
+                    "Auto T1 cambió jugador actor/partida/época");
+                var actor = Subject(start); var after = Subject(end);
+                Need(actor.local == (role == start.operatorRole) && after.local == actor.local
+                    && actor.generation > 0 && after.generation == actor.generation
+                    && actor.charged >= 0 && after.charged > actor.charged,
+                    "Auto T1 sin incremento de gasto del jugador actor");
+            }
             if (scenario == "Camouflage")
             {
                 foreach (var label in new[] { "hidden", "hiddenAgain", "hiddenFire", "chaseHidden", "near" })
@@ -460,6 +477,10 @@ namespace Fracture.Contracts
                     && SameEquipment(h, c) && h.logical == c.logical, "Réplica divergente: " + label);
                 Need(h.players.Select(p => p.id).SequenceEqual(c.players.Select(p => p.id)) && Local(h).id != Local(c).id,
                     "Peers con pareja/input incoherentes: " + label);
+                if (h.scenario == "T1Synthetic" && (h.provenance == "auto-script" || c.provenance == "auto-script"))
+                    Need(h.provenance == c.provenance && h.operatorRole == c.operatorRole && h.subject == c.subject
+                        && h.subject == Local(h.operatorRole == "Host" ? h : c).id,
+                        "Auto T1 observa distintos jugadores actores entre peers");
                 Need(h.players.Zip(c.players, (a, b) => a.generation == b.generation && Math.Abs(a.energy - b.energy) <= .1f
                     && Math.Abs(a.health - b.health) <= .1f && a.camouflage == b.camouflage).All(v => v), "Recursos/camuflaje de réplica divergentes: " + label);
             }

@@ -13,8 +13,10 @@ function ConvertTo-D058Typed($Object,[type]$Type) {
     $result=[Activator]::CreateInstance($Type)
     foreach ($field in $Type.GetFields()) {
         $value=$Object.($field.Name)
-        # Evidencia B8b anterior a B8e: solo esta ausencia tiene significado legado inequívoco.
+        # Evidencia B8b anterior a B8e: ausencia de procedencia equivale a guiado.
         if ($field.Name -eq 'provenance' -and $null -eq $value) {$value='guiado'}
+        # Extensión aditiva v1: un log antiguo se conserva como desconocido, sin inventar gasto.
+        if ($Type -eq [Fracture.Contracts.D058QaActor] -and $field.Name -eq 'charged' -and $null -eq $value) {$value=-1}
         Require ($null -ne $value) "Campo de evidencia ausente: $($field.Name)"
         if ($field.FieldType.IsArray) {
             $element=$field.FieldType.GetElementType()

@@ -28,7 +28,7 @@ namespace Fracture.Tests.EditMode
                 lives = 3, avatars = 1, runners = role == "Offline" ? 0 : 1, offline = role == "Offline" ? 1 : 0,
                 actorCount = 3, inventory = "all-identities-and-generations", logical = "logical-state", world = "canonical-world",
                 census = "declared-census", subscriptions = "declared-subscriptions", reserveHost = 70, reserveCompanion = 40,
-                players = new[] { new D058QaActor { id = 1, playerRole = "Host", local = true, active = true, generation = 1, health = 100, energy = 70 } }, parts = Parts()
+                players = new[] { new D058QaActor { id = 1, playerRole = "Host", local = true, active = true, generation = 1, health = 100, energy = 70, charged = 0 } }, parts = Parts()
             };
         }
         private static void Save(D058QaClosureSample s, ulong station = 581000)
@@ -139,7 +139,11 @@ namespace Fracture.Tests.EditMode
                 final.epoch = final.campaignEpoch = 4; final.operation = 4; final.lives = 2;
                 rows = rows.Concat(new[] { flight }).OrderBy(s => s.utcTicks).ToArray();
             }
-            if (scenario == "T1Synthetic") { foreach (var s in rows) { s.synthetic = true; s.level = "N2"; } rows.Last().charged = rows.Last().movingBodies = 1; }
+            if (scenario == "T1Synthetic")
+            {
+                foreach (var s in rows) { s.synthetic = true; s.level = "N2"; }
+                rows.Last().players[0].charged = rows.Last().charged = rows.Last().movingBodies = 1;
+            }
             if (scenario == "Camouflage")
             {
                 foreach (var s in rows) { s.inCamouflageVolume = true; s.players[0].camouflage = 2; }
@@ -227,6 +231,57 @@ namespace Fracture.Tests.EditMode
             if (defect == "no-cost") At(rows, "regression").charged = 0;
             if (defect == "no-motion") At(rows, "regression").movingBodies = 0;
             Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1Synthetic", "Offline", rows));
+        }
+
+        private static D058QaClosureSample[][] AutoSyntheticPair(string actorRole)
+        {
+            var pair = new[] { AutoFixture("T1Synthetic", "Host"), AutoFixture("T1Synthetic", "Client") };
+            foreach (var rows in pair)
+            {
+                Companion(rows, rows[0].role == "Client");
+                foreach (var s in rows)
+                {
+                    s.operatorRole = actorRole; s.subject = actorRole == "Host" ? 1 : 2;
+                    foreach (var p in s.players) p.charged = 0;
+                }
+                At(rows, "regression").players.Single(p => p.id == rows[0].subject).charged = 1;
+            }
+            return pair;
+        }
+        [TestCase("Host")] [TestCase("Client")]
+        public void AutoSyntheticProvesTheSamePlayerInActorAndAuthority(string actorRole)
+        {
+            var pair = AutoSyntheticPair(actorRole);
+            foreach (var rows in pair) D058QaClosureContract.Validate("T1Synthetic", rows[0].role, rows);
+            D058QaClosureContract.ValidatePair(pair[0], pair[1], new[] { "start", "regression" });
+        }
+        [TestCase("Host", "companion-only")] [TestCase("Client", "companion-only")]
+        [TestCase("Host", "unknown-counter")] [TestCase("Client", "unknown-counter")]
+        [TestCase("Host", "old-cost")] [TestCase("Client", "old-cost")]
+        [TestCase("Host", "generation")] [TestCase("Client", "generation")]
+        public void AutoSyntheticRejectsOtherPlayersOrUnprovedPersonalCost(string actorRole, string defect)
+        {
+            foreach (var rows in AutoSyntheticPair(actorRole))
+            {
+                var start = At(rows, "start"); var end = At(rows, "regression");
+                var actor = end.players.Single(p => p.id == start.subject);
+                if (defect == "companion-only")
+                {
+                    actor.charged = 0; end.players.Single(p => p.id != start.subject).charged = 1;
+                    Assert.That(end.charged, Is.GreaterThan(start.charged), "El agregado engañoso sí aumentó");
+                }
+                if (defect == "unknown-counter") start.players.Single(p => p.id == start.subject).charged = -1;
+                if (defect == "old-cost") start.players.Single(p => p.id == start.subject).charged = 1;
+                if (defect == "generation") actor.generation++;
+                Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1Synthetic", rows[0].role, rows));
+            }
+        }
+        [TestCase("Host")] [TestCase("Client")]
+        public void AutoSyntheticRejectsDifferentActorIdsBetweenPeers(string actorRole)
+        {
+            var pair = AutoSyntheticPair(actorRole);
+            At(pair[1], "regression").subject = actorRole == "Host" ? 2 : 1;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.ValidatePair(pair[0], pair[1], new[] { "regression" }));
         }
 
         [Test] public void AutoSeedRequiresARealSaveOrderAndClientHashesStillMustMatch()

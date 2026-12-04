@@ -290,9 +290,13 @@ if ($ValidateOnly) {
                         }
                         'T1Synthetic' {
                             if ($Auto) {
+                                $beforeEffect=@{};foreach ($r in $script:live.Keys) {$beforeEffect[$r]=Last $r}
                                 Send $actor 'auto-push'
                                 Wait-Step { (Label-Count $actor 'auto-done') -eq 1 } 'gasto y movimiento reales' 45
-                                Wait-Step { @($script:live.Keys | Where-Object { $s=Last $_; $s.charged -le 0 -or $s.movingBodies -le 0 }).Count -eq 0 } 'acción/efecto en ambos peers'
+                                Wait-Step {
+                                    $afterEffect=@{};foreach ($r in $script:live.Keys) {$afterEffect[$r]=Last $r}
+                                    Test-D058SyntheticEffect $beforeEffect $afterEffect $actor $authority
+                                } 'gasto del mismo jugador actor en actor/autoridad y movimiento nuevo en ambos peers' 45
                                 Mark 'regression'
                             } else {Guide 'regression' 'Importación QA declarada (N2/N3): usa una habilidad desbloqueada sobre una caja; verifica gasto aceptado y movimiento efectivo. NO acredita prólogo, búsqueda ni campaña completa ni el resto del antiguo T1.'}
                         }
