@@ -33,4 +33,9 @@ namespace Fracture.Contracts
         byte[] Read(string key);
         void WriteAtomic(string key, byte[] bytes);
     }
+    /// <summary>Opcional: aparta un registro sin borrarlo (renombrado a respaldo) para descartar un guardado inválido.</summary>
+    public interface ICampaignSaveSlotArchive
+    {
+        void Archive(string key);
+    }
 }

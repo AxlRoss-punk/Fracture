@@ -32,7 +32,7 @@ namespace Fracture.UI
             if (_snapshot.WriteFailed) recovery += "\nNo se pudo guardar. Recuperación bloqueada; F10: menú.";
             _text.text = "Salud " + _snapshot.Personal.Health.ToString("0") + "/" + _snapshot.Personal.Maximum.ToString("0") + own
                 + " | Vidas del equipo: " + _snapshot.Lives + mate + damage + recovery
-                + "\nR 4 s — reiniciar nivel; consume una vida del equipo";
+                + (_snapshot.Phase == CampaignRecoveryPhase.Playing ? "\nR 4 s — reiniciar nivel; consume una vida del equipo" : "");
         }
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
             : cause == PlayerDamageCause.Contact ? "peligro de contacto" : "vacío / fuera del volumen jugable";

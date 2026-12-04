@@ -32,6 +32,46 @@ namespace Fracture.Tests.EditMode
             public byte[] Read(string key) => Bytes.TryGetValue(key, out var b) ? b : null;
             public void WriteAtomic(string key, byte[] bytes) { ++Writes; Bytes[key] = bytes; }
         }
+        private sealed class ArchivingSlots : ICampaignSaveSlotStorage, ICampaignSaveSlotArchive
+        {
+            public Dictionary<string, byte[]> Bytes = new Dictionary<string, byte[]>();
+            public Dictionary<string, byte[]> Archived = new Dictionary<string, byte[]>();
+            public byte[] Read(string key) => Bytes.TryGetValue(key, out var b) ? b : null;
+            public void WriteAtomic(string key, byte[] bytes) { Bytes[key] = bytes; }
+            public void Archive(string key) { if (Bytes.TryGetValue(key, out var b)) { Archived[key] = b; Bytes.Remove(key); } }
+        }
+        [Test] public void InvalidSaveCanBeArchivedWithoutDeletionAndThenNewGameIsAllowed()
+        {
+            var slots = new ArchivingSlots(); var bad = new byte[] { 7, 8 };
+            slots.Bytes[CampaignSaveStore.DefaultPrefix + "0"] = bad;
+            var store = new CampaignSaveStore(slots, new CampaignSaveRules(CampaignSaveTestData.Content()).Validate, true);
+            var menu = new CampaignMenuPresentation(new Catalog(), new Loader(), store.Load(), store);
+            Assert.That(menu.CanStartNew, Is.False); Assert.That(menu.CanDiscardInvalid, Is.True);
+            Assert.That(menu.TryDiscardInvalid(), Is.True);
+            Assert.That(slots.Archived[CampaignSaveStore.DefaultPrefix + "0"], Is.SameAs(bad));
+            Assert.That(store.Load().Status, Is.EqualTo(CampaignSaveReadStatus.Missing));
+            Assert.That(menu.CanDiscardInvalid, Is.False); Assert.That(menu.CanStartNew, Is.True);
+        }
+        [Test] public void ValidOrMissingSaveIsNeverArchivedAndStorageWithoutArchiveCannotDiscard()
+        {
+            var slots = new ArchivingSlots();
+            var store = new CampaignSaveStore(slots, new CampaignSaveRules(CampaignSaveTestData.Content()).Validate, true);
+            Assert.That(store.TryDiscardInvalid(out _), Is.False);
+            store.TrySave(CampaignSaveTestData.Document(lives: 2), out _);
+            var menu = new CampaignMenuPresentation(new Catalog(), new Loader(), store.Load(), store);
+            Assert.That(menu.CanDiscardInvalid, Is.False); Assert.That(store.TryDiscardInvalid(out _), Is.False);
+            Assert.That(slots.Archived, Is.Empty);
+            var plain = new Slots(); plain.Bytes[CampaignSaveStore.DefaultPrefix + "0"] = new byte[] { 7, 8 };
+            var plainStore = Store(plain);
+            Assert.That(plainStore.CanArchive, Is.False);
+            Assert.That(new CampaignMenuPresentation(new Catalog(), new Loader(), plainStore.Load(), plainStore).CanDiscardInvalid, Is.False);
+        }
+        [Test] public void ReadOnlyStoreCannotDiscard()
+        {
+            var slots = new ArchivingSlots(); slots.Bytes[CampaignSaveStore.DefaultPrefix + "0"] = new byte[] { 7, 8 };
+            var store = new CampaignSaveStore(slots, new CampaignSaveRules(CampaignSaveTestData.Content()).Validate, false);
+            Assert.That(store.TryDiscardInvalid(out _), Is.False); Assert.That(slots.Archived, Is.Empty);
+        }
         [TearDown] public void Clear() { CampaignSaveLaunch.Clear(); CampaignLaunch.Clear(); SessionLaunch.Set(SessionRole.None, null); }
         private static CampaignSaveStore Store(Slots slots) => new CampaignSaveStore(slots,
             new CampaignSaveRules(CampaignSaveTestData.Content()).Validate, true);

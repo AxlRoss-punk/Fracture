@@ -7,7 +7,7 @@ namespace Fracture.UI
     /// <summary>Backend PC: temporal en el mismo directorio, Flush(true), lectura verificada y publicación
     /// mediante rename/replace. Nunca hace delete+move del destino. Un fallo conserva el otro slot.
     /// La composición proporciona un directorio dedicado dentro de persistentDataPath; no usa PlayerPrefs.</summary>
-    public sealed class CampaignFileSlotStorage : ICampaignSaveSlotStorage
+    public sealed class CampaignFileSlotStorage : ICampaignSaveSlotStorage, ICampaignSaveSlotArchive
     {
         private readonly string _directory;
         public CampaignFileSlotStorage(string directory)
@@ -64,6 +64,14 @@ namespace Fracture.UI
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
+        }
+        /// <summary>Nunca borra: renombra el registro a un respaldo .bak con fecha junto al original.</summary>
+        public void Archive(string key)
+        {
+            string path = SlotPath(key);
+            if (!File.Exists(path)) return;
+            string backup = path + ".descartado-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".bak";
+            File.Move(path, backup);
         }
         private string SlotPath(string key)
         {

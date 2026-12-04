@@ -100,6 +100,7 @@ namespace Fracture.Offline
                     throw new ArgumentException("Health requiere prioridad de R durante el aviso de victoria.");
                 HealthRecovery = new CampaignRecoveryTransaction(driver.HealthConfig.Settings.GameOverSeconds);
                 FullRestartHandler = RequestHealthRestart;
+                if (_status) _status.LivesShownByHealth = true;
             }
             driver.Features.RegisterRestoreParticipant(this);
             foreach (var station in _config.Stations) station.Bind(driver.Features.RunId, driver.Features.WorldEpoch,
@@ -156,7 +157,7 @@ namespace Fracture.Offline
             if (!_driver.Features.PrepareRestore(_plan.Request, out _)) return false;
             _driver.Features.ApplyPreparedRestore();
             _driver.Campaign.ObserveWorldEpoch(_driver.Features.WorldEpoch);
-            _driver.Features.ResumeAfterRestore(); _session.Restored(_plan.Request.Run);
+            _driver.Features.ResumeAfterRestore(); _session.Restored(_plan.Request.Run); RecoveryChanged?.Invoke();
             foreach (var station in _config.Stations) station.Bind(_driver.Features.RunId, _driver.Features.WorldEpoch,
                 () => _driver.Features.AdmissionOpen && !BlocksGameplay);
             _driver.SetPlayerActive(true); _entryCaptured = true; _plan = null; _preparingSince = null; return true;

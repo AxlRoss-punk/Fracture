@@ -66,6 +66,22 @@ namespace Fracture.UI
             _canWrite = isLocalAuthority; _keys = new[] { prefix + "0", prefix + "1" };
         }
 
+        public bool CanArchive => _canWrite && _storage is ICampaignSaveSlotArchive;
+        /// <summary>Solo para un guardado inválido (corrupto o de otra firma de contenido): aparta ambos registros
+        /// como respaldo, sin borrarlos. Nunca toca un guardado válido, de versión posterior o ilegible por E/S.</summary>
+        public bool TryDiscardInvalid(out string message)
+        {
+            lock (_gate)
+            {
+                message = "No se pudo descartar el guardado.";
+                if (!CanArchive || CampaignSaveQueue.HasPendingWrites || LoadCore().Status != CampaignSaveReadStatus.Corrupt) return false;
+                try { foreach (var key in _keys) ((ICampaignSaveSlotArchive)_storage).Archive(key); }
+                catch (Exception) { return false; }
+                if (LoadCore().Status != CampaignSaveReadStatus.Missing) return false;
+                message = "Guardado anterior apartado como respaldo. Ya puedes empezar una partida nueva.";
+                return true;
+            }
+        }
         public CampaignSaveLoadResult Load()
         {
             lock (_gate) return LoadCore();

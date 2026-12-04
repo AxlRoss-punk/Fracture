@@ -25,6 +25,15 @@ namespace Fracture.UI
         public bool CanJoin => !_closed && !IsLoading && Available(_catalog.GetLevel(0));
         public bool CanStartNew => CanJoin && (_manual == null || (!CampaignSaveQueue.HasPendingWrites
             && (_manual.Status == CampaignSaveReadStatus.Valid || _manual.Status == CampaignSaveReadStatus.Missing)));
+        public bool CanDiscardInvalid => !_closed && !IsLoading && _manual != null && _manualStore != null
+            && _manual.Status == CampaignSaveReadStatus.Corrupt && _manualStore.CanArchive && !CampaignSaveQueue.HasPendingWrites;
+        public bool TryDiscardInvalid()
+        {
+            if (!CanDiscardInvalid) return false;
+            bool done = _manualStore.TryDiscardInvalid(out string message);
+            if (done) ReadManualSave();
+            Message = message; Changed?.Invoke(); return done;
+        }
         public bool CanContinue => !_closed && !IsLoading && _hasProgress && _catalog.IndexOf(_saved) >= 0
             && (_manual == null || !CampaignSaveQueue.HasPendingWrites)
             && Available(_catalog.GetLevel(_catalog.IndexOf(_saved)));

@@ -23,7 +23,8 @@ namespace Fracture.UI
         private TMP_InputField _roomField;
         private TMP_Text _coopMessage;
         private Button _hostButton, _joinButton, _hostContinueButton;
-        private Button _individualButton, _continueButton, _cooperativeButton;
+        private Button _individualButton, _continueButton, _cooperativeButton, _discardButton;
+        private bool _discardArmed;
         private TMP_Text _campaignMessage;
         private CampaignMenuPresentation _campaignMenu;
         private string _sessionNotice;
@@ -133,7 +134,11 @@ namespace Fracture.UI
             NewText(_mainPanel.transform, "Subtitulo", "Reality Warfare", 28, FontStyles.Normal, Violet, new Vector2(0, campaign ? 205 : 135), new Vector2(480, 40));
             _individualButton = NewButton(_mainPanel.transform, "Individual", campaign ? (_campaignMenu.ManualSaves ? "Nueva partida" : "Nueva campaña") : "Individual", new Vector2(0, campaign ? 120 : 40), OnIndividual);
             if (campaign)
+            {
                 _continueButton = NewButton(_mainPanel.transform, "Continuar", _campaignMenu.ContinueLabel, new Vector2(0, 45), OnContinue);
+                // Ocupa el hueco de Continuar solo cuando el guardado es inválido (Continuar no es posible entonces).
+                _discardButton = NewButton(_mainPanel.transform, "Descartar", "Descartar guardado", new Vector2(0, 45), OnDiscard);
+            }
             _cooperativeButton = NewButton(_mainPanel.transform, "Cooperativo", "Cooperativo (2 jugadores)", new Vector2(0, campaign ? -30 : -40), OnCooperative);
             NewButton(_mainPanel.transform, "Salir", "Salir", new Vector2(0, campaign ? -105 : -120), OnExit);
             if (campaign)
@@ -168,6 +173,15 @@ namespace Fracture.UI
             if (_campaignMenu == null) return;
             if (_individualButton) _individualButton.interactable = _campaignMenu.CanStartNew;
             if (_continueButton) _continueButton.interactable = _campaignMenu.CanContinue;
+            bool discard = _campaignMenu.CanDiscardInvalid;
+            if (!discard) _discardArmed = false;
+            if (_discardButton)
+            {
+                _discardButton.gameObject.SetActive(discard);
+                _discardButton.GetComponentInChildren<TMP_Text>().text = _discardArmed
+                    ? "Confirmar descarte" : "Descartar guardado";
+            }
+            if (_continueButton) _continueButton.gameObject.SetActive(!discard);
             if (_cooperativeButton) _cooperativeButton.interactable = !_campaignMenu.IsLoading;
             RefreshCoop();
             if (_campaignMessage)
@@ -206,6 +220,15 @@ namespace Fracture.UI
 
         private void OnContinue()
         { if (TryContinueCampaign()) ProvisionalSounds.Play(SoundCue.Click); }
+
+        /// <summary>Dos pulsaciones: la primera arma la confirmación; la segunda aparta los registros (sin borrarlos).</summary>
+        private void OnDiscard()
+        {
+            if (_campaignMenu == null || !_campaignMenu.CanDiscardInvalid) return;
+            ProvisionalSounds.Play(SoundCue.Click);
+            if (!_discardArmed) { _discardArmed = true; RefreshCampaign(); return; }
+            _discardArmed = false; _campaignMenu.TryDiscardInvalid(); RefreshCampaign();
+        }
 
         private void OnCooperative()
         {

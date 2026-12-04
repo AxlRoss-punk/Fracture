@@ -53,6 +53,7 @@ namespace Fracture.Networking.FusionAdapter
             if (_healthSaves) _healthSaves.RecoveryChanged += PresentHealth;
             if (_health) _health.Bind(() => Now);
             if (_presenter) _presenter.SetHealthMode(true);
+            if (_saves) _saves.LivesShownByHealth = true;
             PresentHealth();
         }
         private void PresentHealth()
@@ -72,6 +73,7 @@ namespace Fracture.Networking.FusionAdapter
             _healthOwn = null; _healthCompanion = null; _healthSaves = null;
             if (_health) _health.Clear();
             if (_presenter) _presenter.SetHealthMode(false);
+            if (_saves) _saves.LivesShownByHealth = false;
         }
         private NetSaveAdapter _saveSource;
         private void BindSaves()
