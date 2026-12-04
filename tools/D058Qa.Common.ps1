@@ -27,10 +27,10 @@ function Assert-D058Peer($Events,[string]$Role,[string]$Level,[string]$Key,[stri
     Require ($paired.Count -ge 5 -and $paired[-1].tick -gt $paired[0].tick -and
         $paired[-1].frame -gt $paired[0].frame -and ([long]$paired[-1].utcTicks-[long]$paired[0].utcTicks) -ge 10000000) 'SIN EVIDENCIA: censo final sin tiempo/ticks/frames suficientes'
     Require (@($paired | Where-Object {
-        $_.systems -ne 127 -or $_.signature -cne '13244531404724112522' -or !$_.profileReady -or !$_.catalogReady -or
+        $_.systems -ne 127 -or $_.signature -cne '4231714608506676760' -or !$_.profileReady -or !$_.catalogReady -or
         !$_.admission -or !$_.initial -or !$_.worldClean -or !$_.authorityRules -or $_.lives -ne 3 -or $_.recovery -cne 'Playing' -or
         $_.actorCount -ne $(@{N1=3;N2=5;N3=4}[$Level]) -or $_.catalog -cne 'Campana_D058' -or
-        $_.networkVersion -cne 'D058.1-B7.2' -or $_.contentVersion -cne 'D058.1' -or
+        $_.networkVersion -cne 'D058.1-B7.3' -or $_.contentVersion -cne 'D058.1' -or
         $_.phase -cne 'Playing' -or $_.scene -cne "Assets/00_Scenes/Campana/D058/$scene.unity" -or $_.level -cne $Level -or
         $_.run -cnotmatch '^[1-9][0-9]*$' -or $_.epoch -cnotmatch '^[1-9][0-9]*$' -or
         $_.run -cne $first.run -or $_.epoch -cne $first.epoch -or !$_.inventory -or !$_.shared -or

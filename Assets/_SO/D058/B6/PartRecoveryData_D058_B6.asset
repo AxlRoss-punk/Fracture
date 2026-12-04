@@ -57,7 +57,7 @@ MonoBehaviour:
     Location: 0
     RequiredGate: 0
     Segment: 1
-    Position: {x: 6, y: 0, z: 36}
+    Position: {x: 11, y: 1.75, z: 36.8}
   - Part: 1003
     Location: 1
     RequiredGate: 0
@@ -127,7 +127,7 @@ MonoBehaviour:
     Location: 0
     RequiredGate: 0
     Segment: 2
-    Position: {x: 3, y: 0, z: 26}
+    Position: {x: -11, y: 0, z: 35}
   - Part: 2002
     Location: 1
     RequiredGate: 0
@@ -177,7 +177,7 @@ MonoBehaviour:
     Location: 0
     RequiredGate: 0
     Segment: 3
-    Position: {x: 0, y: 0, z: 46}
+    Position: {x: -11.3, y: 0, z: 52.4}
   - Part: 2003
     Location: 1
     RequiredGate: 0
@@ -277,7 +277,7 @@ MonoBehaviour:
     Location: 0
     RequiredGate: 0
     Segment: 2
-    Position: {x: 4, y: 0, z: 22.8}
+    Position: {x: 11.2, y: 0, z: 20.9}
   - Part: 3002
     Location: 1
     RequiredGate: 0

@@ -444,7 +444,6 @@ namespace Fracture.Tests.EditMode
         public void Recuperacion_BancoCeroConservaLaPosicionOriginalDeLaParte(int part) => AssertOriginalBank(part);
 
         [TestCase(2002), TestCase(2003), TestCase(3002)]
-        [Ignore("B6 conserva bancos Location=0 anteriores a los retos: 2002 (3,0,26), 2003 (0,0,46), 3002 (4,0,22.8). Ver RIVALES_GRANADA_TESTS_INFORME.md, RG-01.")]
         public void Recuperacion_BancoCeroDePartesDeRetoDebeActualizarseSinSacarlasDeSuSala(int part) => AssertOriginalBank(part);
 
         private static void AssertOriginalBank(int part)

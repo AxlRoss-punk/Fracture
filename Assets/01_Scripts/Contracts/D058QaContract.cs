@@ -6,14 +6,14 @@ namespace Fracture.Contracts
     public static class D058QaContract
     {
         public const string Version = "d058-smoke-v1";
-        public const string NetworkVersion = "D058.1-B7.2";
+        public const string NetworkVersion = "D058.1-B7.3";
         public static CampaignFeatureProfile ExpectedProfile() => new CampaignFeatureProfile("D058.1", (CampaignSystems)127,
             new[] {
                 new CampaignCatalogStamp("parts", 7770595672249813719UL),
                 new CampaignCatalogStamp("recipes", 7770595672249813719UL),
                 new CampaignCatalogStamp("health", 9684032936166661994UL),
-                new CampaignCatalogStamp("shared-rules", 18117328528151279245UL),
-                new CampaignCatalogStamp("grenades", 18030427957089480159UL),
+                new CampaignCatalogStamp("shared-rules", 10620030833197604891UL),
+                new CampaignCatalogStamp("grenades", 9770459565248141773UL),
                 new CampaignCatalogStamp("camouflage", 11655338556207884149UL)
             });
 
