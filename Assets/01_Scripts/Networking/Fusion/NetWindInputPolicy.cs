@@ -24,7 +24,8 @@ namespace Fracture.Networking.FusionAdapter
         public static bool SkipActions(NetPlayerInput input, bool waiting, out bool stillWaiting)
         {
             stillWaiting = waiting && (input.Buttons.IsSet(NetPlayerInput.ButtonFire)
-                || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticRemove) || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticReset));
+                || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticRemove) || input.Buttons.IsSet(NetPlayerInput.ButtonMagneticReset)
+                || input.Buttons.IsSet(NetPlayerInput.ButtonGrenadePrepare) || input.Buttons.IsSet(NetPlayerInput.ButtonGrenadeThrow));
             return waiting;
         }
     }

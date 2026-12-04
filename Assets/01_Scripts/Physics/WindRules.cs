@@ -44,6 +44,19 @@ namespace Fracture.Physics
         private float _delta;
         public ulong Epoch { get; private set; }
         public WindCurrentSnapshot[] Currents => _currents.ToArray();
+
+        /// <summary>B6: corriente normal con dueño y cupos existentes; no cobra energía ni altera cooldown.</summary>
+        public bool TryGrenadeCurrent(int player, int target, ulong targetEpoch, Vector3 direction, ulong tick, float delta)
+        {
+            if (player <= 0 || target <= 0 || targetEpoch == 0 || !TryDirection(direction, out direction) || !WindSettings.Positive(delta)) return false;
+            _currents.RemoveAll(c => tick >= c.EndTick);
+            int used = 0; foreach (var c in _currents) if (c.Player == player) ++used;
+            if (used >= _settings.CurrentsPerPlayer || _currents.Count >= _settings.TeamCapacity) return false;
+            ulong duration = WindSettings.SecondsToTicks(_settings.Duration, delta);
+            if (tick > ulong.MaxValue - duration || _effect == ulong.MaxValue) return false;
+            _currents.Add(new WindCurrentSnapshot(++_effect, Epoch, player, target, targetEpoch, direction, tick, tick + duration));
+            return true;
+        }
         public WindRules(WindSettings settings, ulong epoch = 1)
         {
             _settings = new WindSettings(settings.Range, settings.MaxMass, settings.Acceleration, settings.Duration,

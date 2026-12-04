@@ -25,6 +25,8 @@ namespace Fracture.Gameplay
         private readonly AbilitySelection _selection = new AbilitySelection();
         public AbilityKind SelectedAbility => _selection.Selected;
         private bool _equipmentEnabled, _toggleWeapon;
+        private bool _grenadesEnabled, _grenadePrepare, _grenadeThrow, _grenadeGravity;
+        public void ConfigureGrenades(bool enabled) { _grenadesEnabled = enabled; _grenadePrepare = _grenadeThrow = false; }
         private ulong _equipmentSequence;
         public event Action InventoryToggled;
         public void ConfigureEquipment(bool enabled) { _equipmentEnabled = enabled; _toggleWeapon = false; }
@@ -208,6 +210,7 @@ namespace Fracture.Gameplay
         public void DiscardPendingActions()
         {
             _toggleWeapon = false;
+            _grenadePrepare = _grenadeThrow = false;
             _consumedJumps = _producedJumps;
             _consumedAbilities = _producedAbilities;
             _consumedRemovals = _producedRemovals;
@@ -231,6 +234,13 @@ namespace Fracture.Gameplay
             if (Keyboard.current?.digit0Key.wasPressedThisFrame == true) { _selection.Select(AbilityKind.BaseShot); EquipmentIntent(); }
             if (_equipmentEnabled && Keyboard.current?.vKey.wasPressedThisFrame == true) EquipmentIntent(true);
             if (_equipmentEnabled && Keyboard.current?.tabKey.wasPressedThisFrame == true) InventoryToggled?.Invoke();
+            if (_grenadesEnabled)
+            {
+                if (Keyboard.current?.digit1Key.wasPressedThisFrame == true) _grenadeGravity = false;
+                if (Keyboard.current?.digit2Key.wasPressedThisFrame == true) _grenadeGravity = true;
+                if (Keyboard.current?.fKey.wasPressedThisFrame == true) _grenadePrepare = true;
+                if (Keyboard.current?.gKey.wasPressedThisFrame == true) _grenadeThrow = true;
+            }
             if (_selection.MagnetismAvailable)
             {
                 if (Keyboard.current?.digit3Key.wasPressedThisFrame == true) SelectMagnetism(MagneticPolarity.Positive);
@@ -270,9 +280,11 @@ namespace Fracture.Gameplay
             bool reset = _consumedMagneticResets < _producedMagneticResets;
             if (remove) ++_consumedRemovals;
             if (reset) ++_consumedMagneticResets;
+            bool prepare = _grenadePrepare, launch = _grenadeThrow; _grenadePrepare = _grenadeThrow = false;
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
                 _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility,
-                _interactAction.IsPressed(), RetryHeld, SelectedPolarity, remove, reset, _equipmentSequence, _toggleWeapon);
+                _interactAction.IsPressed(), RetryHeld, SelectedPolarity, remove, reset, _equipmentSequence, _toggleWeapon,
+                prepare, launch, _grenadeGravity);
         }
 
         private void SelectMagnetism(MagneticPolarity sign)

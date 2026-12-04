@@ -68,6 +68,13 @@ namespace Fracture.Gameplay
             PermissionsChanged(_scope.Permissions);
         }
         public void RemovePlayer(PlayerId player) { _actors.Remove(player); _inventory.RemovePlayer(player); }
+        public bool AcceptsGrenade(in CampaignActionContext context) => Accepts(context, out _);
+        public void ApplyGrenade(WeaponInventorySnapshot snapshot)
+        {
+            if (_disposed || !_scope.AdmissionOpen || _inventory.WorldEpoch != _scope.WorldEpoch)
+                throw new InvalidOperationException("Mutación B6 fuera de su ámbito.");
+            _inventory.ApplyGrenade(snapshot);
+        }
         public IWeaponSelectionSource SelectionFor(PlayerId player)
             => _actors.TryGetValue(player, out var actor) ? actor.Selection : null;
         /// <summary>B4 prepara la selección base con la época cerrada, antes de publicar/reabrir.</summary>

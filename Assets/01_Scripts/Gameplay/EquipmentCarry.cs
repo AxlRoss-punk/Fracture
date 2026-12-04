@@ -7,8 +7,10 @@ namespace Fracture.Gameplay
     {
         private ulong _run;
         public WeaponInventorySnapshot Snapshot { get; private set; }
+        public CampaignPartRecovery[] Recoveries { get; private set; }
         public void Enter(ulong run)
-        { if (_run == run) return; _run = run; Snapshot = null; }
+        { if (_run == run) return; _run = run; Snapshot = null; Recoveries = null; }
         public void Observe(WeaponInventorySnapshot snapshot) => Snapshot = snapshot;
+        public void ObserveRecoveries(CampaignPartRecovery[] recoveries) => Recoveries = (CampaignPartRecovery[])recoveries.Clone();
     }
 }

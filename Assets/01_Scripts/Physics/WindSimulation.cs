@@ -132,6 +132,17 @@ namespace Fracture.Physics
             foreach (var result in _results) Resolved?.Invoke(result);
             return true;
         }
+        public bool ApplyGrenade(WindBody body, PlayerId player, Vector3 direction, in SimulationStep step)
+        {
+            if (!IsAvailable || !body || !body.IsAvailable || body.IsCaptured || body.ReturnPending
+                || body.Body.mass > _settings.MaxMass || player.Value > int.MaxValue) return false;
+            foreach (var pair in _bodies) if (pair.Value.Body == body)
+            {
+                bool result = Rules.TryGrenadeCurrent((int)player.Value, pair.Key, pair.Value.Epoch, direction, step.Tick, step.DeltaTime);
+                if (result) StateChanged?.Invoke(); return result;
+            }
+            return false;
+        }
         public void Reset(ulong epoch)
         {
             Rules.Reset(epoch); _pending.Clear(); StateChanged?.Invoke();

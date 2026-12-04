@@ -21,6 +21,7 @@ namespace Fracture.Networking.FusionAdapter
         private EquipmentSceneConfig _config;
         private WeaponPartPickup[] _parts;
         private EquipmentCarry _carry;
+        internal EquipmentCarry Carry => _carry;
         private WeaponInventoryReplica _replica;
         private readonly HashSet<PlayerId> _players = new HashSet<PlayerId>();
         public EquipmentRules Rules { get; private set; }
@@ -126,6 +127,13 @@ namespace Fracture.Networking.FusionAdapter
             _presentedAdmission = admitted;
             Snapshot = snapshot;
             var rows = snapshot.Parts;
+            if (_scope.Profile.Uses(CampaignSystems.Grenades))
+            {
+                GrenadeSceneConfig.FindFor(NetMissionWorld.Instance.gameObject.scene)?.PresentParts(snapshot, _parts,
+                    admitted && (HasStateAuthority || (_owner.Grenades && _owner.Grenades.GrenadeEpoch == EquipmentEpoch && _owner.Grenades.PartsRevision == snapshot.EquipmentRevision)),
+                    HasStateAuthority ? (ushort?)null : _owner.Grenades ? _owner.Grenades.AvailableParts : (ushort)0);
+                SnapshotChanged?.Invoke(snapshot); return;
+            }
             foreach (var part in _parts) foreach (var row in rows)
                 if (row.Id == part.ActionTargetId.Value) part.Present(row, admitted);
             SnapshotChanged?.Invoke(snapshot);

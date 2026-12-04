@@ -16,6 +16,8 @@ namespace Fracture.Networking.FusionAdapter
         private readonly Dictionary<int, NetAbilities> _sources = new Dictionary<int, NetAbilities>();
         private MagnetismSceneConfig _config;
         private MagnetismSimulation _simulation;
+        internal bool ApplyGrenade(MagnetismBody body, MagneticPolarity sign)
+            => HasStateAuthority && IsReady && _simulation.ApplyGrenade(body, sign);
         private MagnetismState _shown;
         private bool _hasShown;
         private bool _report, _shownOpen;

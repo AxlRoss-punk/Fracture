@@ -21,6 +21,7 @@ namespace Fracture.Offline
         private EquipmentSceneConfig _config;
         private WeaponPartPickup[] _parts;
         private IWeaponSelectionSource _shownSelection;
+        private OfflineGrenadeAdapter _grenades;
         public EquipmentRules Rules { get; private set; }
         public void Initialize(OfflineSimulationDriver driver, PlayerInputReader input)
         {
@@ -38,6 +39,12 @@ namespace Fracture.Offline
             Rules.SnapshotChanged += Present; _scope.WorldInvalidated += Invalidated;
             foreach (var part in _parts) part.Bind(c => Rules.Collect(c));
             input.ConfigureEquipment(true); input.InventoryToggled += ToggleInventory;
+            if (_scope.Profile.Uses(CampaignSystems.Grenades))
+            {
+                _grenades = GetComponent<OfflineGrenadeAdapter>();
+                if (!_grenades || !_grenades.isActiveAndEnabled) throw new ArgumentException("Falta OfflineGrenadeAdapter activo.");
+                _grenades.Initialize(driver, input, _carry);
+            }
             Present(Rules.Snapshot);
         }
         public void BeginStep(in PlayerInputFrame input, in SimulationStep step, bool active)
@@ -63,6 +70,8 @@ namespace Fracture.Offline
         {
             _carry.Observe(snapshot);
             var rows = snapshot.Parts;
+            if (_scope.Profile.Uses(CampaignSystems.Grenades))
+            { GrenadeSceneConfig.FindFor(gameObject.scene)?.PresentParts(snapshot, _parts, _scope.AdmissionOpen); return; }
             foreach (var part in _parts)
                 foreach (var row in rows)
                     if (row.Id == part.ActionTargetId.Value) part.Present(row, _scope.AdmissionOpen);
@@ -76,6 +85,7 @@ namespace Fracture.Offline
         }
         public void Shutdown()
         {
+            if (_grenades) _grenades.Shutdown();
             if (_input) { _input.InventoryToggled -= ToggleInventory; _input.ConfigureEquipment(false); }
             if (_hud) _hud.Unbind();
             if (_scope != null)

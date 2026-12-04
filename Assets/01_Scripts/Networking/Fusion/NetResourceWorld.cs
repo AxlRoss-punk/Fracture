@@ -155,6 +155,7 @@ namespace Fracture.Networking.FusionAdapter
             SyncSentinels(); foreach (var prop in _props) prop.ConsumeImpact();
             // El menor jugador decide primero una recogida disputada. E precede a Fire dentro de cada entrada.
             foreach (var player in players) player.GetComponent<NetAbilities>().ResolveResourceStep();
+            _owner.Grenades?.Step(step);
         }
         /// <summary>NetMissionState lo llama después de resolver todas las vidas y la victoria.</summary>
         internal void EndStep()

@@ -376,6 +376,12 @@ namespace Fracture.Networking.FusionAdapter
             NetLife life = GetComponent<NetLife>();
             if (!InputCanAct(input, life))
             { AwaitingActionRelease = true; ClearPresentation(); return; }
+            if (scope != null && scope.Profile.Uses(CampaignSystems.Grenades))
+            {
+                bool blocked = NetWindInputPolicy.SkipActions(input, AwaitingActionRelease, out bool stillWaiting);
+                AwaitingActionRelease = stillWaiting;
+                if (!blocked) NetMissionState.Current.Grenades?.Submit(this, input, previous);
+            }
             if (scope != null && scope.Profile.Uses(CampaignSystems.Equipment)
                 && (!NetMissionState.Current.Equipment || !NetMissionState.Current.Equipment.Select(this, input)))
             { ClearPresentation(); return; }
