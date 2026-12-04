@@ -42974,7 +42974,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Physics::Fracture.Physics.ManipulableBody
   _capabilities: 3
-  _data: {fileID: 11400000, guid: 74dab34bcd117334c8edc3bed41535b9, type: 2}
+  _data: {fileID: 11400000, guid: 193705fe07bfd744c9ea4c82c181c5b2, type: 2}
 --- !u!54 &513544578
 Rigidbody:
   m_ObjectHideFlags: 0
