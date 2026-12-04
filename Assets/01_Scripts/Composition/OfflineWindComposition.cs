@@ -18,6 +18,8 @@ namespace Fracture.Offline
         private bool _started;
         private ulong _epoch;
         public bool IsReady => isActiveAndEnabled && _simulation != null;
+        public bool ApplyGrenade(WindBody body, PlayerId player, Vector3 direction, SimulationStep step)
+            => IsReady && _simulation.ApplyGrenade(body, player, direction, step);
         /// <summary>Resultado autoritativo vivo; suscribirse no reproduce corrientes ya existentes.</summary>
         public event System.Action<WindResolution> Resolved;
 

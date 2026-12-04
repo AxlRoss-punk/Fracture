@@ -10,6 +10,8 @@ namespace Fracture.Networking.FusionAdapter
         private bool _jump, _shot;
         private int _removals, _resets;
         private bool _removal, _reset;
+        private int _prepares, _throws;
+        private bool _prepare, _throw;
         private bool _scriptedCached, _scriptedCapturing;
         private ulong _scriptedTick;
         private NetPlayerInput _scriptedLast;
@@ -69,6 +71,9 @@ namespace Fracture.Networking.FusionAdapter
             input.Buttons.Set(NetPlayerInput.ButtonSprint, capturing && frame.SprintHeld);
             input.Buttons.Set(NetPlayerInput.ButtonInteract, capturing && frame.InteractHeld);
             input.Buttons.Set(NetPlayerInput.ButtonRetry, frame.RetryHeld);
+            input.Buttons.Set(NetPlayerInput.ButtonGrenadePrepare, Pulse(capturing && frame.GrenadePreparePressed, ref _prepares, ref _prepare));
+            input.Buttons.Set(NetPlayerInput.ButtonGrenadeThrow, Pulse(capturing && frame.GrenadeThrowPressed, ref _throws, ref _throw));
+            input.Buttons.Set(NetPlayerInput.ButtonGrenadeGravity, frame.GrenadeGravity);
             input.Buttons.Set(NetPlayerInput.ButtonGravity, frame.SelectedAbility == AbilityKind.Gravity);
             input.Buttons.Set(NetPlayerInput.ButtonMagnetism, magnetic);
             input.Buttons.Set(NetPlayerInput.ButtonWind, frame.SelectedAbility == AbilityKind.Wind);
@@ -79,7 +84,7 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         private void ClearEdges()
-        { _jumps = _shots = _removals = _resets = 0; _jump = _shot = _removal = _reset = false; }
+        { _jumps = _shots = _removals = _resets = _prepares = _throws = 0; _jump = _shot = _removal = _reset = _prepare = _throw = false; }
         public void DiscardPendingActions() { ClearEdges(); _scriptedCached = false; }
 
         private static bool Pulse(bool requested, ref int pending, ref bool previous)

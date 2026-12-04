@@ -14,6 +14,8 @@ namespace Fracture.Offline
         [SerializeField] private MagnetismHudView _hud;
         private PlayerInputReader _input;
         private MagnetismSimulation _simulation;
+        public bool ApplyGrenade(MagnetismBody body, MagneticPolarity sign)
+            => _simulation != null && _simulation.ApplyGrenade(body, sign);
         private ISimulationClock _clock;
         private OfflineSimulationDriver _driver;
         private int _player;

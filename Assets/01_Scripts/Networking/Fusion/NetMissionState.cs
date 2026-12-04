@@ -30,6 +30,7 @@ namespace Fracture.Networking.FusionAdapter
         public NetProgressionAdapter Progression { get; private set; }
         public NetResourceWorld Resources { get; private set; }
         public NetEquipmentAdapter Equipment { get; private set; }
+        public NetGrenadeWorld Grenades { get; private set; }
         public NetSaveAdapter Saves { get; private set; }
         public PlayerHealthSceneConfig HealthConfig { get; private set; }
         private readonly EquipmentCarry _equipmentCarry = new EquipmentCarry();
@@ -126,6 +127,7 @@ namespace Fracture.Networking.FusionAdapter
             EnsureProgression();
             EnsureResources();
             EnsureEquipment();
+            EnsureGrenades();
             EnsureHealth();
             EnsureSaves();
         }
@@ -168,6 +170,17 @@ namespace Fracture.Networking.FusionAdapter
             }
             catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
             { RejectProfile(error.Message); }
+        }
+        private void EnsureGrenades()
+        {
+            if (!ProfileCompatible || Features == null || !_profile.Uses(CampaignSystems.Grenades) || Grenades || !Equipment) return;
+            try
+            {
+                var grenades = GetComponent<NetGrenadeWorld>();
+                if (!grenades || !grenades.isActiveAndEnabled) throw new System.ArgumentException("Falta NetGrenadeWorld activo en Mision_Estado_Red.");
+                grenades.Initialize(this, Equipment.Carry); Grenades = grenades;
+            }
+            catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException) { RejectProfile(error.Message); }
         }
         private void EnsureResources()
         {
@@ -332,6 +345,7 @@ namespace Fracture.Networking.FusionAdapter
             }
             Publish(world);
             RestartCount = world.RestartCount;
+            if (Completed) Grenades?.Runtime?.EndLevel();
             if (!Runner.IsResimulation) campaign?.EndMissionTick(step, Completed);
             if (nexus) nexus.PublishAndIntegrate(step, nexusRestart);
             Progression?.PublishTraps();
@@ -359,6 +373,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (Grenades) Grenades.Shutdown(); Grenades = null;
             if (Equipment) Equipment.Shutdown(); Equipment = null;
             Progression?.Dispose(); Progression = null;
             if (_features) _features.Release(this);
@@ -378,6 +393,7 @@ namespace Fracture.Networking.FusionAdapter
             EnsureProgression();
             EnsureResources();
             EnsureEquipment();
+            EnsureGrenades();
             if (!ProfileCompatible) return;
             EnsureHealth();
             if (!ProfileCompatible) return;

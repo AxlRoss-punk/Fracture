@@ -122,6 +122,7 @@ namespace Fracture.Networking.FusionAdapter
             {
                 _usesD058 = profile.Ruleset == CampaignRuleset.D058;
                 _input.ConfigureEquipment(_usesD058 && profile.Uses(CampaignSystems.Equipment));
+                _input.ConfigureGrenades(_usesD058 && profile.Uses(CampaignSystems.Grenades));
                 _input.InventoryToggled += ToggleInventory;
             }
             if (_usesD058) _input.SetCampaignPermissions(default);
@@ -396,6 +397,7 @@ namespace Fracture.Networking.FusionAdapter
                 if (_usesD058 && !features.ProfileCompatible) data.Capturing = false;
             }
             data.DeviceEpoch = _device ? _device.Snapshot.Epoch : 0;
+            data.GrenadeInventoryRevision = NetMissionState.Current?.Equipment?.Snapshot?.EquipmentRevision ?? 0;
             data.DevicePieceId = _local ? _local.GetComponent<NetAbilities>()?.FocusDevicePiece ?? 0 : 0;
             data.ActionTargetId = _local ? _local.GetComponent<NetAbilities>()?.FocusActionTarget ?? 0 : 0;
             data.ActionTargetGeneration = _local ? _local.GetComponent<NetAbilities>()?.FocusActionGeneration ?? 0 : 0;
@@ -515,7 +517,7 @@ namespace Fracture.Networking.FusionAdapter
             _hostRunner = null;
             _input?.SetGameplayEnabled(false, releaseCursor: true);
             _input?.SetMagnetismAvailable(false);
-            if (_input) { _input.InventoryToggled -= ToggleInventory; _input.ConfigureEquipment(false); }
+            if (_input) { _input.InventoryToggled -= ToggleInventory; _input.ConfigureEquipment(false); _input.ConfigureGrenades(false); }
             if (_device) _device.SnapshotChanged -= OnDevice;
             if (_featurePorts != null) _featurePorts.PermissionsChanged -= OnPermissions;
             if (_featurePorts != null) _featurePorts.WorldInvalidated -= OnWorldInvalidated;

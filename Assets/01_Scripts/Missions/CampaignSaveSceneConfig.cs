@@ -33,7 +33,8 @@ namespace Fracture.Missions
                 throw new ArgumentException("ManualSaves requiere misión, dos estaciones y seis poses.");
             if (!feature.Uses(CampaignSystems.BossPermissions) || !feature.Uses(CampaignSystems.Energy)
                 || !feature.Uses(CampaignSystems.Equipment)) throw new ArgumentException("ManualSaves requiere B1+B2+B3.");
-            if (feature.Uses(CampaignSystems.Grenades) && Transient == null)
+            if (feature.Uses(CampaignSystems.Grenades) && (Transient == null || !_transientState.isActiveAndEnabled
+                || _transientState.gameObject.scene != gameObject.scene))
                 throw new ArgumentException("Falta el proveedor B6 de estado persistente/transitorio.");
             if (_level == LevelId.N3 && (!(_nexusSource is INexusStateSource) || !_nexusSource.isActiveAndEnabled
                 || _nexusSource.gameObject.scene != gameObject.scene))

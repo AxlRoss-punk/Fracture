@@ -127,6 +127,14 @@ namespace Fracture.Physics
         }
         public void Enqueue(MagneticCommand command) => _pending.Add(command);
 
+        public bool ApplyGrenade(MagnetismBody body, MagneticPolarity sign)
+        {
+            if (!IsAvailable || RecoveryPending || !body || !body.IsAvailable) return false;
+            foreach (var pair in _bodies) if (pair.Value.Body == body)
+            { bool accepted = Rules.TryGrenadeCharge(pair.Key, sign); if (accepted) Present(); return accepted; }
+            return false;
+        }
+
         /// <summary>Compatibilidad del banco sin requisito de gravedad. N2 exige el paso completo.</summary>
         public void Step(ulong tick, float delta)
         {

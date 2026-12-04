@@ -28,6 +28,8 @@ namespace Fracture.Gameplay
             // Entrar en N2/N3 nunca fabrica ni recoge partes anteriores.
             Snapshot = inherited ?? CreateInitial(catalog);
             WeaponInventoryValidation.Require(catalog, Snapshot);
+            if (Snapshot.GrenadePrepared && catalog.Find(WeaponRecipeDefinition.ForAbility(Snapshot.GrenadeAbility)).Level != level)
+                Snapshot = GrenadeRecipeRules.Dismantle(catalog, Snapshot, default);
         }
         public static WeaponInventorySnapshot CreateInitial(WeaponRecipeCatalog catalog)
         {
@@ -52,6 +54,12 @@ namespace Fracture.Gameplay
             }
         }
         public void RemovePlayer(PlayerId player) => _players.Remove(player);
+        public void ApplyGrenade(WeaponInventorySnapshot snapshot)
+        {
+            WeaponInventoryValidation.Require(_catalog, snapshot);
+            if (snapshot.EquipmentRevision <= Snapshot.EquipmentRevision) throw new ArgumentException("Revisión B6 obsoleta.");
+            Snapshot = snapshot; SnapshotChanged?.Invoke(snapshot);
+        }
         public void ObservePermissions(AbilityPermissionSnapshot permissions)
         {
             if (_hasPermissions && (permissions.Revision < _permissions.Revision
