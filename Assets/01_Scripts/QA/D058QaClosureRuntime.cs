@@ -141,7 +141,15 @@ namespace Fracture.QA
                 _next = Time.realtimeSinceStartupAsDouble + .1;
                 var sample = Capture(""); Write(sample); Automatic(sample);
                 if (!SafePath(_control) || !File.Exists(_control)) return;
-                var command = File.ReadAllText(_control).Trim().Split(' ');
+                string text;
+                // El lanzador sustituye el archivo con File.Replace: un conflicto de E/S momentáneo se reintenta al siguiente muestreo.
+                try
+                {
+                    using (var stream = new FileStream(_control, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+                }
+                catch (IOException) { return; }
+                var command = text.Trim().Split(' ');
                 if (command.Length != 2 || !int.TryParse(command[0], out int id) || id <= _lastCommand) return;
                 string label = command[1];
                 if (label.StartsWith("auto-", StringComparison.Ordinal))
@@ -165,10 +173,13 @@ namespace Fracture.QA
             Cleanup(); enabled = false;
             Debug.LogError("[QA-D058-Closure-Failure] " + error.Message);
         }
+        // Fusion no permite leer RuntimeConfig (DeltaTime) hasta el primer estado del servidor: el observador espera a que sea legible.
+        private static bool RunnerReady(NetworkRunner runner)
+        { try { return runner.DeltaTime > 0; } catch (Exception) { return false; } }
         private void Attach()
         {
             var scene = SceneManager.GetActiveScene();
-            _runner = FindObjectsByType<NetworkRunner>().SingleOrDefault(r => r.IsRunning);
+            _runner = FindObjectsByType<NetworkRunner>().SingleOrDefault(r => r.IsRunning && RunnerReady(r));
             _driver = FindObjectsByType<OfflineSimulationDriver>().SingleOrDefault(d => d.isActiveAndEnabled);
             CampaignFeatureSceneConfig.TryResolve(scene, out var config, out _, out _);
             var scope = config ? config.Runtime : null;

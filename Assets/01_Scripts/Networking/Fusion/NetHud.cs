@@ -244,7 +244,8 @@ namespace Fracture.Networking.FusionAdapter
                     var config = EnergySceneConfig.FindFor(gameObject.scene);
                     _energySource = source;
                     _energy.Bind(source, config.Settings, () => Now, mission.Features,
-                        kind => kind == source.Resources.Ability ? source.SelectedCost : (float?)null);
+                        // Al volver al menú el HUD aún puede pintar un fotograma con el avatar ya despawneado.
+                        kind => source && source.Object && source.Object.IsValid && kind == source.Resources.Ability ? source.SelectedCost : (float?)null);
                 }
             }
             if (mission != null) ObserveRestart(mission.RestartCount, abilities != null ? abilities.LastResultTick : 0);
