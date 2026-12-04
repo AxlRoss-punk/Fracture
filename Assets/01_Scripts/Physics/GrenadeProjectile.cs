@@ -14,9 +14,11 @@ namespace Fracture.Physics
         private readonly Func<ManipulableBody, bool> _owns;
         private readonly Func<MagnetismBody, MagneticPolarity, bool> _magnetic;
         private readonly Func<WindBody, PlayerId, Vector3, SimulationStep, bool> _wind;
+        private readonly Func<WindBody, bool> _windAccepts;
         public GrenadeProjectile(GrenadeSettings settings, int layers, Bounds bounds, Func<ManipulableBody, bool> owns,
-            Func<MagnetismBody, MagneticPolarity, bool> magnetic, Func<WindBody, PlayerId, Vector3, SimulationStep, bool> wind)
-        { _settings = settings; _layers = layers; _bounds = bounds; _owns = owns; _magnetic = magnetic; _wind = wind; }
+            Func<MagnetismBody, MagneticPolarity, bool> magnetic, Func<WindBody, PlayerId, Vector3, SimulationStep, bool> wind,
+            Func<WindBody, bool> windAccepts = null)
+        { _settings = settings; _layers = layers; _bounds = bounds; _owns = owns; _magnetic = magnetic; _wind = wind; _windAccepts = windAccepts; }
         public bool TryExit(Vector3 origin, Vector3 forward, out Vector3 position)
         {
             position = default;
@@ -47,7 +49,7 @@ namespace Fracture.Physics
                 var rb = body.GetComponent<Rigidbody>(); var metal = body.GetComponent<MagnetismBody>(); var wind = body.GetComponent<WindBody>();
                 bool eligible = flight.Ability == AbilityKind.Push ? (body.Capabilities & ManipulationCapabilities.Push) != 0
                     : flight.Ability == AbilityKind.Gravity ? (body.Capabilities & ManipulationCapabilities.Gravity) != 0
-                    : flight.Ability == AbilityKind.Magnetism ? metal && metal.IsAvailable : wind && wind.IsAvailable;
+                    : flight.Ability == AbilityKind.Magnetism ? metal && metal.IsAvailable : wind && wind.IsAvailable && (_windAccepts == null || _windAccepts(wind));
                 bodies.Add(body.Id.Value, body);
                 samples.Add(new GrenadeCandidate(body.Id.Value, (rb.worldCenterOfMass - flight.Position).sqrMagnitude,
                     rb.mass, actor, metal, wind, eligible));

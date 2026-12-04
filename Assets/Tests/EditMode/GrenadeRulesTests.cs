@@ -226,6 +226,62 @@ namespace Fracture.Tests.EditMode
             var unknownBank = saved.Select(r => r.PartId == 1001 ? new CampaignPartRecovery(1001, 9, r.Cycle) : r).ToArray();
             Assert.Throws<ArgumentException>(() => _runtime.RestorePartRecoveries(unknownBank));
         }
+        [Test] public void RestoreDuringLiveFlightKeepsInventoryAndNeverExplodesLater()
+        {
+            Collect(1001); Collect(1002); Assert.That(Prepare(), Is.True);
+            var saved = _runtime.CapturePartRecoveries(); var before = _equipment.Snapshot;
+            Assert.That(Launch(), Is.True); Assert.That(_runtime.GrenadeInFlight, Is.True);
+            _runtime.RestorePartRecoveries(saved);
+            Assert.That(_runtime.GrenadeInFlight, Is.False);
+            Assert.That(_runtime.CapturePartRecoveries(), Is.EqualTo(saved), "bancos y ciclos intactos");
+            for (int i = 0; i < 120; ++i) _runtime.Step(Step());
+            Assert.That(_physics.Explosions, Is.Zero, "el vuelo cancelado no explota después");
+            var after = _equipment.Snapshot;
+            Assert.That(after.GrenadePrepared, Is.True); Assert.That(after.GrenadeGeneration, Is.EqualTo(before.GrenadeGeneration));
+            foreach (ulong id in new ulong[] { 1001, 1002 })
+            {
+                Assert.That(Part(id).State, Is.EqualTo(WeaponPartState.ReservedForGrenade));
+                Assert.That(Part(id).Generation, Is.EqualTo(before.Parts.Single(x => x.Id == id).Generation));
+            }
+            Assert.That(_runtime.CapturePartRecoveries(), Is.EqualTo(saved), "sin recuperación fantasma");
+        }
+        [Test] public void TwoPlayersContendingForFAndGResolveOnce()
+        {
+            var other = new PlayerId(2); _equipment.ObservePlayer(other, 2, 7, true);
+            Collect(1001); Collect(1002);
+            ulong revision = _equipment.Snapshot.EquipmentRevision; var step = Step();
+            bool first = _runtime.Act(_scope.Context(new CommandId(_player, ++_sequence, 2)), revision, true, false,
+                AbilityKind.Push, MagneticPolarity.Positive, Vector3.zero, Vector3.forward, step);
+            bool second = _runtime.Act(_scope.Context(new CommandId(other, ++_sequence, 2)), revision, true, false,
+                AbilityKind.Gravity, MagneticPolarity.Positive, Vector3.zero, Vector3.forward, step);
+            Assert.That(first, Is.True); Assert.That(second, Is.False, "la revisión ya cambió: F del otro no desmonta ni repite");
+            Assert.That(_equipment.Snapshot.GrenadePrepared, Is.True);
+            Assert.That(_equipment.Snapshot.GrenadeAbility, Is.EqualTo(AbilityKind.Push));
+            revision = _equipment.Snapshot.EquipmentRevision; step = Step();
+            first = _runtime.Act(_scope.Context(new CommandId(other, ++_sequence, 2)), revision, false, true,
+                AbilityKind.Push, MagneticPolarity.Positive, Vector3.zero, Vector3.forward, step);
+            second = _runtime.Act(_scope.Context(new CommandId(_player, ++_sequence, 2)), revision, false, true,
+                AbilityKind.Push, MagneticPolarity.Positive, Vector3.zero, Vector3.forward, step);
+            Assert.That(first, Is.True); Assert.That(second, Is.False, "una sola granada en vuelo");
+            Assert.That(_runtime.Flight.Player, Is.EqualTo(other));
+            for (int i = 0; i < 60; ++i) _runtime.Step(Step());
+            Assert.That(_physics.Explosions, Is.EqualTo(1));
+        }
+        [Test] public void GrenadeRechargesMagneticSignWithinQuotaAndReleasesCapture()
+        {
+            var rules = new MagnetismRules(new MagnetismSettings(10, 10, 10, 10, 10, 1, 1, 1));
+            Assert.That(rules.TryGrenadeCharge(5, MagneticPolarity.Positive), Is.True);
+            Assert.That(rules.TryGrenadeCharge(5, MagneticPolarity.Positive), Is.False, "mismo signo no consume");
+            Assert.That(rules.TryGrenadeCharge(6, MagneticPolarity.Positive), Is.False, "cupo positivo lleno");
+            Assert.That(rules.TryGrenadeCharge(5, MagneticPolarity.Negative), Is.True, "cambiar signo dentro del cupo");
+            Assert.That(rules.Polarity(5), Is.EqualTo(MagneticPolarity.Negative));
+            Assert.That(rules.TryGrenadeCharge(6, MagneticPolarity.Positive), Is.True, "el positivo quedó libre");
+            Assert.That(rules.TryGrenadeCharge(6, MagneticPolarity.Negative), Is.False, "cupo negativo lleno");
+            rules.RestoreCapture(7, MagneticPolarity.Positive);
+            Assert.That(rules.State.LatchedBody, Is.EqualTo(7));
+            Assert.That(rules.TryGrenadeCharge(7, MagneticPolarity.Negative), Is.True);
+            Assert.That(rules.State.LatchedBody, Is.Zero, "cambiar signo suelta la pieza capturada");
+        }
         [Test] public void PreparedGrenadeFromAnotherLevelIsDismantledOnEntry()
         {
             var photo = D058EquipmentTestData.Photo(WeaponPartState.Collected, grenade: true);
@@ -248,6 +304,9 @@ namespace Fracture.Tests.EditMode
             Assert.That(GrenadeAreaRules.Select(candidates, AbilityKind.Gravity, Settings), Is.EqualTo(new ulong[] { 1, 3, 4, 5 }));
             var wind = new[] { new GrenadeCandidate(8, 2, 10, wind: true), new GrenadeCandidate(9, 1, 10, wind: true) };
             Assert.That(GrenadeAreaRules.Select(wind, AbilityKind.Wind, Settings), Is.EqualTo(new ulong[] { 9 }));
+            var heavyNearest = new[] { new GrenadeCandidate(11, 1, 100, wind: true, eligible: false), new GrenadeCandidate(12, 2, 40, wind: true) };
+            Assert.That(GrenadeAreaRules.Select(heavyNearest, AbilityKind.Wind, Settings), Is.EqualTo(new ulong[] { 12 }),
+                "el viento descarta el cuerpo no admisible antes de limitar a uno");
             Assert.That(GrenadeAreaRules.Select(new[] { new GrenadeCandidate(10, 1, 10) }, AbilityKind.Magnetism, Settings), Is.Empty);
         }
         [Test] public void FlightIntegratesBallisticallyAndFuseIsOneSecond()

@@ -27,7 +27,7 @@ namespace Fracture.Offline
             var magnetic = GetComponent<OfflineMagnetismComposition>(); var wind = GetComponent<OfflineWindComposition>();
             var physics = new GrenadeProjectile(_config.Settings, _config.CollisionLayers, _config.PlayableBounds,
                 b => b.gameObject.scene == gameObject.scene,
-                (b,s) => magnetic && magnetic.ApplyGrenade(b,s), (b,p,d,t) => wind && wind.ApplyGrenade(b,p,d,t));
+                (b,s) => magnetic && magnetic.ApplyGrenade(b,s), (b,p,d,t) => wind && wind.ApplyGrenade(b,p,d,t), b => wind && wind.AcceptsGrenade(b));
             Runtime = new GrenadeRuntime(driver.Features, driver.Equipment, equipment.Catalog, equipment.Level, _config.Settings,
                 _config.Recovery.Capture(), physics, p => _config.SegmentAt(driver.transform.position), _config.GateOpen, carry.Recoveries);
             _config.Bind(Runtime); Runtime.Changed += Present; input.ConfigureGrenades(true); Present();

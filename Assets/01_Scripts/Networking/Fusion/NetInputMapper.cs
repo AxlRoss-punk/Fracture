@@ -74,6 +74,7 @@ namespace Fracture.Networking.FusionAdapter
             input.Buttons.Set(NetPlayerInput.ButtonGrenadePrepare, Pulse(capturing && frame.GrenadePreparePressed, ref _prepares, ref _prepare));
             input.Buttons.Set(NetPlayerInput.ButtonGrenadeThrow, Pulse(capturing && frame.GrenadeThrowPressed, ref _throws, ref _throw));
             input.Buttons.Set(NetPlayerInput.ButtonGrenadeGravity, frame.GrenadeGravity);
+            input.Buttons.Set(NetPlayerInput.ButtonGrenadeNegative, frame.MagneticPolarity == MagneticPolarity.Negative);
             input.Buttons.Set(NetPlayerInput.ButtonGravity, frame.SelectedAbility == AbilityKind.Gravity);
             input.Buttons.Set(NetPlayerInput.ButtonMagnetism, magnetic);
             input.Buttons.Set(NetPlayerInput.ButtonWind, frame.SelectedAbility == AbilityKind.Wind);

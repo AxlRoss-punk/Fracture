@@ -23,6 +23,7 @@ namespace Fracture.Networking.FusionAdapter
         private readonly Dictionary<int, NetAbilities> _sources = new Dictionary<int, NetAbilities>();
         private WindSceneConfig _config;
         private WindSimulation _simulation;
+        internal bool AcceptsGrenade(WindBody body) => HasStateAuthority && IsReady && _simulation.AcceptsGrenade(body);
         internal bool ApplyGrenade(WindBody body, PlayerId player, Vector3 direction, SimulationStep step)
             => HasStateAuthority && IsReady && _simulation.ApplyGrenade(body, player, direction, step);
         private bool _closed, _hasStepped, _hasShown;

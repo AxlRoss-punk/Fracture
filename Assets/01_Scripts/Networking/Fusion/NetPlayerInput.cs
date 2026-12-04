@@ -22,6 +22,8 @@ namespace Fracture.Networking.FusionAdapter
         public const int ButtonMagneticReset = 9;
         public const int ButtonWind = 10;
         public const int ButtonGrenadePrepare = 11, ButtonGrenadeThrow = 12, ButtonGrenadeGravity = 13;
+        // Signo de la carga N2 de la granada: viaja aunque Magnetismo no esté seleccionado (igual que Offline).
+        public const int ButtonGrenadeNegative = 14;
         public ulong GrenadeInventoryRevision;
 
         public Vector2 Move;      // x derecha, y adelante; magnitud <= 1

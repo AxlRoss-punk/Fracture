@@ -109,10 +109,11 @@ namespace Fracture.Physics
         /// <summary>B6: la explosión ya fue aceptada por su autoridad. Conserva cupos y captura, sin energía ni actores.</summary>
         public bool TryGrenadeCharge(int id, MagneticPolarity sign)
         {
-            if (id <= 0 || !IsSign(sign) || _sentinels.ContainsKey(id) || Polarity(id) != MagneticPolarity.None) return false;
+            if (id <= 0 || !IsSign(sign) || _sentinels.ContainsKey(id) || Polarity(id) == sign) return false;
             int used = sign == MagneticPolarity.Positive ? State.Positive : State.Negative;
             if (used >= _settings.ChargesPerSign) return false;
-            _charges.Add(id, sign); return true;
+            // Revisión B6: igual que el disparo, cambiar de signo respeta el cupo del signo nuevo y suelta la pieza capturada.
+            _charges[id] = sign; if (_latched == id) _latched = 0; return true;
         }
 
         public SentinelAdhesionRules Adhesion(int id) => _sentinels.TryGetValue(id, out var state) ? state : null;

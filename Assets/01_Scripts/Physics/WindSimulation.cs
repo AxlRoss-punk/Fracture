@@ -132,10 +132,12 @@ namespace Fracture.Physics
             foreach (var result in _results) Resolved?.Invoke(result);
             return true;
         }
+        /// <summary>Revisión B6: el área de granada filtra por esto antes de limitar a un cuerpo.</summary>
+        public bool AcceptsGrenade(WindBody body)
+            => IsAvailable && body && body.IsAvailable && !body.IsCaptured && !body.ReturnPending && body.Body.mass <= _settings.MaxMass;
         public bool ApplyGrenade(WindBody body, PlayerId player, Vector3 direction, in SimulationStep step)
         {
-            if (!IsAvailable || !body || !body.IsAvailable || body.IsCaptured || body.ReturnPending
-                || body.Body.mass > _settings.MaxMass || player.Value > int.MaxValue) return false;
+            if (!AcceptsGrenade(body) || player.Value > int.MaxValue) return false;
             foreach (var pair in _bodies) if (pair.Value.Body == body)
             {
                 bool result = Rules.TryGrenadeCurrent((int)player.Value, pair.Key, pair.Value.Epoch, direction, step.Tick, step.DeltaTime);

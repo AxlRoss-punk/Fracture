@@ -53,7 +53,8 @@ namespace Fracture.Networking.FusionAdapter
             var physics = new GrenadeProjectile(_config.Settings, _config.CollisionLayers, _config.PlayableBounds,
                 b => { var net = b.GetComponent<NetworkObject>(); return net && net.IsValid && net.Runner == Runner && net.HasStateAuthority; },
                 (b,s) => NetMagnetismWorld.ForRunner(Runner)?.ApplyGrenade(b,s) ?? false,
-                (b,p,d,t) => NetWindWorld.ForRunner(Runner)?.ApplyGrenade(b,p,d,t) ?? false);
+                (b,p,d,t) => NetWindWorld.ForRunner(Runner)?.ApplyGrenade(b,p,d,t) ?? false,
+                b => NetWindWorld.ForRunner(Runner)?.AcceptsGrenade(b) ?? false);
             Runtime = new GrenadeRuntime(owner.Features, owner.Equipment.Rules, equipment.Catalog, equipment.Level,
                 _config.Settings, _config.Recovery.Capture(), physics, SegmentFor, _config.GateOpen, carry.Recoveries);
             _config.Bind(Runtime); Runtime.Changed += Publish; Publish();
@@ -82,7 +83,7 @@ namespace Fracture.Networking.FusionAdapter
             Runtime.Act(context, input.GrenadeInventoryRevision,
                 input.Buttons.WasPressed(previous, NetPlayerInput.ButtonGrenadePrepare),
                 input.Buttons.WasPressed(previous, NetPlayerInput.ButtonGrenadeThrow), choice,
-                input.Buttons.IsSet(NetPlayerInput.ButtonMagneticNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive,
+                input.Buttons.IsSet(NetPlayerInput.ButtonGrenadeNegative) ? MagneticPolarity.Negative : MagneticPolarity.Positive,
                 origin, forward, new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
         }
         internal void Step(SimulationStep step)
