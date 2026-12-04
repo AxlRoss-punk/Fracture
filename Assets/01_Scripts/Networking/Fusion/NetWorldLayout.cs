@@ -35,6 +35,8 @@ namespace Fracture.Networking.FusionAdapter
             public readonly Vector3 Scale;
             public readonly float Mass;
             public readonly ManipulableData Data;
+            /// <summary>Material físico de la plantilla (p. ej. deslizador del reto 2002); null = material por defecto.</summary>
+            public readonly PhysicsMaterial Material;
 
             public BodyEntry(ManipulableBody template)
             {
@@ -42,6 +44,7 @@ namespace Fracture.Networking.FusionAdapter
                 Scale = template.transform.lossyScale;
                 Mass = template.GetComponent<Rigidbody>().mass;
                 Data = template.Data;
+                Material = template.TryGetComponent(out Collider collider) ? collider.sharedMaterial : null;
             }
         }
 
@@ -201,6 +204,8 @@ namespace Fracture.Networking.FusionAdapter
             // Los objetos Fusion se crean sin padre; la escala capturada es mundial.
             target.transform.localScale = entry.Scale;
             body.mass = entry.Mass;
+            // Siempre: un objeto de red reutilizado no debe conservar el material de otra plantilla.
+            if (target.TryGetComponent(out Collider collider)) collider.sharedMaterial = entry.Material;
             return true;
         }
 
