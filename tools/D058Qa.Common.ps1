@@ -2,7 +2,7 @@
 # Sondeo del cierre: lector persistente, JSON ligero una sola vez y límites de memoria.
 # La conversión tipada y el contrato completo siguen ejecutándose al validar la evidencia final.
 function New-D058LogCursor([string]$Path) {
-    return @{path=$Path;reader=$null;pending='';rows=[Collections.Generic.List[object]]::new();labels=@{};autoReady=$false;bytes=0L}
+    return @{path=$Path;reader=$null;pending='';rows=[Collections.Generic.List[object]]::new();labels=@{};autoReady=$false;b8hReady=$false;bytes=0L}
 }
 function Update-D058LogCursor($Cursor,[DateTime]$Deadline) {
     if ([DateTime]::UtcNow -ge $Deadline) {throw 'Timeout global del caso D058'}
@@ -30,6 +30,7 @@ function Update-D058LogCursor($Cursor,[DateTime]$Deadline) {
                 throw ('Error en Player: '+$line.Substring(0,[Math]::Min(500,$line.Length)))
             }
             if ($line -ceq '[QA-D058-Closure-Auto-Capabilities] b8e-v1') {$Cursor.autoReady=$true}
+            if ($line -ceq '[QA-D058-Closure-Auto-Capabilities] b8h-v1') {$Cursor.b8hReady=$true}
             if ($line.StartsWith('[QA-D058-Closure] ')) {
                 $row=$line.Substring(18) | ConvertFrom-Json
                 $Cursor.rows.Add($row)
@@ -62,6 +63,21 @@ function Test-D058SyntheticEffect($Before,$After,[string]$Actor,[string]$Authori
         if ($oldPlayer.generation -ne $actorGeneration -or $newPlayer.generation -ne $actorGeneration -or
             $null -eq $oldPlayer.charged -or $null -eq $newPlayer.charged -or $oldPlayer.charged -lt 0 -or
             $newPlayer.charged -le $oldPlayer.charged -or ($role -eq $Actor -and !$newPlayer.local)) {return $false}
+    }
+    return $true
+}
+function Test-D058RestoreMutation($Saved,$After,[string]$Actor) {
+    $locals=@($Saved[$Actor].players | Where-Object local)
+    if ($locals.Count -ne 1) {return $false}
+    foreach ($role in $Saved.Keys) {
+        $a=$Saved[$role];$b=$After[$role]
+        if (!$b -or !$b.ready -or $b.run -ne $a.run -or $b.epoch -ne $a.epoch -or
+            $b.inventory -ceq $a.inventory -or $b.world -ceq $a.world -or $b.saveRevision -ne $a.saveRevision -or
+            $b.station -ne $a.station -or $b.pendingWrites) {return $false}
+        $old=@($a.players | Where-Object {$_.id -eq $locals[0].id});$now=@($b.players | Where-Object {$_.id -eq $locals[0].id})
+        if ($old.Count -ne 1 -or $now.Count -ne 1 -or $now[0].generation -ne $old[0].generation -or
+            $null -eq $old[0].charged -or $old[0].charged -lt 0 -or $now[0].charged -le $old[0].charged -or
+            $now[0].energy -eq $old[0].energy) {return $false}
     }
     return $true
 }

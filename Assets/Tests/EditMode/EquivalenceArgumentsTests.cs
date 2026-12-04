@@ -38,6 +38,7 @@ namespace Fracture.Tests.EditMode
                 Fracture.Contracts.CampaignQaCommandLine.CampaignFlag, "new", "sala", Fracture.Contracts.CampaignQaCommandLine.ProgressFlag, "clave",
                 "-fracture-qa-d058-scenario", "Q6b", "-fracture-qa-d058-control", "QA_Salida/x.control",
                 "-fracture-qa-d058-operator", "Host", "-fracture-qa-d058-auto", "-fracture-qa-d058-cut", "Loading",
+                Fracture.Contracts.CampaignQaCommandLine.SeedFlag, "N2",
                 Fracture.Contracts.CampaignQaCommandLine.OfflineFlag },
                 out var c, out var error), Is.False);
             Assert.That(c, Is.Null); Assert.That(error, Is.Null);
@@ -46,7 +47,7 @@ namespace Fracture.Tests.EditMode
                 out _, out error), Is.False);
             Assert.That(error, Is.Not.Empty);
         }
-        [TestCase("-fracture-qa-d058-run")][TestCase("-fracture-qa-d058-scenairo")][TestCase("-fracture-qa-d058-")]
+        [TestCase("-fracture-qa-d058-run")][TestCase("-fracture-qa-d058-scenairo")][TestCase("-fracture-qa-d058-")][TestCase("-fracture-qa-d058-auto-avatars")]
         public void UnknownD058LookalikeFlagsStillFailClosed(string flag)
         {
             Assert.That(EquivalenceArguments.TryParse(new[] { "game.exe", "-fracture-qa-d058-scenario", "Q6b", flag, "x" },

@@ -25,6 +25,33 @@ namespace Fracture.Tests.EditMode
         private const string Folder = "Assets/00_Scenes/Campana/D058/";
         [ThreadStatic] private static Context _current;
 
+        // B8h-fix1: regresión de la suposición fallida, no prueba de inexistencia de un rodeo.
+        // Sin abrir la barrera ni conceder permisos. Q6a/Q4b siguen guiados hasta validar
+        // todos los segmentos de una ruta declarada y sus efectos en Player.
+        [TestCase("Parte_2001"), TestCase("Parte_2002"), TestCase("Parte_2003")]
+        public void B8h_AproximacionDirectaDesdeSemillaN2_NoAcreditaRutaDeRecogida(string partName)
+        {
+            WithScene(2, c =>
+            {
+                c.ActivateOffline();
+                Vector3 spawn = new Vector3(-2, 0, 3), eye = spawn + Vector3.up * 1.6f;
+                var part = c.Named(partName);
+                var target = part.GetComponentsInChildren<Collider>().First(col => col.enabled && !col.isTrigger);
+                Vector3 direction = target.bounds.center - eye;
+                Check(target.bounds.IntersectRay(new Ray(eye, direction.normalized), out float entry), Is.True, partName);
+                var blockers = PhysicsApi.RaycastAll(eye, direction.normalized, entry, ~0, QueryTriggerInteraction.Ignore)
+                    .Where(h => c.Solid(h.collider) && !h.collider.transform.IsChildOf(part)
+                        && !h.collider.GetComponentInParent<CharacterController>() && h.distance < entry - .02f).ToArray();
+                Check(blockers, Is.Not.Empty, "Parte ocluida desde la semilla; " + partName);
+                Vector3 goal = part.position; goal.y = spawn.y;
+                // Se detiene ANTES de la pieza: el collider de la recogida no prueba un muro intermedio.
+                goal -= (goal - spawn).normalized * 1.8f;
+                Check(c.SweepBlocked(spawn, goal), Is.True, "Tramo directo bloqueado antes de " + partName);
+                Check(D058QaClosureContract.CanAuto("Q6a", "N2", "Offline"), Is.False, "Sin ruta Q6a acreditada");
+                Check(D058QaClosureContract.CanAuto("Q4b", "N2", "Host"), Is.False, "Sin ruta/captura Q4b acreditadas");
+            });
+        }
+
         // Toda aserción conserva el contexto geométrico, incluso las de referencias/datos.
         private static void Check<T>(T actual, NUnit.Framework.Constraints.IResolveConstraint constraint, string message,
             [CallerMemberName] string caller = "", [CallerLineNumber] int line = 0)

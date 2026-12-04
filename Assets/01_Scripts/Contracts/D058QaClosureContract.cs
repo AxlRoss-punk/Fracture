@@ -51,13 +51,33 @@ namespace Fracture.Contracts
         public static readonly string[] Scenarios = { "Q2", "Q3early", "Q3edge", "Q3late", "Q4a", "Q4b", "Q5a", "Q5b", "Q6a", "Q6b", "T1", "T1Synthetic", "FPSb", "FPSc", "Camouflage" };
         public static bool CanAuto(string scenario)
         { return scenario == "Q5b" || scenario == "Q6b" || scenario == "T1Synthetic"; }
+        // Se conserva exactamente el conjunto y los validadores históricos de evidencia B8h.
+        // Leer un log anterior no habilita su ruta para nuevas ejecuciones.
+        private static bool CanValidateAutoEvidence(string scenario)
+        { return scenario == "Q5b" || scenario == "Q6b" || scenario == "T1Synthetic" || scenario == "Q6a" || scenario == "Q4b"; }
+        public static bool CanAuto(string scenario, string level, string operatorRole)
+        { return AutoUnavailableReason(scenario, level, operatorRole).Length == 0; }
+        public static string AutoUnavailableReason(string scenario, string level, string operatorRole)
+        {
+            // B8h-fix1: las cuatro variantes N2 fallaron antes de la primera recogida.
+            // No habilitar por proximidad, NavMesh de enemigos ni evidencia de dobles.
+            if (scenario == "Q6a" || scenario == "Q4b") return AutoUnavailableReason(scenario);
+            if (!CanAuto(scenario)) return AutoUnavailableReason(scenario);
+            return "";
+        }
         public static string AutoUnavailableReason(string scenario)
         {
+            if (scenario == "Q6a") return "Guiado Q6a (B8h-fix1): falta ruta declarada con barridos de cápsula y alcance/visibilidad de E a Parte_2001 y N2_S1. Desde la aparición N2 las tres partes están ocluidas; 2002/2003 requieren Barrera_Magnetismo. Recoger solo 2001 después de guardar es compatible con B8b, pero falta acreditar ese recorrido, el gasto de Empuje y el movimiento de una caja.";
+            if (scenario == "Q4b") return "Guiado Q4b (B8h-fix1): falta ruta declarada con barridos de cápsula a Parte_2001 y N2_S1 y captura real por Centinela_Z1. La aproximación directa a partes falla por oclusión y la NavMesh N2 da PathPartial; la cercanía del Centinela no acredita derrota/restauración ni entrada tardía.";
             if (CanAuto(scenario)) return "";
             if (scenario.StartsWith("Q3", StringComparison.Ordinal) || scenario == "Q5a")
                 return "Guiado: prólogo, jefe y salida N1 requieren recorrido real; R y corte ya son automáticos.";
-            if (scenario == "Q4a") return "Guiado: hay que provocar aviso, carga, restauración y game over sin alargar las fases de admisión.";
+            if (scenario == "Q4a") return "Guiado: falta conducir prólogo/jefe/salida y derrotas hasta game over; los intentos de conexión deben coincidir con las cuatro fases reales, sin alargarlas.";
             if (scenario == "FPSc") return "Guiado: R corta es secuenciable, pero falta un circuito natural de expulsión/recuperación acreditado en N1–N3.";
+            if (scenario == "Q2") return "Guiado: falta conducir N1→N2, jefe y ambas estaciones respetando el reposo energético entre salida y llegada.";
+            if (scenario == "T1") return "Guiado: faltan prólogo, nueve partes, granada con recuperación, derrota colectiva y los jefes/salidas hasta Final en una campaña continua.";
+            if (scenario == "FPSb") return "Guiado: falta circuito natural con cápsulas y gasto/movimiento sostenidos en los seis tramos, conservando foco durante 60 s.";
+            if (scenario == "Camouflage") return "Guiado: falta ruta a escondite/Centinela que acredite ocultación, salida, sprint, disparo, persecución y captura próxima reales.";
             return "Guiado: el recorrido completo requiere acciones aún no conducidas por este arnés.";
         }
         // La procedencia no sustituye ninguna comprobación de estado/efecto de Validate.
@@ -67,7 +87,8 @@ namespace Fracture.Contracts
             Need(Scenarios.Contains(scenario) && (provenance == "guiado" || provenance == "auto-script"), "Procedencia desconocida");
             Need(samples != null && samples.Length > 0 && samples.All(s => s != null && s.scenario == scenario && s.provenance == provenance), "Procedencias/escenarios mezclados o ausentes");
             if (provenance == "guiado") return;
-            Need(CanAuto(scenario), AutoUnavailableReason(scenario));
+            Need(CanValidateAutoEvidence(scenario), AutoUnavailableReason(scenario));
+            if (scenario == "Q6a" || scenario == "Q4b") ValidateAutoRestore(scenario, samples);
             if (scenario == "Q5b" && samples[0].role != "Client")
                 Need(samples.Count(s => s.label == "auto-save") == 1, "Auto Q5b sin orden de interacción real");
             if (scenario == "T1Synthetic" && samples[0].role == samples[0].operatorRole)
@@ -83,6 +104,60 @@ namespace Fracture.Contracts
                     "Auto Q6b salida fuera de su ciclo");
                 if (cycle < 10) Need(samples.Count(s => s.label == launch && s.utcTicks > menu.utcTicks && s.utcTicks < At(samples, "play" + (cycle + 1)).utcTicks) == 1,
                     "Auto Q6b arranque fuera de su ciclo");
+            }
+        }
+        private static void ValidateAutoRestore(string scenario, D058QaClosureSample[] samples)
+        {
+            // El cliente Q4b solo tiene historia posterior a la restauración. En Q6a observa al host.
+            Need(samples.All(s => s.operatorRole != "Client" || scenario == "Q4b"), "Auto Q6a solo conduce Offline/Host");
+            Need(samples.Where(s => s.ready).All(s => s.level == "N2"), "Auto B8h solo acredita preparación N2");
+            Need(samples.Where(s => s.ready).All(s => s.synthetic), "Auto B8h sin declaración de preparación sintética");
+            foreach (var label in new[] { "saved", "mutated", "restored", "resumed", "joined" })
+            {
+                var marks = samples.Where(s => s.label == label).ToArray();
+                if (marks.Length == 0) continue; // Validación también por lanzamiento, antes de concatenar Continuar.
+                Need(marks.Length == 1, "Marca Auto duplicada: " + label);
+                var mark = marks[0];
+                if (label == "resumed" || label == "joined")
+                {
+                    Need(mark.canonical && mark.ready, "Auto sin pose canónica inmediata: " + label);
+                    if (label == "resumed") Need(samples.Count(s => s.process == mark.process && s.label == "watch-resumed"
+                        && s.utcTicks < mark.utcTicks) == 1, "Auto Continuar sin observación canónica armada en ambos peers");
+                    continue;
+                }
+                if (mark.role == "Client") continue;
+                string[] commands = label == "saved" ? new[] { "auto-part", "auto-push", "auto-save-s1" }
+                    : label == "mutated" ? new[] { "auto-part", "auto-push" } : new[] { "auto-defeat" };
+                var previous = samples.Where(s => s.process == mark.process && s.utcTicks < mark.utcTicks
+                    && (s.label == "start" || s.label == "saved" || s.label == "mutated")).LastOrDefault();
+                Need(previous != null, "Auto sin inicio de etapa: " + label);
+                long after = previous.utcTicks;
+                foreach (string command in commands)
+                {
+                    var orders = samples.Where(s => s.process == mark.process && s.label == command
+                        && s.utcTicks > previous.utcTicks && s.utcTicks < mark.utcTicks).ToArray();
+                    Need(orders.Length == 1 && orders[0].utcTicks > after, "Auto sin orden única/en orden: " + command);
+                    var order = orders[0];
+                    var done = samples.Where(s => s.process == mark.process && s.label == "auto-done"
+                        && s.utcTicks > order.utcTicks && s.utcTicks < mark.utcTicks).OrderBy(s => s.utcTicks).FirstOrDefault();
+                    Need(done != null, "Auto sin efecto terminado: " + command);
+                    after = done.utcTicks;
+                    Need(done.run == order.run && done.ready, "Auto cambió de partida o perdió preparación");
+                    if (command != "auto-defeat") Need(done.epoch == order.epoch, "Auto tuvo una recuperación inesperada durante la acción");
+                    if (command == "auto-part") Need(done.inventory != order.inventory && order.parts.Any(p => p.state == 0
+                        && done.parts.Any(q => q.id == p.id && q.generation == p.generation && q.state == 1)), "Auto sin recogida real de parte disponible");
+                    if (command == "auto-push")
+                    {
+                        var actor = Local(order); var end = done.players.Single(p => p.id == actor.id);
+                        Need(done.epoch == order.epoch && end.generation == actor.generation && actor.charged >= 0
+                            && end.charged > actor.charged && done.movingBodies > order.movingBodies, "Auto sin gasto personal y movimiento nuevos");
+                    }
+                    if (command == "auto-save-s1") { Saved(done); Need(done.station % 10 == 1 && done.saveRevision > order.saveRevision, "Auto no guardó S1"); }
+                    if (command == "auto-defeat") Need(done.canonical && done.epoch > order.epoch && done.lives == order.lives - 1
+                        && mark.epoch == done.epoch && mark.recoveryId == done.recoveryId && mark.lives == done.lives
+                        && done.cause == "TeamDown" && samples.Any(s => s.process == order.process && s.utcTicks > order.utcTicks
+                            && s.utcTicks < done.utcTicks && s.players.Any(p => p.local && p.health <= 0)), "Auto sin derrota real y restauración única");
+                }
             }
         }
         public static string[] Steps(string scenario)
@@ -302,6 +377,8 @@ namespace Fracture.Contracts
                 if (scenario == "Q4b")
                 {
                     var joined = At(samples, "joined");
+                    if (joined.provenance == "auto-script") Need(samples.Where(s => s.ready && s.utcTicks <= end.utcTicks).All(s => s.avatars == 1)
+                        && joined.epoch == end.epoch && joined.run == end.run && joined.lives == end.lives, "Auto Q4b no fue entrada tardía tras la misma restauración");
                     Need(joined.ready && joined.canonical && joined.avatars == 2 && joined.anchor == end.anchor && SameEquipment(end, joined)
                         && joined.logical == end.logical && joined.players.OrderBy(p => p.id).Select((p, i) =>
                             Math.Abs(p.energy - (i == 0 ? saved.reserveHost : saved.reserveCompanion)) <= .1f && p.health == 100).All(v => v),
@@ -312,6 +389,14 @@ namespace Fracture.Contracts
                     var changed = At(samples, "mutated");
                     Need(changed.inventory != saved.inventory && changed.players.Any(p => saved.players.Any(q => q.id == p.id && q.energy != p.energy))
                         && changed.world != saved.world, "Q6a no modificó partes, energía y mundo antes de cerrar");
+                    if (changed.provenance == "auto-script")
+                    {
+                        var actor = saved.players.Single(p => p.playerRole == "Host");
+                        Need(changed.run == saved.run && changed.epoch == saved.epoch && changed.saveRevision == saved.saveRevision
+                            && changed.station == saved.station && !changed.pendingWrites && saved.players.Any(p => p.energy < 100)
+                            && changed.players.Any(p => p.id == actor.id && p.generation == actor.generation && p.energy != actor.energy
+                                && actor.charged >= 0 && p.charged > actor.charged), "Auto Q6a sin gasto del host o volvió a guardar/cambió mundo");
+                    }
                 }
             }
             if (scenario == "Q5b")

@@ -1,4 +1,4 @@
-<# Motor reutilizable B8b/B8e. Guiado por defecto; Auto solo para recorridos conducidos completos.
+﻿<# Motor reutilizable B8b/B8e. Guiado por defecto; Auto solo para recorridos conducidos completos.
    Q3 programa exclusivamente R por ticks. FPS usa carga natural medida, sin energía infinita.
    Los wrappers Run-D058*.ps1 fijan la matriz; ValidateOnly nunca inicia procesos. #>
 [CmdletBinding()]
@@ -35,6 +35,12 @@ if ($ValidateOnly) {
     Require (@($Scenario | Select-Object -Unique).Count -eq $Scenario.Count) 'Escenarios duplicados'
     if ($Auto) {
         foreach ($s in $Scenario) { Require ([Fracture.Contracts.D058QaClosureContract]::CanAuto($s)) ([Fracture.Contracts.D058QaClosureContract]::AutoUnavailableReason($s)) }
+        if (@($Scenario | Where-Object {$_ -in @('Q6a','Q4b')}).Count) {
+            foreach ($s in $Scenario) { foreach ($level in $Levels) {
+                $op=if ($Mode -eq '1P') {'Offline'} else {$Operator}
+                Require ([Fracture.Contracts.D058QaClosureContract]::CanAuto($s,$level,$op)) ([Fracture.Contracts.D058QaClosureContract]::AutoUnavailableReason($s,$level,$op))
+            }}
+        }
     }
     if (@($Scenario | Where-Object { $_ -in @('Q2','Q3early','Q3edge','Q3late','Q5a','Q6b','T1') }).Count) {
         Require (($Levels -join ',') -ceq 'N1') 'Este recorrido debe comenzar en N1 sin semilla'
@@ -51,7 +57,7 @@ if ($ValidateOnly) {
         sha256=(Get-FileHash -LiteralPath $buildPath).Hash;contractSha256=(Get-FileHash (Join-Path $repo 'Assets/01_Scripts/Contracts/D058QaClosureContract.cs')).Hash;
         region='sa';warmup=$Warmup;caseTimeoutSeconds=$TimeoutSeconds;utc=[DateTime]::UtcNow.ToString('o');cases=@();
         request=[ordered]@{scenarios=$Scenario;mode=$Mode;operator=$Operator;levels=$Levels;repetitions=$Repetitions;cut=$Cut;auto=[bool]$Auto};
-        scope='Procedencia declarada por caso y Player. Una máquina, máximo dos procesos; no certifica dos equipos. T1Synthetic solo acredita acción/efecto sintéticos. FPS carga natural medida.'}
+        scope='Procedencia declarada por caso y Player. Una máquina, máximo dos procesos; no certifica dos equipos. T1Synthetic solo acredita acción/efecto sintéticos. B8h-fix1: Q6a/Q4b solo guiados hasta acreditar rutas de cápsula y captura real en N2. FPS carga natural medida.'}
     function Persist { $manifest | ConvertTo-Json -Depth 14 | Set-Content -LiteralPath $manifestPath -Encoding UTF8 }
     function Stop-Owned {
         foreach ($entry in @($script:live.Values)) {
@@ -76,6 +82,7 @@ if ($ValidateOnly) {
         if ($Seed -ne 'N1' -and $Role -ne 'Client') {$arguments+=@('-fracture-qa-seed-level',$Seed)}
         if ($case.scenario -eq 'Q5a') {$arguments+=@('-fracture-qa-d058-cut',$case.cut)}
         if ($Auto) {$arguments+='-fracture-qa-d058-auto'}
+        if ($Auto -and $case.scenario -in @('Q6a','Q4b')) { $arguments+=@('-fracture-qa-d058-auto-avatars',$(if ($case.mode -eq '1P') {'1'} else {'2'})) }
         $Visible=!$Auto -and ($case.scenario -notin @('FPSb','FPSc') -or $Role -eq $case.operator)
         $p=Launch $arguments
         $entry=[pscustomobject]@{process=$p;log=$log;control=$control;id=0;role=$Role;cursor=(New-D058LogCursor $log)}
@@ -88,6 +95,8 @@ if ($ValidateOnly) {
         Persist
         if ($Auto) {
             Wait-Step { Update-D058LogCursor $entry.cursor $script:caseDeadline; $entry.cursor.autoReady } 'build con Auto B8e' 30
+            if ($case.scenario -in @('Q6a','Q4b')) {Wait-Step { Update-D058LogCursor $entry.cursor $script:caseDeadline; $entry.cursor.b8hReady } 'build con Auto B8h' 30}
+            if ($case.scenario -eq 'Q6a' -and $Stage -eq 'resume') {Send $Role 'watch-resumed'}
         }
         return $entry
     }
@@ -135,6 +144,26 @@ if ($ValidateOnly) {
         Wait-Step { (Label-Count $Role 'auto-done') -eq 1 } 'E real y confirmación durable' 45
         Wait-Step { @($Roles | Where-Object { $s=Last $_; !$s.ready -or !$s.writeSucceeded -or $s.pendingWrites -or $s.saveRevision -le $before }).Count -eq 0 } 'réplica de guardado confirmada'
         Mark $Label $Roles
+    }
+    function Auto-Action([string]$Role,[string]$Command,[int]$Seconds=135) {
+        $done=Label-Count $Role 'auto-done'
+        Send $Role $Command
+        Wait-Step { (Label-Count $Role 'auto-done') -eq $done+1 } "efecto nuevo de $Role/$Command" $Seconds
+    }
+    function Auto-PrepareS1 {
+        Auto-Action $authority 'auto-part'
+        $before=@{};foreach ($r in $script:live.Keys) {$before[$r]=Last $r}
+        Auto-Action $authority 'auto-push' 45
+        Wait-Step {
+            $after=@{};foreach ($r in $script:live.Keys) {$after[$r]=Last $r}
+            Test-D058SyntheticEffect $before $after $authority $authority
+        } 'gasto personal y movimiento replicados de preparación' 45
+        $revision=(Last $authority).saveRevision
+        Auto-Action $authority 'auto-save-s1'
+        Wait-Step { @($script:live.Keys | Where-Object {
+            $s=Last $_; !$s.ready -or !$s.writeSucceeded -or $s.pendingWrites -or $s.station%10 -ne 1 -or $s.saveRevision -le $revision
+        }).Count -eq 0 } 'guardado S1 replicado' 45
+        Mark 'saved'
     }
     function Clean-Menu([string]$Role) {
         $s=Last $Role
@@ -231,10 +260,18 @@ if ($ValidateOnly) {
                             }
                         }
                         'Q4b' {
-                            Guide 'saved' 'Host solo: llega a una estación S1, modifica progreso/partes/energía y GUARDA con E.' @('Host')
-                            Guide 'restored' 'Provoca una derrota 1P del host y espera restauración en la S1. No te muevas al reaparecer.' @('Host')
+                            if ($Auto) {
+                                Auto-PrepareS1
+                                Auto-Action 'Host' 'auto-defeat'
+                                Mark 'restored' @('Host')
+                                Send 'Host' 'watch-joined'
+                            } else {
+                                Guide 'saved' 'Host solo: llega a una estación S1, modifica progreso/partes/energía y GUARDA con E.' @('Host')
+                                Guide 'restored' 'Provoca una derrota 1P del host y espera restauración en la S1. No te muevas al reaparecer.' @('Host')
+                            }
                             $null=Start-Peer 'Client' 'join';Ready @('Host','Client') 2
-                            Mark 'joined'
+                            if ($Auto) {Wait-Step { (Label-Count 'Host' 'joined') -eq 1 -and (Label-Count 'Client' 'joined') -eq 1 } 'poses canónicas de entrada tardía' 30}
+                            else {Mark 'joined'}
                         }
                         'Q5a' {
                             Guide 'savedN1' 'Guarda en una estación N1 con E. El destino de Continuar debe seguir siendo esta estación.'
@@ -252,9 +289,24 @@ if ($ValidateOnly) {
                             Mark 'clientMenu' @('Client')
                         }
                         'Q6a' {
-                            Guide 'saved' 'Usa S1 (preferible N2 con receptor capturado). Ten alguna parte recogida y energía menor de 100; guarda con E.'
-                            Guide 'mutated' 'Después de guardar, cambia partes, gasta energía y mueve cajas. NO vuelvas a guardar.'
-                            Stop-Owned;Start-Composition 'continue' 'resume';Mark 'resumed'
+                            if ($Auto) {
+                                Auto-PrepareS1
+                                $saved=@{};foreach ($r in $script:live.Keys) {$saved[$r]=Last $r}
+                                Auto-Action $authority 'auto-part'
+                                $before=@{};foreach ($r in $script:live.Keys) {$before[$r]=Last $r}
+                                Auto-Action $authority 'auto-push' 45
+                                Wait-Step {
+                                    $after=@{};foreach ($r in $script:live.Keys) {$after[$r]=Last $r}
+                                    (Test-D058SyntheticEffect $before $after $authority $authority) -and (Test-D058RestoreMutation $saved $after $authority)
+                                } 'partes, gasto personal y mundo alterados sin guardar en ambos peers' 45
+                                Mark 'mutated'
+                            } else {
+                                Guide 'saved' 'Usa S1 (preferible N2 con receptor capturado). Ten alguna parte recogida y energía menor de 100; guarda con E.'
+                                Guide 'mutated' 'Después de guardar, cambia partes, gasta energía y mueve cajas. NO vuelvas a guardar.'
+                            }
+                            Stop-Owned;Start-Composition 'continue' 'resume'
+                            if ($Auto) {Wait-Step { @($script:live.Keys | Where-Object { (Label-Count $_ 'resumed') -ne 1 }).Count -eq 0 } 'restauración canónica inmediata por Continuar' 30}
+                            else {Mark 'resumed'}
                         }
                         'Q6b' {
                             for ($cycle=1;$cycle -le 10;$cycle++) {

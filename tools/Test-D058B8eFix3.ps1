@@ -1,4 +1,4 @@
-<# Regresión aislada: espera T1 real y AutoInput extraído con dobles de Unity.
+﻿<# Regresión aislada: espera T1 real y AutoInput extraído con dobles de Unity.
    No inicia Player/Editor ni certifica interacción física o guardado. #>
 [CmdletBinding()]
 param([string]$EvidenceRoot)
@@ -133,12 +133,13 @@ public static class Mathf {
     public static float Min(float a,float b){return Math.Min(a,b);}
 }
 public static class Time {public static double realtimeSinceStartupAsDouble=10;}
-public enum AbilityKind {Push}
+public enum AbilityKind {Push,BaseShot}
 public struct PlayerId {public ulong Value;}
 public struct PlayerResourceSnapshot {public PlayerId Player;public ulong Generation;public float Energy;}
 public class Flag {public static implicit operator bool(Flag f){return f!=null;}}
 public class Input:Flag {public Vector2 Orientation;}
-public class Transform:Flag {}
+public class Transform:Flag {public Vector3 eulerAngles;}
+public class Scope {public bool AdmissionOpen=true;public ulong WorldEpoch;}
 public class Bounds {public Vector3 center;}
 public class Target:Flag {public Bounds bounds=new Bounds();}
 public class Data {public float Range=2.4f;}
@@ -151,7 +152,8 @@ public struct PlayerInputFrame {
     }
 }
 public class Harness {
-    private Input _input=new Input(); private string _autoAction;
+    private Input _input=new Input(); private string _autoAction; private string _scenario="T1Synthetic";
+    private Scope _scope=new Scope(); private ulong _autoEpoch=0;
     private Target _autoTarget=new Target(); private Station _autoStation;
     private ulong _autoSequence; private double _autoShotAt;
     private Dictionary<ulong,PlayerResourceSnapshot> _resources=new Dictionary<ulong,PlayerResourceSnapshot>();

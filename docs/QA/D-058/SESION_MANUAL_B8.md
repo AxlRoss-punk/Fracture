@@ -319,7 +319,7 @@ Anota PASA solo si el resultado de la carpeta lo dice **y** no observaste un fal
 
 ## Lo que Claude corre solo: no lo repitas manualmente
 
-B8e automatiza estos **11 casos**; la palabra «automático» describe su conducción, no un resultado ya obtenido. Claude conserva/revisa su evidencia y el humo aparte:
+B8e automatiza estos **11 casos**, que PASAN en Player (tanda `auto_07`). Claude conserva/revisa su evidencia y el humo aparte. B8h intentó automatizar Q6a y Q4b, pero en N2 la aparición sembrada queda cerrada por `Umbral_Aparicion` y las partes están ocultas o detrás de `Barrera_Magnetismo`, así que **las fichas 5 y 10 siguen siendo manuales**, igual que Q4a (motivos en `docs/QA/D-058/B8h_AUTO_INFORME.md`).
 
 | Trabajo de Claude | Cobertura |
 |---|---|

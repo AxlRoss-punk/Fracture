@@ -79,6 +79,13 @@ namespace Fracture.QA
         private double _autoLimit, _autoShotAt;
         private ulong _autoSequence, _autoRevision;
         private int _autoCharged, _autoMotion;
+        private string _autoInventory;
+        private ulong _autoPartId;
+        private ulong _autoEpoch;
+        private ulong _autoRun;
+        private int _autoLives;
+        private int _autoAvatars = 1;
+        private SentinelController _autoSentinel;
         [Serializable] private sealed class FpsResult
         {
             public string contract = D058QaClosureContract.Version, role, scene;
@@ -104,16 +111,29 @@ namespace Fracture.QA
                 var qa = CampaignQaCommandLine.Current;
                 int autoFlags = Environment.GetCommandLineArgs().Count(a => a == AutoFlag);
                 if (!qa.IsValid || !qa.D058 || !D058QaClosureContract.Scenarios.Contains(scenario) || !SafePath(control)
-                    || (actor != "Offline" && actor != "Host" && actor != "Client") || autoFlags > 1
-                    || (autoFlags == 1 && !D058QaClosureContract.CanAuto(scenario))) throw new ArgumentException("CLI B8b/Auto inválida");
+                    || (actor != "Offline" && actor != "Host" && actor != "Client") || autoFlags > 1) throw new ArgumentException("CLI B8b/Auto inválida");
+                // B8h-fix1: tampoco aceptar CLI directa que eluda la puerta del lanzador.
+                if (autoFlags == 1 && !D058QaClosureContract.CanAuto(scenario))
+                    throw new ArgumentException(D058QaClosureContract.AutoUnavailableReason(scenario));
+                bool restoreAuto = autoFlags == 1 && (scenario == "Q6a" || scenario == "Q4b");
+                if (restoreAuto && ((scenario == "Q6a" && actor == "Client") || (scenario == "Q4b" && qa.Offline)))
+                    throw new ArgumentException("Auto B8h: Q6a solo Offline/Host y Q4b solo red");
+                string count = restoreAuto ? Argument("-fracture-qa-d058-auto-avatars") : "1";
+                if (count != "1" && count != "2") throw new ArgumentException("Auto B8h: censo esperado inválido");
                 var go = new GameObject("QA-D058-Closure"); DontDestroyOnLoad(go);
                 var observer = go.AddComponent<D058QaClosureRuntime>();
                 observer._scenario = scenario; observer._control = control; observer._operator = actor;
                 observer._auto = autoFlags == 1;
+                if (observer._auto && (scenario == "Q6a" || scenario == "Q4b"))
+                {
+                    observer._autoAvatars = int.Parse(count, CultureInfo.InvariantCulture);
+                    if (scenario == "Q4b" && actor != "Offline" && qa.Action == CampaignQaAction.Join) observer._watch = "joined";
+                }
                 Application.logMessageReceived += observer.Log;
                 SceneManager.sceneLoaded += observer.SceneLoaded;
                 Debug.Log("[QA-D058-Closure-Capabilities] " + D058QaClosureContract.Version);
                 if (observer._auto) Debug.Log("[QA-D058-Closure-Auto-Capabilities] b8e-v1");
+                if (observer._auto && (scenario == "Q6a" || scenario == "Q4b")) Debug.Log("[QA-D058-Closure-Auto-Capabilities] b8h-v1");
             }
             catch (ArgumentException error) { Debug.LogError("[QA-D058-Closure-Failure] " + error.Message); }
         }
@@ -343,6 +363,9 @@ namespace Fracture.QA
         }
         private void Automatic(D058QaClosureSample sample)
         {
+            if (_auto && (_scenario == "Q6a" || _scenario == "Q4b") && sample.ready && sample.canonical
+                && ((_watch == "resumed" && sample.avatars == _autoAvatars) || (_watch == "joined" && sample.avatars == 2)) && _automatic.Add(_watch))
+            { sample.label = _watch; Write(sample); return; }
             if (_scenario == "Q2" && sample.authority && sample.ready && sample.level == "N2" && _q2Players > 0 && sample.players.Length == _q2Players
                 && sample.players.All(p => p.generation > 0) && _automatic.Add("q2_entry"))
             { var entry = Capture("q2_entry"); Write(entry); }
@@ -471,10 +494,10 @@ namespace Fracture.QA
             if (_input && !ReferenceEquals(_input.ScriptedInput, this)) throw new InvalidOperationException("Auto: entrada cedida a otro consumidor");
             if (_autoAction == null) return;
             var s = Capture("");
-            bool done = _autoAction == "save" ? s.ready && !s.pendingWrites && s.writeSucceeded && s.saveRevision > _autoRevision
-                && s.station == _autoStation.Data.StationId && s.durableRevision == s.saveRevision && s.durableStation == s.station
-                : s.ready && s.players.Single(p => p.local).charged > _autoCharged && s.movingBodies > _autoMotion;
-            if (done) { _autoAction = null; _autoTarget = null; _autoStation = null; Write(Capture("auto-done")); return; }
+            if ((_scenario == "Q6a" || _scenario == "Q4b") && _autoAction != "defeat"
+                && (s.run != _autoRun || s.epoch != _autoEpoch)) throw new InvalidOperationException("Auto B8h: recuperación inesperada durante la acción");
+            bool done = AutoEffectObserved(s);
+            if (done) { _autoAction = null; _autoTarget = null; _autoStation = null; _autoSentinel = null; Write(Capture("auto-done")); return; }
             if (Time.realtimeSinceStartupAsDouble > _autoLimit)
             {
                 var abilities = _autoAction == "save" && !_driver ? LocalTransform()?.GetComponent<NetAbilities>() : null;
@@ -484,10 +507,21 @@ namespace Fracture.QA
                         + "; generación=" + abilities.FocusActionGeneration + "; progreso=" + abilities.FocusProgress : ""));
             }
         }
+        private bool AutoEffectObserved(D058QaClosureSample s)
+        {
+            return _autoAction == "save" ? s.ready && !s.pendingWrites && s.writeSucceeded && s.saveRevision > _autoRevision
+                && s.station == _autoStation.Data.StationId && s.durableRevision == s.saveRevision && s.durableStation == s.station
+                : _autoAction == "part" ? s.ready && s.inventory != _autoInventory
+                    && s.parts.Any(p => p.id == _autoPartId && p.state == (int)WeaponPartState.Collected)
+                : _autoAction == "defeat" ? s.ready && s.canonical && s.epoch > _autoEpoch && s.lives == _autoLives - 1 && s.cause == "TeamDown"
+                : s.ready && s.players.Single(p => p.local).charged > _autoCharged && s.movingBodies > _autoMotion;
+        }
         private void AutoCommand(string label)
         {
-            if (!_auto || !D058QaClosureContract.CanAuto(_scenario) || _autoAction != null)
+            if (!_auto || _autoAction != null)
                 throw new InvalidOperationException("Orden Auto fuera de CLI D058/escenario o con acción pendiente");
+            if (!D058QaClosureContract.CanAuto(_scenario))
+                throw new InvalidOperationException(D058QaClosureContract.AutoUnavailableReason(_scenario));
             if (label == "auto-menu" && _scenario == "Q6b")
             {
                 Write(Capture(label)); RestoreInput();
@@ -518,17 +552,23 @@ namespace Fracture.QA
             var before = Capture("");
             if (!before.ready || !_input || !LocalTransform()) throw new InvalidOperationException("Auto: composición no preparada");
             var player = LocalTransform(); var eye = AutoEye(player);
-            if (label == "auto-save" && _scenario == "Q5b" && Role != "Client")
+            _autoRun = before.run; _autoEpoch = before.epoch;
+            bool restoreCase = _scenario == "Q6a" || _scenario == "Q4b";
+            if (restoreCase && before.level != "N2") throw new InvalidOperationException("Auto B8h: solo preparación N2 declarada");
+            if (restoreCase && (Role == "Client" || (_scenario == "Q6a" && _operator == "Client")))
+                throw new InvalidOperationException("Auto B8h: la preparación solo la conduce Offline/Host");
+            if ((label == "auto-save" && _scenario == "Q5b" && Role != "Client") || (label == "auto-save-s1" && restoreCase))
             {
                 if (!_driver && !_input.IsAbilityAvailable(AbilityKind.BaseShot))
-                    throw new InvalidOperationException("Auto: Q5b sin selección base disponible para registrar BaseShot en Fusion");
-                _autoStation = FindObjectsByType<SaveStation>().Where(s => s.Data && s.Data.StationId % 10 == 0)
+                    throw new InvalidOperationException("Auto: sin selección base disponible para registrar BaseShot en Fusion");
+                _autoStation = FindObjectsByType<SaveStation>().Where(s => s.Data && s.Data.StationId % 10 == (restoreCase ? 1UL : 0UL))
                     .OrderBy(s => Vector3.Distance(player.position, s.transform.position)).FirstOrDefault();
                 _autoTarget = _autoStation ? _autoStation.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger) : null;
                 _autoRevision = before.saveRevision; _autoAction = "save";
             }
-            else if (label == "auto-push" && _scenario == "T1Synthetic" && Role == _operator)
+            else if (label == "auto-push" && ((_scenario == "T1Synthetic" && Role == _operator) || restoreCase))
             {
+                if ((before.permissions & 1) == 0) throw new InvalidOperationException("Auto: Empuje sin permiso real");
                 _autoTarget = FindObjectsByType<ManipulableBody>().Where(b => b.isActiveAndEnabled && !b.GetComponent<SentinelController>()
                         && (b.Capabilities & ManipulationCapabilities.Push) != 0 && (_driver ? b.Id.IsValid
                             : b.GetComponent<NetManipulableBody>() is NetManipulableBody net && net.Object && net.Object.IsValid && net.Runner == _runner))
@@ -536,10 +576,27 @@ namespace Fracture.QA
                     .OrderBy(c => Vector3.Distance(eye, c.bounds.center)).FirstOrDefault();
                 _autoCharged = before.players.Single(p => p.local).charged; _autoMotion = before.movingBodies; _autoAction = "push";
             }
+            else if (label == "auto-part" && restoreCase)
+            {
+                // Solo observar disponibilidad; E recorre la interacción/autoridad normal y decide la recogida.
+                _autoTarget = FindObjectsByType<WeaponPartPickup>().Where(p => p.isActiveAndEnabled && Field<bool>(p, "_available"))
+                    .Select(p => p.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger))
+                    .Where(c => c && AutoVisible(c, eye, player)).OrderBy(c => Vector3.Distance(eye, c.bounds.center)).FirstOrDefault();
+                _autoInventory = before.inventory; _autoAction = "part";
+                _autoPartId = _autoTarget ? Field<ulong>(_autoTarget.GetComponentInParent<WeaponPartPickup>(), "_partId") : 0;
+            }
+            else if (label == "auto-defeat" && _scenario == "Q4b" && Role == "Host" && before.avatars == 1)
+            {
+                _autoSentinel = FindObjectsByType<SentinelController>().Where(c => c.isActiveAndEnabled
+                        && c.State != SentinelState.Neutralized && (!_runner || c.GetComponent<NetSentinel>()?.Runner == _runner))
+                    .OrderBy(c => Vector3.Distance(player.position, c.transform.position)).FirstOrDefault();
+                _autoTarget = _autoSentinel ? _autoSentinel.GetComponentInChildren<Collider>() : null;
+                _autoEpoch = before.epoch; _autoLives = before.lives; _autoAction = "defeat";
+            }
             else throw new InvalidOperationException("Orden Auto desconocida/rol incorrecto: " + label);
-            if (!_autoTarget || Vector3.Distance(eye, _autoTarget.bounds.center) > 15)
+            if (!_autoTarget || Vector3.Distance(eye, _autoTarget.bounds.center) > (restoreCase && _autoAction != "push" ? 100 : 15))
                 throw new InvalidOperationException("Auto: sin objetivo cercano; no se altera la geometría ni el alcance");
-            _autoLimit = Time.realtimeSinceStartupAsDouble + 30; _autoShotAt = 0;
+            _autoLimit = Time.realtimeSinceStartupAsDouble + (restoreCase && _autoAction != "push" ? 120 : 30); _autoShotAt = 0;
             Write(Capture(label));
         }
         private static bool AutoVisible(Collider target, Vector3 eye, Transform player)
@@ -556,16 +613,22 @@ namespace Fracture.QA
             float yaw = _input ? _input.Orientation.x : 0, pitch = _input ? _input.Orientation.y : 0;
             // Q5b guarda antes de desbloquear Empuje. La entrada normal de arma base usa BaseShot
             // (sin disparar); None se traduce a Empuje en NetInputMapper y bloquearía igual el foco.
-            var selection = _scenario == "Q5b" ? AbilityKind.BaseShot : AbilityKind.Push;
+            var selection = _scenario == "Q5b" || _scenario == "Q6a" || _scenario == "Q4b" ? AbilityKind.BaseShot : AbilityKind.Push;
+            // Reposo tras restaurar conserva el yaw del avatar canónico, incluso antes del primer input del nuevo proceso.
+            if (_autoAction == null && (_scenario == "Q6a" || _scenario == "Q4b") && LocalTransform()) yaw = LocalTransform().eulerAngles.y;
             if (_autoAction == null) return new PlayerInputFrame(Vector2.zero, yaw, pitch, false, false, 0,
                 selectedAbility: selection);
+            // Durante una derrota el avatar/objetivo puede desaparecer antes de completar la restauración.
+            if (_autoAction == "defeat" && (!LocalTransform() || !_autoTarget
+                || (_scope != null && (!_scope.AdmissionOpen || _scope.WorldEpoch > _autoEpoch))))
+                return new PlayerInputFrame(Vector2.zero, LocalTransform() ? LocalTransform().eulerAngles.y : yaw, pitch, false, false, 0, selectedAbility: selection);
             if (!_autoTarget || !LocalTransform()) throw new InvalidOperationException("Auto: objetivo/avatar perdido");
             var player = LocalTransform(); var eye = AutoEye(player); var direction = _autoTarget.bounds.center - eye;
             yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
             pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
             float distance = direction.magnitude;
             // Andar y mirar usan los mismos comandos que teclado/ratón. Los sólidos, rango, E y coste los valida la autoridad.
-            float stop = _autoStation ? Mathf.Min(1.8f, _autoStation.Data.Range * .75f) : 3;
+            float stop = _autoStation ? Mathf.Min(1.8f, _autoStation.Data.Range * .75f) : _autoAction == "part" ? 1.5f : _autoAction == "defeat" ? .6f : 3;
             bool near = distance <= stop;
             // Intentar también durante la aproximación: una baranda puede detener el andar antes
             // del stop de 3 m, aunque el objetivo siga visible y dentro del alcance real del arma.
@@ -577,7 +640,7 @@ namespace Fracture.QA
                 // La cápsula puede detenerse antes del umbral conservador ojo-centro, especialmente
                 // en Fusion (origen vertical distinto de Offline). Mantener E durante la aproximación
                 // deja que la estación real valide su rango, oclusión y duración; near solo frena el andar.
-                interactHeld: _autoAction == "save");
+                interactHeld: _autoAction == "save" || _autoAction == "part");
         }
         public PlayerInputFrame Sample(in SimulationStep step)
         {
@@ -605,7 +668,7 @@ namespace Fracture.QA
                 utcTicks = DateTime.UtcNow.Ticks, frame = Time.frameCount, focused = Application.isFocused, process = _process,
                 // El cliente no importa/escribe un guardado: declara el origen compartido del ensayo.
                 // El validador cruza su partida con el host y exige allí la traza de importación real.
-                synthetic = qa.SeedLevel != LevelId.None || (_scenario == "T1Synthetic" && Role == "Client"),
+                synthetic = qa.SeedLevel != LevelId.None || (_auto && (_scenario == "Q6a" || _scenario == "Q4b")) || (_scenario == "T1Synthetic" && Role == "Client"),
                 scene = scene.path, menu = scene.name == "Menu_Principal", notice = SessionLaunch.Notice ?? "", charged = _charged, movingBodies = _motion,
                 bodyRecoveries = _recovered, retryCheckpoints = _checkpoints, baseShots = _shots, trapChanges = _traps,
                 deadline = _plan?.Deadline ?? _deadline, inputTick = _firstInput, requestTick = _requestTick,
@@ -886,7 +949,7 @@ namespace Fracture.QA
         private void OnDestroy() => Cleanup();
         private void Cleanup()
         {
-            _autoAction = null; _autoTarget = null; _autoStation = null;
+            _autoAction = null; _autoTarget = null; _autoStation = null; _autoSentinel = null;
             _released = true; _armed = _measuring = false; RestoreInput();
             Unbind(); Application.logMessageReceived -= Log;
             SceneManager.sceneLoaded -= SceneLoaded;

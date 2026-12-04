@@ -199,13 +199,146 @@ namespace Fracture.Tests.EditMode
         { Assert.DoesNotThrow(() => D058QaClosureContract.Validate(scenario, role, AutoFixture(scenario, role))); }
 
         [TestCase("Q3early")] [TestCase("Q3edge")] [TestCase("Q3late")] [TestCase("Q4a")]
-        [TestCase("Q5a")] [TestCase("Q2")] [TestCase("Q6a")] [TestCase("T1")] [TestCase("FPSb")] [TestCase("FPSc")] [TestCase("Camouflage")]
+        [TestCase("Q5a")] [TestCase("Q2")] [TestCase("T1")] [TestCase("FPSb")] [TestCase("FPSc")] [TestCase("Camouflage")]
         public void UnsupportedRoutesCannotBeRelabeledAuto(string scenario)
         {
             var rows = Fixture(scenario); foreach (var s in rows) s.provenance = "auto-script";
             Assert.IsFalse(D058QaClosureContract.CanAuto(scenario));
             Assert.IsNotEmpty(D058QaClosureContract.AutoUnavailableReason(scenario));
             Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate(scenario, "Offline", rows));
+        }
+
+        private static D058QaClosureSample Copy(D058QaClosureSample source, string label, long ticks)
+        {
+            var copy = new D058QaClosureSample();
+            foreach (var field in typeof(D058QaClosureSample).GetFields()) field.SetValue(copy, field.GetValue(source));
+            copy.players = source.players.Select(p => {
+                var a = new D058QaActor(); foreach (var f in typeof(D058QaActor).GetFields()) f.SetValue(a, f.GetValue(p)); return a;
+            }).ToArray();
+            copy.parts = source.parts.Select(p => new D058QaPart { id = p.id, generation = p.generation, bank = p.bank, state = p.state }).ToArray();
+            copy.label = label; copy.utcTicks = ticks; return copy;
+        }
+        private static D058QaClosureSample[] RestoreAutoFixture(string scenario, string role = "Offline")
+        {
+            var rows = Fixture(scenario, role).ToList();
+            var start = rows[0]; var saved = At(rows.ToArray(), "saved");
+            foreach (var row in rows) {row.level = "N2"; row.permissions = 3; row.synthetic = true;}
+            saved.players[0].energy = saved.reserveHost = 60; saved.players[0].charged = 1;
+            saved.parts[3].state = 1; saved.inventory = "part1"; saved.movingBodies = 1;
+            Action<D058QaClosureSample, string, D058QaClosureSample, int> command = (from, label, to, offset) => {
+                rows.Add(Copy(from, label, from.utcTicks + offset));
+                rows.Add(Copy(to, "auto-done", from.utcTicks + offset + 100));
+            };
+            var part = Copy(start, "", start.utcTicks); part.parts[3].state = 1; part.inventory = "part1";
+            var pushed = Copy(part, "", start.utcTicks); pushed.players[0].charged = 1; pushed.players[0].energy = 60; pushed.movingBodies = 1;
+            command(start, "auto-part", part, 1000); command(part, "auto-push", pushed, 2000); command(pushed, "auto-save-s1", saved, 3000);
+            var end = At(rows.ToArray(), scenario == "Q6a" ? "resumed" : "restored");
+            end.players[0].energy = 60; end.parts[3].state = 1; end.inventory = "part1";
+            if (scenario == "Q6a")
+            {
+                var mutated = At(rows.ToArray(), "mutated");
+                mutated.inventory = "part2"; mutated.parts[3].state = mutated.parts[4].state = 1;
+                mutated.players[0].charged = 2; mutated.players[0].energy = 50; mutated.movingBodies = 2;
+                mutated.saveRevision = saved.saveRevision; mutated.station = saved.station;
+                part = Copy(saved, "", saved.utcTicks); part.inventory = "part2"; part.parts[4].state = 1;
+                command(saved, "auto-part", part, 1000); command(part, "auto-push", mutated, 2000);
+                end.process = "resume";
+                rows.Add(Copy(end, "watch-resumed", end.utcTicks - 1000));
+                rows.Add(Copy(end, "", end.utcTicks + 1000));
+            }
+            else
+            {
+                end.cause = "TeamDown";
+                command(saved, "auto-defeat", end, 1000);
+                var down = Copy(saved, "recovery", saved.utcTicks + 1050); down.players[0].health = 0; down.ready = false; rows.Add(down);
+                var joined = At(rows.ToArray(), "joined"); joined.players[0].energy = 60; joined.parts[3].state = 1; joined.inventory = "part1";
+            }
+            rows = rows.OrderBy(s => s.utcTicks).ToList();
+            for (int i = 0; i < rows.Count; ++i) {rows[i].provenance = "auto-script"; rows[i].frame = i+1;}
+            return rows.ToArray();
+        }
+        [TestCase("Q6a", "Offline")] [TestCase("Q6a", "Host")] [TestCase("Q4b", "Host")]
+        public void AutoRestoreKeepsTheOriginalStateContract(string scenario, string role)
+        { Assert.DoesNotThrow(() => D058QaClosureContract.Validate(scenario, role, RestoreAutoFixture(scenario, role))); }
+        [TestCase("Offline")] [TestCase("Host")]
+        public void GuidedQ6aCanCollectOnly2001AfterSavingWithoutChangingB8b(string role)
+        {
+            var rows = Fixture("Q6a", role);
+            foreach (var s in rows) s.level = "N2";
+            var saved = At(rows, "saved"); var mutated = At(rows, "mutated"); var resumed = At(rows, "resumed");
+            mutated.parts.Single(p => p.id == 2001).state = 1;
+            mutated.inventory = "only-2001-collected";
+            Assert.That(saved.parts.All(p => p.state == 0), Is.True);
+            Assert.That(resumed.parts.All(p => p.state == 0), Is.True);
+            Assert.DoesNotThrow(() => D058QaClosureContract.Validate("Q6a", role, rows));
+        }
+        [TestCase("inventory")] [TestCase("energy")] [TestCase("world")]
+        public void GuidedQ6aStillRequiresAllThreeMutationDimensions(string unchanged)
+        {
+            var rows = Fixture("Q6a"); var saved = At(rows, "saved"); var mutated = At(rows, "mutated");
+            if (unchanged == "inventory") mutated.inventory = saved.inventory;
+            if (unchanged == "energy") mutated.players[0].energy = saved.players[0].energy;
+            if (unchanged == "world") mutated.world = saved.world;
+            var error = Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q6a", "Offline", rows));
+            Assert.That(error.Message, Does.Contain("Q6a no modificó partes, energía y mundo"));
+        }
+        [TestCase("Q6a", "N1", "Host")] [TestCase("Q6a", "N3", "Offline")]
+        [TestCase("Q6a", "N2", "Client")] [TestCase("Q4b", "N2", "Offline")] [TestCase("Q4b", "N3", "Host")]
+        [TestCase("Q6a", "N2", "Offline")] [TestCase("Q6a", "N2", "Host")]
+        [TestCase("Q4b", "N2", "Host")] [TestCase("Q4b", "N2", "Client")]
+        public void UnsupportedAutoVariantsHaveConcreteReasons(string scenario, string level, string actor)
+        {
+            Assert.IsFalse(D058QaClosureContract.CanAuto(scenario, level, actor));
+            Assert.IsFalse(D058QaClosureContract.CanAuto(scenario));
+            Assert.IsNotEmpty(D058QaClosureContract.AutoUnavailableReason(scenario, level, actor));
+        }
+        [TestCase("Host")] [TestCase("Client")]
+        public void ContinueArmsCanonicalObservationInEachReopenedPeer(string role)
+        {
+            var tail = RestoreAutoFixture("Q6a", "Host").Where(s => s.process == "resume").ToArray();
+            foreach (var s in tail) {s.role = role; s.authority = role == "Host";}
+            Assert.DoesNotThrow(() => D058QaClosureContract.ValidateProvenance("Q6a", "auto-script", tail));
+            At(tail, "watch-resumed").label = "";
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.ValidateProvenance("Q6a", "auto-script", tail));
+        }
+
+        [TestCase("missing-part")] [TestCase("missing-save")] [TestCase("wrong-order")] [TestCase("no-done")]
+        [TestCase("no-pickup")] [TestCase("companion-cost")] [TestCase("saved-again")] [TestCase("wrong-generation")]
+        [TestCase("no-motion")] [TestCase("noncanonical")] [TestCase("wrong-inventory")]
+        [TestCase("undeclared-seed")] [TestCase("wrong-level")] [TestCase("client-operator")]
+        public void AutoQ6aRejectsUnprovedPreparationMutationOrRestoration(string defect)
+        {
+            var rows = RestoreAutoFixture("Q6a"); var saved = At(rows, "saved"); var mutated = At(rows, "mutated");
+            if (defect == "missing-part") rows.First(s => s.label == "auto-part").label = "";
+            if (defect == "missing-save") At(rows, "auto-save-s1").label = "";
+            if (defect == "wrong-order") rows.First(s => s.label == "auto-push").utcTicks = rows[0].utcTicks;
+            if (defect == "no-done") foreach (var s in rows.Where(s => s.label == "auto-done")) s.label = "";
+            if (defect == "no-pickup") foreach (var s in rows.Where(s => s.label == "auto-done")) s.parts = Parts();
+            if (defect == "companion-cost") mutated.players[0].charged = saved.players[0].charged;
+            if (defect == "saved-again") mutated.saveRevision++;
+            if (defect == "wrong-generation") mutated.players[0].generation++;
+            if (defect == "no-motion") foreach (var s in rows) s.movingBodies = 0;
+            if (defect == "noncanonical") At(rows, "resumed").canonical = false;
+            if (defect == "wrong-inventory") At(rows, "resumed").inventory = mutated.inventory;
+            if (defect == "undeclared-seed") foreach (var s in rows) s.synthetic = false;
+            if (defect == "wrong-level") foreach (var s in rows) s.level = "N3";
+            if (defect == "client-operator") foreach (var s in rows) s.operatorRole = "Client";
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q6a", "Offline", rows));
+        }
+        [TestCase("no-defeat")] [TestCase("no-zero-health")] [TestCase("restart")] [TestCase("two-lives")]
+        [TestCase("bad-anchor")] [TestCase("bad-permissions")] [TestCase("bad-reserve")] [TestCase("not-canonical")]
+        public void AutoQ4bRequiresRealDefeatAndCorrectLateAdmission(string defect)
+        {
+            var rows = RestoreAutoFixture("Q4b", "Host"); var done = rows.Last(s => s.label == "auto-done"); var joined = At(rows, "joined");
+            if (defect == "no-defeat") At(rows, "auto-defeat").label = "";
+            if (defect == "no-zero-health") rows.First(s => s.label == "recovery").players[0].health = 100;
+            if (defect == "restart") done.cause = "LevelRestart";
+            if (defect == "two-lives") done.lives--;
+            if (defect == "bad-anchor") joined.anchor++;
+            if (defect == "bad-permissions") joined.permissions = 0;
+            if (defect == "bad-reserve") joined.players[1].energy = 100;
+            if (defect == "not-canonical") joined.canonical = false;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q4b", "Host", rows));
         }
 
         [TestCase("mixed")] [TestCase("absent")] [TestCase("missing-order")] [TestCase("restarted-process")]
@@ -580,6 +713,84 @@ namespace Fracture.Tests.EditMode
         private static void Set(object target, string field, object value) => target.GetType().GetField(field, Private).SetValue(target, value);
         private sealed class InputDouble : IScriptedPlayerInput
         { public PlayerInputFrame Sample(in SimulationStep step) => default; }
+        [TestCase("Q5b")] [TestCase("Q6a")] [TestCase("Q4b")]
+        public void AutoRestoreIdleUsesBaseSelectionWithoutRequestingAnUnownedAbility(string scenario)
+        {
+            var root = new GameObject("D058-B8h-idle"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType); Set(observer, "_scenario", scenario);
+                var frame = (PlayerInputFrame)RuntimeType.GetMethod("AutoInput", Private).Invoke(observer, null);
+                Assert.That(frame.SelectedAbility, Is.EqualTo(AbilityKind.BaseShot));
+                Assert.IsFalse(frame.AbilityPressed); Assert.IsFalse(frame.InteractHeld); Assert.That(frame.Move, Is.EqualTo(Vector2.zero));
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void AutoPushCompletionCountsOnlyTheLocalActor(bool spent)
+        {
+            var root = new GameObject("D058-B8h-cost"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType); Set(observer, "_autoAction", "push"); Set(observer, "_autoCharged", 1); Set(observer, "_autoMotion", 2);
+                var sample = new D058QaClosureSample {ready = true, movingBodies = 3, charged = 100, players = new[] {
+                    new D058QaActor {local = true, charged = spent ? 2 : 1}, new D058QaActor {charged = 99} } };
+                Assert.That(RuntimeType.GetMethod("AutoEffectObserved", Private).Invoke(observer, new object[] {sample}), Is.EqualTo(spent));
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+        [TestCase("Q6a", "resumed")] [TestCase("Q4b", "joined")]
+        public void AutoCanonicalCaptureWaitsForBothPlayersAndOccursOnce(string scenario, string label)
+        {
+            var root = new GameObject("D058-B8h-canonical"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType); Set(observer, "_scenario", scenario); Set(observer, "_auto", true);
+                Set(observer, "_autoAvatars", 2); Set(observer, "_watch", label);
+                var sample = new D058QaClosureSample {ready = true, canonical = true, avatars = 1};
+                var capture = RuntimeType.GetMethod("Automatic", Private);
+                capture.Invoke(observer, new object[] {sample});
+                var emitted = (HashSet<string>)RuntimeType.GetField("_automatic", Private).GetValue(observer);
+                Assert.IsEmpty(emitted);
+                sample.avatars = 2; sample.canonical = false; capture.Invoke(observer, new object[] {sample}); Assert.IsEmpty(emitted);
+                sample.canonical = true;
+                LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex("^\\[QA-D058-Closure\\] .*\\\"label\\\":\\\"" + label + "\\\""));
+                capture.Invoke(observer, new object[] {sample}); capture.Invoke(observer, new object[] {sample});
+                Assert.That(emitted, Is.EquivalentTo(new[] {label}));
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void AutoPartCompletesOnlyWhenTheTargetPartWasCollected(bool collected)
+        {
+            var root = new GameObject("D058-B8h-part"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType);
+                Set(observer, "_autoAction", "part"); Set(observer, "_autoInventory", "before"); Set(observer, "_autoPartId", 2001UL);
+                var sample = new D058QaClosureSample {ready = true, inventory = "changed", parts = new[] {
+                    new D058QaPart {id = 2001, state = collected ? 1 : 0}, new D058QaPart {id = 2002, state = 1} } };
+                var check = RuntimeType.GetMethod("AutoEffectObserved", Private);
+                Assert.That(check.Invoke(observer, new object[] {sample}), Is.EqualTo(collected));
+                sample.ready = false;
+                Assert.That(check.Invoke(observer, new object[] {sample}), Is.False);
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+        [TestCase("ok")] [TestCase("restart")] [TestCase("no-epoch")] [TestCase("no-life")] [TestCase("noncanonical")]
+        public void AutoDefeatWaitsForOneRealRestoration(string variant)
+        {
+            var root = new GameObject("D058-B8h-defeat"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType);
+                Set(observer, "_autoAction", "defeat"); Set(observer, "_autoEpoch", 1UL); Set(observer, "_autoLives", 3);
+                var sample = new D058QaClosureSample {ready = true, canonical = variant != "noncanonical", epoch = variant == "no-epoch" ? 1UL : 2UL,
+                    lives = variant == "no-life" ? 3 : 2, cause = variant == "restart" ? "LevelRestart" : "TeamDown"};
+                Assert.That(RuntimeType.GetMethod("AutoEffectObserved", Private).Invoke(observer, new object[] {sample}), Is.EqualTo(variant == "ok"));
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
         [Test] public void RepeatedPlayingSnapshotsDoNotEmitPerTickPhaseCaptures()
         {
             var root = new GameObject("D058-QA-phase-test"); root.SetActive(false);
@@ -731,6 +942,22 @@ namespace Fracture.Tests.EditMode
                 Assert.That(released, Is.EqualTo(1)); // OnDisable + OnDestroy son idempotentes.
             }
             finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(inputObject); UnityEngine.Object.DestroyImmediate(catalog); }
+        }
+        [TestCase("Q6a")] [TestCase("Q4b")]
+        public void RestoreAutoCommandsRejectUnaccreditedRoutesBeforeLookingForAnAvatar(string scenario)
+        {
+            var root = new GameObject("D058-B8h-fix1-route-gate"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType); Set(observer, "_auto", true); Set(observer, "_scenario", scenario);
+                var error = Assert.Throws<TargetInvocationException>(() => RuntimeType.GetMethod("AutoCommand", Private)
+                    .Invoke(observer, new object[] { "auto-part" }));
+                Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
+                Assert.That(error.InnerException.Message, Is.EqualTo(D058QaClosureContract.AutoUnavailableReason(scenario)));
+                Assert.That(error.InnerException.Message, Does.Contain("barridos de cápsula"));
+                Assert.That(RuntimeType.GetField("_autoAction", Private).GetValue(observer), Is.Null);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
         [TestCase(false, "Q6b")] [TestCase(true, "Q3early")]
         public void AutoCommandsRequireTheExplicitFlagAndASupportedScenario(bool auto, string scenario)

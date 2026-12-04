@@ -84,7 +84,11 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
             $peers=@{}
             foreach ($role in $roles) {
                 $rows=@()
-                foreach ($launch in @($case.launches | Where-Object { $_.role -ceq $role -and $_.purpose -ceq 'scenario' })) {
+                $roleLaunches=@($case.launches | Where-Object { $_.role -ceq $role -and $_.purpose -ceq 'scenario' })
+                if ($provenance -eq 'auto-script' -and $case.scenario -in @('Q6a','Q4b')) {
+                    Require ($roleLaunches.Count -eq $(if ($case.scenario -eq 'Q6a') {2} else {1})) 'Auto B8h sin procesos inicial/Continuar exactos'
+                }
+                foreach ($launch in $roleLaunches) {
                     $fullLog=Get-D058ClosureLogPath $Out $launch.log
                     $log=Read-Log $fullLog
                     $events=@(Assert-D058ClosureLog $log | Where-Object { $_.utcTicks -le [long]$case.endUtcTicks })
@@ -92,14 +96,27 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                     if ($provenance -eq 'auto-script') {
                         Require (@($launch.arguments | Where-Object { $_ -ceq '-fracture-qa-d058-auto' }).Count -eq 1) 'Proceso sin flag Auto único'
                         Require ([regex]::Matches($log,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] b8e-v1\r?$').Count -eq 1) 'Build sin capacidad Auto B8e única'
+                        if ($case.scenario -in @('Q6a','Q4b')) {
+                            Require ($case.level -ceq 'N2') 'Auto B8h solo acredita preparación N2'
+                            Require ($case.scenario -ne 'Q6a' -or $case.operator -cin @('Offline','Host')) 'Auto Q6a solo conduce Offline/Host'
+                            Require ([regex]::Matches($log,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] b8h-v1\r?$').Count -eq 1) 'Build sin capacidad Auto B8h única'
+                            $argsB8h=@($launch.arguments);$countAt=[Array]::IndexOf($argsB8h,'-fracture-qa-d058-auto-avatars')
+                            Require ($countAt -ge 0 -and $countAt+1 -lt $argsB8h.Count -and $argsB8h[$countAt+1] -ceq $(if ($case.mode -eq '1P') {'1'} else {'2'}) -and [Array]::LastIndexOf($argsB8h,'-fracture-qa-d058-auto-avatars') -eq $countAt) 'Auto B8h sin censo esperado único'
+                            if ($role -eq 'Client') {Require (@($launch.arguments | Where-Object {$_ -ceq '-fracture-qa-seed-level'}).Count -eq 0) 'El cliente B8h no puede importar semilla'}
+                        }
                     }
                     Require (@($events | Where-Object { $_.key -cne $launch.key -or $_.room -cne $launch.room -or $_.role -cne $role -or $_.operatorRole -cne $case.operator }).Count -eq 0) 'Identidad/operador de proceso divergente'
-                    if ($case.scenario -eq 'T1Synthetic' -and $role -ne 'Client') {
+                    if (($case.scenario -eq 'T1Synthetic' -or ($provenance -eq 'auto-script' -and $case.scenario -in @('Q6a','Q4b') -and $launch -eq $roleLaunches[0])) -and $role -ne 'Client') {
                         Require ($case.level -cin @('N2','N3')) 'T1 sintético requiere N2/N3'
                         $seedPattern='(?m)^\[QA-D058-Seed\] importacion_sintetica='+$case.level+';no_acredita_recorrido;key='+[regex]::Escape($launch.key)+'\r?$'
                         Require ([regex]::Matches($log,$seedPattern).Count -eq 1) 'T1 sintético sin importación real de la autoridad'
                         $launchArguments=@($launch.arguments);$seedAt=[Array]::IndexOf($launchArguments,'-fracture-qa-seed-level')
                         Require ($seedAt -ge 0 -and $seedAt+1 -lt $launchArguments.Count -and $launchArguments[$seedAt+1] -ceq $case.level -and [Array]::LastIndexOf($launchArguments,'-fracture-qa-seed-level') -eq $seedAt) 'T1 sintético sin flag de importación único del nivel pedido'
+                    }
+                    if ($provenance -eq 'auto-script' -and $case.scenario -eq 'Q6a' -and $launch -eq $roleLaunches[1]) {
+                        Require (@($launch.arguments | Where-Object {$_ -ceq '-fracture-qa-seed-level'}).Count -eq 0) 'Continuar B8h no puede reimportar semilla'
+                        $resumeArgs=@($launch.arguments);$actionAt=[Array]::IndexOf($resumeArgs,'-fracture-qa-campaign')
+                        Require ($actionAt -ge 0 -and $actionAt+1 -lt $resumeArgs.Count -and [Array]::LastIndexOf($resumeArgs,'-fracture-qa-campaign') -eq $actionAt -and $resumeArgs[$actionAt+1] -ceq $(if ($role -eq 'Client') {'join'} else {'continue'})) 'Reapertura B8h no usa Continuar/Unirse únicos'
                     }
                     $rows+=$events
                 }
@@ -163,7 +180,7 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                 $client=@($peers.Client | Where-Object label -ceq 'clientSeed')[0]
                 Require ($seedRows.Count -gt 0 -and $seedRows[-1].durable -ceq $client.durable) 'El cliente ya había sobrescrito su guardado al unirse'
             }
-            [pscustomobject]@{case=$case.name;result='PASA';provenance=$provenance;scope=$(if ($Manifest.evidenceKind -eq 'synthetic-validator-test') {'SOLO prueba sintética del validador; NO Player'} elseif ($case.scenario -eq 'T1Synthetic') {'Solo regresión sintética; NO jefe/partes/campaña'} else {"Evidencia Player $provenance; dos procesos no acreditan dos equipos"})}
+            [pscustomobject]@{case=$case.name;result='PASA';provenance=$provenance;scope=$(if ($Manifest.evidenceKind -eq 'synthetic-validator-test') {'SOLO prueba sintética del validador; NO Player'} elseif ($case.scenario -eq 'T1Synthetic') {'Solo regresión sintética; NO jefe/partes/campaña'} elseif ($provenance -eq 'auto-script' -and $case.scenario -in @('Q6a','Q4b')) {'Preparación QA N2 importada; acciones normales y restauración S1. No acredita recorrido N1, receptor capturado ni dos equipos.'} else {"Evidencia Player $provenance; dos procesos no acreditan dos equipos"})}
         } catch { [pscustomobject]@{case=$case.name;result='SIN EVIDENCIA / FALLA';provenance=$provenance;reason=$_.Exception.Message} }
     })
     return $results

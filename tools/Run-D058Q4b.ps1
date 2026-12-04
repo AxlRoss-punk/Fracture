@@ -1,4 +1,4 @@
-<# B8b D058. GUIADO: requiere jugar en la build; no abre Unity. Consulte docs/QA/D-058/B8b_INFORME.md. #>
+<# D058. Guiado por defecto; -Auto B8h: N2, S1 y derrota real antes de entrada tardía. No abre Unity. #>
 [CmdletBinding()]
 param(
     [string]$Build='Builds/D058-B8/Fracture.exe',
@@ -7,11 +7,13 @@ param(
     [ValidateSet('Both','Host','Client')][string]$Operator='Both',
     [ValidateSet('N1','N2','N3')][string[]]$Levels=@('N2'),
     [ValidateRange(60,3600)][int]$TimeoutSeconds=900,
+    [switch]$Auto,
     [switch]$ValidateOnly
 )
 $toolsDir=if ($PSScriptRoot) {$PSScriptRoot} else {Join-Path (Get-Location).Path 'tools'}
 $runner=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir 'Run-D058Scenario.ps1')))
 $options=@{Scenario=@('Q4b');Build=$Build;OutputDirectory=$OutputDirectory;Mode=$Mode;Operator=$Operator;Levels=$Levels;TimeoutSeconds=$TimeoutSeconds;ValidateOnly=$ValidateOnly}
+$options.Auto=$Auto
 
 & $runner @options
 
