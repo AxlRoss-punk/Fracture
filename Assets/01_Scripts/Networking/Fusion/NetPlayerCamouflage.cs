@@ -7,12 +7,13 @@ namespace Fracture.Networking.FusionAdapter
 {
     /// <summary>Estado B7 personal persistente. Solo lo escribe el host; el proxy no consulta volúmenes ni sensores.</summary>
     [DisallowMultipleComponent, RequireComponent(typeof(NetPlayer), typeof(NetLife))]
-    public sealed class NetPlayerCamouflage : NetworkBehaviour
+    public sealed class NetPlayerCamouflage : NetworkBehaviour, ID058QaCamouflageDiagnostics
     {
         [Networked] public CamouflageStatus Status { get; set; }
         [Networked] public ulong Revision { get; set; }
         [Networked] public ulong WorldEpoch { get; set; }
         [Networked] public int LifeGeneration { get; set; }
+        [Networked] public ulong RunId { get; set; }
         private CamouflagePlayerSampler _sampler;
         private NetPlayer _player;
         private NetLife _life;
@@ -58,7 +59,19 @@ namespace Fracture.Networking.FusionAdapter
         private void Publish(NetMissionState owner)
         {
             Status = _sampler.State.Status; Revision = _sampler.State.Revision;
-            WorldEpoch = owner.Features.WorldEpoch; LifeGeneration = _life.LifeGeneration;
+            WorldEpoch = owner.Features.WorldEpoch; LifeGeneration = _life.LifeGeneration; RunId = owner.RunId;
+            _published = true;
         }
+
+        // B8: diagnóstico de solo lectura del estado real publicado/replicado; no crea reglas.
+        private bool _published;
+        bool ID058QaCamouflageDiagnostics.QaCamouflageReady => Object && Object.IsValid && WorldEpoch != 0 && RunId != 0
+            && (!HasStateAuthority || _published);
+        bool ID058QaCamouflageDiagnostics.QaCamouflageAuthority => Object && Object.IsValid && HasStateAuthority;
+        bool ID058QaCamouflageDiagnostics.QaCamouflageHasRules => Object && Object.IsValid && HasStateAuthority && _sampler != null && _published;
+        ulong ID058QaCamouflageDiagnostics.QaCamouflageRun => RunId;
+        ulong ID058QaCamouflageDiagnostics.QaCamouflageEpoch => WorldEpoch;
+        ulong ID058QaCamouflageDiagnostics.QaCamouflageRevision => Revision;
+        CamouflageStatus ID058QaCamouflageDiagnostics.QaCamouflageStatus => Status;
     }
 }
