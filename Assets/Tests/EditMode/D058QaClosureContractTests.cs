@@ -233,6 +233,14 @@ namespace Fracture.Tests.EditMode
             if (defect == "end-phase") At(rows, "returned").phase = "Loading";
             Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate(scenario, "Offline", rows));
         }
+        [Test] public void Q3EdgeOfflineRejectsAMissingSameTickRequestThatAdvancesToN2()
+        {
+            // Fixture late reclasificada como edge (entrada en el deadline): sin la solicitud del mismo tick, Offline debía conservar N1.
+            var rows = Fixture("Q3late"); foreach (var s in rows) s.scenario = "Q3edge";
+            At(rows, "q3_press").inputTick = 100;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q3edge", "Offline", rows));
+            D058QaClosureContract.Validate("Q3edge", "Offline", Fixture("Q3edge"));
+        }
         [Test] public void Q3EdgeUsesTheReceivedTickWhenClientLatencyCrossesTheDeadline()
         {
             var host = Fixture("Q3late", "Host"); var client = Fixture("Q3late", "Client");

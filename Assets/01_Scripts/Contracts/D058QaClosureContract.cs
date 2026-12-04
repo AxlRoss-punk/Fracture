@@ -243,7 +243,7 @@ namespace Fracture.Contracts
                 Need(samples.Where(s => s.ready).All(s => s.lives >= end.lives), "R arrastrada produjo pérdidas adicionales");
                 if (role != "Client") Need(samples.Any(s => s.label == "restart_request"), "Q3 sin solicitud observada por la autoridad");
                 if (role == start.operatorRole) Need(samples.Any(s => s.label == "q3_checked"), "Q3 sin observación de R arrastrada/soltada en destino");
-                if (role != "Client") Q3Arbitration(scenario, samples, role == start.operatorRole ? At(samples, "q3_press") : null);
+                if (role != "Client") Q3Arbitration(scenario, samples, role == start.operatorRole ? At(samples, "q3_press") : null, role == "Offline");
             }
             if (scenario == "Q4a")
             {
@@ -331,7 +331,7 @@ namespace Fracture.Contracts
                 Need(Subject(At(samples, "caught")).camouflage == 2, "Captura observada después de perder el camuflaje");
             }
         }
-        private static void Q3Arbitration(string scenario, D058QaClosureSample[] authority, D058QaClosureSample press)
+        private static void Q3Arbitration(string scenario, D058QaClosureSample[] authority, D058QaClosureSample press, bool offline)
         {
             var origin = At(authority, "q3_countdown"); var arrival = At(authority, "q3_arrival"); var end = At(authority, "returned");
             Need(origin.authority && origin.run == At(authority, "start").run && origin.phase == "VictoryCountdown" && origin.level == "N1" && origin.target == "N2"
@@ -348,6 +348,9 @@ namespace Fracture.Contracts
             if (press != null)
                 Need(press.deadline == origin.deadline && (r == null || r.requestTick >= press.inputTick)
                     && (r == null || r.subject == press.subject), "Q3 solicitud anterior/ajena a la pulsación programada");
+            // Offline consume la entrada en el mismo paso, antes del arbitraje: sin latencia de red, una R hasta el deadline conserva N1.
+            if (offline && press != null && press.inputTick <= origin.deadline)
+                Need(before && r.requestTick == press.inputTick, "Q3 Offline: la entrada hasta el deadline debe solicitarse en su mismo tick y conservar N1");
             Need(scenario != "Q3early" || (before && r.requestTick < origin.deadline), "Q3 no alcanzó el lado anterior en la autoridad");
             Need(scenario != "Q3late" || !before, "Q3 late fue recibido antes del deadline");
             string target = before ? "N1" : "N2";
@@ -381,7 +384,7 @@ namespace Fracture.Contracts
         public static void ValidateQ3Pair(string scenario, D058QaClosureSample[] host, D058QaClosureSample[] client)
         {
             var actor = host[0].operatorRole == "Host" ? host : client;
-            Q3Arbitration(scenario, host, At(actor, "q3_press"));
+            Q3Arbitration(scenario, host, At(actor, "q3_press"), false);
         }
         public static void ValidateFps(string scenario, D058QaClosureSample[] samples)
         {
