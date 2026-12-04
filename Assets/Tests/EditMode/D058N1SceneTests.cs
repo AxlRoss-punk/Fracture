@@ -458,8 +458,19 @@ namespace Fracture.Tests.EditMode
                     .Where(col => c.Solid(col) && !col.transform.IsChildOf(pickup.transform)).ToArray();
                 Collider[] pivot = PhysicsApi.OverlapSphere(bank.Position, .001f, ~0, QueryTriggerInteraction.Ignore)
                     .Where(col => c.Solid(col) && !col.transform.IsChildOf(pickup.transform) && StrictlyInside(col, bank.Position)).ToArray();
+                // Las ubicaciones alternativas (Location > 0) quedan a 1 m o más, en horizontal, de toda geometría de los retos §6.
+                var retos = location == 0 ? new Collider[0] : SceneManager.GetActiveScene().GetRootGameObjects()
+                    .SelectMany(go => go.GetComponentsInChildren<Transform>(true))
+                    .Where(t => t.name.StartsWith("Reto_", StringComparison.Ordinal) && t.name.EndsWith("_D058", StringComparison.Ordinal))
+                    .SelectMany(t => t.GetComponentsInChildren<Collider>(true)).Where(col => !col.isTrigger).ToArray();
+                var margin = retos.Where(col =>
+                {
+                    Vector3 probe = new Vector3(bank.Position.x, col.bounds.center.y, bank.Position.z), q = col.bounds.ClosestPoint(probe);
+                    return new Vector2(probe.x - q.x, probe.z - q.z).magnitude < 1f;
+                }).ToArray();
                 string[] failures = sphere.Select(col => "Holgura " + (col.attachedRigidbody ? "cuerpo inicial: " : "estática: ") + PathOf(col))
-                    .Concat(pivot.Select(col => "Pivote interior: " + PathOf(col))).ToArray();
+                    .Concat(pivot.Select(col => "Pivote interior: " + PathOf(col)))
+                    .Concat(margin.Select(col => "A menos de 1 m del reto: " + PathOf(col))).ToArray();
                 Assert.That(failures, Is.Empty, part + "/" + location + ": holgura de 0,4 m y pivote fuera de sólidos; el apoyo superficial no cuenta.");
             });
         }
