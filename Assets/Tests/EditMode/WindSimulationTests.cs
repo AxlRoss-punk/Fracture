@@ -74,6 +74,16 @@ namespace Fracture.Tests.EditMode
             if (_magneticData) Object.DestroyImmediate(_magneticData);
         }
         [Test]
+        public void GrenadeAdmissionRequiresRegistrationAndMaxMass()
+        {
+            var valid = Box(new Vector3(0, 1, 4)); Create(valid);
+            var unregistered = Box(new Vector3(0, 1, 2));
+            var heavy = Box(new Vector3(1, 1, 3)); heavy.Body.mass = 100; _simulation.Register(2, heavy);
+            Assert.That(_simulation.AcceptsGrenade(valid), Is.True);
+            Assert.That(_simulation.AcceptsGrenade(unregistered), Is.False, "un WindBody fuera del censo no consume la selección única");
+            Assert.That(_simulation.AcceptsGrenade(heavy), Is.False, "masa por encima de MaxMass");
+        }
+        [Test]
         public void DataContainsApprovedAccelerationBalanceAndBindingAndInvalidValuesFailClosed()
         {
             var s = _data.Settings;
