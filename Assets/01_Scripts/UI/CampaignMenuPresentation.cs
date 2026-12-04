@@ -31,8 +31,9 @@ namespace Fracture.UI
         {
             if (!CanDiscardInvalid) return false;
             bool done = _manualStore.TryDiscardInvalid(out string message);
-            if (done) ReadManualSave();
-            Message = message; Changed?.Invoke(); return done;
+            // Releer siempre: un descarte parcial puede dejar el almacén en otro estado (p. ej. un registro válido).
+            ReadManualSave();
+            Message = message + (done || string.IsNullOrEmpty(Message) ? "" : "\n" + Message); Changed?.Invoke(); return done;
         }
         public bool CanContinue => !_closed && !IsLoading && _hasProgress && _catalog.IndexOf(_saved) >= 0
             && (_manual == null || !CampaignSaveQueue.HasPendingWrites)

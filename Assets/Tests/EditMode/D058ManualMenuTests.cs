@@ -66,6 +66,34 @@ namespace Fracture.Tests.EditMode
             Assert.That(plainStore.CanArchive, Is.False);
             Assert.That(new CampaignMenuPresentation(new Catalog(), new Loader(), plainStore.Load(), plainStore).CanDiscardInvalid, Is.False);
         }
+        private sealed class FailingSecondArchive : ICampaignSaveSlotStorage, ICampaignSaveSlotArchive
+        {
+            public Dictionary<string, byte[]> Bytes = new Dictionary<string, byte[]>();
+            public byte[] Read(string key) => Bytes.TryGetValue(key, out var b) ? b : null;
+            public void WriteAtomic(string key, byte[] bytes) { Bytes[key] = bytes; }
+            public void Archive(string key)
+            {
+                if (key.EndsWith("1")) throw new System.IO.IOException("fallo simulado");
+                Bytes.Remove(key);
+            }
+        }
+        [Test] public void PartialArchiveFailureRereadsStoreSoMenuReflectsRemainingValidSave()
+        {
+            var slots = new FailingSecondArchive(); var rules = new CampaignSaveRules(CampaignSaveTestData.Content());
+            var a = new ArchivingSlots(); var sa = new CampaignSaveStore(a, rules.Validate, true);
+            sa.TrySave(CampaignSaveTestData.Document(lives: 2), out _);
+            var b = new ArchivingSlots(); var sb = new CampaignSaveStore(b, rules.Validate, true);
+            sb.TrySave(CampaignSaveTestData.Document(lives: 1), out _);
+            // Dos registros válidos distintos con la misma revisión: el almacén los declara ambiguos (Corrupt).
+            slots.Bytes[CampaignSaveStore.DefaultPrefix + "0"] = a.Bytes[CampaignSaveStore.DefaultPrefix + "0"];
+            slots.Bytes[CampaignSaveStore.DefaultPrefix + "1"] = b.Bytes[CampaignSaveStore.DefaultPrefix + "0"];
+            var store = new CampaignSaveStore(slots, rules.Validate, true);
+            Assert.That(store.Load().Status, Is.EqualTo(CampaignSaveReadStatus.Corrupt));
+            var menu = new CampaignMenuPresentation(new Catalog(), new Loader(), store.Load(), store);
+            Assert.That(menu.TryDiscardInvalid(), Is.False);
+            Assert.That(store.Load().Status, Is.EqualTo(CampaignSaveReadStatus.Valid));
+            Assert.That(menu.CanDiscardInvalid, Is.False); Assert.That(menu.CanStartNew, Is.True); Assert.That(menu.CanContinue, Is.True);
+        }
         [Test] public void ReadOnlyStoreCannotDiscard()
         {
             var slots = new ArchivingSlots(); slots.Bytes[CampaignSaveStore.DefaultPrefix + "0"] = new byte[] { 7, 8 };
