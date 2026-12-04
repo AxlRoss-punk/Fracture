@@ -25,6 +25,7 @@ namespace Fracture.Contracts
         public string contract = "d058-closure-v1", scenario = "", role = "", operatorRole = "", key = "", room = "", label = "";
         public string scene = "", level = "", target = "", phase = "", recovery = "", cause = "", diagnostic = "", notice = "", pursuers = "";
         public string inventory = "", logical = "", world = "", census = "", subscriptions = "", durable = "", durableLevel = "", process = "";
+        public string provenance = "guiado";
         public ulong run, epoch, operation, saveRevision, station, recoveryId, anchor, durableRevision, durableStation;
         public ulong campaignEpoch;
         public long utcTicks, tick, deadline, inputTick, decisionTick;
@@ -46,6 +47,42 @@ namespace Fracture.Contracts
         public const string Version = "d058-closure-v1";
         private static readonly ulong[] PartIds = { 1001, 1002, 1003, 2001, 2002, 2003, 3001, 3002, 3003 };
         public static readonly string[] Scenarios = { "Q2", "Q3early", "Q3edge", "Q3late", "Q4a", "Q4b", "Q5a", "Q5b", "Q6a", "Q6b", "T1", "T1Synthetic", "FPSb", "FPSc", "Camouflage" };
+        public static bool CanAuto(string scenario)
+        { return scenario == "Q5b" || scenario == "Q6b" || scenario == "T1Synthetic"; }
+        public static string AutoUnavailableReason(string scenario)
+        {
+            if (CanAuto(scenario)) return "";
+            if (scenario.StartsWith("Q3", StringComparison.Ordinal) || scenario == "Q5a")
+                return "Guiado: prólogo, jefe y salida N1 requieren recorrido real; R y corte ya son automáticos.";
+            if (scenario == "Q4a") return "Guiado: hay que provocar aviso, carga, restauración y game over sin alargar las fases de admisión.";
+            if (scenario == "FPSc") return "Guiado: R corta es secuenciable, pero falta un circuito natural de expulsión/recuperación acreditado en N1–N3.";
+            return "Guiado: el recorrido completo requiere acciones aún no conducidas por este arnés.";
+        }
+        // La procedencia no sustituye ninguna comprobación de estado/efecto de Validate.
+        // También se aplica a los procesos auxiliares (semilla Q5b) que no contienen todos los pasos.
+        public static void ValidateProvenance(string scenario, string provenance, D058QaClosureSample[] samples)
+        {
+            Need(Scenarios.Contains(scenario) && (provenance == "guiado" || provenance == "auto-script"), "Procedencia desconocida");
+            Need(samples != null && samples.Length > 0 && samples.All(s => s != null && s.scenario == scenario && s.provenance == provenance), "Procedencias/escenarios mezclados o ausentes");
+            if (provenance == "guiado") return;
+            Need(CanAuto(scenario), AutoUnavailableReason(scenario));
+            if (scenario == "Q5b" && samples[0].role != "Client")
+                Need(samples.Count(s => s.label == "auto-save") == 1, "Auto Q5b sin orden de interacción real");
+            if (scenario == "T1Synthetic" && samples[0].role == samples[0].operatorRole)
+                Need(samples.Count(s => s.label == "auto-push") == 1, "Auto T1 sintético sin orden de entrada");
+            if (scenario != "Q6b") return;
+            Need(samples.Select(s => s.process).Distinct().Count() == 1, "Auto Q6b requiere los mismos procesos durante diez ciclos");
+            string launch = samples[0].role == "Client" ? "auto-join" : "auto-new";
+            Need(samples.Count(s => s.label == "auto-menu") == 10 && samples.Count(s => s.label == launch) == 9, "Auto Q6b sin diez salidas/nueve arranques");
+            for (int cycle = 1; cycle <= 10; ++cycle)
+            {
+                var play = At(samples, "play" + cycle); var menu = At(samples, "menu" + cycle);
+                Need(samples.Count(s => s.label == "auto-menu" && s.utcTicks > play.utcTicks && s.utcTicks < menu.utcTicks) == 1,
+                    "Auto Q6b salida fuera de su ciclo");
+                if (cycle < 10) Need(samples.Count(s => s.label == launch && s.utcTicks > menu.utcTicks && s.utcTicks < At(samples, "play" + (cycle + 1)).utcTicks) == 1,
+                    "Auto Q6b arranque fuera de su ciclo");
+            }
+        }
         public static string[] Steps(string scenario)
         {
             switch (scenario)
@@ -139,6 +176,7 @@ namespace Fracture.Contracts
             Need(role == "Offline" || role == "Host" || role == "Client", "Rol desconocido");
             Need(samples.All(s => s != null && s.players != null && s.parts != null && s.diagnostic != null && s.key != null && s.process != null), "Muestra incompleta");
             Need(samples.All(s => s.contract == Version && s.scenario == scenario && s.role == role), "Perfil/rol/contrato mezclados");
+            ValidateProvenance(scenario, samples[0].provenance, samples);
             Need(samples.Select(s => s.key).Distinct().Count() == 1 && samples[0].key.StartsWith("fracture.qa.campaign.D058.", StringComparison.Ordinal), "Clave fuera del espacio QA D058");
             Need(samples.All(s => s.diagnostic.Length == 0), "Diagnóstico de error en la observación");
             Need(samples.Zip(samples.Skip(1), (a, b) => b.utcTicks >= a.utcTicks).All(v => v), "Reloj desordenado");

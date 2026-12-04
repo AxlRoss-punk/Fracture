@@ -1,4 +1,4 @@
-<# Motor reutilizable B8b. Recorridos GUIADOS: el operador juega; Enter solo captura, nunca concede PASA.
+<# Motor reutilizable B8b/B8e. Guiado por defecto; Auto solo para recorridos conducidos completos.
    Q3 programa exclusivamente R por ticks. FPS usa carga natural medida, sin energía infinita.
    Los wrappers Run-D058*.ps1 fijan la matriz; ValidateOnly nunca inicia procesos. #>
 [CmdletBinding()]
@@ -13,6 +13,7 @@ param(
     [ValidateRange(10,120)][int]$Warmup=30,
     [ValidateRange(60,3600)][int]$TimeoutSeconds=900,
     [ValidateSet('Both','VictoryCountdown','Loading')][string]$Cut='Both',
+    [switch]$Auto,
     [switch]$ValidateOnly
 )
 $ErrorActionPreference='Stop'
@@ -27,10 +28,14 @@ $manifestPath=Join-Path $out 'd058-closure-run.json'
 if ($ValidateOnly) {
     $manifest=Get-Content -LiteralPath $manifestPath -Encoding UTF8 -Raw | ConvertFrom-Json
     Require (@($manifest.cases | Where-Object { $_.scenario -cnotin $Scenario }).Count -eq 0) 'La evidencia no pertenece a este runner'
+    if ($Auto) { Require ($manifest.provenance -ceq 'auto-script') 'ValidateOnly -Auto requiere evidencia auto-script' }
 } else {
     Require (!(Test-Path -LiteralPath $out)) 'Conservar evidencia: usar una carpeta nueva'
     Require (@($Scenario | Where-Object { $_ -cnotin [Fracture.Contracts.D058QaClosureContract]::Scenarios }).Count -eq 0) 'Escenario desconocido'
     Require (@($Scenario | Select-Object -Unique).Count -eq $Scenario.Count) 'Escenarios duplicados'
+    if ($Auto) {
+        foreach ($s in $Scenario) { Require ([Fracture.Contracts.D058QaClosureContract]::CanAuto($s)) ([Fracture.Contracts.D058QaClosureContract]::AutoUnavailableReason($s)) }
+    }
     if (@($Scenario | Where-Object { $_ -in @('Q2','Q3early','Q3edge','Q3late','Q5a','Q6b','T1') }).Count) {
         Require (($Levels -join ',') -ceq 'N1') 'Este recorrido debe comenzar en N1 sin semilla'
     }
@@ -41,11 +46,12 @@ if ($ValidateOnly) {
     Require ([IO.Path]::GetExtension($buildPath) -eq '.exe') 'Build debe ser ejecutable Windows'
     $null=New-Item -ItemType Directory -Path $out
     $uid=[guid]::NewGuid().ToString('N')
-    $manifest=[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind='player-guided';build=$buildPath;
+    $provenance=if ($Auto) {'auto-script'} else {'guiado'}
+    $manifest=[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind=$(if ($Auto) {'player-auto-script'} else {'player-guided'});provenance=$provenance;build=$buildPath;
         sha256=(Get-FileHash -LiteralPath $buildPath).Hash;contractSha256=(Get-FileHash (Join-Path $repo 'Assets/01_Scripts/Contracts/D058QaClosureContract.cs')).Hash;
         region='sa';warmup=$Warmup;utc=[DateTime]::UtcNow.ToString('o');cases=@();
-        request=[ordered]@{scenarios=$Scenario;mode=$Mode;operator=$Operator;levels=$Levels;repetitions=$Repetitions;cut=$Cut};
-        scope='Recorridos guiados. Una máquina, máximo dos procesos; no certifica dos equipos. T1Synthetic no acredita campaña. FPS carga natural medida.'}
+        request=[ordered]@{scenarios=$Scenario;mode=$Mode;operator=$Operator;levels=$Levels;repetitions=$Repetitions;cut=$Cut;auto=[bool]$Auto};
+        scope='Procedencia declarada por caso y Player. Una máquina, máximo dos procesos; no certifica dos equipos. T1Synthetic solo acredita acción/efecto sintéticos. FPS carga natural medida.'}
     function Persist { $manifest | ConvertTo-Json -Depth 14 | Set-Content -LiteralPath $manifestPath -Encoding UTF8 }
     function Stop-Owned {
         foreach ($entry in @($script:live.Values)) { if (!$entry.process.HasExited) { $entry.process.Kill();$null=$entry.process.WaitForExit(10000) } }
@@ -64,12 +70,16 @@ if ($ValidateOnly) {
         if ($Role -eq 'Offline') {$arguments+='-fracture-qa-offline'} else {$arguments+=@('-fracture-region','sa')}
         if ($Seed -ne 'N1' -and $Role -ne 'Client') {$arguments+=@('-fracture-qa-seed-level',$Seed)}
         if ($case.scenario -eq 'Q5a') {$arguments+=@('-fracture-qa-d058-cut',$case.cut)}
-        $Visible=$case.scenario -notin @('FPSb','FPSc') -or $Role -eq $case.operator
+        if ($Auto) {$arguments+='-fracture-qa-d058-auto'}
+        $Visible=!$Auto -and ($case.scenario -notin @('FPSb','FPSc') -or $Role -eq $case.operator)
         $p=Launch $arguments
         $entry=[pscustomobject]@{process=$p;log=$log;control=$control;id=0;role=$Role}
         $script:live[$Role]=$entry
         $case.launches+=,[pscustomobject]@{role=$Role;purpose=$Purpose;key=$key;room=$room;log=$logName;pid=$p.Id;arguments=$arguments}
         Persist
+        if ($Auto) {
+            Wait-For { (Read-Log $log) -match '(?m)^\[QA-D058-Closure-Auto-Capabilities\] b8e-v1\r?$' } @($p) ([DateTime]::UtcNow.AddSeconds(30)) 'build con Auto B8e'
+        }
         return $entry
     }
     function Rows([string]$Role) { @(Get-D058ClosureEvents (Read-Log $script:live[$Role].log)) }
@@ -78,12 +88,13 @@ if ($ValidateOnly) {
         Wait-For $Condition @($script:live.Values | ForEach-Object process) ([DateTime]::UtcNow.AddSeconds($Seconds)) $Message
     }
     function Send([string]$Role,[string]$Label) {
+        $previous=@(Rows $Role | Where-Object label -ceq $Label).Count
         $entry=$script:live[$Role];$entry.id++
         $next=$entry.control+'.next'
         [IO.File]::WriteAllText($next,"$($entry.id) $Label",[Text.UTF8Encoding]::new($false))
         if (Test-Path -LiteralPath $entry.control) { [IO.File]::Replace($next,$entry.control,[NullString]::Value) }
         else {[IO.File]::Move($next,$entry.control)}
-        Wait-Step { @(Rows $Role | Where-Object label -ceq $Label).Count -gt 0 } "marca $Role/$Label" 15
+        Wait-Step { @(Rows $Role | Where-Object label -ceq $Label).Count -gt $previous } "marca nueva $Role/$Label" 15
     }
     function Mark([string]$Label,[string[]]$Roles=@($script:live.Keys)) {
         foreach ($r in $Roles) {Send $r $Label}
@@ -94,9 +105,30 @@ if ($ValidateOnly) {
         } 'perfil, autoridades y composición preparados' 90
     }
     function Guide([string]$Label,[string]$Instruction,[string[]]$Roles=@($script:live.Keys)) {
+        Require (!$Auto) "Auto alcanzó un paso guiado: $Label"
         Write-Host "[$($case.name)] $Label : $Instruction"
         $null=Read-Host 'Juega y después pulsa Enter aquí para capturar (no aprueba la prueba)'
         Mark $Label $Roles
+    }
+    function Auto-Save([string]$Role,[string]$Label,[string[]]$Roles=@($script:live.Keys)) {
+        $before=(Last $Role).saveRevision
+        Send $Role 'auto-save'
+        Wait-Step { @(Rows $Role | Where-Object label -ceq 'auto-done').Count -eq 1 } 'E real y confirmación durable' 45
+        Wait-Step { @($Roles | Where-Object { $s=Last $_; !$s.ready -or !$s.writeSucceeded -or $s.pendingWrites -or $s.saveRevision -le $before }).Count -eq 0 } 'réplica de guardado confirmada'
+        Mark $Label $Roles
+    }
+    function Clean-Menu([string]$Role) {
+        $s=Last $Role
+        return $s -and $s.menu -and $s.runners -eq 0 -and $s.avatars -eq 0 -and $s.offline -eq 0 -and !$s.pendingWrites
+    }
+    function Stable-Play {
+        foreach ($r in @($script:live.Keys)) {
+            Wait-Step {
+                $rows=@(Rows $r)
+                $rows.Count -ge 2 -and $rows[-1].ready -and $rows[-2].ready -and $rows[-1].run -eq $rows[-2].run -and
+                    $rows[-1].census -ceq $rows[-2].census -and $rows[-1].subscriptions -ceq $rows[-2].subscriptions
+            } "censo jugable estable $r" 30
+        }
     }
     function Observe([string]$Label,[string]$Instruction) {
         foreach ($r in @($script:live.Keys)) {Send $r ('watch-'+$Label)}
@@ -117,7 +149,7 @@ if ($ValidateOnly) {
             $cuts=if ($scenarioName -eq 'Q5a' -and $Cut -eq 'Both') {@('VictoryCountdown','Loading')} elseif ($scenarioName -eq 'Q5a') {@($Cut)} else {@('none')}
             foreach ($cutAt in $cuts) {
                 $name="$scenarioName-$modeName-$actor-$level-r$rep-$cutAt"
-                $case=[pscustomobject]@{name=$name;scenario=$scenarioName;mode=$modeName;operator=$actor;level=$level;repetition=$rep;cut=$cutAt;
+                $case=[pscustomobject]@{name=$name;scenario=$scenarioName;mode=$modeName;operator=$actor;level=$level;repetition=$rep;cut=$cutAt;provenance=$provenance;
                     room="b8b-$($uid.Substring(0,10))-$($manifest.cases.Count)";launches=@();failure=$null;endUtcTicks=0L}
                 $manifest.cases+=,$case;$script:dir=Join-Path $out $name;$null=New-Item -ItemType Directory -Path $script:dir
                 $script:keys=@{Offline="fracture.qa.campaign.D058.B8b.$uid.$($manifest.cases.Count).Offline";
@@ -128,13 +160,15 @@ if ($ValidateOnly) {
                         # Guardado previo del cliente en su propio espacio QA, mediante estación real.
                         $script:keys.Offline=$script:keys.Client
                         $null=Start-Peer 'Offline' 'new' 'seed' 'clientSeed';Ready @('Offline') 1
-                        Guide 'saved' 'En 1P activa N1_S0 con E 1 s y espera Guardado.' @('Offline')
+                        if ($Auto) { Auto-Save 'Offline' 'saved' @('Offline') }
+                        else { Guide 'saved' 'En 1P activa N1_S0 con E 1 s y espera Guardado.' @('Offline') }
                         Wait-Step { (Last 'Offline').durableRevision -gt 0 } 'guardado local del futuro cliente'
                         Stop-Owned
                     }
                     $startAction=if ($level -eq 'N1') {'new'} else {'continue'}
                     Start-Composition $startAction 'initial' $level -HostOnly:($scenarioName -in @('Q4a','Q4b'))
                     $startLabel=if ($scenarioName -eq 'Q6b') {'play1'} else {'start'}
+                    if ($Auto -and $scenarioName -eq 'Q6b') {Stable-Play}
                     Mark $startLabel
                     switch -Regex ($scenarioName) {
                         '^(Q2|Q3early|Q3edge|Q3late|Q5a|T1)$' {
@@ -186,7 +220,8 @@ if ($ValidateOnly) {
                             Start-Composition 'continue' 'resume';Mark 'resumed'
                         }
                         'Q5b' {
-                            Guide 'saved' 'Host activa una estación y espera confirmación en el cliente.'
+                            if ($Auto) { Auto-Save 'Host' 'saved' }
+                            else { Guide 'saved' 'Host activa una estación y espera confirmación en el cliente.' }
                             Mark 'clientSeed'
                             $hostEntry=$script:live.Host;$hostEntry.process.Kill();$null=$hostEntry.process.WaitForExit(10000);$script:live.Remove('Host')
                             Wait-Step { (Last 'Client').menu -and (Last 'Client').runners -eq 0 } 'cliente vuelve al menú tras salida del host' 90
@@ -199,6 +234,23 @@ if ($ValidateOnly) {
                         }
                         'Q6b' {
                             for ($cycle=1;$cycle -le 10;$cycle++) {
+                                if ($Auto) {
+                                    if ($cycle -gt 1) {
+                                        Send $authority 'auto-new';Ready @($authority) 1
+                                        if ($modeName -eq '2P') {Send 'Client' 'auto-join';Ready @('Host','Client') 2}
+                                        Stable-Play
+                                        Mark "play$cycle"
+                                    }
+                                    # Salida normal del cliente primero; después host, como Q456.
+                                    $leaveRoles=if ($modeName -eq '2P') {@('Client','Host')} else {@('Offline')}
+                                    foreach ($r in $leaveRoles) {Send $r 'auto-menu';Wait-Step { Clean-Menu $r } "menú limpio $r" 90}
+                                    # Destroy diferido y suscripciones se observan tras dos muestras de menú.
+                                    foreach ($r in $leaveRoles) {
+                                        Wait-Step { $rows=@(Rows $r); $rows.Count -ge 2 -and $rows[-1].menu -and $rows[-2].menu -and $rows[-1].census -ceq $rows[-2].census -and $rows[-1].subscriptions -ceq $rows[-2].subscriptions } "censo estable $r" 30
+                                    }
+                                    Mark "menu$cycle"
+                                    continue
+                                }
                                 if ($cycle -gt 1) {Guide "play$cycle" "Desde el menú: 1P Nueva campaña; 2P host crea de nuevo la sala $($case.room)-initial y cliente se une. Espera ambos en N1 y guardado sin pendientes."}
                                 Guide "menu$cycle" 'Vuelve al menú mediante el flujo normal (salir sesión). Espera desmontaje completo y sin escrituras pendientes en ambos peers.'
                             }
@@ -212,7 +264,14 @@ if ($ValidateOnly) {
                             Guide 'N3boss' 'Avance normal a N3; jefe Z1 concede Viento. Recoge 3001/3002/3003 y resuelve C3.'
                             Guide 'final' 'Resuelve las DOS fases ambientales de NEXUS y la salida. Captura Final con las nueve partes instaladas.'
                         }
-                        'T1Synthetic' {Guide 'regression' 'Importación QA declarada (N2/N3): usa una habilidad desbloqueada sobre una caja; verifica gasto aceptado y movimiento efectivo. NO acredita prólogo, búsqueda ni campaña completa ni el resto del antiguo T1.'}
+                        'T1Synthetic' {
+                            if ($Auto) {
+                                Send $actor 'auto-push'
+                                Wait-Step { @(Rows $actor | Where-Object label -ceq 'auto-done').Count -eq 1 } 'gasto y movimiento reales' 45
+                                Wait-Step { @($script:live.Keys | Where-Object { $s=Last $_; $s.charged -le 0 -or $s.movingBodies -le 0 }).Count -eq 0 } 'acción/efecto en ambos peers'
+                                Mark 'regression'
+                            } else {Guide 'regression' 'Importación QA declarada (N2/N3): usa una habilidad desbloqueada sobre una caja; verifica gasto aceptado y movimiento efectivo. NO acredita prólogo, búsqueda ni campaña completa ni el resto del antiguo T1.'}
+                        }
                         {$_ -in @('FPSb','FPSc')} {
                             Write-Host "FPS carga NATURAL medida. $actor debe conservar el foco durante calentamiento + 60 s. No cambiar a esta consola."
                             if ($_ -eq 'FPSb') {Write-Host 'Resuelve jefe y prepara un circuito de acciones/cápsulas normales. Cada tramo de 10 s necesita gasto confirmado y cuerpos en movimiento.'}
@@ -244,7 +303,7 @@ if ($ValidateOnly) {
 }
 $results=@(Test-D058ClosureRun $manifest $out)
 $ok=@($results | Where-Object result -cne 'PASA').Count -eq 0
-[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind=$manifest.evidenceKind;result=$(if ($ok) {'PASA'} else {'SIN EVIDENCIA / FALLA'});cases=$results} |
+[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind=$manifest.evidenceKind;provenance=$manifest.provenance;result=$(if ($ok) {'PASA'} else {'SIN EVIDENCIA / FALLA'});cases=$results} |
     ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $out 'd058-closure-result.json') -Encoding UTF8
 $results | Format-Table -AutoSize
 if (!$ok) {throw "B8b incompleto: $out/d058-closure-result.json"}

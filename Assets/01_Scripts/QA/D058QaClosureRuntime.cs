@@ -20,13 +20,14 @@ using UnityEngine.SceneManagement;
 
 namespace Fracture.QA
 {
-    /// <summary>QA B8b optativa. Observa reglas reales; solo Q3 sustituye el botón R por entrada secuenciada.
-    /// No mueve jugadores/cajas, no escribe guardados y no concede permisos. Las rutas son guiadas.</summary>
+    /// <summary>QA D058 optativa. Observa reglas reales; Q3 secuencia R y B8e conduce entrada normal.
+    /// No escribe poses/guardados ni concede permisos. Auto solo se habilita con CLI D058 explícita.</summary>
     public sealed class D058QaClosureRuntime : MonoBehaviour, IScriptedPlayerInput, IScriptedInputClock
     {
         public const string ScenarioFlag = "-fracture-qa-d058-scenario";
         public const string ControlFlag = "-fracture-qa-d058-control";
         public const string OperatorFlag = "-fracture-qa-d058-operator";
+        public const string AutoFlag = "-fracture-qa-d058-auto";
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private string _scenario, _control, _operator, _watch;
         private int _lastCommand, _charged, _motion, _recovered, _checkpoints, _shots, _traps;
@@ -67,6 +68,13 @@ namespace Fracture.QA
         private double _fpsStart;
         private readonly List<float> _frames = new List<float>();
         private readonly HashSet<string> _automatic = new HashSet<string>();
+        private bool _auto;
+        private string _autoAction;
+        private Collider _autoTarget;
+        private SaveStation _autoStation;
+        private double _autoLimit, _autoShotAt;
+        private ulong _autoSequence, _autoRevision;
+        private int _autoCharged, _autoMotion;
         [Serializable] private sealed class FpsResult
         {
             public string contract = D058QaClosureContract.Version, role, scene;
@@ -90,14 +98,18 @@ namespace Fracture.QA
             {
                 string scenario = Argument(ScenarioFlag), control = Argument(ControlFlag), actor = Argument(OperatorFlag);
                 var qa = CampaignQaCommandLine.Current;
+                int autoFlags = Environment.GetCommandLineArgs().Count(a => a == AutoFlag);
                 if (!qa.IsValid || !qa.D058 || !D058QaClosureContract.Scenarios.Contains(scenario) || !SafePath(control)
-                    || (actor != "Offline" && actor != "Host" && actor != "Client")) throw new ArgumentException("CLI B8b inválida");
+                    || (actor != "Offline" && actor != "Host" && actor != "Client") || autoFlags > 1
+                    || (autoFlags == 1 && !D058QaClosureContract.CanAuto(scenario))) throw new ArgumentException("CLI B8b/Auto inválida");
                 var go = new GameObject("QA-D058-Closure"); DontDestroyOnLoad(go);
                 var observer = go.AddComponent<D058QaClosureRuntime>();
                 observer._scenario = scenario; observer._control = control; observer._operator = actor;
+                observer._auto = autoFlags == 1;
                 Application.logMessageReceived += observer.Log;
                 SceneManager.sceneLoaded += observer.SceneLoaded;
                 Debug.Log("[QA-D058-Closure-Capabilities] " + D058QaClosureContract.Version);
+                if (observer._auto) Debug.Log("[QA-D058-Closure-Auto-Capabilities] b8e-v1");
             }
             catch (ArgumentException error) { Debug.LogError("[QA-D058-Closure-Failure] " + error.Message); }
         }
@@ -119,6 +131,7 @@ namespace Fracture.QA
             try
             {
                 Attach(); ObserveFlow(); ObserveRecovery(); AdvanceQ3();
+                if (_auto) AdvanceAuto();
                 if (_measuring)
                 {
                     _frames.Add(Time.unscaledDeltaTime); _focusLost |= !Application.isFocused || SceneManager.GetActiveScene().path != _fpsScene;
@@ -131,6 +144,8 @@ namespace Fracture.QA
                 var command = File.ReadAllText(_control).Trim().Split(' ');
                 if (command.Length != 2 || !int.TryParse(command[0], out int id) || id <= _lastCommand) return;
                 string label = command[1];
+                if (label.StartsWith("auto-", StringComparison.Ordinal))
+                { _lastCommand = id; AutoCommand(label); return; }
                 bool watch = label.StartsWith("watch-", StringComparison.Ordinal) && D058QaClosureContract.Steps(_scenario).Contains(label.Substring(6));
                 if (!D058QaClosureContract.Steps(_scenario).Contains(label) && label != "arm" && !watch)
                     throw new ArgumentException("Marca B8b desconocida: " + label);
@@ -355,15 +370,7 @@ namespace Fracture.QA
         {
             if (_plan == null || _operator != Role || _released) return;
             // Solo el puerto de entrada de la composición seleccionada. Nunca toma una entrada de Offline en Fusion.
-            var input = _driver ? Field<PlayerInputReader>(_driver, "_input") : null;
-            if (!input && _runner)
-            {
-                var scene = SceneManager.GetActiveScene();
-                input = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include)
-                    .OrderBy(g => g.gameObject.scene == scene ? 0 : 1)
-                    .SelectMany(g => g.GetType().GetFields(Fields).Where(f => f.FieldType == typeof(PlayerInputReader))
-                        .Select(f => f.GetValue(g) as PlayerInputReader)).FirstOrDefault(i => i && i.gameObject.scene == scene);
-            }
+            var input = CompositionInput();
             if (input && !ReferenceEquals(input.ScriptedInput, this))
             { RestoreInput(); _input = input; _previous = input.ScriptedInput; input.ScriptedInput = this; }
             if (_scope != null && _scope.WorldEpoch > _q3Epoch && _campaign.State == CampaignState.Playing && Capture("").ready)
@@ -383,6 +390,128 @@ namespace Fracture.QA
                 { _released = true; RestoreInput(); }
             }
         }
+        private PlayerInputReader CompositionInput()
+        {
+            var input = _driver ? Field<PlayerInputReader>(_driver, "_input") : null;
+            if (!input && _runner)
+            {
+                var scene = SceneManager.GetActiveScene();
+                input = FindObjectsByType<FusionSessionGateway>(FindObjectsInactive.Include)
+                    .OrderBy(g => g.gameObject.scene == scene ? 0 : 1)
+                    .SelectMany(g => g.GetType().GetFields(Fields).Where(f => f.FieldType == typeof(PlayerInputReader))
+                        .Select(f => f.GetValue(g) as PlayerInputReader)).FirstOrDefault(i => i && i.gameObject.scene == scene);
+            }
+            return input;
+        }
+        private Transform LocalTransform() => _driver ? _input.transform : NetPlayer.All
+            .FirstOrDefault(p => p && p.Object && p.Object.IsValid && p.Runner == _runner && p.HasInputAuthority)?.transform;
+        private Vector3 AutoEye(Transform player)
+        {
+            if (!_driver) return player.position + Vector3.up * Field<float>(player.GetComponent<NetAbilities>(), "_eyeHeight");
+            var composition = FindObjectsByType<OfflineTargetComposition>().Single(c => c.IsReady);
+            return composition.CameraPivot.position;
+        }
+        private void AdvanceAuto()
+        {
+            var input = CompositionInput();
+            if (input && input != _input)
+            {
+                RestoreInput();
+                if (input.ScriptedInput != null) throw new InvalidOperationException("Auto: entrada ya ocupada");
+                _input = input; _previous = input.ScriptedInput; input.ScriptedInput = this;
+            }
+            if (_input && !ReferenceEquals(_input.ScriptedInput, this)) throw new InvalidOperationException("Auto: entrada cedida a otro consumidor");
+            if (_autoAction == null) return;
+            var s = Capture("");
+            bool done = _autoAction == "save" ? s.ready && !s.pendingWrites && s.writeSucceeded && s.saveRevision > _autoRevision
+                && s.station == _autoStation.Data.StationId && s.durableRevision == s.saveRevision && s.durableStation == s.station
+                : s.ready && s.charged > _autoCharged && s.movingBodies > _autoMotion;
+            if (done) { _autoAction = null; _autoTarget = null; _autoStation = null; Write(Capture("auto-done")); return; }
+            if (Time.realtimeSinceStartupAsDouble > _autoLimit) throw new TimeoutException("Auto: sin efecto real de entrada " + _autoAction);
+        }
+        private void AutoCommand(string label)
+        {
+            if (!_auto || !D058QaClosureContract.CanAuto(_scenario) || _autoAction != null)
+                throw new InvalidOperationException("Orden Auto fuera de CLI D058/escenario o con acción pendiente");
+            if (label == "auto-menu" && _scenario == "Q6b")
+            {
+                Write(Capture(label)); RestoreInput();
+                if (_driver) { CampaignLaunch.Clear(); SceneManager.LoadScene("Menu_Principal"); } // Misma ruta que F10 Offline.
+                else
+                {
+                    var menu = FindAnyObjectByType<SessionDebugMenu>();
+                    if (!menu) throw new InvalidOperationException("Auto: sin menú normal de sesión");
+                    menu.ReturnToMenu();
+                }
+                return;
+            }
+            if ((label == "auto-new" || label == "auto-join") && _scenario == "Q6b")
+            {
+                var s = Capture("");
+                if (!s.menu || s.runners != 0 || s.avatars != 0 || s.offline != 0 || s.pendingWrites
+                    || (label == "auto-join") != (Role == "Client")) throw new InvalidOperationException("Auto: arranque fuera del menú limpio/rol");
+                var menu = FindAnyObjectByType<MainMenuController>();
+                if (!menu) throw new InvalidOperationException("Auto: sin menú de campaña");
+                Write(Capture(label));
+                // Mismos métodos públicos que los botones; conserva el almacén QA y el ciclo normal.
+                var qa = CampaignQaCommandLine.Current;
+                bool launched = qa.Offline ? menu.TryStartNewCampaign()
+                    : label == "auto-join" ? menu.TryJoinCampaign(qa.Room) : menu.TryHostCampaign(qa.Room, false);
+                if (!launched) throw new InvalidOperationException("Auto: el menú rechazó Nueva/Unirse");
+                return;
+            }
+            var before = Capture("");
+            if (!before.ready || !_input || !LocalTransform()) throw new InvalidOperationException("Auto: composición no preparada");
+            var player = LocalTransform(); var eye = AutoEye(player);
+            if (label == "auto-save" && _scenario == "Q5b" && Role != "Client")
+            {
+                _autoStation = FindObjectsByType<SaveStation>().Where(s => s.Data && s.Data.StationId % 10 == 0)
+                    .OrderBy(s => Vector3.Distance(player.position, s.transform.position)).FirstOrDefault();
+                _autoTarget = _autoStation ? _autoStation.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger) : null;
+                _autoRevision = before.saveRevision; _autoAction = "save";
+            }
+            else if (label == "auto-push" && _scenario == "T1Synthetic" && Role == _operator)
+            {
+                _autoTarget = FindObjectsByType<ManipulableBody>().Where(b => b.isActiveAndEnabled && !b.GetComponent<SentinelController>()
+                        && (b.Capabilities & ManipulationCapabilities.Push) != 0 && (_driver ? b.Id.IsValid
+                            : b.GetComponent<NetManipulableBody>() is NetManipulableBody net && net.Object && net.Object.IsValid && net.Runner == _runner))
+                    .Select(b => b.GetComponentInChildren<Collider>()).Where(c => c && c.enabled && !c.isTrigger && AutoVisible(c, eye, player))
+                    .OrderBy(c => Vector3.Distance(eye, c.bounds.center)).FirstOrDefault();
+                _autoCharged = before.charged; _autoMotion = before.movingBodies; _autoAction = "push";
+            }
+            else throw new InvalidOperationException("Orden Auto desconocida/rol incorrecto: " + label);
+            if (!_autoTarget || Vector3.Distance(eye, _autoTarget.bounds.center) > 15)
+                throw new InvalidOperationException("Auto: sin objetivo cercano; no se altera la geometría ni el alcance");
+            _autoLimit = Time.realtimeSinceStartupAsDouble + 30; _autoShotAt = 0;
+            Write(Capture(label));
+        }
+        private static bool AutoVisible(Collider target, Vector3 eye, Transform player)
+        {
+            var direction = target.bounds.center - eye;
+            // El proxy Fusion no participa en PhysX (detectCollisions=false). Su bounds replicado
+            // sirve para apuntar; los sólidos anteriores y el raycast autoritativo siguen decidiendo.
+            if (!target.bounds.IntersectRay(new Ray(eye, direction.normalized), out float entry)) return false;
+            return !UnityEngine.Physics.RaycastAll(eye, direction.normalized, direction.magnitude, ~0, QueryTriggerInteraction.Ignore)
+                .Any(h => h.collider != target && !h.collider.transform.IsChildOf(player) && h.distance < entry - .02f);
+        }
+        private PlayerInputFrame AutoInput()
+        {
+            float yaw = _input ? _input.Orientation.x : 0, pitch = _input ? _input.Orientation.y : 0;
+            if (_autoAction == null) return new PlayerInputFrame(Vector2.zero, yaw, pitch, false, false, 0);
+            if (!_autoTarget || !LocalTransform()) throw new InvalidOperationException("Auto: objetivo/avatar perdido");
+            var player = LocalTransform(); var eye = AutoEye(player); var direction = _autoTarget.bounds.center - eye;
+            yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
+            float distance = direction.magnitude;
+            // Andar y mirar usan los mismos comandos que teclado/ratón. Los sólidos, rango, E y coste los valida la autoridad.
+            float stop = _autoStation ? Mathf.Min(1.8f, _autoStation.Data.Range * .75f) : 3;
+            bool near = distance <= stop;
+            bool fire = _autoAction == "push" && near && Time.realtimeSinceStartupAsDouble >= _autoShotAt;
+            if (fire) { ++_autoSequence; _autoShotAt = Time.realtimeSinceStartupAsDouble + 1; }
+            return new PlayerInputFrame(near ? Vector2.zero : Vector2.up, yaw, pitch, false, false, 0,
+                abilityPressed: fire, abilitySequence: _autoSequence, selectedAbility: AbilityKind.Push,
+                interactHeld: _autoAction == "save" && near);
+        }
         public PlayerInputFrame Sample(in SimulationStep step)
         {
             try { return SampleInput(step); }
@@ -390,6 +519,7 @@ namespace Fracture.QA
         }
         private PlayerInputFrame SampleInput(in SimulationStep step)
         {
+            if (_auto) return AutoInput();
             long inputTick = (long)step.Tick + _clockOffset; _lastClockTick = inputTick;
             bool held = !_released && _plan != null && (_arrivalAt == 0 ? _plan.Held(inputTick)
                 : !_checked ? (_fresh ? _plan.Held(inputTick) : true) : _fresh && Time.realtimeSinceStartupAsDouble >= _freshAt);
@@ -404,7 +534,11 @@ namespace Fracture.QA
         {
             var qa = CampaignQaCommandLine.Current; var scene = SceneManager.GetActiveScene();
             var s = new D058QaClosureSample { scenario = _scenario, role = Role, operatorRole = _operator, key = qa.ProgressKey, room = qa.Room, label = label,
-                utcTicks = DateTime.UtcNow.Ticks, frame = Time.frameCount, focused = Application.isFocused, process = _process, synthetic = qa.SeedLevel != LevelId.None,
+                provenance = _auto ? "auto-script" : "guiado",
+                utcTicks = DateTime.UtcNow.Ticks, frame = Time.frameCount, focused = Application.isFocused, process = _process,
+                // El cliente no importa/escribe un guardado: declara el origen compartido del ensayo.
+                // El validador cruza su partida con el host y exige allí la traza de importación real.
+                synthetic = qa.SeedLevel != LevelId.None || (_scenario == "T1Synthetic" && Role == "Client"),
                 scene = scene.path, menu = scene.name == "Menu_Principal", notice = SessionLaunch.Notice ?? "", charged = _charged, movingBodies = _motion,
                 bodyRecoveries = _recovered, retryCheckpoints = _checkpoints, baseShots = _shots, trapChanges = _traps,
                 deadline = _plan?.Deadline ?? _deadline, inputTick = _firstInput, requestTick = _requestTick,
@@ -678,6 +812,7 @@ namespace Fracture.QA
         private void OnDestroy() => Cleanup();
         private void Cleanup()
         {
+            _autoAction = null; _autoTarget = null; _autoStation = null;
             _released = true; _armed = _measuring = false; RestoreInput();
             Unbind(); Application.logMessageReceived -= Log;
             SceneManager.sceneLoaded -= SceneLoaded;

@@ -163,6 +163,82 @@ namespace Fracture.Tests.EditMode
             return rows;
         }
 
+        private static D058QaClosureSample[] AutoFixture(string scenario, string role = "Offline")
+        {
+            var rows = Fixture(scenario, role).ToList();
+            if (scenario == "Q6b")
+            {
+                for (int cycle = 1; cycle <= 10; ++cycle)
+                {
+                    var command = Row(scenario, role, "auto-menu", 0);
+                    command.utcTicks = At(rows.ToArray(), "play" + cycle).utcTicks + 1;
+                    rows.Add(command);
+                    if (cycle == 10) continue;
+                    command = Row(scenario, role, role == "Client" ? "auto-join" : "auto-new", 0);
+                    command.utcTicks = At(rows.ToArray(), "menu" + cycle).utcTicks + 1; rows.Add(command);
+                }
+            }
+            if (scenario == "T1Synthetic" || (scenario == "Q5b" && role != "Client"))
+            {
+                var command = Row(scenario, role, scenario == "Q5b" ? "auto-save" : "auto-push", 0);
+                command.utcTicks = rows[0].utcTicks + 1; rows.Add(command);
+            }
+            rows = rows.OrderBy(s => s.utcTicks).ToList();
+            for (int i = 0; i < rows.Count; ++i) { rows[i].provenance = "auto-script"; rows[i].frame = i + 1; }
+            return rows.ToArray();
+        }
+
+        [TestCase("Q6b", "Offline")] [TestCase("Q6b", "Host")] [TestCase("Q6b", "Client")]
+        [TestCase("T1Synthetic", "Offline")] [TestCase("T1Synthetic", "Host")] [TestCase("T1Synthetic", "Client")]
+        [TestCase("Q5b", "Client")]
+        public void AutoUsesTheSameStateContract(string scenario, string role)
+        { Assert.DoesNotThrow(() => D058QaClosureContract.Validate(scenario, role, AutoFixture(scenario, role))); }
+
+        [TestCase("Q3early")] [TestCase("Q3edge")] [TestCase("Q3late")] [TestCase("Q4a")]
+        [TestCase("Q5a")] [TestCase("Q2")] [TestCase("Q6a")] [TestCase("T1")] [TestCase("FPSb")] [TestCase("FPSc")] [TestCase("Camouflage")]
+        public void UnsupportedRoutesCannotBeRelabeledAuto(string scenario)
+        {
+            var rows = Fixture(scenario); foreach (var s in rows) s.provenance = "auto-script";
+            Assert.IsFalse(D058QaClosureContract.CanAuto(scenario));
+            Assert.IsNotEmpty(D058QaClosureContract.AutoUnavailableReason(scenario));
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate(scenario, "Offline", rows));
+        }
+
+        [TestCase("mixed")] [TestCase("absent")] [TestCase("missing-order")] [TestCase("restarted-process")]
+        [TestCase("out-of-order")] [TestCase("extra-command")] [TestCase("leaked-runner")]
+        public void AutoMenuProvenanceRequiresObservedCycles(string defect)
+        {
+            var rows = AutoFixture("Q6b");
+            if (defect == "mixed") rows[0].provenance = "guiado";
+            if (defect == "absent") rows[0].provenance = "";
+            if (defect == "missing-order") rows.First(s => s.label == "auto-new").label = "";
+            if (defect == "restarted-process") At(rows, "play5").process = "another-player";
+            if (defect == "out-of-order") rows.First(s => s.label == "auto-menu").utcTicks = rows[0].utcTicks;
+            if (defect == "extra-command") rows = rows.Concat(new[] { rows.First(s => s.label == "auto-menu") }).ToArray();
+            if (defect == "leaked-runner") At(rows, "menu10").runners = 1;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q6b", "Offline", rows));
+        }
+
+        [TestCase("no-order")] [TestCase("no-cost")] [TestCase("no-motion")]
+        public void AutoSyntheticStillRequiresInputCostAndMotion(string defect)
+        {
+            var rows = AutoFixture("T1Synthetic");
+            if (defect == "no-order") At(rows, "auto-push").label = "";
+            if (defect == "no-cost") At(rows, "regression").charged = 0;
+            if (defect == "no-motion") At(rows, "regression").movingBodies = 0;
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("T1Synthetic", "Offline", rows));
+        }
+
+        [Test] public void AutoSeedRequiresARealSaveOrderAndClientHashesStillMustMatch()
+        {
+            var seed = new[] { Row("Q5b", "Offline", "auto-save", 0) }; seed[0].provenance = "auto-script";
+            Assert.DoesNotThrow(() => D058QaClosureContract.ValidateProvenance("Q5b", "auto-script", seed));
+            seed[0].label = "";
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.ValidateProvenance("Q5b", "auto-script", seed));
+            var client = AutoFixture("Q5b", "Client"); At(client, "clientMenu").durable = "overwritten";
+            Assert.Throws<InvalidOperationException>(() => D058QaClosureContract.Validate("Q5b", "Client", client));
+        }
+
         [TestCase("Q2")] [TestCase("Q3early")] [TestCase("Q3edge")] [TestCase("Q3late")]
         [TestCase("Q4a")] [TestCase("Q4b")] [TestCase("Q5a")] [TestCase("Q6a")]
         [TestCase("Q6b")] [TestCase("T1")] [TestCase("T1Synthetic")] [TestCase("FPSb")]
@@ -521,6 +597,7 @@ namespace Fracture.Tests.EditMode
                 var input = inputObject.AddComponent<PlayerInputReader>(); var previous = new InputDouble();
                 Set(observer, "_input", input); Set(observer, "_previous", previous); input.ScriptedInput = (IScriptedPlayerInput)observer;
                 Set(input, "_scriptedRetry", true);
+                Set(observer, "_auto", true); Set(observer, "_autoAction", "save");
                 var flow = new CampaignFlow(catalog, CampaignTestObjects.Context()); Set(observer, "_observedFlow", flow);
                 var callback = (Action<CampaignSnapshot>)Delegate.CreateDelegate(typeof(Action<CampaignSnapshot>), observer,
                     RuntimeType.GetMethod("FlowChanged", Private)); flow.SnapshotChanged += callback;
@@ -542,10 +619,23 @@ namespace Fracture.Tests.EditMode
                 Assert.That(typeof(PlayerInputReader).GetField("_scriptedRetry", Private).GetValue(input), Is.False);
                 Assert.That(typeof(CampaignFlow).GetField("SnapshotChanged", Private).GetValue(flow), Is.Null);
                 Assert.That(unsub.Count, Is.Zero); Assert.That(released, Is.EqualTo(1));
+                Assert.That(RuntimeType.GetField("_autoAction", Private).GetValue(observer), Is.Null);
                 RuntimeType.GetMethod("OnDestroy", Private).Invoke(observer, null);
                 Assert.That(released, Is.EqualTo(1)); // OnDisable + OnDestroy son idempotentes.
             }
             finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(inputObject); UnityEngine.Object.DestroyImmediate(catalog); }
+        }
+        [TestCase(false, "Q6b")] [TestCase(true, "Q3early")]
+        public void AutoCommandsRequireTheExplicitFlagAndASupportedScenario(bool auto, string scenario)
+        {
+            var root = new GameObject("D058-QA-auto-gate-test"); root.SetActive(false);
+            try
+            {
+                var observer = root.AddComponent(RuntimeType); Set(observer, "_auto", auto); Set(observer, "_scenario", scenario);
+                var error = Assert.Throws<TargetInvocationException>(() => RuntimeType.GetMethod("AutoCommand", Private).Invoke(observer, new object[] { "auto-menu" }));
+                Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
     }
 }

@@ -13,6 +13,8 @@ function ConvertTo-D058Typed($Object,[type]$Type) {
     $result=[Activator]::CreateInstance($Type)
     foreach ($field in $Type.GetFields()) {
         $value=$Object.($field.Name)
+        # Evidencia B8b anterior a B8e: solo esta ausencia tiene significado legado inequívoco.
+        if ($field.Name -eq 'provenance' -and $null -eq $value) {$value='guiado'}
         Require ($null -ne $value) "Campo de evidencia ausente: $($field.Name)"
         if ($field.FieldType.IsArray) {
             $element=$field.FieldType.GetElementType()
@@ -56,7 +58,13 @@ function Get-D058ClosureCaseNames($Request) {
 }
 function Test-D058ClosureRun($Manifest,[string]$Out) {
     Require ($Manifest.profile -ceq 'D058' -and $Manifest.contract -ceq 'd058-closure-v1') 'Manifiesto de otro perfil'
-    Require ($Manifest.evidenceKind -cin @('player-guided','synthetic-validator-test')) 'Procedencia ausente'
+    Require ($Manifest.evidenceKind -cin @('player-guided','player-auto-script','synthetic-validator-test')) 'Procedencia ausente'
+    $provenance=if ($Manifest.provenance) {$Manifest.provenance} elseif ($Manifest.evidenceKind -ne 'player-auto-script') {'guiado'} else {''}
+    Require ($provenance -cin @('guiado','auto-script')) 'Procedencia de conducción ausente/inválida'
+    if ($Manifest.evidenceKind -ne 'synthetic-validator-test') {
+        Require (($Manifest.evidenceKind -ceq 'player-auto-script') -eq ($provenance -ceq 'auto-script')) 'Tipo de evidencia y procedencia divergentes'
+    }
+    Require (([bool]$Manifest.request.auto) -eq ($provenance -ceq 'auto-script')) 'Solicitud Auto y procedencia divergentes'
     Require (@($Manifest.cases).Count -gt 0) 'Matriz vacía'
     Require ($Manifest.region -ceq 'sa') 'Región de evidencia distinta de sa'
     $expected=@(Get-D058ClosureCaseNames $Manifest.request | Sort-Object)
@@ -65,6 +73,9 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
     $results=@(foreach ($case in $Manifest.cases) {
         try {
             Require (!$case.failure) "SIN EVIDENCIA: $($case.failure)"
+            $caseSource=if ($case.provenance) {$case.provenance} else {'guiado'}
+            Require ($caseSource -ceq $provenance) 'Procedencia de caso divergente'
+            if ($provenance -eq 'auto-script') { Require ([Fracture.Contracts.D058QaClosureContract]::CanAuto($case.scenario)) ([Fracture.Contracts.D058QaClosureContract]::AutoUnavailableReason($case.scenario)) }
             Require ($case.endUtcTicks -gt 0 -and @($case.launches).Count -gt 0) 'Corte/procesos ausentes'
             $roles=if ($case.mode -eq '1P') {@('Offline')} else {@('Host','Client')}
             if ($case.scenario -eq 'Q4a') {$roles=@('Host')}
@@ -75,7 +86,19 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                     $fullLog=Get-D058ClosureLogPath $Out $launch.log
                     $log=Read-Log $fullLog
                     $events=@(Assert-D058ClosureLog $log | Where-Object { $_.utcTicks -le [long]$case.endUtcTicks })
+                    [Fracture.Contracts.D058QaClosureContract]::ValidateProvenance($case.scenario,$provenance,$events)
+                    if ($provenance -eq 'auto-script') {
+                        Require (@($launch.arguments | Where-Object { $_ -ceq '-fracture-qa-d058-auto' }).Count -eq 1) 'Proceso sin flag Auto único'
+                        Require ([regex]::Matches($log,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] b8e-v1\r?$').Count -eq 1) 'Build sin capacidad Auto B8e única'
+                    }
                     Require (@($events | Where-Object { $_.key -cne $launch.key -or $_.room -cne $launch.room -or $_.role -cne $role -or $_.operatorRole -cne $case.operator }).Count -eq 0) 'Identidad/operador de proceso divergente'
+                    if ($case.scenario -eq 'T1Synthetic' -and $role -ne 'Client') {
+                        Require ($case.level -cin @('N2','N3')) 'T1 sintético requiere N2/N3'
+                        $seedPattern='(?m)^\[QA-D058-Seed\] importacion_sintetica='+$case.level+';no_acredita_recorrido;key='+[regex]::Escape($launch.key)+'\r?$'
+                        Require ([regex]::Matches($log,$seedPattern).Count -eq 1) 'T1 sintético sin importación real de la autoridad'
+                        $launchArguments=@($launch.arguments);$seedAt=[Array]::IndexOf($launchArguments,'-fracture-qa-seed-level')
+                        Require ($seedAt -ge 0 -and $seedAt+1 -lt $launchArguments.Count -and $launchArguments[$seedAt+1] -ceq $case.level -and [Array]::LastIndexOf($launchArguments,'-fracture-qa-seed-level') -eq $seedAt) 'T1 sintético sin flag de importación único del nivel pedido'
+                    }
                     $rows+=$events
                 }
                 $peers[$role]=[Fracture.Contracts.D058QaClosureSample[]]@($rows | Sort-Object utcTicks)
@@ -125,12 +148,21 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                 Require ($savedHost.writeSucceeded -and $savedHost.durableRevision -eq $savedHost.saveRevision -and $savedHost.durableStation -eq $savedHost.station) 'Q5b sin escritura durable del host'
                 $seed=@($case.launches | Where-Object purpose -ceq 'clientSeed')[0]
                 Require ($null -ne $seed) 'Falta guardado local preexistente del cliente'
-                $seedRows=@(Assert-D058ClosureLog (Read-Log (Get-D058ClosureLogPath $Out $seed.log)) | Where-Object { $_.durableRevision -gt 0 })
+                # La orden auto-save precede a la revisión durable: validar la traza auxiliar completa.
+                $seedLog=Read-Log (Get-D058ClosureLogPath $Out $seed.log)
+                $seedAll=@(Assert-D058ClosureLog $seedLog)
+                $seedRows=@($seedAll | Where-Object { $_.durableRevision -gt 0 })
+                [Fracture.Contracts.D058QaClosureContract]::ValidateProvenance($case.scenario,$provenance,$seedAll)
+                if ($provenance -eq 'auto-script') {
+                    Require (@($seed.arguments | Where-Object { $_ -ceq '-fracture-qa-d058-auto' }).Count -eq 1) 'Preparación del cliente sin Auto'
+                    Require ([regex]::Matches($seedLog,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] b8e-v1\r?$').Count -eq 1) 'Preparación sin capacidad Auto B8e única'
+                    Require ($seedAll.Count -gt 0 -and @($seedAll | Where-Object { $_.key -cne $seed.key -or $_.room -cne $seed.room -or $_.role -cne 'Offline' -or $_.scenario -cne 'Q5b' -or $_.operatorRole -cne $case.operator }).Count -eq 0) 'Identidad de preparación del cliente divergente'
+                }
                 $client=@($peers.Client | Where-Object label -ceq 'clientSeed')[0]
                 Require ($seedRows.Count -gt 0 -and $seedRows[-1].durable -ceq $client.durable) 'El cliente ya había sobrescrito su guardado al unirse'
             }
-            [pscustomobject]@{case=$case.name;result='PASA';scope=$(if ($Manifest.evidenceKind -eq 'synthetic-validator-test') {'SOLO prueba sintética del validador; NO Player'} elseif ($case.scenario -eq 'T1Synthetic') {'Solo regresión sintética; NO jefe/partes/campaña'} else {'Evidencia Player guiada; dos procesos no acreditan dos equipos'})}
-        } catch { [pscustomobject]@{case=$case.name;result='SIN EVIDENCIA / FALLA';reason=$_.Exception.Message} }
+            [pscustomobject]@{case=$case.name;result='PASA';provenance=$provenance;scope=$(if ($Manifest.evidenceKind -eq 'synthetic-validator-test') {'SOLO prueba sintética del validador; NO Player'} elseif ($case.scenario -eq 'T1Synthetic') {'Solo regresión sintética; NO jefe/partes/campaña'} else {"Evidencia Player $provenance; dos procesos no acreditan dos equipos"})}
+        } catch { [pscustomobject]@{case=$case.name;result='SIN EVIDENCIA / FALLA';provenance=$provenance;reason=$_.Exception.Message} }
     })
     return $results
 }
