@@ -126,6 +126,30 @@ namespace Fracture.Tests.EditMode
             }
         }
 
+        [Test]
+        public void CatalogCapturesTemplateMaterialAndMagneticEligibilityAndAppliesMaterialEvenWhenNull()
+        {
+            var material = new PhysicsMaterial("Deslizador de prueba");
+            try
+            {
+                _bodies[1].GetComponent<Collider>().sharedMaterial = material;
+                _bodies[2].gameObject.AddComponent<MagnetismBody>();
+                Assert.That(Entry<PhysicsMaterial>(Body(1), "Material"), Is.SameAs(material));
+                Assert.That(Entry<PhysicsMaterial>(Body(0), "Material"), Is.Null);
+                Assert.That(Entry<bool>(Body(2), "Magnetic"), Is.True);
+                Assert.That(Entry<bool>(Body(1), "Magnetic"), Is.False);
+                ManipulableBody target = Target();
+                Assert.That((bool)Call(_layout, "TryApplyBody", 1, target), Is.True);
+                Assert.That(target.GetComponent<Collider>().sharedMaterial, Is.SameAs(material));
+                // Plantilla sin material: se asigna null aunque la instancia trajera otro.
+                ManipulableBody other = Target();
+                other.GetComponent<Collider>().sharedMaterial = material;
+                Assert.That((bool)Call(_layout, "TryApplyBody", 0, other), Is.True);
+                Assert.That(other.GetComponent<Collider>().sharedMaterial, Is.Null);
+            }
+            finally { Object.DestroyImmediate(material); }
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]

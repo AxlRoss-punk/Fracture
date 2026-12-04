@@ -37,6 +37,8 @@ namespace Fracture.Networking.FusionAdapter
             public readonly ManipulableData Data;
             /// <summary>Material físico de la plantilla (p. ej. deslizador del reto 2002); null = material por defecto.</summary>
             public readonly PhysicsMaterial Material;
+            /// <summary>Elegibilidad magnética de la plantilla (tiene MagnetismBody); el prefab de red puede llevarlo siempre.</summary>
+            public readonly bool Magnetic;
 
             public BodyEntry(ManipulableBody template)
             {
@@ -45,6 +47,7 @@ namespace Fracture.Networking.FusionAdapter
                 Mass = template.GetComponent<Rigidbody>().mass;
                 Data = template.Data;
                 Material = template.TryGetComponent(out Collider collider) ? collider.sharedMaterial : null;
+                Magnetic = template.TryGetComponent(out MagnetismBody _);
             }
         }
 

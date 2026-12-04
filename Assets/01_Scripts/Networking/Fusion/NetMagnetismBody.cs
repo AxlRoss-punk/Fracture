@@ -19,10 +19,11 @@ namespace Fracture.Networking.FusionAdapter
         public MagnetismBody Body { get; private set; }
         private NetMagnetismWorld _world;
         internal bool IsRegistered => _world != null;
-        private bool _report, _reported, _shownAttached;
+        private bool _report, _reported, _shownAttached, _ineligible;
         private MagneticPolarity _shownPolarity;
         public override void Spawned()
         {
+            _ineligible = false;
             MagneticId = checked((int)Object.Id.Raw);
             Body = GetComponent<MagnetismBody>();
             All.Add(this);
@@ -32,7 +33,12 @@ namespace Fracture.Networking.FusionAdapter
         }
         private void TryRegister()
         {
-            if (!HasStateAuthority || _world) return;
+            if (!HasStateAuthority || _world || _ineligible) return;
+            // La plantilla del catálogo decide la elegibilidad, igual que en Offline (p. ej. Caja_Reto_3002 sin MagnetismBody).
+            int catalogId = GetComponent<NetManipulableBody>().CatalogId;
+            NetWorldLayout layout = NetPhysicsWorld.Instance != null ? NetPhysicsWorld.Instance.Layout : null;
+            if (catalogId != 0 && layout != null && layout.TryGetBody(catalogId - 1, out NetWorldLayout.BodyEntry entry) && !entry.Magnetic)
+            { _ineligible = true; return; }
             _world = NetMagnetismWorld.ForRunner(Runner);
             if (_world) _world.Register(this);
         }
