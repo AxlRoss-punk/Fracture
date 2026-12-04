@@ -278,6 +278,8 @@ MonoBehaviour:
   _manualSaves: {fileID: 11400000, guid: d8c441bd1aaf49543a81e89a96ebcdd3, type: 2}
   _recipes: {fileID: 11400000, guid: 54723705e562df645819bd38d08355a1, type: 2}
   _health: {fileID: 11400000, guid: 6ce52e2fd1ac5e14d87394f9cd0abbe8, type: 2}
+  _grenades: {fileID: 11400000, guid: 3413e79fcd524964193f1760e29b1fad, type: 2}
+  _partRecovery: {fileID: 11400000, guid: 3a27599c9ea61964c95dd2a57262c441, type: 2}
   _healthHazards:
   - {fileID: 11400000, guid: c23198f9acc5b3a44bd4e896e450a7c8, type: 2}
   - {fileID: 11400000, guid: 331a00d9dd171ea45bb79116a490bf29, type: 2}

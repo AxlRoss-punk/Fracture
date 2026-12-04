@@ -40,6 +40,10 @@ namespace Fracture.Networking.FusionAdapter
             if (_owner) return;
             _owner = owner; _carry = carry;
             _config = GrenadeSceneConfig.FindFor(NetMissionWorld.Instance.gameObject.scene);
+            // El prefab de red no puede referenciar la escena: se usa la única vista de granada del HUD compartido.
+            if (!_hud && _config) foreach (var root in _config.gameObject.scene.GetRootGameObjects())
+                foreach (var view in root.GetComponentsInChildren<GrenadeView>(true))
+                    if (view.isActiveAndEnabled) { if (_hud) throw new ArgumentException("Dos vistas de granada en la escena."); _hud = view; }
             if (!_config || !_hud || !_hud.IsConfigured) throw new ArgumentException("B6 requiere GrenadeSceneConfig y HUD activo.");
             _config.Validate(owner.Features.Profile);
             var equipment = EquipmentSceneConfig.FindFor(_config.gameObject.scene);

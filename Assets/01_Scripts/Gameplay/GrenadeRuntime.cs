@@ -25,7 +25,9 @@ namespace Fracture.Gameplay
         private int _launchSegment;
         public GrenadeFlight Flight { get; private set; }
         public bool GrenadeInFlight => Flight.Active;
-        public string Message { get; private set; } = "2 partes → F preparar granada; 1/2 elige carga en N1; G lanzar";
+        private const string Hint = "2 partes → F preparar granada; 1/2 elige carga en N1; G lanzar";
+        private bool _awaitingRecollect;
+        public string Message { get; private set; } = Hint;
         public event Action Changed;
         public GrenadeRuntime(CampaignRuntimePorts scope, EquipmentRules equipment, WeaponRecipeCatalog recipes,
             LevelId level, GrenadeSettings settings, PartRecoveryBank[] banks, IGrenadePhysics physics,
@@ -72,12 +74,12 @@ namespace Fracture.Gameplay
         {
             if (_scope.WorldEpoch != _epoch || !_scope.AdmissionOpen || (_hasTick && step.Tick <= _lastTick)) return;
             _hasTick = true; _lastTick = step.Tick;
-            if (!Flight.Active) return;
+            if (!Flight.Active) { RefreshRecollectHint(); return; }
             Flight = _physics.Advance(Flight, step, out bool lost);
             if (lost || step.Time >= Flight.ExpiresAt)
             {
                 string result = lost ? "Proyectil perdido" : _physics.Explode(Flight, step);
-                Recover(Flight.Generation); Message = result + ". Recupera las dos partes";
+                Recover(Flight.Generation); Message = result + ". Recupera las dos partes"; _awaitingRecollect = true;
             }
             Changed?.Invoke();
         }
@@ -105,7 +107,16 @@ namespace Fracture.Gameplay
             var state = _equipment.Snapshot;
             var next = GrenadeRecipeRules.Dismantle(_recipes, state, _scope.Permissions);
             if (!ReferenceEquals(state, next)) _equipment.ApplyGrenade(next);
-            Message = "Granada cerrada al salir del nivel"; Changed?.Invoke();
+            _awaitingRecollect = false; Message = "Granada cerrada al salir del nivel"; Changed?.Invoke();
+        }
+        /// <summary>Tras recoger de nuevo dos partes libres, el HUD vuelve a la ayuda de preparación.</summary>
+        private void RefreshRecollectHint()
+        {
+            if (!_awaitingRecollect) return;
+            var state = _equipment.Snapshot; int free = 0;
+            foreach (var part in state.Parts) if (part.State == WeaponPartState.Collected) ++free;
+            if (state.GrenadePrepared || free < 2) return;
+            _awaitingRecollect = false; Message = Hint; Changed?.Invoke();
         }
         private int AlternativeIndex(ulong part, int global)
         { int result = 0; for (int i = 0; i < global; ++i) if (_banks[i].Part == part) ++result; return result; }
@@ -122,7 +133,7 @@ namespace Fracture.Gameplay
                     throw new ArgumentException("Banco persistente desconocido o repetido.");
                 next.Add(r.PartId, r);
             }
-            Flight = default; _epoch = _scope.WorldEpoch; _hasTick = false;
+            Flight = default; _epoch = _scope.WorldEpoch; _hasTick = false; _awaitingRecollect = false;
             _recoveries.Clear(); foreach (var row in next) _recoveries.Add(row.Key, row.Value);
             _sequences.Clear(); Changed?.Invoke();
         }

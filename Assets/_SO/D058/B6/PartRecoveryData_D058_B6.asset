@@ -1,0 +1,376 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e7de71177be90140a973982f2015d8a, type: 3}
+  m_Name: PartRecoveryData_D058_B6
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.PartRecoveryData
+  _banks:
+  - Part: 1001
+    Location: 0
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 11.4, y: 1.8, z: 15.3}
+  - Part: 1001
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -2, y: 0, z: 26}
+  - Part: 1001
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10, y: 0, z: 47}
+  - Part: 1001
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 20}
+  - Part: 1002
+    Location: 0
+    RequiredGate: 581001
+    Segment: 1
+    Position: {x: -11, y: 1.8, z: 8.8}
+  - Part: 1002
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 54}
+  - Part: 1002
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10, y: 0, z: 4}
+  - Part: 1002
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10, y: 0, z: 35}
+  - Part: 1003
+    Location: 0
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 6, y: 0, z: 36}
+  - Part: 1003
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 2}
+  - Part: 1003
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 36}
+  - Part: 1003
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 0, y: 0, z: 41}
+  - Part: 2001
+    Location: 0
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10.5, y: 0, z: 16.3}
+  - Part: 2001
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 0, y: 0, z: 8}
+  - Part: 2001
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 2}
+  - Part: 2001
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 7, y: 0, z: 9}
+  - Part: 2001
+    Location: 4
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 0, y: 0, z: 28}
+  - Part: 2001
+    Location: 5
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 10, y: 0, z: 36}
+  - Part: 2001
+    Location: 6
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -3, y: 0, z: 35}
+  - Part: 2001
+    Location: 7
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 0, y: 0, z: 49}
+  - Part: 2001
+    Location: 8
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 10, y: 0, z: 54}
+  - Part: 2001
+    Location: 9
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 8, y: 0, z: 47}
+  - Part: 2002
+    Location: 0
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 3, y: 0, z: 26}
+  - Part: 2002
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 16}
+  - Part: 2002
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10, y: 0, z: 13}
+  - Part: 2002
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 3, y: 0, z: 14}
+  - Part: 2002
+    Location: 4
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -10, y: 0, z: 20}
+  - Part: 2002
+    Location: 5
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 7, y: 0, z: 20}
+  - Part: 2002
+    Location: 6
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -4, y: 0, z: 21}
+  - Part: 2002
+    Location: 7
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 7, y: 0, z: 40}
+  - Part: 2002
+    Location: 8
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -9, y: 0, z: 54}
+  - Part: 2002
+    Location: 9
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 4, y: 0, z: 54}
+  - Part: 2003
+    Location: 0
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 0, y: 0, z: 46}
+  - Part: 2003
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10, y: 0, z: 2}
+  - Part: 2003
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -3, y: 0, z: 16}
+  - Part: 2003
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -7, y: 0, z: 8}
+  - Part: 2003
+    Location: 4
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -10, y: 0, z: 36}
+  - Part: 2003
+    Location: 5
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -9, y: 0, z: 28}
+  - Part: 2003
+    Location: 6
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 6, y: 0, z: 25}
+  - Part: 2003
+    Location: 7
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -10, y: 0, z: 44}
+  - Part: 2003
+    Location: 8
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 0, y: 0, z: 41}
+  - Part: 2003
+    Location: 9
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -4, y: 0, z: 45}
+  - Part: 3001
+    Location: 0
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10.5, y: 1.8, z: 16.9}
+  - Part: 3001
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 0, y: 0, z: 9}
+  - Part: 3001
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 16}
+  - Part: 3001
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 3, y: 0, z: 16}
+  - Part: 3001
+    Location: 4
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 4, y: 0, z: 27}
+  - Part: 3001
+    Location: 5
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 10, y: 0, z: 36}
+  - Part: 3001
+    Location: 6
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 3, y: 0, z: 34}
+  - Part: 3001
+    Location: 7
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 1, y: 0, z: 45}
+  - Part: 3001
+    Location: 8
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -7, y: 0, z: 44}
+  - Part: 3001
+    Location: 9
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 8, y: 0, z: 40}
+  - Part: 3002
+    Location: 0
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 4, y: 0, z: 22.8}
+  - Part: 3002
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -10, y: 0, z: 2}
+  - Part: 3002
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -5, y: 0, z: 16}
+  - Part: 3002
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 6, y: 0, z: 8}
+  - Part: 3002
+    Location: 4
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -10, y: 0, z: 36}
+  - Part: 3002
+    Location: 5
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 10, y: 0, z: 20}
+  - Part: 3002
+    Location: 6
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -4, y: 0, z: 33}
+  - Part: 3002
+    Location: 7
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -10, y: 0, z: 51}
+  - Part: 3002
+    Location: 8
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 5, y: 0, z: 50}
+  - Part: 3002
+    Location: 9
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -10, y: 0, z: 45}
+  - Part: 3003
+    Location: 0
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: -6.3, y: 2, z: 50.6}
+  - Part: 3003
+    Location: 1
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 10, y: 0, z: 2}
+  - Part: 3003
+    Location: 2
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: -8, y: 0, z: 9}
+  - Part: 3003
+    Location: 3
+    RequiredGate: 0
+    Segment: 1
+    Position: {x: 5, y: 0, z: 3}
+  - Part: 3003
+    Location: 4
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -10, y: 0, z: 20}
+  - Part: 3003
+    Location: 5
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: -9, y: 0, z: 28}
+  - Part: 3003
+    Location: 6
+    RequiredGate: 0
+    Segment: 2
+    Position: {x: 10, y: 0, z: 29}
+  - Part: 3003
+    Location: 7
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 10, y: 0, z: 43}
+  - Part: 3003
+    Location: 8
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 5, y: 0, z: 43}
+  - Part: 3003
+    Location: 9
+    RequiredGate: 0
+    Segment: 3
+    Position: {x: 4, y: 0, z: 46}
+  _clearanceRadius: 0.4

@@ -170,6 +170,19 @@ namespace Fracture.Tests.EditMode
                 Is.EqualTo(WeaponPickupResult.Accepted));
             Assert.That(_equipment.Snapshot.Weapons, Is.EqualTo(InstalledWeapons.KineticGravity));
         }
+        [Test] public void HudHintReturnsOnlyAfterBothRecoveredPartsAreCollectedAgain()
+        {
+            Collect(1001); Collect(1002); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
+            StringAssert.Contains("Recupera las dos partes", _runtime.Message);
+            Assert.That(_equipment.Collect(_scope.Context(new CommandId(_player, ++_sequence, 7), new Fracture.Contracts.EntityId(1001), 2)),
+                Is.EqualTo(WeaponPickupResult.Accepted));
+            _runtime.Step(Step());
+            StringAssert.Contains("Recupera las dos partes", _runtime.Message);
+            Assert.That(_equipment.Collect(_scope.Context(new CommandId(_player, ++_sequence, 7), new Fracture.Contracts.EntityId(1002), 2)),
+                Is.EqualTo(WeaponPickupResult.Accepted));
+            _runtime.Step(Step());
+            StringAssert.StartsWith("2 partes → F preparar", _runtime.Message);
+        }
         [Test] public void BankSelectionSkipsClosedGatesOtherSegmentsAndPreviousLocation()
         {
             var banks = new[]

@@ -11,7 +11,8 @@ namespace Fracture.Gameplay
     public sealed class GrenadeSceneConfig : MonoBehaviour, ICampaignSaveTransientState
     {
         [Serializable] public sealed class Segment { public int Id; public BoxCollider Volume; }
-        [Serializable] public sealed class Gate { public ulong Id; public GameObject Barrier; }
+        /// <summary>La puerta está abierta cuando su colisionador bloqueante (p. ej. ExitGate._barrier) está desactivado.</summary>
+        [Serializable] public sealed class Gate { public ulong Id; public Collider Barrier; }
         [SerializeField] private GrenadeData _data;
         [SerializeField] private PartRecoveryData _recovery;
         [SerializeField] private LevelId _level;
@@ -47,10 +48,15 @@ namespace Fracture.Gameplay
                 throw new ArgumentException("B6 requiere firma, B3/B4, prefab puramente visual y volumen jugable.");
             var ids = new HashSet<int>();
             foreach (var s in _segments)
-                if (s == null || s.Id <= 0 || !ids.Add(s.Id) || !s.Volume || !s.Volume.enabled
-                    || !s.Volume.isTrigger || !s.Volume.gameObject.activeInHierarchy || s.Volume.gameObject.scene != gameObject.scene)
+                // El volumen solo aporta geometría (SegmentAt): puede estar desactivado para no interferir con rayos ni triggers.
+                if (s == null || s.Id <= 0 || !ids.Add(s.Id) || !s.Volume
+                    || !s.Volume.isTrigger || s.Volume.gameObject.scene != gameObject.scene)
                     throw new ArgumentException("Segmento accesible B6 inválido.");
             if (ids.Count == 0) throw new ArgumentException("B6 sin segmentos accesibles.");
+            var gates = new HashSet<ulong>();
+            foreach (var g in _gates)
+                if (g == null || g.Id == 0 || !gates.Add(g.Id) || !g.Barrier || g.Barrier.isTrigger || g.Barrier.gameObject.scene != gameObject.scene)
+                    throw new ArgumentException("Puerta B6 inválida.");
             var banks = _recovery.Capture();
             foreach (var segment in _segments) for (ulong p = 1; p <= 3; ++p)
             {
@@ -71,7 +77,7 @@ namespace Fracture.Gameplay
             return id;
         }
         public bool GateOpen(ulong id)
-        { foreach (var g in _gates) if (g.Id == id) return g.Barrier && !g.Barrier.activeInHierarchy; return false; }
+        { foreach (var g in _gates) if (g.Id == id) return g.Barrier && !(g.Barrier.enabled && g.Barrier.gameObject.activeInHierarchy); return false; }
         public ushort PresentParts(WeaponInventorySnapshot inventory, WeaponPartPickup[] parts, bool admitted, ushort? authorityMask = null)
         {
             ushort mask = 0; var rows = inventory.Parts;
@@ -85,7 +91,9 @@ namespace Fracture.Gameplay
                 bool free = !authorityMask.HasValue || (authorityMask.Value & (1 << i)) != 0;
                 if (row.State == WeaponPartState.Available && part.transform.position != bank.Position)
                 {
-                    if (!authorityMask.HasValue) foreach (var collider in UnityEngine.Physics.OverlapSphere(bank.Position, _recovery.ClearanceRadius, _collisionLayers, QueryTriggerInteraction.Ignore))
+                    // El banco está a ras de suelo (pivote en la base): la esfera se eleva para no contar el propio suelo.
+                    var clearance = bank.Position + Vector3.up * (_recovery.ClearanceRadius + .05f);
+                    if (!authorityMask.HasValue) foreach (var collider in UnityEngine.Physics.OverlapSphere(clearance, _recovery.ClearanceRadius, _collisionLayers, QueryTriggerInteraction.Ignore))
                         if (!collider.transform.IsChildOf(part.transform)) { free = false; break; }
                     if (free) part.transform.position = bank.Position;
                 }
