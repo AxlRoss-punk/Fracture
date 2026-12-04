@@ -73,6 +73,7 @@ namespace Fracture.Offline
         private ulong _tick;
         private double _simulationTime;
         public double SimulationTime => _simulationTime;
+        public ulong SimulationTick => _tick;
         // El orden serializado es el catálogo Offline; no depende del orden de búsqueda de objetos.
         public SentinelController[] CaptureSentinels() => _sentinels == null
             ? System.Array.Empty<SentinelController>() : (SentinelController[])_sentinels.Clone();

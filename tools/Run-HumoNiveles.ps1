@@ -10,10 +10,16 @@ param(
     [Parameter(Mandatory = $true)][string]$Build,
     [Parameter(Mandatory = $true)][string]$OutputDirectory,
     [string[]]$Scenes = @('N1_Experimento', 'N2_CampoMagnetico', 'N3_AccesoNucleo'),
-    [ValidateRange(10, 300)][int]$Seconds = 25
+    [ValidateRange(10, 300)][int]$Seconds = 25,
+    [ValidateSet('Legacy','D058')][string]$Profile = 'Legacy'
 )
 $ErrorActionPreference = 'Stop'
 $toolsDir = if ($PSScriptRoot) { $PSScriptRoot } else { Join-Path (Get-Location).Path 'tools' }
+if ($Profile -eq 'D058') {
+    if ($PSBoundParameters.ContainsKey('Scenes')) { throw 'D058 usa exclusivamente el catálogo Campana_D058; para un subconjunto usar Run-D058Humo -Levels' }
+    & ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir 'Run-D058Humo.ps1')))) -Build $Build -OutputDirectory $OutputDirectory -Seconds $Seconds
+    return
+}
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Usa una carpeta nueva para conservar evidencia' }
 $null = New-Item -ItemType Directory -Path $OutputDirectory
 $out = (Resolve-Path -LiteralPath $OutputDirectory).Path

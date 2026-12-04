@@ -1,4 +1,6 @@
 using System;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Fracture.Contracts
 {
@@ -16,6 +18,9 @@ namespace Fracture.Contracts
         public const string WindowFlag = "-fracture-qa-window-ms";
         public const string WindowAtFlag = "-fracture-qa-window-at";
         public const string Q3Flag = "-fracture-qa-q3";
+        public const string ProfileFlag = "-fracture-qa-profile";
+        public const string OfflineFlag = "-fracture-qa-offline";
+        public const string SeedFlag = "-fracture-qa-seed-level";
         public const string KeyPrefix = "fracture.qa.campaign.";
         public static CampaignQaCommandLine Current { get; } = new CampaignQaCommandLine(Environment.GetCommandLineArgs());
         public bool Requested { get; }
@@ -32,6 +37,21 @@ namespace Fracture.Contracts
         public string Q3Role { get; private set; }
         public string Q3Trial { get; private set; }
         public int Q3Margin { get; private set; }
+        public string Profile { get; private set; } = "Legacy";
+        public bool D058 => Profile == "D058";
+        public bool Offline { get; private set; }
+        public LevelId SeedLevel { get; private set; }
+        public string SavePrefix
+        {
+            get
+            {
+                if (!D058 || !IsValid) return null;
+                // 128 bits del digest mantienen el aislamiento sin crear nombres de archivo de cientos de caracteres.
+                using (var sha = SHA256.Create())
+                    return "fracture.campaign.save.v2.qa.D058."
+                        + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(ProgressKey)), 0, 16).Replace("-", "") + ".";
+            }
+        }
         private bool _taken;
         private bool _deferred;
 
@@ -39,14 +59,39 @@ namespace Fracture.Contracts
         {
             if (args == null) return;
             Requested = Array.Exists(args, a => a == CampaignFlag || a == ProgressFlag || a == ControlFlag || a == QuitAtFlag
-                || a == DeferFlag || a == SoloFlag || a == WindowFlag || a == WindowAtFlag || a == Q3Flag);
+                || a == DeferFlag || a == SoloFlag || a == WindowFlag || a == WindowAtFlag || a == Q3Flag
+                || a == ProfileFlag || a == OfflineFlag || a == SeedFlag);
             if (!Requested) return;
             bool campaign = false, progress = false, control = false, quit = false, window = false, windowAt = false;
+            bool profile = false, seed = false;
             for (int i = 0; i < args.Length; ++i)
             {
                 string flag = args[i];
                 if (flag == "-fracture-host" || flag == "-fracture-join" || flag == "-fracture-individual" || flag == "-fracture-scene")
                 { Error = "Campaña QA no admite rutas de arranque anteriores."; return; }
+                if (flag == OfflineFlag)
+                {
+                    if (Offline) { Error = "Argumento QA duplicado: " + flag; return; }
+                    Offline = true; continue;
+                }
+                if (flag == ProfileFlag || flag == SeedFlag)
+                {
+                    if ((flag == ProfileFlag ? profile : seed) || ++i >= args.Length || Missing(args[i]))
+                    { Error = "Perfil/semilla QA duplicado o sin valor."; return; }
+                    if (flag == ProfileFlag)
+                    {
+                        profile = true; Profile = args[i];
+                        if (Profile != "Legacy" && Profile != "D058") { Error = "Perfil QA requiere Legacy o D058."; return; }
+                    }
+                    else
+                    {
+                        seed = true;
+                        if (!Enum.TryParse(args[i], out LevelId level) || level < LevelId.N2 || level > LevelId.N3 || level.ToString() != args[i])
+                        { Error = "Semilla QA requiere N2 o N3."; return; }
+                        SeedLevel = level;
+                    }
+                    continue;
+                }
                 if (flag == DeferFlag || flag == SoloFlag)
                 {
                     if ((flag == DeferFlag && _deferred) || (flag == SoloFlag && Solo))
@@ -110,6 +155,15 @@ namespace Fracture.Contracts
                 Room = room;
             }
             if (!campaign || !progress) { Error = "Campaña QA requiere modo, sala y -fracture-qa-progress-key."; return; }
+            if ((Offline || seed) && !D058) { Error = "Offline/semilla QA requieren el perfil D058 explícito."; return; }
+            if (Offline && Action == CampaignQaAction.Join) { Error = "Offline no admite join."; return; }
+            if (seed && Action != CampaignQaAction.Continue) { Error = "La semilla sintética requiere continue."; return; }
+            // B8 no reutiliza el controlador legacy ni su prólogo por piezas en D058.
+            if (D058 && (control || quit || window || windowAt || Solo || _deferred || Q3Role != null))
+            { Error = "Control/Q3 legacy no versionado para D058; SIN EVIDENCIA."; return; }
+            if (D058 && Array.Exists(args, a => a == "-fracture-qa-run" || a == "-fracture-n1b" || a == "-fracture-nosentinel"
+                || (a != null && a.StartsWith("-fracture-auto", StringComparison.Ordinal))))
+            { Error = "El humo D058 no admite planes legacy ni modificaciones de carga/actores."; return; }
             if (Q3Role != null && (!control || Solo || window || windowAt || quit))
             { Error = "Q3 requiere control y no admite solo/window/quit-at."; return; }
             if ((_deferred || Solo || window || windowAt) && !control) { Error = "QA defer/solo/window requiere control explícito."; return; }

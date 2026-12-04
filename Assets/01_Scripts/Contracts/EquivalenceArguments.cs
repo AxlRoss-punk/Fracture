@@ -27,11 +27,16 @@ namespace Fracture.QA
             || a == CampaignQaCommandLine.ProgressFlag || a == CampaignQaCommandLine.ControlFlag
             || a == CampaignQaCommandLine.QuitAtFlag || a == CampaignQaCommandLine.WindowFlag
             || a == CampaignQaCommandLine.WindowAtFlag || a == CampaignQaCommandLine.Q3Flag
-            || a == CampaignQaCommandLine.DeferFlag || a == CampaignQaCommandLine.SoloFlag;
+            || a == CampaignQaCommandLine.DeferFlag || a == CampaignQaCommandLine.SoloFlag
+            || a == CampaignQaCommandLine.ProfileFlag || a == CampaignQaCommandLine.OfflineFlag || a == CampaignQaCommandLine.SeedFlag;
 
         public static bool TryParse(string[] args, out EquivalenceArguments config, out string error)
         {
             config = null; error = null;
+            int profileArg = args == null ? -1 : Array.IndexOf(args, CampaignQaCommandLine.ProfileFlag);
+            if (profileArg >= 0 && profileArg + 1 < args.Length && args[profileArg + 1] == "D058"
+                && Array.IndexOf(args, "-fracture-qa-run") >= 0)
+            { error = "T1 legacy no acredita D058; falta el prólogo de jefe versionado."; return false; }
             if (args != null && Array.IndexOf(args, N2Flag) >= 0)
                 return TryParseN2(args, out config, out error);
             if (args != null && Array.IndexOf(args, AdhesionFlag) >= 0)
@@ -58,8 +63,9 @@ namespace Fracture.QA
                 if (key == CampaignQaCommandLine.CampaignFlag) { i += 2; continue; }
                 if (key == CampaignQaCommandLine.ProgressFlag || key == CampaignQaCommandLine.ControlFlag
                     || key == CampaignQaCommandLine.QuitAtFlag || key == CampaignQaCommandLine.WindowFlag
-                    || key == CampaignQaCommandLine.WindowAtFlag || key == CampaignQaCommandLine.Q3Flag) { ++i; continue; }
-                if (key == CampaignQaCommandLine.DeferFlag || key == CampaignQaCommandLine.SoloFlag) continue;
+                    || key == CampaignQaCommandLine.WindowAtFlag || key == CampaignQaCommandLine.Q3Flag
+                    || key == CampaignQaCommandLine.ProfileFlag || key == CampaignQaCommandLine.SeedFlag) { ++i; continue; }
+                if (key == CampaignQaCommandLine.DeferFlag || key == CampaignQaCommandLine.SoloFlag || key == CampaignQaCommandLine.OfflineFlag) continue;
                 if (key == null || !key.StartsWith("-fracture-qa-", StringComparison.Ordinal)) continue;
                 if (!seen.Add(key)) { error = "Argumento QA duplicado: " + key; return false; }
                 if (key == "-fracture-qa-teleport") { result.Teleport = true; continue; }

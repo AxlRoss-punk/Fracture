@@ -14,7 +14,8 @@ namespace Fracture.QA
             {
                 Application.logMessageReceived += OnLog;
                 Debug.Log("[QA-Campaign-Monitor] active");
-                CampaignQaRuntime.Boot();
+                if (CampaignQaCommandLine.Current.D058) D058QaRuntime.Boot();
+                else CampaignQaRuntime.Boot();
             }
         }
 

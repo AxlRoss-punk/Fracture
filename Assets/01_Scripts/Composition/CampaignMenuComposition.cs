@@ -40,6 +40,10 @@ namespace Fracture.Offline
                 {
                     if (!_features) throw new System.ArgumentException("Falta el perfil del menú D058.");
                     var profile = _features.CreateProfile();
+                    var qa = CampaignQaCommandLine.Current;
+                    if (qa.D058 && (!D058QaContract.ProfileReady(profile)
+                        || !D058QaContract.CatalogReady(_campaignData, _campaignData.name, _campaignData.NetworkContentVersion)))
+                        throw new System.ArgumentException("QA D058 requiere el perfil completo B7.2 y Campana_D058.");
                     if (profile.Uses(CampaignSystems.Grenades))
                     {
                         ulong signature = GrenadeSceneConfig.Signature(_grenades, _partRecovery); bool signed = false;
@@ -70,7 +74,7 @@ namespace Fracture.Offline
                     }
                     if (!_manualSaves || _manualSaves.Campaign != _campaignData || !_recipes)
                         throw new System.ArgumentException("Menú D058 sin catálogo de guardado/recetas.");
-                    if (CampaignQaCommandLine.Current.Requested && string.IsNullOrEmpty(_qaSavePrefix))
+                    if (qa.Requested && !qa.D058 && string.IsNullOrEmpty(_qaSavePrefix))
                         throw new System.ArgumentException("El menú QA requiere su prefijo aislado de guardado v2.");
                     var rules = new CampaignSaveRules(_manualSaves.CreateContent(profile));
                     var recipes = _recipes.CreateCatalog();
@@ -87,12 +91,22 @@ namespace Fracture.Offline
                         if (WeaponInventoryValidation.IsValid(recipes, d.Station.Inventory)) return true;
                         error = "Inventario incompatible con las recetas."; return false;
                     }
-                    var saves = CampaignSaveFiles.Open(_campaignData.CampaignId, Validate, _qaSavePrefix);
+                    var saves = CampaignSaveFiles.Open(_campaignData.CampaignId, Validate, qa.D058 ? qa.SavePrefix : _qaSavePrefix);
                     if (profile.Uses(CampaignSystems.Health)) saves.ConfigureGameOverRecovery(exhausted => rules.NewCampaign(
                         System.Guid.NewGuid(), checked(System.Math.Max(exhausted.Revision, CampaignSaveQueue.ReservedRevision) + 1),
                         checked(exhausted.Run.WorldEpoch + 1)));
                     var loaded = saves.LoadForContinue();
                     CampaignSaveDocument importCandidate = null;
+                    if (qa.D058 && qa.SeedLevel != LevelId.None)
+                    {
+                        if (loaded.Status != CampaignSaveReadStatus.Missing)
+                            throw new System.ArgumentException("La semilla QA exige slots ausentes; usar una clave nueva, sin borrar guardados.");
+                        if (!rules.TryImportV1("1|" + _campaignData.CampaignId + "|" + qa.SeedLevel, System.Guid.NewGuid(),
+                            System.Guid.NewGuid().ToString("N"), out importCandidate, out string seedError))
+                            throw new System.ArgumentException(seedError);
+                        loaded = CampaignSaveLoadResult.PreviewImport(importCandidate);
+                        Debug.Log("[QA-D058-Seed] importacion_sintetica=" + qa.SeedLevel + ";no_acredita_recorrido;key=" + qa.ProgressKey);
+                    }
                     if (loaded.Status == CampaignSaveReadStatus.Missing)
                     {
                         string raw = CampaignProgressStore.ForCampaign(_qaProgressKey).Read();
@@ -112,6 +126,8 @@ namespace Fracture.Offline
         }
         private void ConfigureLegacy()
         {
+            if (CampaignQaCommandLine.Current.D058)
+            { const string error = "QA D058 no admite un menú legacy."; Debug.LogError(error, this); _menu.RejectCampaign(error); return; }
             var store = CampaignProgressStore.ForCampaign(_qaProgressKey);
             var progress = new CampaignProgress(_campaignData, store);
             _menu.ConfigureCampaign(_campaignData, progress.HighestReached, progress.HasProgress, progress.Message);

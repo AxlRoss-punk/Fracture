@@ -81,7 +81,8 @@ namespace Fracture.UI
                 SessionLaunch.Set(SessionRole.None, null);
                 if (qa.Error != null) { Debug.LogError("[QA-Campaign] " + qa.Error); return; }
                 if (!qa.TryTake(out var action, out string room)) return;
-                bool launched = action == CampaignQaAction.Join ? TryJoinCampaign(room)
+                bool launched = qa.Offline ? (action == CampaignQaAction.Continue ? TryContinueCampaign() : TryStartNewCampaign())
+                    : action == CampaignQaAction.Join ? TryJoinCampaign(room)
                     : TryHostCampaign(room, action == CampaignQaAction.Continue);
                 if (!launched) Debug.LogError("[QA-Campaign] No se pudo lanzar la campaña: " + (_campaignMenu?.Message ?? "sin catálogo"));
                 return;

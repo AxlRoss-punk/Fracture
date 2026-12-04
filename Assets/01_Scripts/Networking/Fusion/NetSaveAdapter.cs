@@ -64,6 +64,7 @@ namespace Fracture.Networking.FusionAdapter
         private NetMissionState _owner;
         private CampaignSaveSceneConfig _config;
         private CampaignSaveSession _session;
+        public bool HasLocalSaveSession => _session != null;
         private CampaignSaveQueue _queue;
         private CampaignRestorePlan _plan;
         private EnergyObjectDefinition[] _energyCatalog;

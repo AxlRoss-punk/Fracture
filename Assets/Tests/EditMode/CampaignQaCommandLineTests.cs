@@ -170,7 +170,8 @@ namespace Fracture.Tests.EditMode
                 if (!field.IsLiteral || !field.Name.EndsWith("Flag")) continue;
                 string flag = (string)field.GetRawConstantValue();
                 if (flag == CampaignQaCommandLine.CampaignFlag || flag == CampaignQaCommandLine.ProgressFlag) continue;
-                bool isSwitch = flag == CampaignQaCommandLine.DeferFlag || flag == CampaignQaCommandLine.SoloFlag;
+                bool isSwitch = flag == CampaignQaCommandLine.DeferFlag || flag == CampaignQaCommandLine.SoloFlag
+                    || flag == CampaignQaCommandLine.OfflineFlag;
                 var extra = isSwitch ? new[] { flag } : new[] { flag, "valor" };
                 var args = Join(Join(Args(), extra), new[] { "-fracture-qa-run", "T1", "-fracture-qa-out", "QA_Salida/Q", "-fracture-qa-id", "q" });
                 Assert.That(EquivalenceArguments.TryParse(args, out var plan, out var error), Is.True, flag + ": " + error);
