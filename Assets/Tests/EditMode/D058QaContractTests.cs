@@ -27,7 +27,7 @@ namespace Fracture.Tests.EditMode
         [Test] public void FullCandidateSignatureIsPinnedIndependentlyOfSceneReadiness()
         {
             var profile = D058QaContract.ExpectedProfile();
-            Assert.That(profile.Signature, Is.EqualTo(8294891383846584875UL));
+            Assert.That(profile.Signature, Is.EqualTo(14709912458807424899UL));
             Assert.That(D058QaContract.ProfileReady(profile), Is.True);
             Assert.That(D058QaContract.ProfileReady(CampaignFeatureProfile.Legacy), Is.False);
             Assert.That(D058QaContract.ProfileReady(null), Is.False);

@@ -58891,6 +58891,12 @@ MonoBehaviour:
     Template: {fileID: 1015081587}
   - Id: 584256
     Template: {fileID: 76421814}
+  - Id: 584257
+    Template: {fileID: 513544573}
+  - Id: 584258
+    Template: {fileID: 965969422}
+  - Id: 584259
+    Template: {fileID: 445661403}
   _capturedPose: {fileID: 1184979581}
   _capturedPolarity: -1
 --- !u!4 &697914424
@@ -107060,7 +107066,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 33
+      value: 32.7
       objectReference: {fileID: 0}
     - target: {fileID: 61566123713478929, guid: 8061f36ffb4e329449ae1829018e756e, type: 3}
       propertyPath: m_LocalRotation.w
