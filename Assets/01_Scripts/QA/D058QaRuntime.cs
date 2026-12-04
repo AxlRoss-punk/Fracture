@@ -77,7 +77,7 @@ namespace Fracture.QA
             var drivers = FindObjectsByType<OfflineSimulationDriver>().Where(d => d.isActiveAndEnabled).ToArray();
             var runners = FindObjectsByType<NetworkRunner>().Where(r => r.IsRunning).ToArray();
             e.offlineDrivers = drivers.Length; e.runners = runners.Length;
-            WeaponInventorySnapshot inventory;
+            WeaponInventorySnapshot inventory; string cleanDetail = "";
             CampaignData catalog;
             CampaignSnapshot campaign;
             string extras;
@@ -130,7 +130,7 @@ namespace Fracture.QA
                     "Cabecera de réplica incompatible.");
                 var saves = m.Saves; var resources = m.Resources; var equipment = m.Equipment; var grenade = m.Grenades;
                 Need(saves && resources && equipment && grenade && saves.RestoreReady && !saves.BlocksGameplay,
-                    "B2/B3/B4/B6 todavía no listos.");
+                    "B2/B3/B4/B6 todavía no listos" + (saves ? " (ready=" + saves.RestoreReady + ";recovery=" + saves.Recovery + ";wait=" + saves.ArrivalBlocker + ")." : "."));
                 Need(new NetworkBehaviour[] { saves, resources, equipment, grenade }.All(n => n.HasStateAuthority == host),
                     "Autoridad incorrecta en adaptadores.");
                 bool rules = resources.World != null && resources.Budget != null && equipment.Rules != null
@@ -155,9 +155,14 @@ namespace Fracture.QA
                 Need(sentinels.All(s => s.Object && s.Object.IsValid && s.HasStateAuthority == host), "Autoridad de actor incorrecta.");
                 e.actorCount = sentinels.Length;
                 e.actorStates = string.Join(";", sentinels.OrderBy(s => s.CatalogId).Select(s => s.CatalogId + ":" + (s.Neutralized ? "1" : "0")));
+                // Al entrar en N2/N3 los jefes de los niveles anteriores ya constan derrotados (importación/transición).
+                int priorBosses = (1 << Math.Max(0, (int)campaign.Current.Id - 1)) - 1;
                 e.worldClean = !m.Completed && !m.FirstActivated && !m.SecondActivated && m.MilestoneMask == 0
-                    && m.DefeatedBossMask == 0 && resources.BrokenMask == 0 && resources.CollectedMask == 0
+                    && m.DefeatedBossMask == priorBosses && resources.BrokenMask == 0 && resources.CollectedMask == 0
                     && grenade.FlightGeneration == 0 && sentinels.All(s => !s.Neutralized);
+                cleanDetail = " [completed=" + m.Completed + ";first=" + m.FirstActivated + ";second=" + m.SecondActivated
+                    + ";milestones=" + m.MilestoneMask + ";bosses=" + m.DefeatedBossMask + ";broken=" + resources.BrokenMask
+                    + ";collected=" + resources.CollectedMask + ";flight=" + grenade.FlightGeneration + "]";
                 Need(e.players.Count(p => p.localInput) == 1, "InputAuthority local no es única.");
                 e.authority = host; e.tick = runner.Tick.Raw;
                 e.lives = saves.TeamLives; e.recovery = saves.Recovery.ToString();
@@ -180,7 +185,7 @@ namespace Fracture.QA
                 && e.worldClean && e.actorCount == (campaign.Current.Id == LevelId.N1 ? 3 : campaign.Current.Id == LevelId.N2 ? 5 : 4)
                 && e.lives == 3 && e.players.All(p => p.ready && p.energy == energy.Settings.Initial && p.health == 100
                     && p.weapon == (int)WeaponKind.Base && p.ability == (int)AbilityKind.None && p.camouflage == (int)CamouflageStatus.Outside);
-            Need(e.initial, "Estado inicial distinto al contrato (permisos, partes, salud, energía, vidas o selección).");
+            Need(e.initial, "Estado inicial distinto al contrato (permisos, partes, salud, energía, vidas o selección)." + cleanDetail);
             e.inventory = Convert.ToBase64String(WeaponInventoryCodec.Encode(EquipmentSceneConfig.FindFor(scene).Catalog, inventory));
             // Proyección canónica completa de los campos observados; no usa conteos de piezas como igualdad.
             e.shared = string.Join("|", e.run, e.epoch, e.signature, e.level, e.phase, e.recovery, e.lives, e.inventory,
