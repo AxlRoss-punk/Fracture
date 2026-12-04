@@ -2,7 +2,7 @@
    .\tools\Run-D058Humo.ps1 -Build .\Builds\D058\Fracture.exe -OutputDirectory .\QA_Salida\D-058\B8-humo
    .\tools\Run-D058Humo.ps1 -ValidateOnly -OutputDirectory .\QA_Salida\D-058\B8-humo #>
 [CmdletBinding()]
-param([string]$Build,[Parameter(Mandatory=$true)][string]$OutputDirectory,
+param([string]$Build='Builds/D058-B8/Fracture.exe',[Parameter(Mandatory=$true)][string]$OutputDirectory,
     [ValidateSet('N1','N2','N3')][string[]]$Levels=@('N1','N2','N3'),
     [ValidateRange(10,300)][int]$Seconds=25,
     [ValidateScript({$_ -cmatch '^([a-z]{2,6})?$'})][string]$Region='sa',

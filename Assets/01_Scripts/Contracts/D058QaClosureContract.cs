@@ -1,0 +1,304 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Fracture.Contracts
+{
+    // C# 5 intencional: PowerShell carga ESTE contrato con Add-Type; no hay un segundo validador.
+    [Serializable] public sealed class D058QaActor
+    {
+        public string damageCause = "";
+        public int id, camouflage, checkpoint;
+        public bool local, active;
+        public ulong generation, camouflageRevision;
+        public float health, energy, x, y, z, retrySeconds, checkpointSeconds, restartSeconds;
+    }
+    [Serializable] public sealed class D058QaPart
+    {
+        public ulong id, generation, bank;
+        public int state;
+    }
+    [Serializable] public sealed class D058QaClosureSample
+    {
+        public string contract = "d058-closure-v1", scenario = "", role = "", operatorRole = "", key = "", room = "", label = "";
+        public string scene = "", level = "", phase = "", recovery = "", cause = "", diagnostic = "", notice = "", pursuers = "";
+        public string inventory = "", logical = "", world = "", census = "", subscriptions = "", durable = "", durableLevel = "", process = "";
+        public ulong run, epoch, operation, saveRevision, station, recoveryId, anchor, durableRevision, durableStation;
+        public long utcTicks, tick, deadline, inputTick, requestTick;
+        public int frame, lives, permissions, bosses, weapons, actorCount, avatars, runners, offline, gateways, subject;
+        public int charged, movingBodies, bodyRecoveries, retryCheckpoints, baseShots, trapChanges;
+        public bool compatible, ready, authority, authorityRules, admission, menu, focused, grenade, flight, canonical;
+        public bool writeSucceeded, chasingLocal, canCatchLocal, inCamouflageVolume, pendingWrites, synthetic;
+        public float delta, reserveHost, reserveCompanion;
+        public D058QaActor[] players = new D058QaActor[0];
+        public D058QaPart[] parts = new D058QaPart[0];
+    }
+
+    /// <summary>Contrato de evidencia, sin Unity, E/S, inyección de permisos ni decisiones de juego.
+    /// Las marcas delimitan observaciones: nunca convierten una afirmación humana en PASA.</summary>
+    public static class D058QaClosureContract
+    {
+        public const string Version = "d058-closure-v1";
+        private static readonly ulong[] PartIds = { 1001, 1002, 1003, 2001, 2002, 2003, 3001, 3002, 3003 };
+        public static readonly string[] Scenarios = { "Q2", "Q3early", "Q3edge", "Q3late", "Q4a", "Q4b", "Q5a", "Q5b", "Q6a", "Q6b", "T1", "T1Synthetic", "FPSb", "FPSc", "Camouflage" };
+        public static string[] Steps(string scenario)
+        {
+            switch (scenario)
+            {
+                case "Q2": return new[] { "start", "boss", "savedN1", "beforeExit", "arrivedN2", "savedN2" };
+                case "Q3early": case "Q3edge": case "Q3late": return new[] { "start", "boss", "armed", "returned" };
+                case "Q4a": return new[] { "start", "closedVictory", "closedLoading", "closedRestore", "closedGameOver" };
+                case "Q4b": return new[] { "start", "saved", "restored", "joined" };
+                case "Q5a": return new[] { "start", "boss", "savedN1", "beforeClose", "resumed" };
+                case "Q5b": return new[] { "start", "saved", "clientSeed", "clientMenu" };
+                case "Q6a": return new[] { "start", "saved", "mutated", "resumed" };
+                case "Q6b": return Enumerable.Range(1, 10).SelectMany(i => new[] { "play" + i, "menu" + i }).ToArray();
+                case "T1": return new[] { "start", "boss", "grenadeReady", "grenadeRecovered", "saved", "defeated", "N2boss", "N3boss", "final" };
+                case "T1Synthetic": return new[] { "start", "regression" };
+                case "FPSb": case "FPSc": return new[] { "start", "window", "windowEnd" };
+                case "Camouflage": return new[] { "start", "hidden", "exit", "hiddenAgain", "sprint", "hiddenFire", "fire", "chase", "chaseHidden", "near", "caught" };
+                default: throw new ArgumentException("Escenario D058 desconocido: " + scenario);
+            }
+        }
+        private static void Need(bool condition, string message)
+        { if (!condition) throw new InvalidOperationException(message); }
+        private static D058QaClosureSample At(D058QaClosureSample[] samples, string label)
+        {
+            var rows = samples.Where(s => s.label == label).ToArray();
+            Need(rows.Length == 1, "Marca ausente/duplicada: " + label);
+            return rows[0];
+        }
+        private static D058QaActor Local(D058QaClosureSample s)
+        {
+            Need(s.players.Count(p => p.local) == 1, "Sin avatar local único: " + s.label);
+            return s.players.Single(p => p.local);
+        }
+        private static D058QaActor Subject(D058QaClosureSample s)
+        { return s.players.Single(p => p.id == s.subject); }
+        private static bool SameEquipment(D058QaClosureSample a, D058QaClosureSample b)
+        { return a.inventory.Length > 0 && a.inventory == b.inventory && a.permissions == b.permissions; }
+        private static void Saved(D058QaClosureSample s)
+        {
+            Need(s.ready && !s.pendingWrites && s.saveRevision > 0 && s.station > 0 && s.writeSucceeded, "Sin confirmación de estación: " + s.label);
+            if (s.authority) Need(s.durableRevision == s.saveRevision && s.durableStation == s.station && s.durable.Length > 0,
+                "Confirmación sin lectura durable del host: " + s.label);
+        }
+        private static void Restored(D058QaClosureSample saved, D058QaClosureSample restored)
+        {
+            Need(restored.ready && restored.canonical && restored.anchor == saved.station && restored.level == saved.level && restored.run == saved.run
+                && restored.epoch > saved.epoch && restored.station == saved.station && restored.saveRevision >= saved.saveRevision,
+                "Restauración sin ancla/poses canónicas declaradas");
+            Need(SameEquipment(saved, restored) && saved.logical == restored.logical, "Restauración lógica/inventario divergente");
+            Need(saved.players.Length == restored.players.Length && saved.players.OrderBy(p => p.id).Zip(restored.players.OrderBy(p => p.id),
+                (a, b) => Math.Abs(a.energy - b.energy) <= .1f).All(v => v), "Restauración rellenó o perdió energía");
+            Need(restored.lives <= saved.lives && restored.lives > 0 && restored.players.All(p => p.active && p.health == 100), "Restauración repuso vidas o no recuperó salud segura");
+        }
+        public static void Validate(string scenario, string role, D058QaClosureSample[] samples)
+        {
+            Need(Scenarios.Contains(scenario) && samples != null && samples.Length >= 2, "SIN EVIDENCIA: escenario/muestras");
+            Need(role == "Offline" || role == "Host" || role == "Client", "Rol desconocido");
+            Need(samples.All(s => s != null && s.players != null && s.parts != null && s.diagnostic != null && s.key != null && s.process != null), "Muestra incompleta");
+            Need(samples.All(s => s.contract == Version && s.scenario == scenario && s.role == role), "Perfil/rol/contrato mezclados");
+            Need(samples.Select(s => s.key).Distinct().Count() == 1 && samples[0].key.StartsWith("fracture.qa.campaign.D058.", StringComparison.Ordinal), "Clave fuera del espacio QA D058");
+            Need(samples.All(s => s.diagnostic.Length == 0), "Diagnóstico de error en la observación");
+            Need(samples.Zip(samples.Skip(1), (a, b) => b.utcTicks >= a.utcTicks).All(v => v), "Reloj desordenado");
+            var steps = Steps(scenario); long previous = -1;
+            foreach (var step in steps)
+            {
+                var s = At(samples, step); Need(s.utcTicks > previous, "Marcas fuera de orden: " + step); previous = s.utcTicks;
+                if (!step.StartsWith("closed", StringComparison.Ordinal) && step != "beforeClose" && step != "clientMenu"
+                    && !step.StartsWith("menu", StringComparison.Ordinal)) Need(s.ready, "Marca sin mundo preparado: " + step);
+                if (!s.menu && s.ready) Need(s.compatible && s.authorityRules && s.authority == (role != "Client"), "Perfil/autoridad incompatible");
+            }
+            var start = At(samples, steps[0]);
+            Need(start.ready && start.compatible && start.run > 0 && start.epoch > 0, "Inicio no preparado");
+            Need(samples.All(s => s.process.Length > 0) && samples.GroupBy(s => s.process).All(g =>
+                g.Last().frame > g.First().frame && g.Zip(g.Skip(1), (a, b) => b.frame >= a.frame).All(v => v)), "Frames sin avance dentro de un proceso");
+            Need(samples.Where(s => s.ready).All(s => s.compatible && s.authorityRules && s.authority == (role != "Client")
+                && s.players.Length == s.avatars && s.players.Select(p => p.id).Distinct().Count() == s.players.Length
+                && s.players.Count(p => p.local) == 1 && s.run > 0 && s.epoch > 0
+                && s.parts.Select(p => p.id).OrderBy(id => id).SequenceEqual(PartIds) && s.parts.All(p => p.generation > 0)
+                && s.inventory.Length > 0 && s.logical.Length > 0), "Composición/autoridad/inventario inválidos");
+            if (scenario == "T1") Need(samples.All(s => !s.synthetic) && samples.Select(s => s.process).Distinct().Count() == 1, "T1 continuo contiene preparación sintética o relanzamiento");
+            if (scenario == "Q2" || scenario == "Q5a" || scenario.StartsWith("Q3", StringComparison.Ordinal) || scenario == "T1")
+            {
+                Need(start.level == "N1" && start.permissions == 0 && start.bosses == 0 && start.weapons == 0 && start.parts.Length == 9
+                    && start.lives == 3 && start.saveRevision == 0 && start.players.All(p => p.active && p.health == 100 && p.energy == 100 && p.camouflage == 0)
+                    && start.parts.All(p => p.state == 0 && p.generation == 1 && p.bank == 0), "Prólogo N1 no parte de cero");
+                var boss = At(samples, "boss");
+                Need(boss.level == "N1" && boss.permissions == 3 && (boss.bosses & 1) == 1 && boss.baseShots > start.baseShots
+                    && boss.trapChanges > start.trapChanges, "Sin disparo inicial, trampa y concesión real del jefe");
+            }
+            if (scenario == "Q2" || scenario == "Q5a")
+            {
+                var saved = At(samples, "savedN1"); Saved(saved); Need(saved.level == "N1", "Estación ajena a N1");
+                if (scenario == "Q2")
+                {
+                    var arrival = At(samples, "arrivedN2");
+                    Need(arrival.ready && arrival.level == "N2" && arrival.run == saved.run && arrival.epoch > saved.epoch
+                        && arrival.saveRevision == saved.saveRevision && arrival.station == saved.station && arrival.lives == saved.lives
+                        && (role == "Client" || arrival.durable == saved.durable), "Llegada N2 inventó un guardado o cambió la partida");
+                    Need(SameEquipment(At(samples, "beforeExit"), arrival), "La transición inventó/perdió inventario o permisos");
+                    var n2 = At(samples, "savedN2"); Saved(n2);
+                    Need(n2.level == "N2" && n2.saveRevision > saved.saveRevision && n2.station != saved.station, "Llegada y guardado no son evidencias distintas");
+                }
+                else
+                {
+                    var cut = At(samples, "beforeClose");
+                    Need((cut.phase == "VictoryCountdown" || cut.phase == "Loading") && cut.saveRevision == saved.saveRevision,
+                        "Q5a no cerró en aviso/carga conservando el guardado N1");
+                    Restored(saved, At(samples, "resumed"));
+                }
+            }
+            if (scenario.StartsWith("Q3", StringComparison.Ordinal))
+            {
+                Need(start.lives == 3, "Q3 requiere ensayo aislado con tres vidas");
+                if (role == start.operatorRole)
+                {
+                    var presses = samples.Where(s => s.label == "q3_press").ToArray();
+                    Need(presses.Length == 1 && presses[0].deadline > 0 && presses[0].inputTick > 0, "Q3 sin primera pulsación por tick");
+                    var p = presses[0];
+                    Need(scenario == "Q3early" ? p.inputTick < p.deadline : scenario == "Q3edge" ? p.inputTick == p.deadline : p.inputTick > p.deadline, "Q3 no muestreó el tick solicitado");
+                }
+                var end = At(samples, "returned");
+                Need(end.ready && end.lives == start.lives - 1 && end.epoch > start.epoch && end.recovery == "Playing", "Q3 no perdió exactamente una vida");
+                Need(samples.Any(s => s.recoveryId > 0 && s.cause == "LevelRestart"), "Q3 sin arbitraje real de R completo");
+                Need(samples.All(s => s.recovery != "GameOver"), "Ensayo Q3 no aislado: game over incidental");
+                Need(samples.Where(s => s.ready).All(s => s.lives >= end.lives), "R arrastrada produjo pérdidas adicionales");
+                if (role != "Client") Need(samples.Any(s => s.label == "restart_request"), "Q3 sin solicitud observada por la autoridad");
+                if (role == start.operatorRole) Need(samples.Any(s => s.label == "q3_checked"), "Q3 sin observación de R arrastrada/soltada en destino");
+            }
+            if (scenario == "Q4a")
+            {
+                foreach (var label in steps.Skip(1))
+                {
+                    var s = At(samples, label);
+                    bool phase = label == "closedVictory" ? s.phase == "VictoryCountdown" : label == "closedLoading" ? s.phase == "Loading"
+                        : label == "closedGameOver" ? s.recovery == "GameOver" : s.recovery != "Playing" && s.recovery != "GameOver";
+                    Need(phase && !s.admission && s.avatars <= 1, "Q4a sin cierre real o con avatar parcialmente admitido: " + label);
+                }
+            }
+            if (scenario == "Q4b" || scenario == "Q6a")
+            {
+                var saved = At(samples, "saved"); Saved(saved); Need(saved.station % 10 == 1, "Usar estación avanzada S1");
+                var end = At(samples, scenario == "Q4b" ? "restored" : "resumed"); Restored(saved, end);
+                if (scenario == "Q4b")
+                {
+                    var joined = At(samples, "joined");
+                    Need(joined.ready && joined.canonical && joined.avatars == 2 && joined.anchor == end.anchor && SameEquipment(end, joined)
+                        && joined.logical == end.logical && joined.players.OrderBy(p => p.id).Select((p, i) =>
+                            Math.Abs(p.energy - (i == 0 ? saved.reserveHost : saved.reserveCompanion)) <= .1f && p.health == 100).All(v => v),
+                        "Q4b entrada tardía sin estado/ancla/recursos restaurados");
+                }
+                else
+                {
+                    var changed = At(samples, "mutated");
+                    Need(changed.inventory != saved.inventory && changed.players.Any(p => saved.players.Any(q => q.id == p.id && q.energy != p.energy))
+                        && changed.world != saved.world, "Q6a no modificó partes, energía y mundo antes de cerrar");
+                }
+            }
+            if (scenario == "Q5b")
+            {
+                Saved(At(samples, "saved")); var before = At(samples, "clientSeed"); var end = At(samples, "clientMenu");
+                Need(end.menu && end.runners == 0 && end.avatars == 0, "Q5b cliente no volvió limpio al menú");
+                Need(before.durable.Length > 0 && end.durable == before.durable, "Q5b sustituyó o perdió el guardado local preexistente");
+            }
+            if (scenario == "Q6b")
+            {
+                var plays = steps.Where(s => s.StartsWith("play", StringComparison.Ordinal)).Select(s => At(samples, s)).ToArray();
+                var menus = steps.Where(s => s.StartsWith("menu", StringComparison.Ordinal)).Select(s => At(samples, s)).ToArray();
+                Need(plays.All(s => s.ready && s.compatible && s.level == "N1" && s.actorCount == 3 && s.permissions == 0 && s.weapons == 0
+                    && s.bosses == 0 && !s.grenade && !s.flight && s.lives == 3 && s.parts.Length == 9 && s.parts.All(p => p.state == 0 && p.generation == 1 && p.bank == 0)
+                    && s.players.All(p => p.health == 100 && p.energy == 100) && s.census.Length > 0 && s.subscriptions.Length > 0
+                    && s.inventory == plays[0].inventory && s.logical == plays[0].logical && s.durable == plays[0].durable
+                    && s.census == plays[0].census && s.subscriptions == plays[0].subscriptions && !s.pendingWrites && s.saveRevision == 0), "Q6b estado/censo/suscripciones no convergen en diez ciclos");
+                Need(plays.Select(s => s.run).Distinct().Count() == 10, "Q6b no inició diez campañas nuevas");
+                Need(menus.All(s => s.menu && s.runners == 0 && s.avatars == 0 && s.offline == 0 && s.gateways <= 1
+                    && !s.pendingWrites && s.census == menus[0].census && s.subscriptions == menus[0].subscriptions), "Q6b quedan sistemas/suscripciones en menú");
+            }
+            if (scenario == "T1")
+            {
+                var grenade = At(samples, "grenadeReady"); var recovered = At(samples, "grenadeRecovered");
+                Need(grenade.grenade && grenade.parts.Count(p => p.state == 2) == 2, "T1 sin reserva de dos partes para granada");
+                Need(samples.Any(s => s.flight && s.utcTicks > grenade.utcTicks && s.utcTicks < recovered.utcTicks) && !recovered.grenade && !recovered.flight && grenade.parts.Where(p => p.state == 2)
+                    .All(p => recovered.parts.Any(q => q.id == p.id && q.generation > p.generation && q.bank != p.bank && q.state == 1)), "T1 sin lanzamiento, recuperación y nueva recogida de ambas partes");
+                var saved = At(samples, "saved"); Saved(saved); var defeated = At(samples, "defeated");
+                Need(defeated.ready && defeated.lives == saved.lives - 1 && defeated.run == saved.run && defeated.epoch > saved.epoch
+                    && defeated.players.All(p => p.active && p.health == 100)
+                    && samples.Any(s => s.cause == "TeamDown" && s.utcTicks > saved.utcTicks && s.utcTicks <= defeated.utcTicks), "T1 sin derrota colectiva real");
+                var n2 = At(samples, "N2boss"); var n3 = At(samples, "N3boss"); var final = At(samples, "final");
+                Need(n2.level == "N2" && (n2.bosses & 3) == 3 && (n2.permissions & 7) == 7, "Falta jefe N2");
+                Need(n3.level == "N3" && n3.bosses == 7 && n3.permissions == 15, "Falta jefe N3");
+                Need(final.level == "N3" && final.phase == "Final" && final.weapons == 7 && final.parts.Length == 9
+                    && final.parts.All(p => p.state == 3), "T1 sin campaña terminada y nueve partes instaladas");
+            }
+            if (scenario == "T1Synthetic") Need(start.synthetic && At(samples, "regression").ready
+                && (start.level == "N2" || start.level == "N3") && At(samples, "regression").charged > start.charged
+                && At(samples, "regression").movingBodies > start.movingBodies, "Regresión sintética sin preparación declarada o sin acción/efecto real");
+            if (scenario == "Camouflage")
+            {
+                foreach (var label in new[] { "hidden", "hiddenAgain", "hiddenFire", "chaseHidden", "near" })
+                    Need(Subject(At(samples, label)).camouflage == 2 && At(samples, label).inCamouflageVolume, "Camuflaje no publicado: " + label);
+                foreach (var label in new[] { "exit", "sprint", "fire" }) Need(Subject(At(samples, label)).camouflage != 2, "No rompe camuflaje: " + label);
+                Need(At(samples, "fire").baseShots > At(samples, "hiddenFire").baseShots, "Disparo sin aceptación real");
+                if (role != "Client")
+                {
+                    Need(At(samples, "chase").chasingLocal && At(samples, "chaseHidden").chasingLocal, "No se observó persecución conservada sobre el mismo jugador");
+                    var chase = At(samples, "chase"); var hidden = At(samples, "chaseHidden");
+                    Need(chase.pursuers.Length > 0 && samples.Where(s => s.utcTicks >= chase.utcTicks && s.utcTicks <= hidden.utcTicks && s.ready)
+                        .All(s => s.pursuers.Split(';').Intersect(chase.pursuers.Split(';')).Any()), "La persecución original se interrumpió al esconderse");
+                    Need(At(samples, "near").canCatchLocal, "Sin sensor de captura próxima efectivo");
+                }
+                Need(Subject(At(samples, "caught")).health < Subject(At(samples, "near")).health
+                    && Subject(At(samples, "caught")).damageCause == "Sentinel", "Sin captura próxima efectiva del Centinela");
+                Need(Subject(At(samples, "caught")).camouflage == 2, "Captura observada después de perder el camuflaje");
+            }
+        }
+        public static void ValidateFps(string scenario, D058QaClosureSample[] samples)
+        {
+            Need(scenario == "FPSb" || scenario == "FPSc", "Escenario FPS inválido");
+            var first = At(samples, "window"); var end = At(samples, "windowEnd");
+            Need(end.utcTicks - first.utcTicks >= 600000000L, "Ventana FPS menor de 60 s");
+            var window = samples.Where(s => s.utcTicks >= first.utcTicks && s.utcTicks <= end.utcTicks).ToArray();
+            Need(window.Length >= 100 && window.All(s => s.focused && s.ready && s.scene == first.scene && s.run == first.run && s.epoch == first.epoch
+                && s.lives == first.lives && s.recovery == "Playing" && s.avatars == first.avatars && s.players.All(p => p.active && p.health > 0)), "Ventana FPS perdió foco/composición/escena o mezcló derrota/restauración");
+        }
+        public static void ValidateLoad(string scenario, D058QaClosureSample[] samples)
+        {
+            var first = At(samples, "window"); var end = At(samples, "windowEnd");
+            var window = samples.Where(s => s.utcTicks >= first.utcTicks && s.utcTicks <= end.utcTicks).ToArray();
+            for (int bin = 0; bin < 6; ++bin)
+            {
+                long a = first.utcTicks + bin * 100000000L, b = a + 100000000L;
+                var rows = window.Where(s => s.utcTicks >= a && s.utcTicks <= b).ToArray();
+                Need(rows.Length >= 2 && rows.Last().movingBodies > rows[0].movingBodies, "FPS sin carga física efectiva en tramo " + bin);
+                if (scenario == "FPSb") Need(rows.Last().charged > rows[0].charged, "FPS b sin acciones aceptadas con gasto en tramo " + bin);
+            }
+            if (scenario == "FPSc") Need(end.bodyRecoveries > first.bodyRecoveries && end.retryCheckpoints > first.retryCheckpoints
+                && window.Any(s => s.players.Any(p => p.checkpointSeconds > 0 && p.retrySeconds >= p.checkpointSeconds && p.retrySeconds < p.restartSeconds)),
+                "FPS c sin expulsión/recuperación de cuerpos y R corto observado");
+        }
+        public static void ValidatePair(D058QaClosureSample[] host, D058QaClosureSample[] client, string[] labels)
+        {
+            foreach (var label in labels)
+            {
+                var h = At(host, label); var c = At(client, label);
+                Need(h.key != c.key && h.room == c.room && h.ready && c.ready && h.run == c.run && h.epoch == c.epoch
+                    && h.role == "Host" && c.role == "Client" && h.contract == Version && c.contract == Version && h.scenario == c.scenario
+                    && h.authority && !c.authority && h.authorityRules && c.authorityRules && h.compatible && c.compatible
+                    && h.lives == c.lives && h.saveRevision == c.saveRevision && h.station == c.station
+                    && SameEquipment(h, c) && h.logical == c.logical, "Réplica divergente: " + label);
+                Need(h.players.Select(p => p.id).SequenceEqual(c.players.Select(p => p.id)) && Local(h).id != Local(c).id,
+                    "Peers con pareja/input incoherentes: " + label);
+                Need(h.players.Zip(c.players, (a, b) => a.generation == b.generation && Math.Abs(a.energy - b.energy) <= .1f
+                    && Math.Abs(a.health - b.health) <= .1f && a.camouflage == b.camouflage).All(v => v), "Recursos/camuflaje de réplica divergentes: " + label);
+            }
+        }
+        public static int CapsulesNeeded(int actions, float cost, float initial, float capsule)
+        {
+            if (actions < 0 || float.IsNaN(cost) || float.IsInfinity(cost) || float.IsNaN(initial) || float.IsInfinity(initial)
+                || float.IsNaN(capsule) || float.IsInfinity(capsule) || cost <= 0 || initial < 0 || capsule <= 0) throw new ArgumentException("Presupuesto QA inválido");
+            return checked((int)Math.Ceiling(Math.Max(0, actions * (double)cost - initial) / capsule));
+        }
+    }
+}

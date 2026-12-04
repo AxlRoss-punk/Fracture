@@ -42,6 +42,8 @@ namespace Fracture.QA
         {
             var qa = CampaignQaCommandLine.Current;
             if (!qa.IsValid || !qa.D058) return;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), D058QaClosureRuntime.ScenarioFlag) >= 0)
+            { D058QaClosureRuntime.Boot(); return; }
             var go = new GameObject("QA-D058-Observer");
             DontDestroyOnLoad(go); go.AddComponent<D058QaRuntime>();
             Debug.Log("[QA-D058-Capabilities] " + D058QaContract.Version);

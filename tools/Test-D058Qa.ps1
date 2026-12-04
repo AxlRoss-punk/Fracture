@@ -92,5 +92,83 @@ $results=@(foreach ($test in $tests) {
     Require ($passed -eq $test.ok) "Prueba inesperada $($test.name): esperado=$($test.ok), observado=$passed; revisar $folder"
     [pscustomobject]@{test=$test.name;result='PASA';validatorAccepted=$passed;scope='Evidencia sintética del validador; NO Player'}
 })
+# B8b: sintaxis de todos los puntos de entrada y validación real de JSON/contrato compartido.
+. ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir 'D058Qa.Closure.ps1'))))
+Import-D058ClosureContract $repo
+$closureFiles=@('D058Qa.Closure.ps1','Run-D058Scenario.ps1')+@(Get-ChildItem -LiteralPath $toolsDir -Filter 'Run-D058*.ps1' | ForEach-Object Name)
+foreach ($file in $closureFiles) {
+    $tokens=$null;$parseErrors=$null
+    $null=[Management.Automation.Language.Parser]::ParseFile((Join-Path $toolsDir $file),[ref]$tokens,[ref]$parseErrors)
+    Require ($parseErrors.Count -eq 0) "Sintaxis inválida: $file"
+    $results+=,[pscustomobject]@{test="syntax-$file";result='PASA';scope='Parser PowerShell; NO Player'}
+}
+function ClosureFixture([string]$Scenario='Q2') {
+    $role='Offline';$level=if ($Scenario -eq 'T1Synthetic') {'N2'} else {'N1'}
+    $name="$Scenario-1P-Offline-$level-r1-none"
+    $rows=@();$i=0
+    foreach ($label in [Fracture.Contracts.D058QaClosureContract]::Steps($Scenario)) {
+        $s=[Fracture.Contracts.D058QaClosureSample]::new();$s.scenario=$Scenario;$s.role=$s.operatorRole=$role
+        $s.label=$label;$s.process='synthetic-process';$s.key='fracture.qa.campaign.D058.synthetic.Offline';$s.room='synthetic'
+        $s.utcTicks=10000000L*(++$i);$s.frame=$i;$s.run=[UInt64]::MaxValue;$s.epoch=1;$s.level=$s.scene=$level
+        $s.phase=$s.recovery='Playing';$s.ready=$s.compatible=$s.authority=$s.authorityRules=$s.admission=$true
+        $s.lives=3;$s.avatars=1;$s.offline=1;$s.inventory='complete-inventory';$s.logical='logical';$s.synthetic=($Scenario -eq 'T1Synthetic')
+        $p=[Fracture.Contracts.D058QaActor]::new();$p.id=1;$p.local=$p.active=$true;$p.generation=1;$p.health=$p.energy=100;$s.players=@($p)
+        $s.parts=@(foreach ($id in 1001,1002,1003,2001,2002,2003,3001,3002,3003) {$part=[Fracture.Contracts.D058QaPart]::new();$part.id=$id;$part.generation=1;$part})
+        if ($Scenario -eq 'Q2' -and $label -ne 'start') {$s.permissions=3;$s.bosses=1;$s.baseShots=$s.trapChanges=1}
+        if ($label -in @('savedN1','beforeExit','arrivedN2','savedN2')) {
+            $s.saveRevision=$s.durableRevision=2;$s.station=$s.durableStation=581000;$s.durable='durable-slots';$s.writeSucceeded=$true
+        }
+        if ($label -in @('arrivedN2','savedN2')) {$s.level='N2';$s.epoch=2}
+        if ($label -eq 'savedN2') {$s.saveRevision=$s.durableRevision=3;$s.station=$s.durableStation=582000}
+        if ($label -eq 'regression') {$s.charged=$s.movingBodies=1}
+        $rows+=,$s
+    }
+    $manifest=[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind='synthetic-validator-test';region='sa';warmup=30
+        request=@{scenarios=@($Scenario);mode='1P';operator='Both';levels=@($level);repetitions=1;cut='Both'}
+        cases=@([pscustomobject]@{name=$name;scenario=$Scenario;mode='1P';operator='Offline';level=$level;repetition=1;cut='none';failure=$null;endUtcTicks=1000000000L
+            launches=@([pscustomobject]@{role='Offline';purpose='scenario';key=$rows[0].key;room='synthetic';log="$name/initial-offline.log"})})}
+    return @{manifest=$manifest;rows=$rows;extra='';name=$name}
+}
+$closureTests=@(
+    @{name='closure-Q2';scenario='Q2';ok=$true;change={param($f)}},
+    @{name='closure-synthetic-T1';scenario='T1Synthetic';ok=$true;change={param($f)}},
+    @{name='closure-arrival-save';scenario='Q2';ok=$false;change={param($f) $f.rows[4].saveRevision++}},
+    @{name='closure-missing-mark';scenario='Q2';ok=$false;change={param($f) $f.rows[2].label=''}},
+    @{name='closure-wrong-authority';scenario='Q2';ok=$false;change={param($f) $f.rows[4].authority=$false}},
+    @{name='closure-proxy-rules';scenario='Q2';ok=$false;change={param($f) $f.rows[4].authorityRules=$false}},
+    @{name='closure-durable';scenario='Q2';ok=$false;change={param($f) $f.rows[2].durableRevision=0}},
+    @{name='closure-mixed-role';scenario='Q2';ok=$false;change={param($f) $f.rows[4].role='Client'}},
+    @{name='closure-missing-process';scenario='Q2';ok=$false;change={param($f) $f.rows[4].process=''}},
+    @{name='closure-wrong-profile';scenario='Q2';ok=$false;change={param($f) $f.manifest.profile='Legacy'}},
+    @{name='closure-partial-matrix';scenario='Q2';ok=$false;change={param($f) $f.manifest.request.levels=@('N1','N2')}},
+    @{name='closure-truncated-json';scenario='Q2';ok=$false;change={param($f) $f.extra='[QA-D058-Closure] {broken'}},
+    @{name='closure-build-error';scenario='Q2';ok=$false;change={param($f) $f.extra='[QA-Campaign-Error] failure'}},
+    @{name='closure-log-traversal';scenario='Q2';ok=$false;change={param($f) $f.manifest.cases[0].launches[0].log='../escape.log'}}
+)
+foreach ($test in $closureTests) {
+    $f=ClosureFixture $test.scenario;& $test.change $f
+    $folder=Join-Path $root $test.name;$dir=Join-Path $folder $f.name;$null=New-Item -ItemType Directory -Path $dir
+    $lines=@('[QA-Campaign-Monitor] active','[QA-D058-Closure-Capabilities] d058-closure-v1')
+    foreach ($s in $f.rows) {$lines+='[QA-D058-Closure] '+($s | ConvertTo-Json -Depth 10 -Compress)}
+    $lines+=$f.extra;$lines | Set-Content -LiteralPath (Join-Path $dir 'initial-offline.log') -Encoding UTF8
+    $f.manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $folder 'd058-closure-run.json') -Encoding UTF8
+    $file=if ($test.scenario -eq 'T1Synthetic') {'Run-D058T1.ps1'} else {'Run-D058Q2.ps1'}
+    $wrapper=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir $file)))
+    $options=@{ValidateOnly=$true;OutputDirectory=$folder};if($test.scenario -eq 'T1Synthetic') {$options.Preparation='Synthetic'}
+    $passed=$false;$reason=''
+    try {$null=& $wrapper @options;$passed=$true} catch {$reason=$_.Exception.Message}
+    Require ($passed -eq $test.ok) "Cierre inesperado $($test.name): esperado=$($test.ok), observado=$passed; $reason"
+    $results+=,[pscustomobject]@{test=$test.name;result='PASA';validatorAccepted=$passed;scope='JSON sintético del cierre; NO Player'}
+}
+# Todas las fachadas deben rechazar una corrida sin sus marcas; no se inicia ningún ejecutable.
+foreach ($suffix in 'Q3','Q4a','Q4b','Q5a','Q5b','Q6a','Q6b','FPS','Camuflaje') {
+    $folder=Join-Path $root ('wrapper-'+$suffix);$null=New-Item -ItemType Directory -Path $folder
+    $f=ClosureFixture;$f.manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $folder 'd058-closure-run.json') -Encoding UTF8
+    $wrapper=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir "Run-D058$suffix.ps1")))
+    $rejected=$false
+    try {$null=& $wrapper -ValidateOnly -OutputDirectory $folder} catch {$rejected=$true}
+    Require $rejected "Wrapper $suffix aceptó evidencia Q2 ajena"
+    $results+=,[pscustomobject]@{test="wrapper-$suffix-rejects-foreign-evidence";result='PASA';scope='ValidateOnly; NO Player'}
+}
 $results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $root 'tests.json') -Encoding UTF8
-Write-Output "$($results.Count)/$($tests.Count) pruebas del validador D058 pasan. NO es evidencia en build: $root"
+Write-Output "$($results.Count) comprobaciones D058 pasan (humo, cierre, sintaxis y wrappers). NO es evidencia en build: $root"
