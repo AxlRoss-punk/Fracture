@@ -67,7 +67,7 @@ MonoBehaviour:
     Location: 2
     RequiredGate: 0
     Segment: 1
-    Position: {x: 10, y: 0, z: 36}
+    Position: {x: 10, y: 0.01, z: 35.5}
   - Part: 1003
     Location: 3
     RequiredGate: 0
@@ -167,7 +167,7 @@ MonoBehaviour:
     Location: 8
     RequiredGate: 0
     Segment: 3
-    Position: {x: -9, y: 0, z: 54}
+    Position: {x: -9, y: 0.01, z: 50.5}
   - Part: 2002
     Location: 9
     RequiredGate: 0
@@ -197,7 +197,7 @@ MonoBehaviour:
     Location: 4
     RequiredGate: 0
     Segment: 2
-    Position: {x: -10, y: 0, z: 36}
+    Position: {x: -8.852, y: 0.01, z: 33.228}
   - Part: 2003
     Location: 5
     RequiredGate: 0
@@ -232,7 +232,7 @@ MonoBehaviour:
     Location: 1
     RequiredGate: 0
     Segment: 1
-    Position: {x: 0, y: 0, z: 9}
+    Position: {x: 0, y: 0.012, z: 9}
   - Part: 3001
     Location: 2
     RequiredGate: 0
@@ -267,7 +267,7 @@ MonoBehaviour:
     Location: 8
     RequiredGate: 0
     Segment: 3
-    Position: {x: -7, y: 0, z: 44}
+    Position: {x: -7, y: 0.012, z: 44}
   - Part: 3001
     Location: 9
     RequiredGate: 0
@@ -292,7 +292,7 @@ MonoBehaviour:
     Location: 3
     RequiredGate: 0
     Segment: 1
-    Position: {x: 6, y: 0, z: 8}
+    Position: {x: 6, y: 0.012, z: 8}
   - Part: 3002
     Location: 4
     RequiredGate: 0
@@ -302,7 +302,7 @@ MonoBehaviour:
     Location: 5
     RequiredGate: 0
     Segment: 2
-    Position: {x: 10, y: 0, z: 20}
+    Position: {x: 7.69, y: 0.01, z: 19.043}
   - Part: 3002
     Location: 6
     RequiredGate: 0
@@ -337,7 +337,7 @@ MonoBehaviour:
     Location: 2
     RequiredGate: 0
     Segment: 1
-    Position: {x: -8, y: 0, z: 9}
+    Position: {x: -8, y: 0.012, z: 9}
   - Part: 3003
     Location: 3
     RequiredGate: 0
@@ -367,7 +367,7 @@ MonoBehaviour:
     Location: 8
     RequiredGate: 0
     Segment: 3
-    Position: {x: 5, y: 0, z: 43}
+    Position: {x: 5, y: 0.012, z: 43}
   - Part: 3003
     Location: 9
     RequiredGate: 0

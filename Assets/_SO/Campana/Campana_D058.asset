@@ -16,7 +16,7 @@ MonoBehaviour:
   _victoryCountdownSeconds: 5
   _restartDuringCountdown: 0
   _networkPreparationSeconds: 30
-  _networkContentVersion: D058.1-B7.3
+  _networkContentVersion: D058.1-B7.4
   _levels:
   - _levelId: 1
     _name: El Experimento
