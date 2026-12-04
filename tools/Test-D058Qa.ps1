@@ -24,8 +24,8 @@ function Fixture {
                 $count=if ($mode -eq '1P') {1} else {2}
                 [pscustomobject]@{contract='d058-smoke-v1';role=$role;key=$key;room='synthetic';
                     utcTicks=[long](100000000+$i*3000000);frame=100+$i;tick=100+$i;systems=127;
-                    signature='14871994734543819015';profileReady=$true;catalogReady=$true;initial=$true;worldClean=$true;
-                    actorCount=$(@{N1=3;N2=5;N3=4}[$level]);catalog='Campana_D058';networkVersion='D058.1-B7.5';contentVersion='D058.1';
+                    signature='8294891383846584875';profileReady=$true;catalogReady=$true;initial=$true;worldClean=$true;
+                    actorCount=$(@{N1=3;N2=5;N3=4}[$level]);catalog='Campana_D058';networkVersion='D058.1-B7.6';contentVersion='D058.1';
                     admission=$true;authorityRules=$true;lives=3;recovery='Playing';phase='Playing';ready=$true;diagnostic='';
                     scene="Assets/00_Scenes/Campana/D058/$(@{N1='N1_Experimento_D058';N2='N2_CampoMagnetico_D058';N3='N3_AccesoNucleo_D058'}[$level]).unity";
                     level=$level;run='12345678901234567890';epoch='2';inventory='synthetic-complete-inventory';shared='synthetic-full-projection';
@@ -115,13 +115,23 @@ function ClosureFixture([string]$Scenario='Q2',[string]$Mode='1P') {
         $s.lives=3;$s.avatars=1;$s.offline=1;$s.inventory='complete-inventory';$s.logical='logical';$s.synthetic=($Scenario -eq 'T1Synthetic')
         $p=[Fracture.Contracts.D058QaActor]::new();$p.id=1;$p.playerRole='Host';$p.local=$p.active=$true;$p.generation=1;$p.health=100;$p.energy=if ($label -eq 'start') {100} else {70};$s.players=@($p)
         $s.parts=@(foreach ($id in 1001,1002,1003,2001,2002,2003,3001,3002,3003) {$part=[Fracture.Contracts.D058QaPart]::new();$part.id=$id;$part.generation=1;$part})
-        if ($Scenario -ne 'T1Synthetic' -and $label -ne 'start') {$s.permissions=3;$s.bosses=1;$s.baseShots=$s.trapChanges=1}
+        if ($Scenario -notin @('T1Synthetic','Q6b') -and $label -ne 'start') {$s.permissions=3;$s.bosses=1;$s.baseShots=$s.trapChanges=1}
+        if ($Scenario -eq 'Q6b') {
+            $s.actorCount=3;$s.census='stable-census';$s.subscriptions='stable-subscriptions';$p.energy=100
+            if ($label -like 'play*') {$s.run=[uint64](100+[int]$label.Substring(4))}
+            else {$s.ready=$false;$s.menu=$true;$s.runners=$s.avatars=$s.offline=0;$s.players=@()}
+        }
         if ($label -in @('savedN1','beforeExit','arrivedN2','savedN2')) {
             $s.saveRevision=$s.durableRevision=2;$s.station=$s.durableStation=581000;$s.durable='durable-slots';$s.writeSucceeded=$true
         }
         if ($label -in @('arrivedN2','savedN2')) {$s.level='N2';$s.epoch=2}
         if ($label -eq 'savedN2') {$s.saveRevision=$s.durableRevision=3;$s.station=$s.durableStation=582000}
         if ($label -eq 'regression') {$s.charged=$s.movingBodies=1}
+        if ($Scenario -eq 'Q5b') {
+            $s.durable='existing-client-slots'
+            if ($label -ne 'start') {$s.saveRevision=$s.durableRevision=2;$s.station=$s.durableStation=581000;$s.writeSucceeded=$true}
+            if ($label -eq 'clientMenu') {$s.ready=$false;$s.menu=$true;$s.runners=$s.avatars=$s.offline=0;$s.players=@()}
+        }
         $rows+=,$s
     }
     function Copy-Row($row,[string]$label,[long]$offset) {
@@ -169,23 +179,74 @@ function ClosureFixture([string]$Scenario='Q2',[string]$Mode='1P') {
     $peers=@{};$peers[$role]=$rows
     if ($Mode -eq '2P') {
         foreach ($s in $rows) {
+            if ($s.menu) {continue}
             $s.avatars=2;$s.offline=0;$s.runners=1
             $p=[Fracture.Contracts.D058QaActor]::new();$p.id=2;$p.playerRole='Companion';$p.active=$true;$p.generation=1;$p.health=100;$p.energy=$s.players[0].energy
             $s.players+=,$p
         }
         $peers.Client=@(foreach ($s in $rows) {
             $c=Copy-Row $s $s.label 0;$c.role='Client';$c.authority=$false;$c.key='fracture.qa.campaign.D058.synthetic.Client'
-            $c.players[0].local=$false;$c.players[1].local=$true;$c
+            if ($c.players.Count -gt 0) {$c.players[0].local=$false;$c.players[1].local=$true};$c
         })
     }
     $manifest=[ordered]@{profile='D058';contract='d058-closure-v1';evidenceKind='synthetic-validator-test';region='sa';warmup=30
         request=@{scenarios=@($Scenario);mode=$Mode;operator=$(if ($Mode -eq '2P') {'Host'} else {'Both'});levels=@($level);repetitions=1;cut='Both'}
         cases=@([pscustomobject]@{name=$name;scenario=$Scenario;mode=$Mode;operator=$role;level=$level;repetition=1;cut='none';failure=$null;endUtcTicks=1000000000L
-            launches=@(foreach ($r in $peers.Keys) {[pscustomobject]@{role=$r;purpose='scenario';key=$peers[$r][0].key;room='synthetic';log="$name/initial-$($r.ToLowerInvariant()).log"}})})}
-    return @{manifest=$manifest;rows=$rows;peers=$peers;extra='';name=$name}
+            launches=@(foreach ($r in $peers.Keys) {[pscustomobject]@{role=$r;purpose='scenario';key=$peers[$r][0].key;room='synthetic';log="$name/initial-$($r.ToLowerInvariant()).log";
+                arguments=$(if ($Scenario -eq 'T1Synthetic' -and $r -ne 'Client') {@('-fracture-qa-seed-level',$level)} else {@()})}})})}
+    $seedRows=@()
+    if ($Scenario -eq 'Q5b') {
+        $peers.Host=@($peers.Host | Where-Object label -cne 'clientMenu');$rows=$peers.Host
+        $seed=Copy-Row $peers.Client[1] 'saved' -1;$seed.role='Offline';$seed.process='seed-process';$seed.room='seed'
+        $seed.players=@($seed.players[0]);$seed.players[0].local=$true;$seed.avatars=$seed.offline=1;$seed.runners=0
+        $seedRows=@($seed)
+        $manifest.cases[0].launches+=,[pscustomobject]@{role='Offline';purpose='clientSeed';key=$seed.key;room='seed';log="$name/clientSeed-offline.log"}
+    }
+    return @{manifest=$manifest;rows=$rows;peers=$peers;seedRows=$seedRows;extra='';name=$name}
+}
+function Set-ClosureAuto($f,[string]$Operator='Host') {
+    $f.manifest.provenance='auto-script';$f.manifest.request.auto=$true
+    $case=$f.manifest.cases[0];$case | Add-Member -NotePropertyName provenance -NotePropertyValue 'auto-script'
+    if ($case.mode -eq '2P') {
+        # El nombre de la matriz incluye el rol, por lo que se actualizan juntos caso, petición y rutas.
+        $case.operator=$Operator;$f.manifest.request.operator=$Operator
+        $case.name=$case.name.Replace('-Host-','-'+$Operator+'-');$f.name=$case.name
+    }
+    foreach ($role in @($f.peers.Keys)) {
+        $rows=@($f.peers[$role]);$scenario=$case.scenario
+        $actor=if ($case.mode -eq '1P') {'Offline'} else {$Operator}
+        foreach ($s in $rows) {$s.provenance='auto-script';$s.operatorRole=$actor}
+        function Auto-Receipt([string]$label,[long]$ticks) {
+            $r=ConvertTo-D058Typed ($rows[0] | ConvertTo-Json -Depth 10 | ConvertFrom-Json) ([Fracture.Contracts.D058QaClosureSample])
+            $r.label=$label;$r.utcTicks=$ticks;return $r
+        }
+        if ($scenario -eq 'T1Synthetic' -and $role -eq $actor) {$rows+=,(Auto-Receipt 'auto-push' ($rows[0].utcTicks+1))}
+        if ($scenario -eq 'Q5b' -and $role -eq 'Host') {$rows+=,(Auto-Receipt 'auto-save' ($rows[0].utcTicks+1))}
+        if ($scenario -eq 'Q6b') {
+            foreach ($cycle in 1..10) {
+                $play=$rows | Where-Object label -ceq "play$cycle";$menu=$rows | Where-Object label -ceq "menu$cycle"
+                $rows+=,(Auto-Receipt 'auto-menu' ($play.utcTicks+1))
+                if ($cycle -lt 10) {$rows+=,(Auto-Receipt $(if ($role -eq 'Client') {'auto-join'} else {'auto-new'}) ($menu.utcTicks+1))}
+            }
+        }
+        $rows=@($rows | Sort-Object utcTicks);for ($j=0;$j -lt $rows.Count;$j++) {$rows[$j].frame=$j+1}
+        $f.peers[$role]=$rows
+    }
+    $f.rows=$f.peers[$case.operator]
+    if ($f.seedRows.Count -gt 0) {
+        $seed=$f.seedRows[0];$seed.provenance='auto-script';$seed.operatorRole=$case.operator
+        $command=ConvertTo-D058Typed ($seed | ConvertTo-Json -Depth 10 | ConvertFrom-Json) ([Fracture.Contracts.D058QaClosureSample])
+        $command.label='auto-save';$command.utcTicks--;$f.seedRows=@($command,$seed)
+    }
+    foreach ($launch in $case.launches) {
+        $launch.log=if ($launch.purpose -eq 'clientSeed') {"$($f.name)/clientSeed-offline.log"} else {"$($f.name)/initial-$($launch.role.ToLowerInvariant()).log"}
+        $arguments=@($launch.arguments | Where-Object { $null -ne $_ })+@('-fracture-qa-d058-auto')
+        $launch | Add-Member -Force -NotePropertyName arguments -NotePropertyValue $arguments
+    }
 }
 $closureTests=@(
     @{name='closure-Q2';scenario='Q2';ok=$true;change={param($f)}},
+    @{name='closure-legacy-provenance';scenario='Q2';ok=$true;change={param($f) $f.omitProvenance=$true}},
     @{name='closure-Q2-2P';scenario='Q2';mode='2P';ok=$true;change={param($f)}},
     @{name='closure-Q2-refill-1P';scenario='Q2';ok=$false;change={param($f) ($f.rows | Where-Object label -ceq 'arrivedN2').players[0].energy=100}},
     @{name='closure-Q2-refill-2P';scenario='Q2';mode='2P';ok=$false;change={param($f) foreach ($peer in $f.peers.Values) {($peer | Where-Object label -ceq 'arrivedN2').players[1].energy=100}}},
@@ -204,6 +265,32 @@ $closureTests=@(
     @{name='closure-T1-epoch';scenario='T1';ok=$false;change={param($f) ($f.rows | Where-Object label -ceq 'N2boss').epoch=1}},
     @{name='closure-T1-campaign-restart';scenario='T1';ok=$false;change={param($f) ($f.rows | Where-Object label -ceq 'N2boss').menu=$true}},
     @{name='closure-synthetic-T1';scenario='T1Synthetic';ok=$true;change={param($f)}},
+    @{name='auto-synthetic-T1';scenario='T1Synthetic';ok=$true;change={param($f) Set-ClosureAuto $f}},
+    @{name='auto-synthetic-T1-host';scenario='T1Synthetic';mode='2P';ok=$true;change={param($f) Set-ClosureAuto $f}},
+    @{name='auto-synthetic-T1-client';scenario='T1Synthetic';mode='2P';ok=$true;change={param($f) Set-ClosureAuto $f 'Client'}},
+    @{name='auto-Q6b-1P';scenario='Q6b';ok=$true;change={param($f) Set-ClosureAuto $f}},
+    @{name='auto-Q6b-2P';scenario='Q6b';mode='2P';ok=$true;change={param($f) Set-ClosureAuto $f}},
+    @{name='auto-Q5b-host';scenario='Q5b';mode='2P';ok=$true;change={param($f) Set-ClosureAuto $f}},
+    @{name='auto-Q5b-client';scenario='Q5b';mode='2P';ok=$true;change={param($f) Set-ClosureAuto $f 'Client'}},
+    @{name='auto-Q5b-overwritten';scenario='Q5b';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;($f.peers.Client | Where-Object label -ceq 'clientMenu').durable='overwritten'}},
+    @{name='auto-Q5b-seed-overwritten';scenario='Q5b';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;foreach($s in $f.seedRows) {$s.durable='other-slots'}}},
+    @{name='auto-Q5b-host-not-durable';scenario='Q5b';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;($f.peers.Host | Where-Object label -ceq 'saved').durableRevision=0}},
+    @{name='auto-Q5b-seed-no-order';scenario='Q5b';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;($f.seedRows | Where-Object label -ceq 'auto-save').label=''}},
+    @{name='auto-Q6b-missing-order';scenario='Q6b';ok=$false;change={param($f) Set-ClosureAuto $f;($f.rows | Where-Object label -ceq 'auto-menu' | Select-Object -First 1).label=''}},
+    @{name='auto-no-cost';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;($f.rows | Where-Object label -ceq 'regression').charged=0}},
+    @{name='auto-no-motion';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;($f.rows | Where-Object label -ceq 'regression').movingBodies=0}},
+    @{name='auto-no-import';scenario='T1Synthetic';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;$f.noSeedMarker=$true}},
+    @{name='auto-wrong-import-level';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.manifest.cases[0].launches[0].arguments[1]='N3'}},
+    @{name='auto-client-no-inherited-origin';scenario='T1Synthetic';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;foreach($s in $f.peers.Client) {$s.synthetic=$false}}},
+    @{name='auto-no-order';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;($f.rows | Where-Object label -ceq 'auto-push').label=''}},
+    @{name='auto-mixed-peer';scenario='T1Synthetic';mode='2P';ok=$false;change={param($f) Set-ClosureAuto $f;foreach ($s in $f.peers.Client) {$s.provenance='guiado'}}},
+    @{name='auto-mixed-case';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.manifest.cases[0].provenance='guiado'}},
+    @{name='auto-missing-provenance';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.omitProvenance=$true}},
+    @{name='auto-request-mismatch';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.manifest.request.auto=$false}},
+    @{name='auto-kind-mismatch';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.manifest.evidenceKind='player-guided'}},
+    @{name='auto-missing-flag';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.manifest.cases[0].launches[0].arguments=@()}},
+    @{name='auto-missing-capability';scenario='T1Synthetic';ok=$false;change={param($f) Set-ClosureAuto $f;$f.noAutoCapability=$true}},
+    @{name='auto-unsupported-route';scenario='Q2';ok=$false;change={param($f) Set-ClosureAuto $f}},
     @{name='closure-arrival-save';scenario='Q2';ok=$false;change={param($f) ($f.rows | Where-Object label -ceq 'arrivedN2').saveRevision++}},
     @{name='closure-missing-mark';scenario='Q2';ok=$false;change={param($f) $f.rows[2].label=''}},
     @{name='closure-wrong-authority';scenario='Q2';ok=$false;change={param($f) $f.rows[4].authority=$false}},
@@ -223,17 +310,37 @@ foreach ($test in $closureTests) {
     $folder=Join-Path $root $test.name;$dir=Join-Path $folder $f.name;$null=New-Item -ItemType Directory -Path $dir
     foreach ($role in $f.peers.Keys) {
         $lines=@('[QA-Campaign-Monitor] active','[QA-D058-Closure-Capabilities] d058-closure-v1')
-        foreach ($s in $f.peers[$role]) {$lines+='[QA-D058-Closure] '+($s | ConvertTo-Json -Depth 10 -Compress)}
+        if ($f.manifest.provenance -eq 'auto-script' -and !$f.noAutoCapability) {$lines+='[QA-D058-Closure-Auto-Capabilities] b8e-v1'}
+        if ($test.scenario -eq 'T1Synthetic' -and $role -ne 'Client' -and !$f.noSeedMarker) {$lines+="[QA-D058-Seed] importacion_sintetica=$($f.manifest.cases[0].level);no_acredita_recorrido;key=$($f.peers[$role][0].key)"}
+        foreach ($s in $f.peers[$role]) {
+            $json=$s | ConvertTo-Json -Depth 10 -Compress
+            if ($f.omitProvenance) {$obj=$json | ConvertFrom-Json;$obj.PSObject.Properties.Remove('provenance');$json=$obj | ConvertTo-Json -Depth 10 -Compress}
+            $lines+='[QA-D058-Closure] '+$json
+        }
         $lines+=$f.extra;$lines | Set-Content -LiteralPath (Join-Path $dir ('initial-'+$role.ToLowerInvariant()+'.log')) -Encoding UTF8
     }
+    if ($f.seedRows.Count -gt 0) {
+        $lines=@('[QA-Campaign-Monitor] active','[QA-D058-Closure-Capabilities] d058-closure-v1','[QA-D058-Closure-Auto-Capabilities] b8e-v1')
+        foreach ($s in $f.seedRows) {$lines+='[QA-D058-Closure] '+($s | ConvertTo-Json -Depth 10 -Compress)}
+        $lines | Set-Content -LiteralPath (Join-Path $dir 'clientSeed-offline.log') -Encoding UTF8
+    }
     $f.manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $folder 'd058-closure-run.json') -Encoding UTF8
-    $file=if ($test.scenario -like 'T1*') {'Run-D058T1.ps1'} elseif ($test.scenario -like 'Q3*') {'Run-D058Q3.ps1'} else {'Run-D058Q2.ps1'}
+    $file=if ($test.scenario -like 'T1*') {'Run-D058T1.ps1'} elseif ($test.scenario -like 'Q3*') {'Run-D058Q3.ps1'} elseif ($test.scenario -in @('Q6b','Q5b')) {"Run-D058$($test.scenario).ps1"} else {'Run-D058Q2.ps1'}
     $wrapper=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir $file)))
     $options=@{ValidateOnly=$true;OutputDirectory=$folder};if($test.scenario -eq 'T1Synthetic') {$options.Preparation='Synthetic'}
+    if ($f.manifest.provenance -eq 'auto-script' -and $test.scenario -ne 'Q2') {$options.Auto=$true}
     $passed=$false;$reason=''
     try {$null=& $wrapper @options;$passed=$true} catch {$reason=$_.Exception.Message}
     Require ($passed -eq $test.ok) "Cierre inesperado $($test.name): esperado=$($test.ok), observado=$passed; $reason"
     $results+=,[pscustomobject]@{test=$test.name;result='PASA';validatorAccepted=$passed;scope='JSON sintético del cierre; NO Player'}
+}
+# Las rutas aún guiadas rechazan Auto antes de resolver una build o iniciar un proceso.
+foreach ($suffix in 'Q3','Q4a','Q5a','FPS','T1') {
+    $wrapper=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir "Run-D058$suffix.ps1")))
+    $folder=Join-Path $root ('unsupported-auto-'+$suffix);$reason=''
+    try {$null=& $wrapper -Auto -Build 'NO-PLAYER-MUST-NOT-RESOLVE.exe' -OutputDirectory $folder} catch {$reason=$_.Exception.Message}
+    Require ($reason -like 'Guiado:*' -and !(Test-Path -LiteralPath $folder)) "Auto no rechazó temprano la fachada guiada $suffix : $reason"
+    $results+=,[pscustomobject]@{test="unsupported-auto-$suffix";result='PASA';scope='Rechazo antes de resolver build; NO Player'}
 }
 # Todas las fachadas deben rechazar una corrida sin sus marcas; no se inicia ningún ejecutable.
 foreach ($suffix in 'Q3','Q4a','Q4b','Q5a','Q5b','Q6a','Q6b','FPS','Camuflaje') {
