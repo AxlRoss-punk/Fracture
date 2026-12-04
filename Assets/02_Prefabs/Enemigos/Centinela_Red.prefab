@@ -1500,6 +1500,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 686f65b7b778440468ab9a3ffdd751a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetSentinel
+  _variantHiddenRenderers:
+  - {fileID: 3391685620564764971}
   _State: 0
   _Neutralized:
     RawValue: 0
