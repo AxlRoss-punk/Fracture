@@ -44,7 +44,11 @@ namespace Fracture.Tests.EditMode
                 Assert.That(data.IsValid, Is.True);
                 Assert.That(data.Kind, Is.EqualTo(SentinelKind.Sentinel));
                 Assert.That(data.PatrolSpeed, Is.EqualTo(level == 2 ? 2.6f : 2.8f));
-                Assert.That(data.ChaseSpeed, Is.EqualTo(level == 2 ? 4f : 4.2f));
+                Assert.That(data.ChaseSpeed, Is.EqualTo(level == 2 ? 5.2f : 5.5f)); // C1-A3
+                Assert.That(data.ProximityRadius, Is.EqualTo(3.5f));
+                Assert.That(data.FieldOfViewDegrees, Is.EqualTo(130f));
+                Assert.That(data.LoseSightTime, Is.EqualTo(3.5f));
+                Assert.That(data.SearchDuration, Is.EqualTo(5f));
                 Assert.That(data.DetectionRange, Is.EqualTo(level == 2 ? 12f : 13f));
                 Assert.That(data.DetectionDelay, Is.EqualTo(level == 2 ? .3f : .25f));
                 foreach (var actor in offline.Where(s => s.Data.Kind == SentinelKind.Sentinel))

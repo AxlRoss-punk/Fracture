@@ -22,11 +22,11 @@ MonoBehaviour:
   _patrolSpeed: 1.25
   _chaseSpeed: 2.2
   _detectionRange: 12
-  _fieldOfViewDegrees: 110
-  _proximityRadius: 2.5
+  _fieldOfViewDegrees: 130
+  _proximityRadius: 3.5
   _detectionDelay: 0.3
-  _loseSightTime: 2.5
-  _searchDuration: 3
+  _loseSightTime: 3.5
+  _searchDuration: 5
   _patrolWaitTime: 1
   _arrivalTolerance: 0.5
   _maxTravelTime: 15

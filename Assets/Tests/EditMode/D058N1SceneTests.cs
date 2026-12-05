@@ -54,7 +54,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(row.Actor.Value, Is.EqualTo(1002UL));
                 Assert.That(row.Bit, Is.EqualTo(1));
                 Assert.That(row.Grants, Is.EqualTo(AbilityPermissionMask.Push | AbilityPermissionMask.Gravity));
-                Assert.That(c.Boss.Data, Is.SameAs(Load<SentinelData>("Assets/_SO/AI/SentinelData_Default.asset")));
+                Assert.That(c.Boss.Data, Is.SameAs(Load<SentinelData>("Assets/_SO/D058/B7/SentinelData_N1_D058.asset"))); // C1-A2/A3
                 Assert.That(c.Boss.Data.StunSeconds, Is.EqualTo(1.5f));
                 Assert.That(c.Boss.Data.StunImmunitySeconds, Is.EqualTo(2f));
                 Assert.That(c.Driver.GetComponents<MonoBehaviour>().Any(m => m.GetType().FullName
