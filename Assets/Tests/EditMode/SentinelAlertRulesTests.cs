@@ -365,6 +365,7 @@ namespace Fracture.Tests.EditMode
             _objectives.Restore(Array.Empty<ulong>());
             Assert.That(_controller.IsAlert, Is.False);
             Activate(4); Assert.That(_controller.IsAlert, Is.True);
+            Field(_controller, "_initialRotation", Quaternion.identity); // El montaje de prueba no pasa por InitializeNavigation.
             _controller.RestoreNeutralizedSilently(); Assert.That(_controller.IsAlert, Is.False);
         }
 

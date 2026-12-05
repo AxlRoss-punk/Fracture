@@ -2170,6 +2170,7 @@ MonoBehaviour:
   _entityId: 1004
   _neutralizationZones:
   - {fileID: 1238008097}
+  _watchedStabilizers: []
 --- !u!1 &16788060
 GameObject:
   m_ObjectHideFlags: 0
@@ -9939,7 +9940,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -11129,6 +11130,7 @@ MonoBehaviour:
   _entityId: 1003
   _neutralizationZones:
   - {fileID: 1238008097}
+  _watchedStabilizers: []
 --- !u!114 &116348138
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -28890,7 +28892,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -64098,7 +64100,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -131424,7 +131426,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -176088,6 +176090,8 @@ MonoBehaviour:
   _entityId: 1001
   _neutralizationZones:
   - {fileID: 1238008097}
+  _watchedStabilizers:
+  - {fileID: 1343911562}
 --- !u!114 &2076057088
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -181548,9 +181552,17 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 373880634}
     - target: {fileID: 7606124577325641119, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+      propertyPath: _watchedStabilizers.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7606124577325641119, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
       propertyPath: _neutralizationZones.Array.size
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 7606124577325641119, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
+      propertyPath: '_watchedStabilizers.Array.data[0]'
+      value: 
+      objectReference: {fileID: 657338541}
     - target: {fileID: 7606124577325641119, guid: 7aac628d8789d9f42a04e5f0f69814dc, type: 3}
       propertyPath: '_neutralizationZones.Array.data[0]'
       value: 
