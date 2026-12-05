@@ -5,8 +5,10 @@ using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.Gameplay;
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 using EntityId = Fracture.Contracts.EntityId;
 
@@ -522,9 +524,7 @@ namespace Fracture.Tests.EditMode
             WithController((controller, target) =>
             {
                 // Aviso iniciado fuera; el jugador entra en la zona estática antes del impacto.
-                var capsule = target.gameObject.AddComponent<CharacterController>();
-                capsule.center = Vector3.up; capsule.height = 2; capsule.radius = .25f;
-                target.rotation = Quaternion.Euler(0, 180, 0);
+                var capsule = target.GetComponent<CharacterController>();
                 if (location == "inside") target.position += Vector3.forward * .4f;
                 UnityEngine.Physics.SyncTransforms();
                 var host = new GameObject("D060 pulse adapter"); host.transform.SetParent(target.parent, false); host.SetActive(false);
@@ -560,6 +560,15 @@ namespace Fracture.Tests.EditMode
                 Assert.That(shield.Snapshot.Charges, Is.EqualTo(expectedCharges));
             }, beforeSimulation: (controller, target) =>
             {
+                // Una sola geometría desde el aviso hasta el impacto. Configurar la cápsula
+                // inactiva y activarla al terminar evita consultar una forma nativa anterior.
+                target.gameObject.SetActive(false);
+                Object.DestroyImmediate(target.GetComponent<BoxCollider>());
+                var capsule = target.gameObject.AddComponent<CharacterController>();
+                capsule.center = Vector3.up; capsule.height = 2; capsule.radius = .25f;
+                target.rotation = Quaternion.Euler(0, 180, 0);
+                target.gameObject.SetActive(true);
+                UnityEngine.Physics.SyncTransforms();
                 if (location != "none") CreateSafeZone(target.parent, new Bounds(target.GetComponent<Collider>().bounds.center
                     + Vector3.forward * (location == "inside" ? .4f : 4), Vector3.one * .2f));
             });
@@ -567,13 +576,17 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void SceneResolutionMatchesOfflineAndFusionBindingAndExcludesOtherScenes()
         {
-            var scene = UnityEngine.SceneManagement.SceneManager.CreateScene("D060 safe content");
-            var runnerScene = UnityEngine.SceneManagement.SceneManager.CreateScene("D060 safe runner");
-            var content = new GameObject("content"); var actor = new GameObject("fusion actor"); actor.SetActive(false);
+            var previousActiveScene = SceneManager.GetActiveScene();
+            Scene scene = default, runnerScene = default;
+            GameObject content = null, actor = null;
             try
             {
-                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(content, scene);
-                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(actor, runnerScene);
+                scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                SceneManager.SetActiveScene(scene);
+                content = new GameObject("content");
+                runnerScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                SceneManager.SetActiveScene(runnerScene);
+                actor = new GameObject("fusion actor"); actor.SetActive(false);
                 Assert.That(BeamSafeZone.Resolve(scene).Contains(Vector3.zero), Is.False);
                 var a = CreateSafeZone(content.transform, new Bounds(Vector3.zero, Vector3.one * 2));
                 CreateSafeZone(content.transform, new Bounds(Vector3.right * 10, Vector3.one * 2));
@@ -600,9 +613,13 @@ namespace Fracture.Tests.EditMode
             }
             finally
             {
+                // Solo las escenas temporales reciben objetos/cambios; conservar la escena
+                // previa (incluso si estaba sucia) y restaurarla antes de cerrar las de prueba.
+                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+                    SceneManager.SetActiveScene(previousActiveScene);
                 Object.DestroyImmediate(content); Object.DestroyImmediate(actor);
-                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
-                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(runnerScene, true);
+                if (runnerScene.IsValid() && runnerScene.isLoaded) EditorSceneManager.CloseScene(runnerScene, true);
+                if (scene.IsValid() && scene.isLoaded) EditorSceneManager.CloseScene(scene, true);
             }
         }
         private static BeamSafeZone CreateSafeZone(Transform parent, Bounds bounds)
