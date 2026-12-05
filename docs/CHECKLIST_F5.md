@@ -90,6 +90,21 @@ Producción hasta el 1-dic; integración, regresión y FPS el 2-dic; desde el 3-
 | F5-11.c | Historia ligada a los hitos (entrada, respuesta tras cada hito, motivo de salida) | Codex textos y código; Claude presentación | D-051 | En pruebas | 2026-12-02: encargo a Codex `high` (`codex/D051-historia`). ; integrado en `main` (build `F5-11c4`, Codex APROBADO CON CAMBIOS); control del 3-dic en `docs/QA/D-051/CONTROL_3DIC.md`. |
 | F5-11.d | D-053: barrera de la sala B (SentinelGate 1002) con NavMesh recocido y arnés QA T1/T12a con teletransporte sincronizado con S3 (g–g4b) | Claude montaje; Codex arnés g–g4 | F5-11.a–c | Completado | 2026-12-03: `F5-11c13` (`610a0f2`): EditMode 2742/2742; Q456 8/8 PASA, Q2 PASA, humo N1–N3 1P/2P 0/0; T1 y T12a -Teleport 0 FALLA (pose_C2 PASA en las 3 parejas; 1.ª pasada sin cliente por arranque, repetida en `c13b`). Evidencia `QA_Salida/D-053/c13`, `c13b`. |
 
+## Progresión por jefes, armas, recursos y supervivencia — D-058
+
+Aprobada el 2026-12-03 (DECISIONES D-058; especificación `docs/LevelDesign/D-058_ESPECIFICACION.md`, bloques B0–B8). Todo integrado en `main` con Codex APROBADO y pruebas automáticas; queda **En pruebas** hasta la sesión manual del usuario (`docs/QA/D-058/SESION_MANUAL_B8.md`).
+
+| ID | Tarea | Responsable | Dependencias | Estado | Evidencia |
+|---|---|---|---|---|---|
+| F5-12.a | B0–B1: contratos, disparo inicial aturdidor y jefes que conceden físicas (N1 Centinela_Z1 por trampa → Empuje + Gravedad; N2 Guardián → Magnetismo; N3 Centinela de Z1 → Viento) | Codex código; Claude montaje | D-058 | En pruebas | 2026-12-03: `88c25c8`, `3464d55`; Play N1 Offline: la trampa A neutraliza a Centinela_Z1 y concede Empuje + Gravedad (`docs/LevelDesign/D-058_B1_INFORME.md`). Pendiente: sesión manual. |
+| F5-12.b | B2: energía personal, cápsulas, objetos frágiles y regeneración mínima | Codex código; Claude montaje | F5-12.a | En pruebas | 2026-12-03: `37db55d` (`D-058_B2_INFORME.md`); T1 sintético acredita el gasto por jugador (6/6 PASA en Player, `QA_Salida/D-058/B8e/T1-sint-auto-08`). Pendiente: sesión manual. |
+| F5-12.c | B3: tres armas de tres partes, inventario y retos §6 (1003/2002/2003/3002) | Codex código; Claude montaje | F5-12.a | En pruebas | 2026-12-03/04: `8b268a0`, `4fce1a3`, retos `accf1e0`, `7532b45`, `0c41950`, `ee35c03`, pruebas `69d5c88` (`QA_Salida/D-058/retos_B3b_s6.md`). Pendiente: sesión manual. |
+| F5-12.d | B4: estaciones de guardado manuales y persistentes, menú D058 y restauración segura | Codex código; Claude montaje | F5-12.c | En pruebas | 2026-12-03: `389bc8d`, `b9581a3`, `4ed7ba2`; Q5b 2/2 y Q6b 3/3 PASA en Player (`QA_Salida/D-058/B8e/Q5b-auto-08`, `Q6b-auto-08`). Q6a/Q4b siguen manuales (B8h). Pendiente: sesión manual. |
+| F5-12.e | B5: salud, tres vidas compartidas, derribo, R (4 s consume vida) y game over | Codex código; Claude montaje | F5-12.d | En pruebas | 2026-12-03: `b3a9e5b`, `62fcb19`, `1492013`, `49f0c18` (`D-058_B5_INTEGRACION.md`). Pendiente: sesión manual. |
+| F5-12.f | B6: granada de dos partes (F/G) y recuperación de partes en ubicaciones alternativas | Codex código; Claude completa y monta | F5-12.c | En pruebas | 2026-12-03/04: `220f9c0`, `bcafa19`, `d9f6218`, `c8ede5f`, `85bb5ba`, `48a4e0b`; Play N1 Offline: F/G, explosión y nueva recogida (`D-058_B6_INTEGRACION.md`). Pendiente: sesión manual. |
+| F5-12.g | B7: camuflaje, rivales Tripo, dificultad N2/N3 y adaptador de red | Claude Offline; Codex red | F5-12.e | En pruebas | 2026-12-03/04: `8535a22`, `0c3084a`, `e0ec3a1`, `cff909c`, red `e8d5348`, montaje `b56cebc` (`D-058_B7_INTEGRACION.md`). Pendiente: sesión manual. |
+| F5-12.h | B8: QA de cierre (humo, contrato d058-closure-v1, escenarios automáticos B8e/B8h) y candidata | Claude QA/build; Codex arnés y revisión; usuario | F5-12.a–g | En pruebas | 2026-12-04: EditMode 3703/3703; Q5b 2/2, Q6b 3/3 y T1 sintético 6/6 PASA en Player; humo-18 PASA; B8h: Q6a/Q4b/Q4a siguen guiados (`docs/QA/D-058/B8h_AUTO_INFORME.md`). Candidata `Builds/Fracture_D058-B8_14eadeb.zip` (SHA-256 en `.sha256`; humo del ZIP extraído PASA, `QA_Salida/D-058/B8b/humo-19-zip`). Pendiente: sesión manual. |
+
 ## Controles, recorte y evidencia de cierre
 
 Controles del **20 y 27-nov**, congelación **3-dic**; defectos/regresión/rendimiento/demostración del 4 al 9-dic, candidato el 9-dic (D-039, punto 8). El control del 20-nov corresponde al lote de N1/prototipo magnético; el del 27-nov a N2, transición N1→N2, progreso y viento en ambos modos. Si falla el segundo, N3 se reduce al mínimo aprobado.
@@ -106,6 +121,7 @@ F5-09 requiere recorrido menú→N1→N2→N3→final en 1P y dos laptops, trans
 | 2026-11-14 | D-039 | MVP + tres niveles para el 10-dic | Progreso/transiciones, viento, NEXUS dos fases, enemigos recortables, controles y regresión | Usuario, DECISIONES |
 | 2026-11-14 | D-040/D-041 | b/c en campaña; dos composiciones | QA-ARN por piezas, nuevas mecánicas Offline/Fusion, medición N1–N3 | Usuario, DECISIONES |
 | 2026-11-14 | D-042 y lote aprobado | Dos Centinelas N1 y filas 1–10 autorizadas | F5-1.d y QA-ARN/F5-MAG/F5-1.h trazables al lote | Usuario, DECISIONES/lote |
+| 2026-12-04 | D-058 | Progresión por jefes, armas de tres partes, energía, vidas y guardado | F5-12.a–h, En pruebas hasta la sesión manual del usuario | Usuario, DECISIONES |
 
 **Pendiente de decisión (P-020):** objetivos genéricos N2/N3. **Pendiente de decisión (P-023):** aviso/tiempo de transición, R tras victoria y quién conserva progreso. Referencia existente de ambos: [F5-N1_DISENO.md §9](LevelDesign/F5-N1_DISENO.md#9-decisiones-o-reglas-nuevas-propuestas). Su presencia en dependencias no aprueba las propuestas.
 

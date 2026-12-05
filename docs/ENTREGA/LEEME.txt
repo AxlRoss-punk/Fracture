@@ -1,7 +1,7 @@
 FRACTURE: REALITY WARFARE
 Shooter 3D en primera persona de combate ambiental. Proyecto de la materia Realidad Virtual (Unity 6, Photon Fusion 2).
 
-«Disparas al mundo, no al enemigo»: las habilidades no dañan a nadie. Los Centinelas se neutralizan
+«Disparas al mundo, no al enemigo»: las armas no dañan a nadie. Los Centinelas se neutralizan
 con el entorno: lanzándoles objetos, haciéndolos caer o usando trampas del escenario.
 
 REQUISITOS
@@ -12,40 +12,64 @@ REQUISITOS
 CÓMO EMPEZAR
 1. Descomprime el .zip en una carpeta y ejecuta Fracture.exe.
 2. Menú principal:
-   - Nueva campaña: individual desde el Nivel 1.
-   - Continuar - Nivel N: individual desde el inicio del último nivel alcanzado.
+   - Nueva partida: campaña individual desde el Nivel 1, con tres vidas.
+   - Continuar: individual desde la última estación de guardado activada.
+   - Descartar guardado: solo aparece si el guardado está dañado; lo aparta para empezar de nuevo.
    - Cooperativo (2 jugadores): partida en línea para dos.
    - Salir.
 
 COOPERATIVO (2 JUGADORES)
 1. Los dos eligen «Cooperativo (2 jugadores)» y escriben el MISMO nombre de sala.
-2. Jugador 1 (anfitrión): «Crear sala — Nueva campaña» (o «Crear — Continuar - Nivel N»).
+2. Jugador 1 (anfitrión): «Crear sala — Nueva campaña» o «Continuar campaña del anfitrión».
 3. Jugador 2: «Unirse a la sala».
-Si el jugador 2 sale, puede volver a unirse con el mismo nombre; el progreso del equipo se conserva.
-Si el anfitrión sale, la sala se cierra.
+El guardado del equipo es el del anfitrión. Si el jugador 2 sale, puede volver a unirse con el mismo
+nombre; el progreso del equipo se conserva. Si el anfitrión sale, la sala se cierra.
 
 CONTROLES
   W A S D ............ moverse
   Shift .............. correr
   Espacio ............ saltar
   Ratón .............. mirar
-  Clic izquierdo ..... usar la habilidad sobre el objeto apuntado
+  Clic izquierdo ..... disparar el arma seleccionada sobre lo que apuntas
+  0 .................. disparo inicial: aturde, aparta cuerpos ligeros y rompe objetos frágiles; no daña
   1 .................. Empuje
   2 .................. Gravedad (suspende un objeto o a un Centinela)
-  3 / 4 .............. Magnetismo positivo / negativo (Nivel 2 en adelante)
+  3 / 4 .............. Magnetismo positivo / negativo
                        clic: carga el objeto · clic derecho: retira la carga
-  5 .................. Viento (Nivel 3): crea una corriente que arrastra el objeto apuntado
+  5 .................. Viento: crea una corriente que arrastra el objeto apuntado
+  V .................. alternar entre el dispositivo base y el arma especializada de esa física
+  Tab ................ mostrar el inventario (no pausa el juego)
+  F .................. preparar la granada con dos partes del nivel (F otra vez: desmontarla)
+  G .................. lanzar la granada preparada. Su efecto depende del nivel: en el Nivel 1,
+                       1 / 2 eligen Empuje o Gravedad; en el 2, Magnetismo; en el 3, Viento
   Retroceso (Backspace) restablece las piezas magnéticas del nivel
-  E .................. recoger piezas del dispositivo
-  E (mantener) ....... activar estabilizadores y paneles
-  R 1,5 s ............ volver al último punto de control
-  R 4 s .............. reiniciar el nivel
+  E .................. recoger partes y cápsulas de energía; activar trampas
+  E (mantener) ....... activar estaciones de guardado, estabilizadores y paneles
+  R 1,5 s ............ volver al último punto de control (sin coste)
+  R 4 s .............. reiniciar el nivel: CONSUME UNA VIDA del equipo
   Esc ................ liberar el ratón (clic para volver a jugar)
+Las físicas (1 a 5) se usan cuando un jefe las concede; antes, solo el disparo inicial.
+
+ENERGÍA, SALUD Y VIDAS
+- Energía (100, personal): cada física gasta energía. Se recupera con cápsulas, rompiendo objetos
+  frágiles y neutralizando Centinelas; además se regenera sola, despacio, hasta 40.
+- Salud (personal): las capturas de los Centinelas y los peligros la reducen; a cero quedas derribado.
+- Vidas (tres, compartidas por el equipo): si cae el jugador en solitario, o los dos en cooperativo,
+  se pierde una vida y se vuelve a la última estación de guardado. Sin vidas: fin de la partida y
+  vuelta al inicio del Nivel 1.
+- Estaciones de guardado: actívalas con E (mantener). Guardan nivel, armas, partes y energía, y
+  siguen ahí al cerrar el juego.
+- Camuflaje: quedarte quieto o andando despacio dentro de una zona de camuflaje durante 1 s hace que
+  los Centinelas te vean peor. Correr, disparar o salir de la zona lo rompe.
 
 PROGRESIÓN
-- Nivel 1 «El Experimento»: recoge las dos piezas del dispositivo (A y B) en la zona inicial para
-  ensamblarlo y desbloquear Empuje y Gravedad. Activa los dos estabilizadores y llega a la salida norte.
-- Nivel 2 «Campo Magnético»: recoge el núcleo magnético para desbloquear el Magnetismo.
-- Nivel 3 «Acceso al Núcleo»: recoge el núcleo de viento, abre el acceso y enfréntate a NEXUS.
-El HUD indica siempre el siguiente paso. Si un Centinela te alcanza, quedas derribado y vuelves al
-punto de control; conservas las piezas y las habilidades.
+- Cada nivel tiene un jefe. Al vencerlo, el equipo obtiene sus físicas:
+  - Nivel 1 «El Experimento»: el primer Centinela se vence con una trampa del escenario (E).
+    Concede Empuje y Gravedad.
+  - Nivel 2 «Campo Magnético»: el Guardián. Concede Magnetismo.
+  - Nivel 3 «Acceso al Núcleo»: el Centinela que guarda el acceso. Concede Viento. Después,
+    enfréntate a NEXUS y a sus dos fases.
+- Armas: cada nivel esconde tres partes. Con las tres libres y la física de ese nivel ya concedida,
+  el arma especializada se monta sola y gasta un 20 % menos de energía. Las partes reservadas en una
+  granada no cuentan: desmóntala o úsala antes. Ninguna parte es obligatoria para terminar la campaña.
+El HUD indica siempre el siguiente paso.
