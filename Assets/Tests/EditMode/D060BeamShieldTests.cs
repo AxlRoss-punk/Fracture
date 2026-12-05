@@ -278,8 +278,11 @@ namespace Fracture.Tests.EditMode
                 var config = go.AddComponent<PlayerShieldSceneConfig>();
                 Assert.That(config.CreateRules(), Is.Null);
                 Field(config, "_available", true); Field(config, "_data", shield);
-                Assert.That(config.CreateRules(), Is.Null, "N1 no habilita el escudo aunque esté marcado.");
+                Assert.That(config.Available, Is.True, "El escudo está disponible desde N1.");
+                Assert.That(config.CreateRules().Snapshot.Charges, Is.EqualTo(3));
                 Field(config, "_level", LevelId.N2); Assert.That(config.CreateRules().Snapshot.Charges, Is.EqualTo(3));
+                Field(config, "_level", LevelId.N3); Assert.That(config.CreateRules().Snapshot.Charges, Is.EqualTo(3));
+                Field(config, "_level", (LevelId)0); Assert.That(config.CreateRules(), Is.Null);
             }
             finally { Object.DestroyImmediate(go); Object.DestroyImmediate(data); Object.DestroyImmediate(shield); }
         }
@@ -342,9 +345,15 @@ namespace Fracture.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
-        [TestCase("loss"), TestCase("stunned"), TestCase("adhered"), TestCase("manipulated")]
-        [TestCase("neutralized"), TestCase("inactive"), TestCase("completed")]
-        public void ControllerCancelsWarningForEveryAuthoritativeInterruption(string reason)
+        [TestCase("loss", SentinelKind.Guardian), TestCase("stunned", SentinelKind.Guardian)]
+        [TestCase("adhered", SentinelKind.Guardian), TestCase("manipulated", SentinelKind.Guardian)]
+        [TestCase("neutralized", SentinelKind.Guardian), TestCase("inactive", SentinelKind.Guardian)]
+        [TestCase("completed", SentinelKind.Guardian)]
+        [TestCase("loss", SentinelKind.Sentinel), TestCase("stunned", SentinelKind.Sentinel)]
+        [TestCase("adhered", SentinelKind.Sentinel), TestCase("manipulated", SentinelKind.Sentinel)]
+        [TestCase("neutralized", SentinelKind.Sentinel), TestCase("inactive", SentinelKind.Sentinel)]
+        [TestCase("completed", SentinelKind.Sentinel)]
+        public void ControllerCancelsWarningForEveryAuthoritativeInterruption(string reason, SentinelKind kind)
         {
             WithController((controller, target) =>
             {
@@ -363,10 +372,11 @@ namespace Fracture.Tests.EditMode
                 controller.Simulate(step);
                 Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
                 Assert.That(controller.TakeBeamPulse(176, out _), Is.False);
-            });
+            }, kind: kind);
         }
-        [TestCase(175UL), TestCase(235UL), TestCase(285UL)]
-        public void ControllerCannotCaptureDuringWarningOrEitherPulse(ulong tick)
+        [TestCase(175UL, SentinelKind.Guardian), TestCase(235UL, SentinelKind.Guardian), TestCase(285UL, SentinelKind.Guardian)]
+        [TestCase(175UL, SentinelKind.Sentinel), TestCase(235UL, SentinelKind.Sentinel), TestCase(285UL, SentinelKind.Sentinel)]
+        public void ControllerCannotCaptureDuringWarningOrEitherPulse(ulong tick, SentinelKind kind)
         {
             WithController((controller, target) =>
             {
@@ -383,10 +393,11 @@ namespace Fracture.Tests.EditMode
                 Assert.That(controller.CanCatchTarget(target, center), Is.False);
                 Field(controller, "_beam", null);
                 Assert.That(controller.CanCatchTarget(target, center), Is.True, "Misma pose y objetivo: solo el rayo suspende la captura.");
-            });
+            }, kind: kind);
         }
-        [TestCase(.8f), TestCase(9.98f)]
-        public void InitializedGuardianEntersWarningForVisiblePlayerWithinBeamRange(float distance)
+        [TestCase(.8f, SentinelKind.Guardian), TestCase(9.98f, SentinelKind.Guardian)]
+        [TestCase(.8f, SentinelKind.Sentinel), TestCase(9.98f, SentinelKind.Sentinel)]
+        public void InitializedBossEntersWarningForVisiblePlayerWithinBeamRange(float distance, SentinelKind kind)
         {
             WithController((controller, target) =>
             {
@@ -395,20 +406,55 @@ namespace Fracture.Tests.EditMode
                     Is.LessThanOrEqualTo(10f));
                 Assert.That(controller.Beam.DischargeId, Is.EqualTo(1UL));
                 Assert.That(controller.Beam.StartTick, Is.EqualTo(175UL));
-            }, distance);
+            }, distance, kind);
         }
-        private static void WithController(Action<SentinelController, Transform> test, float distance = .8f)
+        [Test]
+        public void SentinelWithoutBeamNeverWarnsOrPulsesAndStillCaptures()
+        {
+            WithController((controller, target) =>
+            {
+                for (ulong tick = 176; tick <= 1000; ++tick)
+                {
+                    controller.Simulate(new SimulationStep(tick, .02f, tick * (double).02f));
+                    Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Idle));
+                    Assert.That(controller.TakeBeamPulse(tick, out _), Is.False);
+                }
+                Assert.That(controller.CanCatchTarget(target, target.GetComponent<Collider>().bounds.center), Is.True);
+            }, kind: SentinelKind.Sentinel, beamEnabled: false);
+        }
+        [Test]
+        public void SentinelBossResumesBeamAfterItsOwnEncounterIsReactivated()
+        {
+            WithController((controller, target) =>
+            {
+                controller.SetEncounterActive(false);
+                controller.Simulate(new SimulationStep(176, .02f, 3.52));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+                Assert.That(controller.TakeBeamPulse(176, out _), Is.False);
+                controller.AdvanceGuardianEncounter(false);
+                Assert.That(controller.EncounterActive, Is.False, "El receptor del Guardián no modifica este encuentro.");
+                controller.SetEncounterActive(true);
+                controller.Simulate(new SimulationStep(350, .02f, 7));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+                controller.Simulate(new SimulationStep(351, .02f, 7.02));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+                Assert.That(controller.Beam.DischargeId, Is.EqualTo(2UL));
+            }, kind: SentinelKind.Sentinel);
+        }
+        private static void WithController(Action<SentinelController, Transform> test, float distance = .8f,
+            SentinelKind kind = SentinelKind.Guardian, bool beamEnabled = true)
         {
             var root = new GameObject("D060 controller"); root.transform.position = Vector3.one * 10000;
             var data = ScriptableObject.CreateInstance<SentinelData>();
             try
             {
-                Field(data, "_kind", SentinelKind.Guardian); Field(data, "_bodyMassOverride", 50f);
-                Field(data, "_occluderMask", (LayerMask)~((1 << 8) | (1 << 10))); Field(data, "_beamEnabled", true);
+                Field(data, "_kind", kind);
+                if (kind == SentinelKind.Guardian) Field(data, "_bodyMassOverride", 50f);
+                Field(data, "_occluderMask", (LayerMask)~((1 << 8) | (1 << 10))); Field(data, "_beamEnabled", beamEnabled);
                 var player = new GameObject("player"); player.transform.SetParent(root.transform, false);
                 player.layer = 8; player.transform.localPosition = Vector3.forward * distance;
                 var capsule = player.AddComponent<BoxCollider>(); capsule.center = Vector3.up; capsule.size = new Vector3(.5f, 2, .5f);
-                var actor = new GameObject("guardian"); actor.transform.SetParent(root.transform, false); actor.SetActive(false);
+                var actor = new GameObject("boss"); actor.transform.SetParent(root.transform, false); actor.SetActive(false);
                 actor.layer = 10;
                 var agent = actor.AddComponent<NavMeshAgent>(); agent.enabled = false;
                 var body = actor.AddComponent<Rigidbody>(); body.isKinematic = true;
@@ -419,13 +465,20 @@ namespace Fracture.Tests.EditMode
                 // EditMode no ejecuta Awake al activar este MonoBehaviour. Usar la inicialización
                 // real de Play, que crea tanto SentinelBrain como GuardianBeamRules.
                 typeof(SentinelController).GetMethod("Awake", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(controller, null);
-                Assert.That(controller.enabled && data.IsValid && data.BeamSettings.Enabled, Is.True);
-                controller.SetEncounterActive(true); UnityEngine.Physics.SyncTransforms();
+                Assert.That(controller.enabled && data.IsValid, Is.True);
+                Assert.That(data.BeamSettings.Enabled, Is.EqualTo(beamEnabled));
+                if (kind == SentinelKind.Guardian) controller.AdvanceGuardianEncounter(true);
+                else
+                {
+                    controller.AdvanceGuardianEncounter(false);
+                    Assert.That(controller.EncounterActive, Is.True, "El jefe Centinela no depende del receptor del Guardián.");
+                }
+                UnityEngine.Physics.SyncTransforms();
                 for (ulong tick = 0; tick <= 175; ++tick)
                     controller.Simulate(new SimulationStep(tick, .02f, tick * (double).02f));
                 Assert.That(controller.State, Is.EqualTo(SentinelState.Chase));
                 Assert.That(controller.TargetIndex, Is.Zero);
-                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(beamEnabled ? GuardianBeamPhase.Warning : GuardianBeamPhase.Idle));
                 test(controller, player.transform);
             }
             finally { Object.DestroyImmediate(root); Object.DestroyImmediate(data); }
