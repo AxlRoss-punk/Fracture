@@ -54,7 +54,13 @@ namespace Fracture.Tests.EditMode
                 Assert.That(row.Actor.Value, Is.EqualTo(1002UL));
                 Assert.That(row.Bit, Is.EqualTo(1));
                 Assert.That(row.Grants, Is.EqualTo(AbilityPermissionMask.Push | AbilityPermissionMask.Gravity));
-                Assert.That(c.Boss.Data, Is.SameAs(Load<SentinelData>("Assets/_SO/D058/B7/SentinelData_N1_D058.asset"))); // C1-A2/A3
+                // D-060 (ampliación): el jefe usa su perfil con rayo, copia del regular salvo _beamEnabled (C1-A2/A3).
+                var regular = Load<SentinelData>("Assets/_SO/D058/B7/SentinelData_N1_D058.asset");
+                Assert.That(c.Boss.Data, Is.SameAs(Load<SentinelData>("Assets/_SO/D058/D060/SentinelData_JefeN1_D058.asset")));
+                Assert.That(c.Boss.Data.BeamSettings.Enabled, Is.True);
+                Assert.That(regular.BeamSettings.Enabled, Is.False);
+                Assert.That(UnityEditor.EditorJsonUtility.ToJson(c.Boss.Data).Replace("\"_beamEnabled\":true", "\"_beamEnabled\":false").Replace(c.Boss.Data.name, regular.name),
+                    Is.EqualTo(UnityEditor.EditorJsonUtility.ToJson(regular)), "Perfil del jefe = regular salvo el rayo.");
                 Assert.That(c.Boss.Data.StunSeconds, Is.EqualTo(1.5f));
                 Assert.That(c.Boss.Data.StunImmunitySeconds, Is.EqualTo(2f));
                 Assert.That(c.Driver.GetComponents<MonoBehaviour>().Any(m => m.GetType().FullName

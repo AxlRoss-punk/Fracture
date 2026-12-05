@@ -51,8 +51,18 @@ namespace Fracture.Tests.EditMode
                 Assert.That(data.SearchDuration, Is.EqualTo(5f));
                 Assert.That(data.DetectionRange, Is.EqualTo(level == 2 ? 12f : 13f));
                 Assert.That(data.DetectionDelay, Is.EqualTo(level == 2 ? .3f : .25f));
-                foreach (var actor in offline.Where(s => s.Data.Kind == SentinelKind.Sentinel))
+                Assert.That(data.BeamSettings.Enabled, Is.False, "D-060: los Centinelas normales no disparan.");
+                foreach (var actor in offline.Where(s => s.Data.Kind == SentinelKind.Sentinel && s.Id.Value != 1002UL))
                     Assert.That(actor.Data, Is.SameAs(data), actor.name + ": perfil regular del nivel.");
+                if (level == 3)
+                {
+                    // D-060 (ampliación): el jefe 1002 de N3 usa su perfil con rayo, copia del regular salvo _beamEnabled.
+                    var bossData = offline.Single(s => s.Id.Value == 1002UL).Data;
+                    Assert.That(bossData, Is.SameAs(Load<SentinelData>("Assets/_SO/D058/D060/SentinelData_JefeN3_D058.asset")));
+                    Assert.That(bossData.BeamSettings.Enabled, Is.True);
+                    Assert.That(UnityEditor.EditorJsonUtility.ToJson(bossData).Replace("\"_beamEnabled\":true", "\"_beamEnabled\":false").Replace(bossData.name, data.name),
+                        Is.EqualTo(UnityEditor.EditorJsonUtility.ToJson(data)), "Perfil del jefe = regular salvo el rayo.");
+                }
                 if (level == 2)
                     Assert.That(offline.Single(s => s.Data.Kind == SentinelKind.Guardian).Data,
                         Is.SameAs(Load<SentinelData>("Assets/_SO/D058/SentinelData_Guardian_D058.asset")));
