@@ -17,6 +17,7 @@ function ConvertTo-D058Typed($Object,[type]$Type) {
         if ($field.Name -eq 'provenance' -and $null -eq $value) {$value='guiado'}
         # Extensión aditiva v1: un log antiguo se conserva como desconocido, sin inventar gasto.
         if ($Type -eq [Fracture.Contracts.D058QaActor] -and $field.Name -eq 'charged' -and $null -eq $value) {$value=-1}
+        if ($Type -eq [Fracture.Contracts.D058QaClosureSample] -and $field.Name -eq 'beam' -and $null -eq $value) {$value=@()}
         Require ($null -ne $value) "Campo de evidencia ausente: $($field.Name)"
         if ($field.FieldType.IsArray) {
             $element=$field.FieldType.GetElementType()
@@ -133,8 +134,28 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                 if ($case.scenario -eq 'Q4b') {$labels=@('joined')}
                 if ($case.scenario -eq 'Q5a') {$labels=@('savedN1','resumed')}
                 [Fracture.Contracts.D058QaClosureContract]::ValidatePair($peers.Host,$peers.Client,$labels)
+                if ($case.scenario -eq 'QBeam') {[Fracture.Contracts.D058QaClosureContract]::ValidateBeamPair($peers.Host,$peers.Client)}
                 if ($case.scenario -like 'Q3*') {
                     [Fracture.Contracts.D058QaClosureContract]::ValidateQ3Pair($case.scenario,$peers.Host,$peers.Client)
+                }
+            }
+            if ($case.scenario -eq 'QBeam') {
+                Require ($provenance -ceq 'auto-script' -and $case.level -ceq 'N1') 'QBeam requiere Auto N1'
+                foreach ($launch in $case.launches) {
+                    $log=Read-Log (Get-D058ClosureLogPath $Out $launch.log)
+                    Require ([regex]::Matches($log,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] qbeam-v1\r?$').Count -eq 1) 'Build sin QBeam v1'
+                }
+                $actor=$peers[$case.operator]
+                foreach ($shot in 'warning','shield','flash') {
+                    $marks=@($actor | Where-Object label -ceq ('beam-shot-'+$shot))
+                    Require ($marks.Count -eq 1) "QBeam sin marca ScreenCapture única: $shot"
+                    if ($shot -ne 'flash') {Require ($marks[0].beam[0].phase -ceq 'Warning' -and ($shot -ne 'shield' -or $marks[0].beam[0].active)) 'ScreenCapture fuera del aviso/escudo'}
+                    $relative=$case.name+'/qbeam-'+$case.operator.ToLowerInvariant()+'-'+$shot+'.png'
+                    $image=Get-D058ClosureLogPath $Out $relative
+                    Require (Test-Path -LiteralPath $image -PathType Leaf) "QBeam sin PNG: $relative"
+                    $bytes=[IO.File]::ReadAllBytes($image)
+                    Require ($bytes.Length -gt 1024 -and [BitConverter]::ToString($bytes[0..7]) -ceq '89-50-4E-47-0D-0A-1A-0A' -and
+                        [BitConverter]::ToString($bytes[16..23]) -ceq '00-00-05-00-00-00-02-D0') 'QBeam captura inválida o distinta de 1280x720'
                 }
             }
             if ($case.scenario -in @('FPSb','FPSc')) {
@@ -180,7 +201,29 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                 $client=@($peers.Client | Where-Object label -ceq 'clientSeed')[0]
                 Require ($seedRows.Count -gt 0 -and $seedRows[-1].durable -ceq $client.durable) 'El cliente ya había sobrescrito su guardado al unirse'
             }
-            [pscustomobject]@{case=$case.name;result='PASA';provenance=$provenance;scope=$(if ($Manifest.evidenceKind -eq 'synthetic-validator-test') {'SOLO prueba sintética del validador; NO Player'} elseif ($case.scenario -eq 'T1Synthetic') {'Solo regresión sintética; NO jefe/partes/campaña'} elseif ($provenance -eq 'auto-script' -and $case.scenario -in @('Q6a','Q4b')) {'Preparación QA N2 importada; acciones normales y restauración S1. No acredita recorrido N1, receptor capturado ni dos equipos.'} else {"Evidencia Player $provenance; dos procesos no acreditan dos equipos"})}
+            $result=[ordered]@{case=$case.name;result='PASA';provenance=$provenance;scope=$(if ($Manifest.evidenceKind -eq 'synthetic-validator-test') {'SOLO prueba sintética del validador; NO Player'} elseif ($case.scenario -eq 'T1Synthetic') {'Solo regresión sintética; NO jefe/partes/campaña'} elseif ($case.scenario -eq 'QBeam') {'D-060 N1 con preparación sintética y entrada normal. PNG para revisión visual de Claude; no acredita recorrido ni dos equipos.'} elseif ($provenance -eq 'auto-script' -and $case.scenario -in @('Q6a','Q4b')) {'Preparación QA N2 importada; acciones normales y restauración S1. No acredita recorrido N1, receptor capturado ni dos equipos.'} else {"Evidencia Player $provenance; dos procesos no acreditan dos equipos"})}
+            if ($case.scenario -eq 'QBeam') {
+                $authority=if ($case.mode -eq '1P') {'Offline'} else {'Host'}
+                $rows=@($peers[$authority] | Where-Object {$_.beam.Count -eq 1})
+                $result.reason='Avisos fijos, dos pulsos por ráfaga, salud/cargas e invulnerabilidad observadas; zona segura sin nuevos avisos; réplica y PNG presentes.'
+                $result.pulses=@(foreach ($group in ($rows | Where-Object {$_.beam[0].phase -ceq 'Warning'} | Group-Object {$_.beam[0].discharge})) {
+                    $previous=$group.Group[-1];$base=$previous.beam[0].pulse
+                    foreach ($pulse in ($base+1)..($base+2)) {
+                        $hit=@($rows | Where-Object {$_.beam[0].discharge -eq $previous.beam[0].discharge -and $_.beam[0].pulse -eq $pulse})[0]
+                        $oldPlayer=@($previous.players | Where-Object id -eq $previous.subject)[0];$newPlayer=@($hit.players | Where-Object id -eq $hit.subject)[0]
+                        [ordered]@{discharge=$hit.beam[0].discharge;pulse=$pulse;tick=$hit.beam[0].pulseTick;shield=$hit.beam[0].active;
+                            healthBefore=$oldPlayer.health;healthAfter=$newPlayer.health;loss=$oldPlayer.health-$newPlayer.health;
+                            chargesBefore=$previous.beam[0].charges;chargesAfter=$hit.beam[0].charges;invulnerableUntilBefore=$previous.beam[0].invulnerableUntil;
+                            impactTime=$hit.beam[0].pulseTick*$hit.delta;grace=$hit.beam[0].grace;cause=$hit.beam[0].cause}
+                        $previous=$hit
+                    }
+                })
+                $result.screenshots=@(foreach ($shot in 'warning','shield','flash') {
+                    $relative=$case.name+'/qbeam-'+$case.operator.ToLowerInvariant()+'-'+$shot+'.png'
+                    [ordered]@{path=$relative;sha256=(Get-FileHash -LiteralPath (Get-D058ClosureLogPath $Out $relative)).Hash}
+                })
+            }
+            [pscustomobject]$result
         } catch { [pscustomobject]@{case=$case.name;result='SIN EVIDENCIA / FALLA';provenance=$provenance;reason=$_.Exception.Message} }
     })
     return $results
