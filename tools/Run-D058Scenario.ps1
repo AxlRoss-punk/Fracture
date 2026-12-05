@@ -270,8 +270,10 @@ if ($ValidateOnly) {
                             Beam-Action $authority 'auto-beam-second'
                             Send $authority 'auto-beam-safe'
                             Wait-Step {
-                                @($script:live.Keys | Where-Object { $s=Last $_;!$s.beam[0].safe -or $s.beam[0].state -ne 'Chase' }).Count -eq 0 -and
-                                    (Last $authority).beam[0].visible -and (Last $authority).beam[0].distance -le 10
+                                @($script:live.Keys | Where-Object {
+                                    $s=Last $_;$b=$s.beam[0]
+                                    !$b.safe -or $b.state -ne 'Chase' -or !$b.visible -or $b.distance -gt 10
+                                }).Count -eq 0 -and (Last $authority).beam[0].targeted
                             } 'réplica de pose segura elegible con visión y alcance' 15
                             Mark 'beam-safe-start';$safeTime=(Last $authority).simulationTime
                             Wait-Step { $s=Last $authority;$s.simulationTime-$safeTime -ge $s.beam[0].cooldown+$s.beam[0].warning+.3 } 'zona segura sin aviso durante recarga y aviso completos' 20

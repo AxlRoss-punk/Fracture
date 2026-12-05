@@ -386,7 +386,7 @@ function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSe
                 $p=[Fracture.Contracts.D058QaActor]::new();$p.id=$id;$p.generation=1;$p.active=$true;$p.energy=100;$p.health=100
                 $p.local=$id -eq $(if ($role -eq 'Client') {2} else {1});$p.playerRole=if ($id -eq 1) {'Host'} else {'Companion'};$p
             })
-            $b=[Fracture.Contracts.D058QaBeam]::new();$b.maximum=$b.charges=3;$b.available=$true;$b.rules=$s.authority;$b.state='Chase'
+            $b=[Fracture.Contracts.D058QaBeam]::new();$b.maximum=$b.charges=3;$b.available=$true;$b.rules=$s.authority;$b.state='Chase';$b.cause='None'
             $b.damage=15;$b.warning=1.2;$b.interval=1;$b.cooldown=3.5;$b.visible=$b.targeted=$true;$b.distance=6
             $b.bx=$b.ox=-5;$b.bz=$b.oz=13.6;$b.oy=1;$b.dz=-1;$b.healthRevision=$b.shieldRevision=1
             $b.phase='Cooldown';$b.end=175;$b.safe=$tick -lt 250 -or $tick -ge 890
@@ -425,6 +425,25 @@ $beamTests=@(
     @{name='direction-tracks-player';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].dx=.4}},
     @{name='boss-moves';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].bx++}},
     @{name='health-restored';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).players[0].health=100}},
+    @{name='capture-during-cooldown';ok=$false;change={param($f)
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 365}) { $s.players[0].health-=25;$s.beam[0].healthRevision++ }
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 365 -and $_.tick -lt 610}) {$s.beam[0].cause='Sentinel'}
+    }},
+    @{name='capture-cause-without-health-loss';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 365).beam[0].cause='Sentinel'}},
+    @{name='capture-hidden-by-next-beam';ok=$false;change={param($f)
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 610}) {$s.beam[0].healthRevision++}
+    }},
+    @{name='health-loss-between-pulses';ok=$false;change={param($f)
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 365}) {$s.players[0].health-=25}
+    }},
+    @{name='capture-during-shield-warning';ok=$false;change={param($f)
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 560}) {$s.players[0].health-=25;$s.beam[0].healthRevision++}
+        ($f.rows | Where-Object tick -eq 560).beam[0].cause='Sentinel'
+    }},
+    @{name='capture-after-second';ok=$false;change={param($f)
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 890}) {$s.players[0].health-=25;$s.beam[0].healthRevision++;$s.beam[0].cause='Sentinel'}
+    }},
+    @{name='client-capture-observed';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 365).beam[0].cause='Sentinel'}},
     @{name='damage-not-15';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 311).players[0].health=90}},
     @{name='second-pulse-unexplained-zero';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 361).players[0].health=85}},
     @{name='shield-not-raised';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).beam[0].active=$false}},

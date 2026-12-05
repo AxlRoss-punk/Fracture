@@ -148,6 +148,28 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                     Require ($issued.Count -eq 1 -and $completed.Count -eq 1) "QBeam sin orden/confirmación única: $command"
                     Require ($completed[0].tick -gt $issued[0].tick -and $completed[0].beam[0].pulse -eq $issued[0].beam[0].pulse+2) "QBeam confirmó sin dos pulsos nuevos: $command"
                 }
+                # Examinar toda la exposición, no solo los cuatro fotogramas de impacto.
+                # Una captura durante recarga puede quedar oculta por cause=Beam en el siguiente pulso.
+                $beamFirstTick=($peers[$beamAuthority] | Where-Object label -ceq 'auto-beam-first').tick
+                foreach ($beamRole in $peers.Keys) {
+                    $beamPrevious=$null
+                    foreach ($row in @($peers[$beamRole] | Where-Object {$_.tick -ge $beamFirstTick -and $_.beam.Count -eq 1})) {
+                        $beamNow=$row.beam[0]
+                        Require ($beamNow.cause -cin @('None','Beam')) "QBeam FALLA: captura/daño incidental; role=$beamRole; tick=$($row.tick); cause=$($beamNow.cause)"
+                        if ($beamRole -eq $beamAuthority -and $null -ne $beamPrevious) {
+                            $oldHealth=@($beamPrevious.players | Where-Object id -eq $beamPrevious.subject)[0].health
+                            $newHealth=@($row.players | Where-Object id -eq $row.subject)[0].health
+                            $pulseDelta=[long]$beamNow.pulse-[long]$beamPrevious.beam[0].pulse
+                            $revisionDelta=[long]$beamNow.healthRevision-[long]$beamPrevious.beam[0].healthRevision
+                            $healthLoss=$oldHealth-$newHealth
+                            Require ($healthLoss -ge 0 -and $revisionDelta -ge 0 -and $revisionDelta -le $pulseDelta) "QBeam FALLA: salud/revisión cambió fuera de pulsos; tick=$($row.tick); loss=$healthLoss; revisions=$revisionDelta; pulses=$pulseDelta"
+                            if ($healthLoss -gt 0) {
+                                Require ($pulseDelta -gt 0 -and $revisionDelta -gt 0 -and $beamNow.cause -ceq 'Beam' -and $healthLoss -le $beamNow.damage*$pulseDelta+.001) "QBeam FALLA: pérdida de salud ajena a pulsos; tick=$($row.tick); loss=$healthLoss; pulses=$pulseDelta"
+                            }
+                        }
+                        $beamPrevious=$row
+                    }
+                }
                 foreach ($launch in $case.launches) {
                     $log=Read-Log (Get-D058ClosureLogPath $Out $launch.log)
                     Require ([regex]::Matches($log,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] qbeam-v1\r?$').Count -eq 1) 'Build sin QBeam v1'

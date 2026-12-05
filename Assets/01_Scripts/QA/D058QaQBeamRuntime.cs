@@ -14,7 +14,8 @@ namespace Fracture.QA
     public sealed partial class D058QaClosureRuntime
     {
         private string _beamAction, _beamObserved;
-        private bool _beamHeld;
+        private bool _beamHeld, _beamPositioning, _beamSafe;
+        private float _beamRetreatAt;
         private ulong _beamPulseBase;
         private double _beamLimit;
 
@@ -23,6 +24,11 @@ namespace Fracture.QA
         private NetPlayer BeamActor() => NetPlayer.All.SingleOrDefault(p => p && p.Object && p.Object.IsValid && p.Runner == _runner
             && p.HasInputAuthority == (_operator == Role));
         private Transform BeamTransform() => _driver ? Field<PlayerInputReader>(_driver, "_input").transform : BeamActor()?.transform;
+        private static Vector3 BeamEye(SentinelController boss)
+        {
+            var eye = Field<Transform>(boss, "_beamOrigin");
+            return eye ? eye.position : boss.transform.position + Vector3.up * boss.Data.EyeHeight;
+        }
         private GuardianBeamSnapshot BeamState(SentinelController boss)
         {
             if (_driver) return boss.Beam;
@@ -40,8 +46,7 @@ namespace Fracture.QA
             var health = _driver ? _driver.Health.Snapshot : life.HealthSnapshot;
             var shield = _driver ? _driver.Shield?.Snapshot ?? default : life.ShieldSnapshot;
             var b = BeamState(boss); var settings = boss.Data.BeamSettings;
-            var eye = Field<Transform>(boss, "_beamOrigin");
-            Vector3 origin = eye ? eye.position : boss.transform.position + Vector3.up * boss.Data.EyeHeight;
+            Vector3 origin = BeamEye(boss);
             var target = capsule ? (Collider)capsule : actor.GetComponent<Collider>();
             s.beam = new[] { new D058QaBeam {
                 phase = b.Phase.ToString(), state = (_driver ? boss.State : (SentinelState)boss.GetComponent<NetSentinel>().State).ToString(),
@@ -63,7 +68,7 @@ namespace Fracture.QA
             float yaw = _input ? _input.Orientation.x : 0, pitch = 0;
             if (boss && player)
             {
-                var direction = boss.transform.position + Vector3.up * boss.Data.EyeHeight - AutoEye(player);
+                var direction = BeamEye(boss) - AutoEye(player);
                 yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
                 pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
             }
@@ -84,9 +89,11 @@ namespace Fracture.QA
                         PlaceBeamPlayer(new Vector3(8, 0, 3), p);
                 if (label == "auto-beam-second" && !s.beam[0].active)
                     throw new InvalidOperationException("QBeam: Q aún no fue aceptada por la autoridad");
-                // La segunda orden conserva la pose exterior y la persecución de la primera.
-                if (label != "auto-beam-second")
-                    PlaceBeamPlayer(label == "auto-beam-first" ? new Vector3(-7.25f, 0, 12.95f) : new Vector3(-7.25f, 0, 4.7f));
+                // Las recargas pueden durar más que el tiempo de persecución hasta capturar.
+                // Mantener distancia es preparación sintética; nunca se mueve al jefe.
+                _beamPositioning = true;
+                _beamSafe = label == "auto-beam-safe";
+                if (label != "auto-beam-second") PlaceBeamStandoff();
                 _beamPulseBase = s.beam[0].pulse;
                 if (label != "auto-beam-safe") { _beamAction = label; _beamLimit = Time.realtimeSinceStartupAsDouble + 25; }
             }
@@ -116,27 +123,63 @@ namespace Fracture.QA
             UnityEngine.Physics.SyncTransforms();
             Debug.Log("[QA-QBeam-Placement] preparación_sintética;sin_restaurar_salud_ni_escudo;feet=" + feet);
         }
-        private Vector3 BeamStandoff()
+        private Vector3 BeamStandoff(bool safe)
         {
-            // Retiro único al acabar la primera ráfaga, sin refugio ni pérdida voluntaria de Chase.
-            // Se prueban poses sobre suelo real a 6,5 / 5 / 4 m, sin mover al jefe ni abrir barreras.
+            // Buscar desde la mayor distancia: centro real de la cápsula a <=10 m del ojo.
+            // La pertenencia a la zona usa las mismas reglas que la simulación, sin límites seguros fijos.
             var boss = BeamBoss(); var actor = BeamTransform();
-            foreach (float distance in new[] { 6.5f, 5, 4 })
-            foreach (var angle in new[] { 0f, 30, -30, 60, -60 })
+            var zones = BeamSafeZone.Resolve(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+            var capsule = actor.GetComponent<CharacterController>();
+            if (!capsule) throw new InvalidOperationException("QBeam FALLA: operador sin cápsula para validar pose/LOS");
+            var eye = BeamEye(boss);
+            float floorY = _driver ? actor.position.y : actor.position.y - NetSpawnSelection.AvatarCenterHeight;
+            int tested = 0, wrongZone = 0, noFloor = 0, occupied = 0, outOfRange = 0, occluded = 0;
+            // Barrido completo cada 5 grados y 25 cm; primero delante del jefe para conservar Chase.
+            for (float distance = 9.75f; distance >= 4; distance -= .25f)
+            for (int step = 0; step < 72; ++step)
             {
+                float angle = ((step + 1) / 2) * 5 * (step % 2 == 0 ? -1 : 1);
                 var feet = boss.transform.position + Quaternion.Euler(0, angle, 0) * boss.transform.forward * distance;
-                feet.y = 0;
-                if (feet.x < -11 || feet.x > 11 || feet.z < 12.95f || feet.z > 23) continue;
-                var pose = new Pose(feet, Quaternion.identity);
-                if (!(_driver ? _driver.IsRestorePoseFree(pose) : NetSpawnSelection.IsFreeForPlayer(pose, actor))) continue;
-                if (!UnityEngine.Physics.Raycast(feet + Vector3.up * .3f, Vector3.down, .6f, ~0, QueryTriggerInteraction.Ignore)) continue;
-                Vector3 eye = boss.transform.position + Vector3.up * boss.Data.EyeHeight;
-                var ray = feet + Vector3.up - eye;
-                if (UnityEngine.Physics.RaycastAll(eye, ray.normalized, ray.magnitude, boss.Data.OccluderMask, QueryTriggerInteraction.Ignore)
-                    .Any(h => !h.collider.transform.IsChildOf(boss.transform) && !h.collider.transform.IsChildOf(actor))) continue;
+                feet.y = floorY;
+                ++tested;
+                if (!safe && (feet.x < -11 || feet.x > 11 || feet.z < 12.95f || feet.z > 23)) { ++wrongZone; continue; }
+                var ground = UnityEngine.Physics.RaycastAll(feet + Vector3.up * .5f, Vector3.down, 1,
+                    ~0, QueryTriggerInteraction.Ignore).Where(h => !h.collider.transform.IsChildOf(actor)
+                        && !h.collider.transform.IsChildOf(boss.transform)).OrderBy(h => h.distance).ToArray();
+                if (ground.Length == 0 || ground[0].normal.y < .95f) { ++noFloor; continue; }
+                feet = ground[0].point + Vector3.up * .02f;
+                var facing = boss.transform.position - feet; facing.y = 0;
+                var pose = new Pose(feet, Quaternion.LookRotation(facing));
+                var position = _driver ? feet : NetSpawnSelection.AvatarPosition(pose);
+                var bounds = capsule.bounds;
+                bounds.center = position + pose.rotation * Quaternion.Inverse(actor.rotation) * (bounds.center - actor.position);
+                if (zones.Contains(bounds.center) != safe) { ++wrongZone; continue; }
+                float range = Vector3.Distance(eye, bounds.center);
+                if (range > 10) { ++outOfRange; continue; }
+                if (!(_driver ? _driver.IsRestorePoseFree(pose) : NetSpawnSelection.IsFreeForPlayer(pose, actor))) { ++occupied; continue; }
+                var ray = bounds.center - eye;
+                // Mismo criterio que AutoVisible: sólidos anteriores a la entrada en la cápsula,
+                // todas las capas, ignorando al jefe y la cápsula en su posición anterior.
+                if (!bounds.IntersectRay(new Ray(eye, ray.normalized), out float entry)
+                    || UnityEngine.Physics.RaycastAll(eye, ray.normalized, ray.magnitude, ~0, QueryTriggerInteraction.Ignore)
+                        .Any(h => !h.collider.transform.IsChildOf(boss.transform) && !h.collider.transform.IsChildOf(actor)
+                            && h.distance < entry - .02f)) { ++occluded; continue; }
+                _beamRetreatAt = Mathf.Min(8, range - 1);
                 return feet;
             }
-            throw new InvalidOperationException("QBeam: sin pose estable exterior visible a 4–6,5 m; FALLA, requiere alternativa de colocación validada en build");
+            throw new InvalidOperationException("QBeam FALLA: sin pose " + (safe ? "segura" : "exterior")
+                + " libre con suelo y LOS al ojo a 4–10 m; boss=" + boss.transform.position + "; eye=" + eye
+                + "; actor=" + actor.position + "; floorY=" + floorY + "; tested=" + tested + "; wrongZone=" + wrongZone
+                + "; noFloor=" + noFloor + "; occupied=" + occupied + "; outOfRange=" + outOfRange + "; occluded=" + occluded);
+        }
+        private void PlaceBeamStandoff()
+        {
+            PlaceBeamPlayer(BeamStandoff(_beamSafe));
+            var b = Capture("").beam[0];
+            if (b.safe != _beamSafe || !b.visible || b.distance > 10)
+                throw new InvalidOperationException("QBeam FALLA: pose aplicada difiere de la candidata; expectedSafe=" + _beamSafe
+                    + "; safe=" + b.safe + "; visible=" + b.visible + "; distance=" + b.distance
+                    + "; actor=" + BeamTransform().position + "; eye=" + BeamEye(BeamBoss()));
         }
         private void AdvanceBeamQa()
         {
@@ -145,6 +188,19 @@ namespace Fracture.QA
             string observed = b.phase + "/" + b.discharge + "/" + b.pulse + "/" + b.healthRevision + "/" + b.shieldRevision
                 + "/" + b.state + "/" + b.targeted + "/" + b.visible;
             if (_beamObserved != observed) { _beamObserved = observed; s.label = "beam-observed"; Write(s); }
+            if (s.authority && _beamPositioning)
+            {
+                if (b.cause != "None" && b.cause != "Beam")
+                    throw new InvalidOperationException("QBeam FALLA: daño/captura incidental; cause=" + b.cause
+                        + "; pulse=" + b.pulse + "; phase=" + b.phase + "; distance=" + b.distance);
+                // Solo retirar durante Idle/Cooldown. Aviso y ráfaga conservan la pose y el rayo fijo.
+                if ((_beamAction == null || b.pulse < _beamPulseBase + 2) && (b.phase == "Idle" || b.phase == "Cooldown")
+                    && (b.distance < _beamRetreatAt || b.distance > 10 || !b.visible || b.safe != _beamSafe))
+                {
+                    PlaceBeamStandoff();
+                    Write(Capture("beam-standoff"));
+                }
+            }
             if (Role == _operator && b.phase == "Warning")
             {
                 string shot = b.active ? "shield" : "warning";
@@ -159,7 +215,8 @@ namespace Fracture.QA
             if (b.pulse < _beamPulseBase + 2) return;
             if (b.pulse != _beamPulseBase + 2) throw new InvalidOperationException("QBeam: pulsos saltados");
             string completed = _beamAction;
-            if (completed == "auto-beam-first") PlaceBeamPlayer(BeamStandoff());
+            _beamSafe = completed == "auto-beam-second";
+            PlaceBeamStandoff(); // Retiro inmediato también tras la segunda ráfaga.
             _beamAction = null;
             Write(Capture("auto-done"));
             Write(Capture(completed + "-done")); // Confirmación propia: nunca reutilizar el auto-done anterior.
