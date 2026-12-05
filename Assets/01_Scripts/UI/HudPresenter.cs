@@ -73,6 +73,12 @@ namespace Fracture.UI
             if (_storyBriefing) _storyBriefing.Unbind();
         }
 
+        /// <summary>Aviso breve con la vía de mensajes existente (D-062: «¡Emboscada!»).</summary>
+        public void ShowNotice(string message)
+        {
+            if (_message && !string.IsNullOrWhiteSpace(message)) _message.ShowText(message, Time.unscaledTimeAsDouble);
+        }
+
         public void SetDevice(DeviceAssemblySnapshot state)
         {
             if (_bossPermissions) return;

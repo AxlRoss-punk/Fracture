@@ -1,4 +1,5 @@
 using System;
+using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.UI;
 using Fusion;
@@ -12,6 +13,7 @@ namespace Fracture.Networking.FusionAdapter
         private Guid _run;
         private LevelId _level;
         private ulong _campaignEpoch;
+        private readonly AmbushEdge _nexusDefence = new AmbushEdge(); // D-062: cada máquina, desde su réplica.
 
         public void Present(HudPresenter hud, MissionBriefingView briefing, CampaignSnapshot campaign,
             MissionSnapshot mission, NetworkRunner runner)
@@ -31,8 +33,12 @@ namespace Fracture.Networking.FusionAdapter
                 hud.SetStoryReceiver(mission.Epoch, magnetism.State.MechanismActive);
             var nexus = NetNexusWorld.ForRunner(runner);
             if (nexus && nexus.Object && nexus.Object.IsValid && nexus.State.Epoch != 0)
-                hud.SetStoryNexus(nexus.State.ToSnapshot());
+            {
+                var snapshot = nexus.State.ToSnapshot();
+                hud.SetStoryNexus(snapshot);
+                if (_nexusDefence.Observe(snapshot.Epoch, snapshot.DefenceActivated)) hud.ShowNotice(AmbushRules.Notice);
+            }
         }
-        public void Unbind() => _bound = false;
+        public void Unbind() { _bound = false; _nexusDefence.Reset(); }
     }
 }

@@ -36,6 +36,8 @@ namespace Fracture.Networking.FusionAdapter
         public PlayerHealthSceneConfig HealthConfig { get; private set; }
         private readonly EquipmentCarry _equipmentCarry = new EquipmentCarry();
         private readonly EnergyCarry _energyCarry = new EnergyCarry();
+        private NetAmbushAdapter _ambush;
+        private bool _ambushResolved;
         private CampaignFeatureSceneConfig _features;
         private CampaignFeatureProfile _profile = CampaignFeatureProfile.Legacy;
         public CampaignRuntimePorts Features => _features ? _features.Runtime : null;
@@ -332,6 +334,8 @@ namespace Fracture.Networking.FusionAdapter
             { Saves.ResolveHealthRecovery(step); Camouflage?.EndStep(true); Equipment?.EndStep(); Resources?.EndStep(); Saves.EndStep(step, true); return; }
             if (!nexusRestart) Progression?.SyncWorld();
             if (nexus) nexus.PrepareTick(step, nexusRestart);
+            // D-062: como S2, antes de los Centinelas; solo el host y derivado del inventario común.
+            if (!StepAmbush(world, step, nexusRestart)) return;
             // B7: todas las poses ya avanzaron. Publicar todos los objetivos antes del primer sensor.
             if (Camouflage && !Camouflage.SampleBeforePerception(step, nexusRestart)) return;
             // Relevo A1 (D-017): ordenar Centinela, TODAS las vidas y victoria tras habilidades/movimiento.
@@ -445,6 +449,19 @@ namespace Fracture.Networking.FusionAdapter
             }
             catch (System.ArgumentException error) { RejectProfile(error.Message); }
         }
+        private bool StepAmbush(NetMissionWorld world, in SimulationStep step, bool restarting)
+        {
+            if (!Runner.IsForward || Equipment == null) return true;
+            if (!_ambushResolved)
+            {
+                _ambushResolved = true;
+                try { _ambush = NetAmbushAdapter.Create(world.gameObject.scene); }
+                catch (System.ArgumentException error) { RejectProfile(error.Message); return false; }
+            }
+            _ambush?.Step(Runner, Equipment.Rules, step, restarting);
+            return true;
+        }
+
         private void RejectProfile(string diagnostic)
         {
             ProfileCompatible = false;

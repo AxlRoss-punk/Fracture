@@ -97,6 +97,20 @@ namespace Fracture.AI
             return true;
         }
 
+        /// <summary>
+        /// D-062: pulso de emboscada sin estabilizador, en la posición de la parte. Solo la autoridad, en la transición
+        /// efectiva; no consume revisiones de objetivos ni altera la cercanía de los estabilizadores asignados.
+        /// </summary>
+        public bool TryPulseAt(in SimulationStep step)
+        {
+            if (!_settings.Enabled || step.DeltaTime <= 0f || step.Tick < _tick) return false;
+            _tick = step.Tick;
+            double ticks = (double)_settings.PulseSeconds / step.DeltaTime;
+            ulong duration = checked((ulong)Math.Max(1d, Math.Ceiling(ticks - Math.Max(1d, ticks) * 1e-7d)));
+            PulseExpiresTick = Math.Max(PulseExpiresTick, checked(step.Tick + duration));
+            return true;
+        }
+
         /// <summary>Restauración, R completo o cambio de autoridad: no reproduce pulsos históricos.</summary>
         public void Clear()
         {

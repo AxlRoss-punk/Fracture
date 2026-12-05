@@ -1,3 +1,4 @@
+using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.UI;
 using Fracture.Gameplay;
@@ -265,6 +266,7 @@ namespace Fracture.Networking.FusionAdapter
                 }
             }
             if (mission != null) ObserveRestart(mission.RestartCount, abilities != null ? abilities.LastResultTick : 0);
+            PresentAmbush(mission);
             bool active = (life == null || !life.IsDowned) && (mission == null || !mission.Completed);
             if (abilities != null)
             {
@@ -359,6 +361,44 @@ namespace Fracture.Networking.FusionAdapter
             if (_highlighter != null) _highlighter.SetTarget(null);
         }
 
+        // D-062: aviso «¡Emboscada!» derivado en cada máquina de su réplica del inventario común; sin RPC.
+        private AmbushRules _ambushNotice;
+        private SentinelController[] _ambushTemplates;
+        private bool[] _ambushPulses;
+        private bool _ambushResolved;
+        private NetEquipmentAdapter _ambushSource;
+        private ulong _ambushRun;
+        private void PresentAmbush(NetMissionState mission)
+        {
+            var common = mission ? mission.Equipment : null;
+            if (!common || !common.Object || !common.Object.IsValid || common.Snapshot == null) return;
+            if (!_ambushResolved)
+            {
+                _ambushResolved = true;
+                try
+                {
+                    if (NetAmbushAdapter.TryCapture(gameObject.scene, out _ambushTemplates, out _, out var ids))
+                    { _ambushNotice = new AmbushRules(ids); _ambushPulses = new bool[ids.Length]; }
+                }
+                catch (System.ArgumentException error) { Debug.LogError("[Emboscada] " + error.Message, this); }
+            }
+            if (_ambushNotice == null) return;
+            if (_ambushSource != common || _ambushRun != common.EquipmentRun)
+            { _ambushNotice.Reset(); _ambushSource = common; _ambushRun = common.EquipmentRun; }
+            // Solo fotos coherentes: el cliente puede ver la época nueva antes de decodificar su inventario, y al entrar
+            // tarde presenta primero el inventario inicial. La primera foto coherente nunca avisa.
+            if (common.EquipmentEpoch == 0 || common.Snapshot.EquipmentRevision != common.EquipmentRevision) return;
+            if (_ambushNotice.Observe(common.Snapshot, common.EquipmentEpoch, _ambushPulses) == 0) return;
+            for (int i = 0; i < _ambushPulses.Length; ++i)
+            {
+                if (!_ambushPulses[i]) continue;
+                var actor = NetAmbushAdapter.Resolve(_runner, _ambushTemplates[i]);
+                var net = actor ? actor.GetComponent<NetSentinel>() : null;
+                if (net && net.Object && net.Object.IsValid && !net.Neutralized)
+                { _presenter.ShowNotice(AmbushRules.Notice); return; }
+            }
+        }
+
         private void Unbind()
         {
             UnbindHealth();
@@ -370,6 +410,7 @@ namespace Fracture.Networking.FusionAdapter
             _energySource = null;
             if (_baseShotFeedback) _baseShotFeedback.Bind(null);
             _story.Unbind();
+            _ambushNotice?.Reset(); _ambushSource = null; _ambushRun = 0;
             if (_presenter != null) _presenter.Unbind();
             _bound = false;
             ClearGuidance();

@@ -1,4 +1,5 @@
 using System;
+using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.Missions;
 using Fracture.Physics;
@@ -15,6 +16,7 @@ namespace Fracture.Offline
         private readonly MissionDirector _mission;
         private MagnetismMechanism _receiver;
         private NexusEncounter _nexus;
+        private readonly AmbushEdge _nexusDefence = new AmbushEdge(); // D-062: S2 cuenta como la emboscada de NEXUS.
 
         public OfflineCampaignStoryAdapter(HudPresenter hud, MissionBriefingView briefing,
             MissionDirector mission, OfflineCampaignAdapter campaign, Scene scene)
@@ -34,14 +36,23 @@ namespace Fracture.Offline
                 if (encounter.gameObject.scene == scene)
                 {
                     _nexus = encounter;
-                    if (_nexus.HasSnapshot) _hud.SetStoryNexus(_nexus.Snapshot);
+                    if (_nexus.HasSnapshot)
+                    {
+                        _hud.SetStoryNexus(_nexus.Snapshot);
+                        _nexusDefence.Observe(_nexus.Snapshot.Epoch, _nexus.Snapshot.DefenceActivated); // Foto inicial: sin aviso.
+                    }
                     _nexus.SnapshotChanged += OnNexus;
                     break;
                 }
         }
         private void OnReceiver(bool active)
         { if (_hud && _mission) _hud.SetStoryReceiver(_mission.Snapshot.Epoch, active); }
-        private void OnNexus(NexusSnapshot snapshot) { if (_hud) _hud.SetStoryNexus(snapshot); }
+        private void OnNexus(NexusSnapshot snapshot)
+        {
+            if (!_hud) return;
+            _hud.SetStoryNexus(snapshot);
+            if (_nexusDefence.Observe(snapshot.Epoch, snapshot.DefenceActivated)) _hud.ShowNotice(AmbushRules.Notice);
+        }
         public void Dispose()
         {
             if (_receiver) _receiver.StateChanged -= OnReceiver;
