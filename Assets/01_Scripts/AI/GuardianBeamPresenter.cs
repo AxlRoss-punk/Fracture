@@ -38,12 +38,10 @@ namespace Fracture.AI
             _line.shadowCastingMode = ShadowCastingMode.Off; _line.receiveShadows = false;
             if (!_material)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Unlit");
-                if (shader)
-                {
-                    _ownedMaterial = new Material(shader);
-                    _ownedMaterial.SetColor("_BaseColor", new Color(1f, .25f, .08f, 1f));
-                }
+                // Sprites/Default siempre se incluye en la build (Always Included Shaders); URP/Unlit no lo usa
+                // ningún material del proyecto y podría faltar en el Player. El color llega por vértice.
+                var shader = Shader.Find("Sprites/Default");
+                if (shader) _ownedMaterial = new Material(shader) { name = "D060 Beam (Sprites/Default)" };
             }
             _line.sharedMaterial = _material ? _material : _ownedMaterial;
         }

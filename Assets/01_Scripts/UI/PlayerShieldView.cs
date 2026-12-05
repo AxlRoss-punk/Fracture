@@ -35,18 +35,11 @@ namespace Fracture.UI
             _quad.GetComponent<MeshFilter>().sharedMesh = _mesh;
             if (!_material)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Unlit");
+                // Sprites/Default siempre se incluye en la build, es transparente por alfa y sin culling;
+                // URP/Unlit no lo usa ningún material del proyecto y su variante transparente podría faltar en el Player.
+                var shader = Shader.Find("Sprites/Default");
                 if (shader)
-                {
-                    _ownedMaterial = new Material(shader);
-                    _ownedMaterial.SetColor("_BaseColor", new Color(.05f, .8f, 1f, .18f));
-                    _ownedMaterial.SetFloat("_Surface", 1); _ownedMaterial.SetFloat("_ZWrite", 0);
-                    _ownedMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                    _ownedMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                    _ownedMaterial.SetFloat("_Cull", (float)CullMode.Off);
-                    _ownedMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                    _ownedMaterial.SetOverrideTag("RenderType", "Transparent"); _ownedMaterial.renderQueue = (int)RenderQueue.Transparent;
-                }
+                    _ownedMaterial = new Material(shader) { name = "D060 Shield (Sprites/Default)", color = new Color(.05f, .8f, 1f, .18f) };
             }
             var renderer = _quad.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = _material ? _material : _ownedMaterial;
