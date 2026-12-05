@@ -34,7 +34,7 @@ namespace Fracture.Offline
         }
         public void Submit(PlayerInputFrame input, SimulationStep step, Vector3 origin, Vector3 forward)
         {
-            if (Runtime == null) return;
+            if (Runtime == null || (_driver.Shield?.BlocksActions ?? false)) return;
             var choice = _config.Level == LevelId.N1 ? input.GrenadeGravity ? AbilityKind.Gravity : AbilityKind.Push
                 : _config.Level == LevelId.N2 ? AbilityKind.Magnetism : AbilityKind.Wind;
             Runtime.Act(_driver.Features.Context(new CommandId(_driver.Abilities.State.Player, step.Tick + 1, _driver.Abilities.Generation)),

@@ -45,7 +45,7 @@ namespace Fracture.Offline
             Energy = new EnergyRules(driver.Abilities.State.Player, driver.Abilities.Generation, settings, inherited.Energy);
             Energy.Restore(inherited.Energy, inherited.Delay, driver.SimulationTime);
             Budget = new AbilityEconomyRules(scope, settings); Budget.Register(Energy); scope.BindBudget(Budget);
-            World = new EnergyPickupRules(scope, settings, _catalog, world.Snapshot, world.Rewarded); World.Register(Energy);
+            World = new EnergyPickupRules(scope, settings, _catalog, world.Snapshot, world.Rewarded); World.Register(Energy, driver.Shield);
             scope.BindResources(Energy.Player, Energy); World.Changed += Present;
             scope.WorldInvalidated += OnInvalidated;
             BindWorld(); Present(World.Snapshot);

@@ -1,0 +1,404 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Fracture.AI;
+using Fracture.Contracts;
+using Fracture.Gameplay;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.AI;
+using Object = UnityEngine.Object;
+using EntityId = Fracture.Contracts.EntityId;
+
+namespace Fracture.Tests.EditMode
+{
+    [Category("D060Pure")]
+    public sealed class D060BeamShieldTests
+    {
+        private static GuardianBeamSettings Settings(bool enabled = true) => new GuardianBeamSettings(enabled, 1.2f, 1, 3.5f, 10, 15);
+        private static PlayerShieldRules Shield(bool available = true) => new PlayerShieldRules(new PlayerShieldSettings(3, 100), available);
+        private static PlayerHealthRules Health() => new PlayerHealthRules(new PlayerId(1), PlayerHealthRulesTests.Settings);
+        private static SimulationStep Step(ulong tick, float delta = .02f) => new SimulationStep(tick, delta, tick * (double)delta);
+        private static void Advance(GuardianBeamRules beam, ulong tick, int target = 0, bool interrupted = false,
+            SentinelState state = SentinelState.Chase, Vector3? aim = null, float delta = .02f)
+            => beam.Step(Step(tick, delta), state, target, Vector3.zero, aim ?? Vector3.forward * 5, interrupted);
+        private static GuardianBeamRules Warning()
+        { var beam = new GuardianBeamRules(Settings()); Advance(beam, 0); Advance(beam, 175); return beam; }
+        private static bool Hit(PlayerHealthRules h, PlayerShieldRules shield, double time, bool grace = false,
+            Vector3? toward = null, float interval = 1)
+            => h.Beam(10, 15, interval, time, grace, shield, Vector3.forward, toward ?? Vector3.forward);
+
+        [Test]
+        public void CycleUsesInitialRechargeWarningTwoPulsesAndRechargeFromSecondPulse()
+        {
+            var beam = new GuardianBeamRules(Settings()); Advance(beam, 0);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Advance(beam, 174); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Advance(beam, 175); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+            Assert.That(beam.Snapshot.EndTick, Is.EqualTo(235));
+            Advance(beam, 234); Assert.That(beam.TakePulse(234, out _), Is.False);
+            Advance(beam, 235); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Firing));
+            Assert.That(beam.TakePulse(235, out var first), Is.True);
+            Advance(beam, 284); Assert.That(beam.TakePulse(284, out _), Is.False);
+            Advance(beam, 285); Assert.That(beam.TakePulse(285, out var second), Is.True);
+            Assert.That(second.PulseId, Is.EqualTo(first.PulseId + 1));
+            Assert.That(second.DischargeId, Is.EqualTo(first.DischargeId));
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Assert.That(beam.Snapshot.EndTick, Is.EqualTo(460));
+            Assert.That(beam.BlocksCapture, Is.True, "El tick del segundo pulso todavía es descarga.");
+            Advance(beam, 286); Assert.That(beam.BlocksCapture, Is.False);
+            Advance(beam, 459); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Advance(beam, 460); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+            Assert.That(beam.Snapshot.DischargeId, Is.EqualTo(first.DischargeId + 1));
+        }
+        [TestCase(10f, true), TestCase(10.001f, false)]
+        public void BeamRangeIsIndependentOfDetectionAndInclusive(float range, bool expected)
+        {
+            var beam = new GuardianBeamRules(Settings()); Advance(beam, 0);
+            Advance(beam, 175, aim: Vector3.forward * range);
+            Assert.That(beam.Snapshot.Phase == GuardianBeamPhase.Warning, Is.EqualTo(expected));
+        }
+        [Test]
+        public void IdleRequiresVisibleChaseAndLocksOriginAndDirectionForBothPulses()
+        {
+            var beam = new GuardianBeamRules(Settings()); Advance(beam, 0); Advance(beam, 175, target: -1);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Idle));
+            Advance(beam, 176, state: SentinelState.Search);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Idle));
+            Advance(beam, 177); var locked = beam.Snapshot;
+            beam.Step(Step(237), SentinelState.Chase, 0, Vector3.right, Vector3.left * 5, false);
+            Assert.That(beam.TakePulse(237, out var first), Is.True);
+            Advance(beam, 287, aim: Vector3.back * 5);
+            Assert.That(beam.TakePulse(287, out var second), Is.True);
+            Assert.That(first.Origin, Is.EqualTo(locked.Origin)); Assert.That(second.Origin, Is.EqualTo(locked.Origin));
+            Assert.That(first.Direction, Is.EqualTo(Vector3.forward)); Assert.That(second.Direction, Is.EqualTo(first.Direction));
+        }
+        [TestCase(false), TestCase(true)]
+        public void CancellationInWarningOrFiringRequiresWholeRechargeAndNewWarning(bool firing)
+        {
+            var beam = Warning(); if (firing) Advance(beam, 235);
+            ulong cancel = firing ? 236UL : 176UL;
+            Advance(beam, cancel, interrupted: true);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Assert.That(beam.TakePulse(cancel, out _), Is.False);
+            Advance(beam, cancel + 174); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Advance(beam, cancel + 175); Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+            Assert.That(beam.TakePulse(cancel + 175, out _), Is.False);
+            Assert.That(beam.Snapshot.EndTick, Is.EqualTo(cancel + 235));
+        }
+        [TestCase(-1, SentinelState.Chase), TestCase(1, SentinelState.Chase)]
+        [TestCase(0, SentinelState.Manipulated), TestCase(0, SentinelState.Neutralized), TestCase(0, SentinelState.Search)]
+        public void LosingOrReplacingTheTargetAndLeavingChaseCancel(int target, SentinelState state)
+        {
+            var beam = Warning(); Advance(beam, 176, target: target, state: state);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+        }
+        [Test]
+        public void EveryPulseIsConsumedOnceEvenOnMissAndDuplicateOrOldStepsDoNothing()
+        {
+            var beam = Warning(); Assert.That(beam.BlocksNavigation, Is.True); Assert.That(beam.BlocksCapture, Is.True);
+            Advance(beam, 235); Assert.That(beam.BlocksCapture, Is.True);
+            Assert.That(beam.TakePulse(235, out var pulse), Is.True);
+            Advance(beam, 235); Advance(beam, 234);
+            Assert.That(beam.TakePulse(235, out _), Is.False);
+            Assert.That(beam.Snapshot.PulseId, Is.EqualTo(pulse.PulseId));
+            Advance(beam, 285); Assert.That(beam.TakePulse(285, out _), Is.True);
+            Assert.That(beam.TakePulse(285, out _), Is.False);
+        }
+        [Test]
+        public void BeamDamageIsFifteenAndGraceImmunityAndCadencePrecedeShieldConsumption()
+        {
+            var h = Health(); var shield = Shield(); shield.ObserveInput(true, true, 1);
+            Assert.That(Hit(h, shield, 0, true), Is.False); Assert.That(shield.Snapshot.Charges, Is.EqualTo(3));
+            Assert.That(Hit(h, shield, 1, toward: Vector3.back), Is.True);
+            Assert.That(h.Snapshot.Health, Is.EqualTo(85)); Assert.That(shield.Snapshot.Charges, Is.EqualTo(3));
+            Assert.That(Hit(h, shield, 1.99), Is.False); Assert.That(shield.Snapshot.Charges, Is.EqualTo(3));
+            Assert.That(Hit(h, shield, 2, interval: 2), Is.True);
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(2)); Assert.That(h.Snapshot.Health, Is.EqualTo(85));
+            Assert.That(h.Snapshot.InvulnerableUntil, Is.EqualTo(3));
+            Assert.That(Hit(h, shield, 3), Is.False, "La invulnerabilidad venció; la cadencia todavía no.");
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(2));
+            Assert.That(h.Capture(20, 3, false), Is.True); Assert.That(h.Snapshot.Health, Is.EqualTo(60));
+        }
+        [Test]
+        public void BlockAndUnblockedHitGrantSameImmunityAndNeverLeakDamage()
+        {
+            var h = Health(); var shield = Shield(); shield.ObserveInput(true, true, 1);
+            Assert.That(Hit(h, shield, 0), Is.True); Assert.That(h.Snapshot.Health, Is.EqualTo(100));
+            Assert.That(h.Capture(20, .5, false), Is.False);
+            Assert.That(h.Damage(30, PlayerDamageCause.Contact, 10, 1, .99, false), Is.False);
+            Assert.That(Hit(h, shield, .02f * 50d), Is.True, "Segundo pulso al segundo de simulación float.");
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(1));
+        }
+        [Test]
+        public void ShieldEventCannotReenterTheImpactChannelBeforeImmunityIsPublished()
+        {
+            var h = Health(); var shield = Shield(); shield.ObserveInput(true, true, 1);
+            bool capture = true;
+            shield.Changed += _ => capture = h.Capture(20, 0, false);
+            Assert.That(Hit(h, shield, 0), Is.True);
+            Assert.That(capture, Is.False); Assert.That(h.Snapshot.Health, Is.EqualTo(100));
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(2));
+        }
+        [TestCase(0f, true), TestCase(50f, true), TestCase(50.01f, false), TestCase(180f, false)]
+        public void FrontalArcIsOneHundredDegrees(float angle, bool expected)
+        {
+            var shield = Shield(); shield.ObserveInput(true, true, 1);
+            double radians = angle * Math.PI / 180;
+            var toward = new Vector3((float)Math.Sin(radians), 0, (float)Math.Cos(radians));
+            Assert.That(shield.TryBlock(PlayerDamageCause.Beam, Vector3.forward, toward), Is.EqualTo(expected));
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(expected ? 2 : 3));
+        }
+        [TestCase(PlayerDamageCause.Sentinel), TestCase(PlayerDamageCause.Contact), TestCase(PlayerDamageCause.Void)]
+        public void ShieldOnlyBlocksBeam(PlayerDamageCause cause)
+        {
+            var shield = Shield(); shield.ObserveInput(true, true, 1);
+            Assert.That(shield.TryBlock(cause, Vector3.forward, Vector3.forward), Is.False);
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(3));
+        }
+        [Test]
+        public void ThirdBlockBreaksAndRepairDoesNotRaiseItAndNextHitDamagesHealth()
+        {
+            var h = Health(); var shield = Shield(); shield.ObserveInput(true, true, 1);
+            for (int i = 0; i < 3; ++i) Assert.That(Hit(h, shield, i), Is.True);
+            Assert.That(shield.Snapshot.Charges, Is.Zero); Assert.That(shield.BlocksActions, Is.False);
+            Assert.That(Hit(h, shield, 3), Is.True); Assert.That(h.Snapshot.Health, Is.EqualTo(85));
+            Assert.That(shield.RepairCapsule(), Is.True); Assert.That(shield.Snapshot.Charges, Is.EqualTo(1));
+            Assert.That(shield.Snapshot.Active, Is.False);
+        }
+        [Test]
+        public void RestoreFillsLowersAndRejectsAnOldHeldSample()
+        {
+            var shield = Shield(); shield.ObserveInput(true, true, 10);
+            shield.TryBlock(PlayerDamageCause.Beam, Vector3.forward, Vector3.forward); shield.Restore();
+            Assert.That(shield.Snapshot.Charges, Is.EqualTo(3)); Assert.That(shield.Snapshot.Active, Is.False);
+            shield.ObserveInput(true, true, 10); Assert.That(shield.Snapshot.Active, Is.False);
+            shield.ObserveInput(true, true, 11); Assert.That(shield.Snapshot.Active, Is.True);
+            shield.ObserveInput(false, false, 0); Assert.That(shield.Snapshot.Active, Is.False);
+            shield.ObserveInput(true, true, 11); Assert.That(shield.Snapshot.Active, Is.False);
+            shield.ObserveInput(true, false, 12); Assert.That(shield.Snapshot.Active, Is.False);
+            shield.ObserveInput(true, true, 13); Assert.That(shield.Snapshot.Active, Is.True);
+            shield.ObserveInput(false, true, 14); Assert.That(shield.Snapshot.Active, Is.False);
+            shield.ObserveInput(true, false, ulong.MaxValue);
+            shield.ObserveInput(true, true, 15); Assert.That(shield.Snapshot.Active, Is.True, "El contexto rechazado no envenena la secuencia válida.");
+        }
+        [TestCase(100f, true, InteractionReason.Activated, 100f, 3)]
+        [TestCase(50f, false, InteractionReason.Activated, 75f, 3)]
+        [TestCase(50f, true, InteractionReason.Activated, 75f, 3)]
+        [TestCase(100f, false, InteractionReason.ResourceFull, 100f, 3)]
+        public void CapsuleRepairsOneBesidesEnergyAndLeavesBothFull(float energyValue, bool damaged,
+            InteractionReason expected, float finalEnergy, int finalCharges)
+        {
+            var scope = D058EnergyTestData.Scope(); var energy = D058EnergyTestData.Player(initial: energyValue);
+            var shield = Shield(); if (damaged) { shield.ObserveInput(true, true, 1); shield.TryBlock(PlayerDamageCause.Beam, Vector3.forward, Vector3.forward); }
+            var world = new EnergyPickupRules(scope, D058EnergyTestData.Settings, D058EnergyTestData.Catalog); world.Register(energy, shield);
+            Assert.That(world.Collect(D058EnergyTestData.Context(scope, 1, target: 1)), Is.EqualTo(expected));
+            Assert.That(energy.Resources.Energy, Is.EqualTo(finalEnergy)); Assert.That(shield.Snapshot.Charges, Is.EqualTo(finalCharges));
+            Assert.That(EnergyPickupRules.IsAvailable(D058EnergyTestData.Catalog, world.Snapshot, new EntityId(1)),
+                Is.EqualTo(expected == InteractionReason.ResourceFull));
+            if (expected == InteractionReason.Activated)
+                Assert.That(world.Collect(D058EnergyTestData.Context(scope, 2, target: 1)), Is.EqualTo(InteractionReason.AlreadyCollected));
+        }
+        [Test]
+        public void CapsuleHasOneWinnerEvenWhenAnEnergyEventTriesToCollectAgain()
+        {
+            var scope = D058EnergyTestData.Scope(); var a = D058EnergyTestData.Player(initial: 50); var b = D058EnergyTestData.Player(2, 50);
+            var world = new EnergyPickupRules(scope, D058EnergyTestData.Settings, D058EnergyTestData.Catalog); world.Register(a); world.Register(b);
+            InteractionReason repeated = InteractionReason.Activated;
+            a.ResourcesChanged += _ => repeated = world.Collect(D058EnergyTestData.Context(scope, 1, 2, target: 1));
+            Assert.That(world.Collect(D058EnergyTestData.Context(scope, 1, target: 1)), Is.EqualTo(InteractionReason.Activated));
+            Assert.That(repeated, Is.EqualTo(InteractionReason.AlreadyCollected)); Assert.That(b.Resources.Energy, Is.EqualTo(50));
+        }
+        [Test]
+        public void UnavailableRulesHaveNoEffectAndRestoreBeamStartsInRechargeWithoutOldPulse()
+        {
+            var shield = Shield(false); shield.ObserveInput(true, true, 1);
+            Assert.That(shield.BlocksActions, Is.False); Assert.That(shield.RepairCapsule(), Is.False);
+            var disabled = new GuardianBeamRules(Settings(false));
+            foreach (ulong tick in new ulong[] { 0, 175, 235, 285, 1000 }) Advance(disabled, tick);
+            Assert.That(disabled.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Idle));
+            Assert.That(disabled.TakePulse(1000, out _), Is.False); Assert.That(disabled.BlocksCapture, Is.False);
+            var beam = Warning(); Advance(beam, 235); beam.Reset(Step(235));
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+            Assert.That(beam.TakePulse(235, out _), Is.False); Assert.That(beam.BlocksCapture, Is.False);
+            Assert.That(beam.Snapshot.EndTick, Is.EqualTo(410));
+        }
+        [Test]
+        public void RaisedShieldDropsAllOffenseWhileMovementJumpInteractionAndRetrySurvive()
+        {
+            var frame = new PlayerInputFrame(Vector2.right, 20, 5, true, true, 3, true, 7, AbilityKind.Gravity,
+                true, true, MagneticPolarity.Negative, true, true, 8, true, true, true, true, true);
+            var blocked = frame.WithoutOffense();
+            Assert.That(blocked.AbilityPressed || blocked.GrenadePreparePressed || blocked.GrenadeThrowPressed
+                || blocked.MagnetismRemovePressed || blocked.MagnetismResetPressed, Is.False);
+            Assert.That(blocked.Move, Is.EqualTo(frame.Move)); Assert.That(blocked.JumpPressed, Is.True);
+            Assert.That(blocked.InteractHeld && blocked.RetryHeld && blocked.SprintHeld && blocked.ShieldHeld, Is.True);
+        }
+        [Test]
+        public void OfflineAndFusionTickRatesProduceSamePulseTimesAndShieldHealthOutcome()
+        {
+            var offline = Trace(.02f); var fusion = Trace(1f / 60f);
+            Assert.That(offline.Count, Is.EqualTo(2)); Assert.That(fusion.Count, Is.EqualTo(2));
+            for (int i = 0; i < offline.Count; ++i) Assert.That(fusion[i], Is.EqualTo(offline[i]).Within(.00001));
+        }
+        private static List<double> Trace(float delta)
+        {
+            var beam = new GuardianBeamRules(Settings()); var shield = Shield(); var h = Health(); var times = new List<double>();
+            for (ulong tick = 0; tick * (double)delta < 7; ++tick)
+            {
+                shield.ObserveInput(true, true, tick + 1); Advance(beam, tick, delta: delta);
+                if (!beam.TakePulse(tick, out _)) continue;
+                times.Add(tick * (double)delta); Assert.That(Hit(h, shield, tick * (double)delta), Is.True);
+            }
+            Assert.That(h.Snapshot.Health, Is.EqualTo(100)); Assert.That(shield.Snapshot.Charges, Is.EqualTo(1)); return times;
+        }
+        [Test]
+        public void ExistingHealthSignatureAndCaptureBalanceRemainCompatible()
+        {
+            // Firma B5 del balance solo; el sello health de escena compone además el catálogo de peligros.
+            Assert.That(PlayerHealthRulesTests.Settings.CombineSignature(14695981039346656037UL), Is.EqualTo(7909087815706631861UL));
+            Assert.That(PlayerHealthRulesTests.Settings.CaptureDamage, Is.EqualTo(25));
+            Assert.That(PlayerHealthRulesTests.Settings.CaptureInterval, Is.EqualTo(1.25f));
+        }
+    }
+
+    public sealed class D060BeamShieldAdapterTests
+    {
+        private static void Field(object o, string name, object value)
+            => o.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(o, value);
+        [Test]
+        public void DefaultsDisableBeamAndShieldAndHealthSignatureStaysB5()
+        {
+            var data = ScriptableObject.CreateInstance<SentinelData>(); var shield = ScriptableObject.CreateInstance<PlayerShieldData>();
+            var go = new GameObject("D060 defaults");
+            try
+            {
+                Assert.That(data.BeamSettings.Enabled, Is.False); Assert.That(data.BeamSettings.WarningSeconds, Is.EqualTo(1.2f));
+                Assert.That(data.BeamSettings.Damage, Is.EqualTo(15)); Assert.That(shield.Capture().Charges, Is.EqualTo(3));
+                var config = go.AddComponent<PlayerShieldSceneConfig>();
+                Assert.That(config.CreateRules(), Is.Null);
+                Field(config, "_available", true); Field(config, "_data", shield);
+                Assert.That(config.CreateRules(), Is.Null, "N1 no habilita el escudo aunque esté marcado.");
+                Field(config, "_level", LevelId.N2); Assert.That(config.CreateRules().Snapshot.Charges, Is.EqualTo(3));
+            }
+            finally { Object.DestroyImmediate(go); Object.DestroyImmediate(data); Object.DestroyImmediate(shield); }
+        }
+        [Test]
+        public void PhysicalPieceBlocksAndOnlyTheNearestPlayerReceivesPulse()
+        {
+            var root = new GameObject("D060 raycast"); root.transform.position = Vector3.one * 10000;
+            try
+            {
+                var front = new GameObject("front"); front.transform.SetParent(root.transform, false); front.transform.localPosition = Vector3.forward * 4;
+                var a = front.AddComponent<BoxCollider>();
+                var back = new GameObject("back"); back.transform.SetParent(root.transform, false); back.transform.localPosition = Vector3.forward * 7;
+                var b = back.AddComponent<BoxCollider>();
+                var piece = new GameObject("physical cover"); piece.transform.SetParent(root.transform, false); piece.transform.localPosition = Vector3.forward * 2;
+                var cover = piece.AddComponent<BoxCollider>(); piece.AddComponent<Rigidbody>().isKinematic = true;
+                UnityEngine.Physics.SyncTransforms();
+                var pulse = new GuardianBeamSnapshot(GuardianBeamPhase.Firing, 0, 1, 1, 1, 1, root.transform.position, Vector3.forward);
+                Assert.That(GuardianBeamPhysics.FirstPlayer(pulse, 10, 1, new Collider[] { b, a }), Is.EqualTo(-1));
+                cover.enabled = false; UnityEngine.Physics.SyncTransforms();
+                Assert.That(GuardianBeamPhysics.FirstPlayer(pulse, 10, 1, new Collider[] { b, a }), Is.EqualTo(1));
+                front.transform.localPosition = Vector3.right * 4; UnityEngine.Physics.SyncTransforms();
+                Assert.That(GuardianBeamPhysics.FirstPlayer(pulse, 10, 1, new Collider[] { b, a }), Is.Zero);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+        [Test]
+        public void FusionMapperCarriesHeldShieldAsButtonFifteenAndMonotonicSamples()
+        {
+            var type = Type.GetType("Fracture.Networking.FusionAdapter.NetInputMapper, Fracture.Networking.Fusion", true);
+            var mapper = Activator.CreateInstance(type); var map = type.GetMethod("Map");
+            var frame = new PlayerInputFrame(Vector2.zero, 0, 0, false, false, 0, shieldHeld: true);
+            object a = map.Invoke(mapper, new object[] { frame, true }); var input = a.GetType();
+            Assert.That(input.GetField("ButtonShield").GetRawConstantValue(), Is.EqualTo(15));
+            object buttons = input.GetField("Buttons").GetValue(a);
+            Assert.That(buttons.GetType().GetMethod("IsSet").Invoke(buttons, new object[] { 15 }), Is.EqualTo(true));
+            object b = map.Invoke(mapper, new object[] { frame, false });
+            buttons = input.GetField("Buttons").GetValue(b);
+            Assert.That(buttons.GetType().GetMethod("IsSet").Invoke(buttons, new object[] { 15 }), Is.EqualTo(false));
+            Assert.That((ulong)input.GetField("ShieldSample").GetValue(b), Is.GreaterThan((ulong)input.GetField("ShieldSample").GetValue(a)));
+        }
+        [Test]
+        public void HealthHudShowsThreeShieldSegmentsAndHidesTheWholeHintWhenUnavailable()
+        {
+            var go = new GameObject("D060 HUD", typeof(RectTransform));
+            try
+            {
+                var text = go.AddComponent<TMPro.TextMeshProUGUI>();
+                var view = go.AddComponent<Fracture.UI.PlayerHealthView>(); Field(view, "_text", text);
+                view.Present(new PlayerHealthHudSnapshot(new PlayerHealthSnapshot(new PlayerId(1), 100, 100, 1,
+                    PlayerDamageCause.None, 0), false, default, false, 3, CampaignRecoveryPhase.Playing,
+                    CampaignRecoveryCause.None, LevelId.N2, 0, false));
+                Assert.That(view.Text, Does.Not.Contain("escudo contra el rayo"));
+                view.PresentShield(new PlayerShieldSnapshot(true, true, 2, 3, 1));
+                Assert.That(view.Text, Does.Contain("[|][|][ ]"));
+                Assert.That(view.Text, Does.Contain("Mantén Q: escudo contra el rayo"));
+                view.PresentShield(new PlayerShieldSnapshot(true, false, 0, 3, 2)); Assert.That(view.Text, Does.Contain("ROTO"));
+                view.PresentShield(default); Assert.That(view.Text, Does.Not.Contain("Escudo").And.Not.Contain("Mantén Q"));
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+        [TestCase("loss"), TestCase("stunned"), TestCase("adhered"), TestCase("manipulated")]
+        [TestCase("neutralized"), TestCase("inactive"), TestCase("completed")]
+        public void ControllerCancelsWarningForEveryAuthoritativeInterruption(string reason)
+        {
+            WithController((controller, target) =>
+            {
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+                var step = new SimulationStep(176, .02f, 3.52);
+                if (reason == "loss") controller.SetTargetAvailable(target, false);
+                else if (reason == "stunned")
+                {
+                    var stun = new SentinelStunRules(1, 1); stun.TryStun(step, false); Field(controller, "_stun", stun);
+                }
+                else if (reason == "adhered") controller.ApplyAdhesion(MagneticPolarity.Positive, 500, step);
+                else if (reason == "manipulated") Assert.That(controller.PrepareForManipulation(ManipulationCapabilities.Push), Is.True);
+                else if (reason == "neutralized") controller.RestoreNeutralizedSilently();
+                else if (reason == "inactive") controller.SetEncounterActive(false);
+                else controller.SetBeamMissionActive(false);
+                controller.Simulate(step);
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Cooldown));
+                Assert.That(controller.TakeBeamPulse(176, out _), Is.False);
+            });
+        }
+        [TestCase(175UL), TestCase(235UL), TestCase(285UL)]
+        public void ControllerCannotCaptureDuringWarningOrEitherPulse(ulong tick)
+        {
+            WithController((controller, target) =>
+            {
+                if (tick >= 235) controller.Simulate(new SimulationStep(235, .02f, 4.7));
+                if (tick >= 285) controller.Simulate(new SimulationStep(285, .02f, 5.7));
+                var center = target.GetComponent<Collider>().bounds.center;
+                Assert.That(controller.CanCatchTarget(target, center), Is.False);
+                Field(controller, "_beam", null);
+                Assert.That(controller.CanCatchTarget(target, center), Is.True, "Misma pose y objetivo: solo el rayo suspende la captura.");
+            });
+        }
+        private static void WithController(Action<SentinelController, Transform> test)
+        {
+            var root = new GameObject("D060 controller"); root.transform.position = Vector3.one * 10000;
+            var data = ScriptableObject.CreateInstance<SentinelData>();
+            try
+            {
+                Field(data, "_kind", SentinelKind.Guardian); Field(data, "_bodyMassOverride", 50f);
+                Field(data, "_occluderMask", (LayerMask)1); Field(data, "_beamEnabled", true);
+                var player = new GameObject("player"); player.transform.SetParent(root.transform, false);
+                player.layer = 8; player.transform.localPosition = Vector3.forward * .8f;
+                var capsule = player.AddComponent<BoxCollider>(); capsule.center = Vector3.up; capsule.size = new Vector3(.5f, 2, .5f);
+                var actor = new GameObject("guardian"); actor.transform.SetParent(root.transform, false); actor.SetActive(false);
+                var agent = actor.AddComponent<NavMeshAgent>(); agent.enabled = false;
+                var body = actor.AddComponent<Rigidbody>(); body.isKinematic = true;
+                var controller = actor.AddComponent<SentinelController>();
+                Field(controller, "_data", data); Field(controller, "_entityId", 10UL);
+                Field(controller, "_patrolPoints", new[] { root.transform }); Field(controller, "_targets", new[] { player.transform });
+                Field(controller, "_agent", agent); Field(controller, "_body", body); Field(controller, "_colliders", Array.Empty<Collider>());
+                actor.SetActive(true); controller.SetEncounterActive(true); UnityEngine.Physics.SyncTransforms();
+                controller.Simulate(new SimulationStep(0, .02f, 0)); controller.Simulate(new SimulationStep(175, .02f, 3.5));
+                test(controller, player.transform);
+            }
+            finally { Object.DestroyImmediate(root); Object.DestroyImmediate(data); }
+        }
+    }
+}

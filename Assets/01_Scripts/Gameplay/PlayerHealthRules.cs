@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Fracture.Contracts;
+using UnityEngine;
 
 namespace Fracture.Gameplay
 {
@@ -26,19 +27,31 @@ namespace Fracture.Gameplay
         public bool Capture(ulong source, double now, bool grace)
             => Damage(source, PlayerDamageCause.Sentinel, _settings.CaptureDamage, _settings.CaptureInterval, now, grace);
         public bool Damage(ulong source, PlayerDamageCause cause, float amount, float interval, double now, bool grace)
+            => Impact(source, cause, amount, interval, now, grace, null);
+        public bool Beam(ulong source, float amount, float interval, double now, bool grace,
+            PlayerShieldRules shield, Vector3 forward, Vector3 towardSource)
+            => Impact(source, PlayerDamageCause.Beam, amount, interval, now, grace,
+                shield == null ? (Func<bool>)null : () => shield.TryBlock(PlayerDamageCause.Beam, forward, towardSource));
+        private bool Impact(ulong source, PlayerDamageCause cause, float amount, float interval, double now, bool grace, Func<bool> block)
         {
             if (source == 0 || cause == PlayerDamageCause.None || !Enum.IsDefined(typeof(PlayerDamageCause), cause)
                 || !float.IsFinite(amount) || amount <= 0 || !float.IsFinite(interval) || interval <= 0
                 || !double.IsFinite(now) || now < _lastTime || _health <= 0) return false;
             _lastTime = now;
             bool lethal = cause == PlayerDamageCause.Void;
-            if (!lethal && (grace || now < _immuneUntil)) return false;
+            // El rayo usa ticks float (50 × .02f puede quedar unas nanosegundas por debajo de 1 s).
+            // La captura conserva exactamente su admisión anterior y su intervalo de 25 / 1,25 s.
+            double admittedTime = cause == PlayerDamageCause.Beam ? now + 0.000001d : now;
+            if (!lethal && (grace || admittedTime < _immuneUntil)) return false;
             // La captura tiene un intervalo por jugador, incluso si alternan varios Centinelas.
             var key = (cause, cause == PlayerDamageCause.Sentinel ? 1UL : source);
             if (_next.TryGetValue(key, out double next) && now + 0.000001d < next) return false;
             _next[key] = now + interval;
-            _health = lethal ? 0 : Math.Max(0, _health - amount);
-            _cause = cause; _immuneUntil = now + _settings.Invulnerability; ++_revision;
+            // Todas las admisiones preceden al gasto de una carga. El bloqueo consume el impacto completo.
+            _immuneUntil = now + _settings.Invulnerability;
+            bool blocked = !lethal && (block?.Invoke() ?? false);
+            _health = lethal ? 0 : blocked ? _health : Math.Max(0, _health - amount);
+            _cause = cause; ++_revision;
             Changed?.Invoke(Snapshot); return true;
         }
         public void Restore(bool individual, double now)

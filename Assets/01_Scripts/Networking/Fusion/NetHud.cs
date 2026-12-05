@@ -49,6 +49,7 @@ namespace Fracture.Networking.FusionAdapter
             UnbindHealth();
             _healthOwn = own; _healthCompanion = mate; _healthSaves = mission.Saves;
             if (_healthOwn) _healthOwn.HealthChanged += PresentHealth;
+            if (_healthOwn) _healthOwn.ShieldChanged += PresentHealth;
             if (_healthCompanion) _healthCompanion.HealthChanged += PresentHealth;
             if (_healthSaves) _healthSaves.RecoveryChanged += PresentHealth;
             if (_health) _health.Bind(() => Now);
@@ -59,6 +60,7 @@ namespace Fracture.Networking.FusionAdapter
         private void PresentHealth()
         {
             if (!_health || !_healthOwn || !_healthOwn.Object || !_healthOwn.Object.IsValid || !_healthSaves) return;
+            _health.PresentShield(_healthOwn.ShieldSnapshot);
             _health.Present(new PlayerHealthHudSnapshot(_healthOwn.HealthSnapshot, _healthOwn.IsDowned,
                 _healthCompanion && _healthCompanion.Object && _healthCompanion.Object.IsValid ? _healthCompanion.HealthSnapshot : default,
                 _healthCompanion && _healthCompanion.IsDowned, _healthSaves.TeamLives, _healthSaves.Recovery,
@@ -68,6 +70,7 @@ namespace Fracture.Networking.FusionAdapter
         private void UnbindHealth()
         {
             if (_healthOwn) _healthOwn.HealthChanged -= PresentHealth;
+            if (_healthOwn) _healthOwn.ShieldChanged -= PresentHealth;
             if (_healthCompanion) _healthCompanion.HealthChanged -= PresentHealth;
             if (_healthSaves) _healthSaves.RecoveryChanged -= PresentHealth;
             _healthOwn = null; _healthCompanion = null; _healthSaves = null;

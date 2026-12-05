@@ -112,6 +112,7 @@ namespace Fracture.Networking.FusionAdapter
                         var life = player.GetComponent<NetLife>();
                         if (!life) throw new ArgumentException("Avatar Health sin NetLife.");
                         life.InitializeHealth(_owner.HealthConfig);
+                        life.StepShield(step);
                     }
                 }
                 catch (Exception error) when (error is ArgumentException || error is InvalidOperationException)
@@ -142,7 +143,7 @@ namespace Fracture.Networking.FusionAdapter
                     var energy = new EnergyRules(id, abilities.ActionGeneration, _settings, initial.Energy);
                     energy.Restore(initial.Energy, initial.Delay, step.Time);
                     actor = new Actor { Abilities = abilities, View = view, Energy = energy, Slot = slot };
-                    _actors.Add(id, actor); Budget.Register(energy); World.Register(energy); view.Bind(energy, _scope);
+                    _actors.Add(id, actor); Budget.Register(energy); World.Register(energy, player.GetComponent<NetLife>()?.ShieldRules); view.Bind(energy, _scope);
                 }
                 bool active = player.CampaignReady && !(player.GetComponent<NetLife>()?.IsDowned ?? false) && !_owner.Completed
                     && (!_owner.Saves || !_owner.Saves.BlocksGameplay);
@@ -257,6 +258,10 @@ namespace Fracture.Networking.FusionAdapter
         private void Invalidated(ulong epoch)
         {
             _rebind = true;
+            foreach (var life in NetLife.All) if (life && life.Runner == Runner) life.ShieldRules?.Restore();
+            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, Runner.Tick.Raw * (double)Runner.DeltaTime);
+            foreach (var sentinel in NetSentinel.All)
+                if (sentinel && sentinel.GetComponent<NetSentinel>().Runner == Runner) sentinel.ResetBeam(step);
             foreach (var actor in _actors.Values)
             {
                 actor.Energy.Observe(actor.Energy.Generation, false, weapon: actor.Energy.Resources.Weapon, ability: actor.Energy.Resources.Ability, health: actor.Energy.Resources.Health);

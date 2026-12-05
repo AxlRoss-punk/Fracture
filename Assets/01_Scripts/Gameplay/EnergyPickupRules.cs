@@ -12,6 +12,7 @@ namespace Fracture.Gameplay
         private readonly EnergySettings _settings;
         private readonly EnergyObjectDefinition[] _catalog;
         private readonly Dictionary<PlayerId, EnergyRules> _players = new Dictionary<PlayerId, EnergyRules>();
+        private readonly Dictionary<PlayerId, PlayerShieldRules> _shields = new Dictionary<PlayerId, PlayerShieldRules>();
         private readonly Dictionary<PlayerId, CommandId> _sequences = new Dictionary<PlayerId, CommandId>();
         private readonly HashSet<EntityId> _rewarded = new HashSet<EntityId>();
         private ulong _broken, _collected, _revision;
@@ -44,8 +45,9 @@ namespace Fracture.Gameplay
                 if (children != 1) throw new ArgumentException("Cada frágil necesita exactamente una cápsula.");
             }
         }
-        public void Register(EnergyRules energy) => _players.Add(energy.Player, energy);
-        public void Remove(PlayerId player) { _players.Remove(player); _sequences.Remove(player); }
+        public void Register(EnergyRules energy, PlayerShieldRules shield = null)
+        { _players.Add(energy.Player, energy); if (shield != null) _shields.Add(energy.Player, shield); }
+        public void Remove(PlayerId player) { _players.Remove(player); _shields.Remove(player); _sequences.Remove(player); }
         private int Index(EntityId id)
         { for (int i = 0; i < _catalog.Length; ++i) if (_catalog[i].Id == id) return i; return -1; }
         public bool IsBroken(EntityId id) => IsBroken(_catalog, Snapshot, id);
@@ -73,8 +75,12 @@ namespace Fracture.Gameplay
             _sequences[command.Player] = command;
             int index = Index(context.Target);
             if (index < 0 || !IsAvailable(_catalog, Snapshot, context.Target)) return InteractionReason.AlreadyCollected;
-            if (!energy.Add(_settings.Capsule)) return InteractionReason.ResourceFull;
-            _collected |= 1UL << index; Publish(); return InteractionReason.Activated;
+            _shields.TryGetValue(command.Player, out var shield);
+            if (energy.Resources.Energy >= _settings.Capacity && !(shield?.CanRepair ?? false)) return InteractionReason.ResourceFull;
+            // Reservar antes de los eventos de energía/escudo impide una segunda recogida reentrante.
+            _collected |= 1UL << index;
+            energy.Add(_settings.Capsule); shield?.RepairCapsule();
+            Publish(); return InteractionReason.Activated;
         }
         public bool BreakFromShot(in CampaignActionContext context)
         {

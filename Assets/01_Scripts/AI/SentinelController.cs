@@ -12,6 +12,46 @@ namespace Fracture.AI
     public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource, IStunnable, IStunStateSource, ICampaignEnemyRestore
     {
         [SerializeField] private SentinelData _data = null;
+        [SerializeField, Tooltip("D-060: ojo autoritativo del Guardián; vacío usa EyeHeight.")]
+        private Transform _beamOrigin;
+        private GuardianBeamRules _beam;
+        private GuardianBeamPresenter _beamPresenter;
+        private bool _beamMissionActive = true;
+        private bool _beamNeedsRecharge;
+        public GuardianBeamSnapshot Beam => _beam?.Snapshot ?? default;
+        public void SetBeamMissionActive(bool active) { _beamMissionActive = active; if (!active) CancelBeam(); }
+        public void ResetBeam(in SimulationStep step)
+        { _beamNeedsRecharge = false; _beam?.Reset(step); PresentBeam(Beam, step.Tick, step.DeltaTime); }
+        public bool TakeBeamPulse(ulong tick, out GuardianBeamSnapshot pulse)
+        { pulse = default; return _beam != null && _beam.TakePulse(tick, out pulse); }
+        public void PresentBeam(GuardianBeamSnapshot snapshot, ulong tick, float delta)
+        {
+            if (!_data || !_data.BeamSettings.Enabled) return;
+            if (!_beamPresenter) _beamPresenter = GetComponent<GuardianBeamPresenter>() ?? gameObject.AddComponent<GuardianBeamPresenter>();
+            _beamPresenter.Present(snapshot, tick, delta, _data.BeamSettings.Range, _data.OccluderMask);
+        }
+        private void StepBeam(in SimulationStep step, in SentinelPerception perception, bool interrupted)
+        {
+            if (_beam == null) return;
+            // Una baja de objetivo recibida entre pasos inicia la recarga con el tick del conductor actual.
+            if (_beamNeedsRecharge) { _beam.Reset(step); _beamNeedsRecharge = false; }
+            Vector3 origin = _beamOrigin ? _beamOrigin.position : transform.position + Vector3.up * _data.EyeHeight;
+            Vector3 aim = perception.TargetPosition;
+            if (perception.VisibleTarget >= 0 && perception.VisibleTarget < _targets.Length && _targets[perception.VisibleTarget])
+            {
+                var capsule = _targets[perception.VisibleTarget].GetComponent<Collider>();
+                if (capsule) aim = capsule.bounds.center;
+            }
+            _beam.Step(step, State, perception.VisibleTarget, origin, aim, interrupted || !_beamMissionActive);
+            PresentBeam(Beam, step.Tick, step.DeltaTime);
+        }
+        private void CancelBeam()
+        {
+            if (_beam == null || _lastDelta <= 0) return;
+            _beamNeedsRecharge |= Beam.Phase == GuardianBeamPhase.Warning || Beam.Phase == GuardianBeamPhase.Firing;
+            _beam.Cancel(new SimulationStep(_lastTick, _lastDelta, _lastTime));
+            PresentBeam(Beam, _lastTick, _lastDelta);
+        }
         [SerializeField] private Transform[] _patrolPoints = new Transform[0];
         [SerializeField] private Transform[] _targets = new Transform[0];
         [SerializeField] private ulong _entityId = 0;
@@ -202,6 +242,7 @@ namespace Fracture.AI
         public event Action<AdhesionRelease> AdhesionInterrupted;
         private ulong _lastTick;
         private double _lastTime, _settledTime, _strandedTime, _impactMomentum;
+        private float _lastDelta;
         private EntityId _impactor;
         private SentinelBrain _brain;
         private Vector3 _lastDestination;
@@ -341,6 +382,7 @@ namespace Fracture.AI
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
+            _lastDelta = step.DeltaTime;
             SampleAlert(step);
             if (_stun != null) PresentStunState(_stun.Snapshot.IsStunned(step.Tick));
             if (InFallZone())
@@ -355,8 +397,10 @@ namespace Fracture.AI
             }
             // Velocidad propia antes del próximo contacto; cinemático cuenta como quieto para PhysX.
             _velocityBeforeContact = _body.isKinematic ? Vector3.zero : _body.linearVelocity;
-            if (_encounterInactive) return;
             bool stunned = _stun != null && _stun.Snapshot.IsStunned(step.Tick);
+            bool beamInterrupted = _encounterInactive || stunned || _adhered || _manipulated;
+            if (beamInterrupted) StepBeam(step, new SentinelPerception(-1, default, false), true);
+            if (_encounterInactive) return;
             if (!stunned && _stunFromNavigation)
             {
                 _stunFromNavigation = false;
@@ -384,6 +428,7 @@ namespace Fracture.AI
                 && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath)
                 && _agent.remainingDistance <= _agent.stoppingDistance + 0.05f;
             _brain.Step(perception, transform.position, step, reachedNavigableEnd);
+            StepBeam(step, perception, false);
             ApplyNavigation(step);
             if (_brain.StateChanged)
                 StateChanged?.Invoke(new SentinelStateChanged(Id, _brain.PreviousState, _brain.State, step.Tick));
@@ -424,6 +469,7 @@ namespace Fracture.AI
         {
             SentinelState previous = State;
             _neutralized = true;
+            CancelBeam();
             _alert?.Clear();
             _stun?.Clear(); _stunFromNavigation = false; PresentStunState(false); StunChanged?.Invoke(Stun);
             _adhered = false;
@@ -452,6 +498,7 @@ namespace Fracture.AI
         {
             if (!CanRestoreEnemy) throw new System.InvalidOperationException("Actor canónico no preparado.");
             _neutralized = true; _stun?.Clear(); _stunFromNavigation = false; PresentStunState(false);
+            CancelBeam();
             _alert?.Clear();
             _adhered = _manipulated = _hasImpact = false; _impactMomentum = 0; _impactor = default;
             _agent.enabled = false; _body.isKinematic = false; _body.useGravity = true;
@@ -470,6 +517,8 @@ namespace Fracture.AI
         public bool SetTargets(Transform[] targets)
         {
             if (!ValidTargets(targets)) return false;
+            // Un índice reutilizado tras desconectar/entrar otro jugador no conserva el objetivo de una descarga.
+            CancelBeam();
             _targets = (Transform[])targets.Clone();
             _unavailableTargets.RemoveWhere(target => !target || System.Array.IndexOf(_targets, target) < 0);
             foreach (var stale in new List<Transform>(_camouflage.Keys))
@@ -501,6 +550,7 @@ namespace Fracture.AI
 
         private void ApplyProfile()
         {
+            _beam = _data.BeamSettings.Enabled ? new GuardianBeamRules(_data.BeamSettings) : null;
             if (_data.BodyMassOverride > 0f) GetComponent<Rigidbody>().mass = _data.BodyMassOverride;
             _guardianEncounter = _data.Kind == SentinelKind.Guardian ? new GuardianEncounterRules() : null;
             if (_guardianEncounter != null) SetEncounterActive(false);
@@ -548,7 +598,7 @@ namespace Fracture.AI
                 || !_agent.isActiveAndEnabled || !_agent.isOnNavMesh) return;
             Vector3 position = _agent.nextPosition;
             _navigationRotation = SentinelNavigationRotation.Advance(_navigationRotation,
-                _agent.desiredVelocity, _agent.angularSpeed, deltaTime);
+                _agent.desiredVelocity, _agent.angularSpeed, _beam != null && _beam.BlocksNavigation ? 0f : deltaTime);
             Quaternion rotation = _navigationRotation;
             _body.position = position;
             _body.rotation = rotation;
@@ -566,6 +616,7 @@ namespace Fracture.AI
         public void SetTargetAvailable(Transform target, bool available)
         {
             if (!target) return;
+            if (!available && _brain != null && Array.IndexOf(_targets, target) == _brain.TrackedTargetIndex) CancelBeam();
             if (available) _unavailableTargets.Remove(target);
             else _unavailableTargets.Add(target);
         }
@@ -573,6 +624,7 @@ namespace Fracture.AI
         /// <summary>Consulta después de Simulate: una neutralización del mismo tick ya excluye el alcance.</summary>
         public bool CanCatchTarget(Transform target, Vector3 playerCenter)
         {
+            if (_beam != null && _beam.BlocksCapture) return false;
             if (_stun != null && _stun.BlocksCapture(_lastTick, _neutralized)) return false;
             if (_encounterInactive || !enabled || !gameObject.activeInHierarchy || _brain == null || !target || !target.gameObject.activeInHierarchy)
                 return false;
@@ -585,6 +637,7 @@ namespace Fracture.AI
 
         public void ForgetTarget(Transform target, in SimulationStep step)
         {
+            if (target && _brain != null && Array.IndexOf(_targets, target) == _brain.TrackedTargetIndex) CancelBeam();
             if (_brain == null || _neutralized || _manipulated || _adhered || !target) return;
             if (!_brain.ForgetTarget(Array.IndexOf(_targets, target), transform.position)) return;
             _destinationApplied = false;
@@ -674,7 +727,8 @@ namespace Fracture.AI
                 _destinationApplied = false;
                 return;
             }
-            if (_encounterInactive || (_stun != null && _stun.BlocksNavigation(step.Tick, _manipulated, _adhered, _neutralized)))
+            if (_encounterInactive || (_beam != null && _beam.BlocksNavigation)
+                || (_stun != null && _stun.BlocksNavigation(step.Tick, _manipulated, _adhered, _neutralized)))
             {
                 _agent.isStopped = true;
                 _destinationApplied = false;
@@ -714,6 +768,7 @@ namespace Fracture.AI
 
         private void OnDisable()
         {
+            CancelBeam();
             ClearAlerts();
             if (_adhered)
             {

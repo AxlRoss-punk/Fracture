@@ -93,7 +93,7 @@ namespace Fracture.Networking.FusionAdapter
         internal bool CanResolveInput(in NetPlayerInput input)
         {
             var life = GetComponent<NetLife>();
-            return HasStateAuthority && Runner.IsForward && _player && InputCanAct(input, life);
+            return HasStateAuthority && Runner.IsForward && _player && !(life && life.ShieldActive) && InputCanAct(input, life);
         }
         internal bool CanResolveWind(in NetPlayerInput input) => CanResolveAbility(input, AbilityKind.Wind);
         private bool InputCanAct(in NetPlayerInput input, NetLife life)
@@ -380,7 +380,7 @@ namespace Fracture.Networking.FusionAdapter
             {
                 bool blocked = NetWindInputPolicy.SkipActions(input, AwaitingActionRelease, out bool stillWaiting);
                 AwaitingActionRelease = stillWaiting;
-                if (!blocked) NetMissionState.Current.Grenades?.Submit(this, input, previous);
+                if (!blocked && !(life && life.ShieldActive)) NetMissionState.Current.Grenades?.Submit(this, input, previous);
             }
             if (scope != null && scope.Profile.Uses(CampaignSystems.Equipment)
                 && (!NetMissionState.Current.Equipment || !NetMissionState.Current.Equipment.Select(this, input)))
@@ -388,6 +388,7 @@ namespace Fracture.Networking.FusionAdapter
             SimulateMission(input);
             _service.SetDevicePermissions(DeviceSnapshot);
             UpdateTarget(input);
+            if (life && life.ShieldActive) { ClearPresentation(); return; }
             bool skip = NetWindInputPolicy.SkipActions(input, AwaitingActionRelease, out bool waiting);
             AwaitingActionRelease = waiting;
             if (skip) return;

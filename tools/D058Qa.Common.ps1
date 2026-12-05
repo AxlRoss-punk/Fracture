@@ -146,7 +146,7 @@ function Assert-D058Peer($Events,[string]$Role,[string]$Level,[string]$Key,[stri
         $_.systems -ne 127 -or $_.signature -cne '38606452490566022' -or !$_.profileReady -or !$_.catalogReady -or
         !$_.admission -or !$_.initial -or !$_.worldClean -or !$_.authorityRules -or $_.lives -ne 3 -or $_.recovery -cne 'Playing' -or
         $_.actorCount -ne $(@{N1=3;N2=5;N3=4}[$Level]) -or $_.catalog -cne 'Campana_D058' -or
-        $_.networkVersion -cne 'D058.1-B7.8' -or $_.contentVersion -cne 'D058.1' -or
+        $_.networkVersion -cne 'D058.1-B7.9' -or $_.contentVersion -cne 'D058.1' -or
         $_.phase -cne 'Playing' -or $_.scene -cne "Assets/00_Scenes/Campana/D058/$scene.unity" -or $_.level -cne $Level -or
         $_.run -cnotmatch '^[1-9][0-9]*$' -or $_.epoch -cnotmatch '^[1-9][0-9]*$' -or
         $_.run -cne $first.run -or $_.epoch -cne $first.epoch -or !$_.inventory -or !$_.shared -or

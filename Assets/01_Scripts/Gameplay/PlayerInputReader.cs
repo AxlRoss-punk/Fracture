@@ -284,7 +284,7 @@ namespace Fracture.Gameplay
             return new PlayerInputFrame(_moveAction.ReadValue<Vector2>(), Orientation.x, Orientation.y,
                 _sprintAction.IsPressed(), jump, _consumedJumps, ability, _consumedAbilities, SelectedAbility,
                 _interactAction.IsPressed(), RetryHeld, SelectedPolarity, remove, reset, _equipmentSequence, _toggleWeapon,
-                prepare, launch, _grenadeGravity);
+                prepare, launch, _grenadeGravity, Keyboard.current?.qKey.isPressed == true);
         }
 
         private void SelectMagnetism(MagneticPolarity sign)
@@ -328,7 +328,7 @@ namespace Fracture.Gameplay
                 return selected ? frame : new PlayerInputFrame(frame.Move, frame.Yaw, frame.Pitch,
                     frame.SprintHeld, frame.JumpPressed, frame.JumpSequence, abilitySequence: frame.AbilitySequence,
                     selectedAbility: frame.SelectedAbility, interactHeld: frame.InteractHeld, retryHeld: frame.RetryHeld,
-                    magneticPolarity: frame.MagneticPolarity);
+                    magneticPolarity: frame.MagneticPolarity, shieldHeld: frame.ShieldHeld);
             return new PlayerInputFrame(Vector2.zero, frame.Yaw, frame.Pitch,
                 false, false, frame.JumpSequence, abilitySequence: frame.AbilitySequence,
                 selectedAbility: frame.SelectedAbility, retryHeld: frame.RetryHeld);

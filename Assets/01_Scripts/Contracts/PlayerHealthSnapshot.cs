@@ -2,7 +2,7 @@ using System;
 
 namespace Fracture.Contracts
 {
-    public enum PlayerDamageCause { None, Sentinel, Contact, Void }
+    public enum PlayerDamageCause { None, Sentinel, Contact, Void, Beam }
     public enum CampaignRecoveryCause { None, TeamDown, LevelRestart }
     public readonly struct PlayerHealthSnapshot
     {

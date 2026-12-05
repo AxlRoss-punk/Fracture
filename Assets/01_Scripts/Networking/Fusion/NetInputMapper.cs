@@ -16,6 +16,7 @@ namespace Fracture.Networking.FusionAdapter
         private ulong _scriptedTick;
         private NetPlayerInput _scriptedLast;
         private AbilityKind _selection;
+        private ulong _shieldSample;
         private readonly HashSet<AbilityKind> _additionalAbilities = new HashSet<AbilityKind>();
         public void RegisterAbility(AbilityKind kind) { if (kind != AbilityKind.None) _additionalAbilities.Add(kind); }
         private static bool BuiltIn(AbilityKind kind) => kind == AbilityKind.Push || kind == AbilityKind.Gravity
@@ -71,6 +72,8 @@ namespace Fracture.Networking.FusionAdapter
             input.Buttons.Set(NetPlayerInput.ButtonSprint, capturing && frame.SprintHeld);
             input.Buttons.Set(NetPlayerInput.ButtonInteract, capturing && frame.InteractHeld);
             input.Buttons.Set(NetPlayerInput.ButtonRetry, frame.RetryHeld);
+            input.ShieldSample = checked(++_shieldSample);
+            input.Buttons.Set(NetPlayerInput.ButtonShield, capturing && frame.ShieldHeld);
             input.Buttons.Set(NetPlayerInput.ButtonGrenadePrepare, Pulse(capturing && frame.GrenadePreparePressed, ref _prepares, ref _prepare));
             input.Buttons.Set(NetPlayerInput.ButtonGrenadeThrow, Pulse(capturing && frame.GrenadeThrowPressed, ref _throws, ref _throw));
             input.Buttons.Set(NetPlayerInput.ButtonGrenadeGravity, frame.GrenadeGravity);

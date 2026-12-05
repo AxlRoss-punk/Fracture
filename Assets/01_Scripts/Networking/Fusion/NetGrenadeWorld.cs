@@ -73,7 +73,7 @@ namespace Fracture.Networking.FusionAdapter
         }
         internal void Submit(NetAbilities source, NetPlayerInput input, NetworkButtons previous)
         {
-            if (Runtime == null || !source.ResourceActive) return;
+            if (Runtime == null || !source.ResourceActive || (source.GetComponent<NetLife>()?.ShieldActive ?? false)) return;
             var player = new PlayerId(checked((ulong)source.Object.InputAuthority.PlayerId));
             var context = new CampaignActionContext(input.RunId, input.WorldEpoch,
                 new CommandId(player, checked((ulong)Runner.Tick.Raw + 1), source.ActionGeneration));

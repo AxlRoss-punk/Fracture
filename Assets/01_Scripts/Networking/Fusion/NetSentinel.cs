@@ -41,6 +41,14 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public ulong StateTick { get; set; }
         [Networked] public ulong StunExpiresTick { get; set; }
         [Networked] public ulong StunImmuneUntilTick { get; set; }
+        [Networked] public GuardianBeamPhase BeamPhase { get; set; }
+        [Networked] public ulong BeamStartTick { get; set; }
+        [Networked] public ulong BeamEndTick { get; set; }
+        [Networked] public ulong BeamDischargeId { get; set; }
+        [Networked] public ulong BeamPulseId { get; set; }
+        [Networked] public ulong BeamPulseTick { get; set; }
+        [Networked] public Vector3 BeamOrigin { get; set; }
+        [Networked] public Vector3 BeamDirection { get; set; }
         private NetMagnetismWorld _magnetism;
         private int _magneticId;
 
@@ -189,7 +197,15 @@ namespace Fracture.Networking.FusionAdapter
                 if (life != null) _controller.SetTargetAvailable(life.transform, life.IsTargetAvailable(step.Time, completed));
             var magnetism = NetMagnetismWorld.ForRunner(Runner);
             _controller.AdvanceGuardianEncounter(magnetism && magnetism.State.MechanismActive);
+            var owner = NetMissionState.Current;
+            _controller.SetBeamMissionActive(!completed && (!owner || owner.Runner != Runner
+                || (owner.Features != null && owner.Features.AdmissionOpen && (!owner.Saves || !owner.Saves.BlocksGameplay))));
             _controller.Simulate(step);
+            if (_controller.TakeBeamPulse(step.Tick, out var pulse)) ResolveBeam(pulse, step);
+            var beam = _controller.Beam;
+            BeamPhase = beam.Phase; BeamStartTick = beam.StartTick; BeamEndTick = beam.EndTick;
+            BeamOrigin = beam.Origin; BeamDirection = beam.Direction; BeamDischargeId = beam.DischargeId;
+            BeamPulseId = beam.PulseId; BeamPulseTick = beam.PulseTick;
             byte state = (byte)_controller.State;
             if (_report && state != State) Debug.Log("[Centinela " + CatalogId + "] estado " + (SentinelState)State + " → " + (SentinelState)state);
             State = state;
@@ -219,6 +235,8 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Render()
         {
+            if (_controller) _controller.PresentBeam(new GuardianBeamSnapshot(BeamPhase, BeamStartTick, BeamEndTick,
+                BeamDischargeId, BeamPulseId, BeamPulseTick, BeamOrigin, BeamDirection), (ulong)Runner.Tick.Raw, Runner.DeltaTime);
             if (_presenter != null) _presenter.SetState((SentinelState)State);
             if (!HasStateAuthority && _controller) _controller.PresentAdhesion(AdhesionSign, AdhesionExpiresTick);
             if (!HasStateAuthority && _controller)
@@ -247,6 +265,16 @@ namespace Fracture.Networking.FusionAdapter
         }
 
         private readonly List<Transform> _valid = new List<Transform>();
+        private void ResolveBeam(GuardianBeamSnapshot pulse, in SimulationStep step)
+        {
+            var lives = new List<NetLife>(); var colliders = new List<Collider>();
+            foreach (var life in NetLife.All)
+                if (life && life.Runner == Runner && life.Object && life.Object.IsValid)
+                { lives.Add(life); colliders.Add(life.GetComponent<CharacterController>()); }
+            var settings = _controller.Data.BeamSettings;
+            int index = GuardianBeamPhysics.FirstPlayer(pulse, settings.Range, _controller.Data.OccluderMask, colliders.ToArray());
+            if (index >= 0) lives[index].ResolveBeam(_controller, pulse, step);
+        }
 
         private void RefreshTargets()
         {

@@ -38,11 +38,14 @@ namespace Fracture.Offline
             ? Features.AdmissionOpen && (kind == AbilityKind.BaseShot ? Features.Profile.Uses(CampaignSystems.BossPermissions) : Features.Permissions.Allows(kind))
             : !_requiresFeatures && kind != AbilityKind.BaseShot && DeviceSnapshot.Allows(kind));
         public bool CanUseAbility(AbilityKind kind) => Abilities != null && Abilities.IsActive && IsAbilityGranted(kind)
+            && !(Shield?.BlocksActions ?? false)
             && (Life == null || Life.State == PlayerLifeState.Active) && (!_mission || !_mission.Snapshot.IsCompleted)
             && (!Campaign || !Campaign.BlocksGameplay);
         public InteractionService Interactions { get; private set; }
         public PlayerLife Life { get; private set; }
         public PlayerHealthRules Health { get; private set; }
+        public PlayerShieldRules Shield { get; private set; }
+        private Fracture.UI.PlayerShieldView _shieldView;
         public PlayerHealthSceneConfig HealthConfig { get; private set; }
         private static PlayerHealthCarry _healthCarry = new PlayerHealthCarry();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -197,7 +200,16 @@ namespace Fracture.Offline
             if (_input)
             { _input.SetCampaignPermissions(state); _input.SetBaseShotAvailable(Features != null && Features.Profile.Uses(CampaignSystems.BossPermissions)); }
         }
-        private void OnWorldInvalidated(ulong epoch) { if (_input) _input.DiscardPendingActions(); }
+        private void OnWorldInvalidated(ulong epoch)
+        {
+            if (_input) _input.DiscardPendingActions();
+            Shield?.Restore(); ResetBeams();
+        }
+        private void ResetBeams()
+        {
+            var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
+            if (_sentinels != null) foreach (var sentinel in _sentinels) if (sentinel) sentinel.ResetBeam(step);
+        }
         private static bool ValidVolume(BoxCollider volume) => volume && volume.enabled && volume.gameObject.activeInHierarchy;
         private bool ValidFallZones()
         {
@@ -236,6 +248,8 @@ namespace Fracture.Offline
             Interactions?.SetActive(canAct);
             // R sigue leyéndose derribado y con el cursor libre tras la victoria.
             PlayerInputFrame input = _input ? _input.ConsumeFrame(step) : default;
+            Shield?.ObserveInput(input.ShieldHeld, canAct && _input && _input.IsCapturing, checked(step.Tick + 1));
+            if (Shield != null && Shield.BlocksActions) input = input.WithoutOffense();
             SimulationInstrumentation.Observer?.InputConsumed(input, step, _playerId);
             PlayerInputFrame camouflageInput = input;
             // D-058 y N3 arbitran R antes del mundo hostil. El orden Legacy se conserva.
@@ -330,6 +344,7 @@ namespace Fracture.Offline
             bool finalActive = canAct && !restartRequested && (Life == null || Life.State == PlayerLifeState.Active)
                 && (!_mission || !_mission.Snapshot.IsCompleted);
             _equipment?.EndStep(finalActive);
+            if (!finalActive) Shield?.Lower();
             _resources?.EndStep(finalActive);
             Saves?.EndStep(step, restartRequested);
             SimulationInstrumentation.Observer?.AfterStep(step);
@@ -393,6 +408,7 @@ namespace Fracture.Offline
             if (Health != null)
             {
                 bool grace = Life.HasGrace(step.Time);
+                ResolveBeamDamage(step, grace);
                 if (_sentinels != null) foreach (var sentinel in _sentinels)
                     if (sentinel && sentinel.CanCatchTarget(_motorComponent.transform, PlayerCenter))
                         Health.Capture(sentinel.Id.Value, step.Time, grace);
@@ -424,6 +440,8 @@ namespace Fracture.Offline
                 foreach (SentinelController sentinel in _sentinels)
                     if (sentinel) sentinel.ForgetTarget(_motorComponent.transform, step);
             Life.TryRespawn(checkpoint, generation, step);
+            Shield?.Restore();
+            ResetBeams();
             if (Health != null && Health.Snapshot.Health <= 0) Health.Restore(true, step.Time);
         }
 
@@ -432,6 +450,7 @@ namespace Fracture.Offline
         {
             bool active = snapshot.State == PlayerLifeState.Active && !_mission.Snapshot.IsCompleted;
             SetPlayerActive(active);
+            if (!active) Shield?.Lower();
             RefreshTargetAvailability(_simulationTime);
         }
 
@@ -486,6 +505,7 @@ namespace Fracture.Offline
                 if (sentinel && sentinel.isActiveAndEnabled)
                 {
                     sentinel.AdvanceGuardianEncounter(_magnetism && _magnetism.IsReady && _magnetism.State.MechanismActive);
+                    sentinel.SetBeamMissionActive(!restarting && (!_mission || !_mission.Snapshot.IsCompleted));
                     sentinel.Simulate(step);
                 }
         }
@@ -517,11 +537,14 @@ namespace Fracture.Offline
             _fpsMotor.Relocate(pose, _input, _targets.CameraPivot); Life.RestoreSafe(_simulationTime);
             if (Health != null) _healthCarry.RestoreRoles(HealthConfig.Settings.Maximum);
             Health?.Restore(false, _simulationTime);
+            Shield?.Restore();
+            ResetBeams();
             _input.DiscardPendingActions();
         }
 
         private void OnDisable()
         {
+            Shield?.Lower();
             ReleaseSentinelAlerts();
             if (_device) _device.Release(this);
             if (_nexus) _nexus.Shutdown();
@@ -550,6 +573,14 @@ namespace Fracture.Offline
                     Health = new PlayerHealthRules(Interactions.Player, HealthConfig.Settings,
                         _healthCarry.Get(CampaignPlayerRole.Host, HealthConfig.Settings.Maximum));
                     Health.Changed += state => _healthCarry.Observe(CampaignPlayerRole.Host, state.Health);
+                    Shield = PlayerShieldSceneConfig.Resolve(gameObject.scene);
+                    if (Shield != null)
+                    {
+                        _shieldView = _motorComponent.GetComponent<Fracture.UI.PlayerShieldView>()
+                            ?? _motorComponent.gameObject.AddComponent<Fracture.UI.PlayerShieldView>();
+                        _shieldView.SetAimSource(_targets.CameraPivot);
+                        Shield.Changed += PresentShield; PresentShield(Shield.Snapshot);
+                    }
                 }
                 catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
                 { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; return; }
@@ -630,6 +661,7 @@ namespace Fracture.Offline
 
         private void OnDestroy()
         {
+            if (Shield != null) Shield.Changed -= PresentShield;
             if (_equipment) _equipment.Shutdown();
             if (Features != null) Features.PermissionsChanged -= OnCampaignPermissions;
             if (Features != null) Features.WorldInvalidated -= OnWorldInvalidated;
@@ -638,6 +670,21 @@ namespace Fracture.Offline
             if (_deviceRules != null) _deviceRules.SnapshotChanged -= OnDeviceChanged;
             if (_mission) _mission.MissionCompleted -= OnMissionCompleted;
             if (Life != null) Life.SnapshotChanged -= OnLifeChanged;
+        }
+        private void PresentShield(PlayerShieldSnapshot snapshot)
+        { if (_shieldView) _shieldView.Present(snapshot); }
+        private void ResolveBeamDamage(in SimulationStep step, bool grace)
+        {
+            if (_sentinels == null) return;
+            foreach (var sentinel in _sentinels)
+            {
+                if (!sentinel || !sentinel.TakeBeamPulse(step.Tick, out var pulse)) continue;
+                var settings = sentinel.Data.BeamSettings;
+                if (Fracture.AI.GuardianBeamPhysics.FirstPlayer(pulse, settings.Range, sentinel.Data.OccluderMask,
+                    new Collider[] { _capsule }) < 0) continue;
+                Health.Beam(sentinel.Id.Value, settings.Damage, settings.PulseInterval, step.Time, grace,
+                    Shield, _targets.CameraPivot.forward, -pulse.Direction);
+            }
         }
     }
 }

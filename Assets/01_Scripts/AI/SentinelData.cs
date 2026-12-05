@@ -46,6 +46,12 @@ namespace Fracture.AI
         [SerializeField, Range(0, 31)] private int _neutralizedBodyLayer = 11;
         [SerializeField, Min(0.01f)] private float _adhesionSeconds = 4f;
         [SerializeField, Min(0.01f)] private float _adhesionImmunitySeconds = 2f;
+        [Header("D-060: rayo (habilitar solo en el Guardián de N2)")]
+        [SerializeField] private bool _beamEnabled;
+        [SerializeField, Min(.01f)] private float _beamWarningSeconds = 1.2f, _beamPulseInterval = 1f, _beamCooldownSeconds = 3.5f;
+        [SerializeField, Min(.01f)] private float _beamRange = 10f, _beamDamage = 15f;
+        public GuardianBeamSettings BeamSettings => new GuardianBeamSettings(_beamEnabled && _kind == SentinelKind.Guardian,
+            _beamWarningSeconds, _beamPulseInterval, _beamCooldownSeconds, _beamRange, _beamDamage);
         [Header("D-059: alerta (requiere estabilizadores asignados al Centinela)")]
         [SerializeField] private bool _alertEnabled = false;
         [SerializeField, Min(0.01f)] private float _alertEnterRadius = 6f, _alertExitRadius = 7f, _alertPulseRadius = 10f;
@@ -83,6 +89,7 @@ namespace Fracture.AI
         public LayerMask OccluderMask => _occluderMask;
         public bool IsValid => (_kind == SentinelKind.Sentinel || _kind == SentinelKind.Guardian)
             && AlertSettings.IsValid
+            && BeamSettings.IsValid
             && Finite(_detectionRange * _alertRangeMultiplier) && Finite(_chaseSpeed * _alertChaseMultiplier)
             && Finite(_bodyMassOverride) && _bodyMassOverride >= 0f
             && (_kind != SentinelKind.Guardian || _bodyMassOverride > 0f)

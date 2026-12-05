@@ -21,6 +21,42 @@ namespace Fracture.Networking.FusionAdapter
         private PlayerLife _life;
         private PlayerHealthRules _health;
         private PlayerHealthSceneConfig _healthConfig;
+        public PlayerShieldRules ShieldRules { get; private set; }
+        [Networked] public NetworkBool ShieldAvailable { get; set; }
+        [Networked] public NetworkBool ShieldActive { get; set; }
+        [Networked] public int ShieldCharges { get; set; }
+        [Networked] public int ShieldMaximum { get; set; }
+        [Networked] public ulong ShieldRevision { get; set; }
+        public PlayerShieldSnapshot ShieldSnapshot => new PlayerShieldSnapshot(ShieldAvailable, ShieldActive, ShieldCharges, ShieldMaximum, ShieldRevision);
+        private Fracture.UI.PlayerShieldView _shieldView;
+        public event System.Action ShieldChanged;
+        private void PublishShield(PlayerShieldSnapshot snapshot)
+        {
+            ShieldAvailable = snapshot.Available; ShieldActive = snapshot.Active;
+            ShieldCharges = snapshot.Charges; ShieldMaximum = snapshot.Maximum; ShieldRevision = snapshot.Revision;
+        }
+        internal void StepShield(in SimulationStep step)
+        {
+            if (!HasStateAuthority || !Runner.IsForward || ShieldRules == null) return;
+            var owner = NetMissionState.Current;
+            bool valid = GetInput(out NetPlayerInput input) && input.Capturing && _player.CampaignReady
+                && _life.State == PlayerLifeState.Active
+                && input.MatchesContext(LifeGeneration, _player.CampaignEpoch)
+                && owner && owner.Runner == Runner && owner.AcceptsFeatures(input) && !owner.Completed
+                && owner.Features.AdmissionOpen && (!owner.Saves || !owner.Saves.BlocksGameplay);
+            ShieldRules.ObserveInput(input.Buttons.IsSet(NetPlayerInput.ButtonShield), valid, input.ShieldSample);
+        }
+        internal void ResolveBeam(SentinelController source, GuardianBeamSnapshot pulse, in SimulationStep step)
+        {
+            var owner = NetMissionState.Current;
+            if (!HasStateAuthority || !Runner.IsForward || _health == null || !_player.CampaignReady
+                || _life.State != PlayerLifeState.Active || !owner || owner.Runner != Runner || owner.Completed
+                || !owner.Features.AdmissionOpen || (owner.Saves && owner.Saves.BlocksGameplay)) return;
+            var settings = source.Data.BeamSettings;
+            var forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0) * Vector3.forward;
+            _health.Beam(source.Id.Value, settings.Damage, settings.PulseInterval, step.Time, _life.HasGrace(step.Time),
+                ShieldRules, forward, -pulse.Direction);
+        }
         public PlayerHealthRules HealthRules => _health;
         [Networked] public NetworkBool HealthEnabled { get; set; }
         [Networked] public float Health { get; set; }
@@ -50,6 +86,8 @@ namespace Fracture.Networking.FusionAdapter
             _health = new PlayerHealthRules(_id, config.Settings, carry?.Get(role, config.Settings.Maximum));
             _health.Changed += snapshot => carry?.Observe(role, snapshot.Health);
             _health.Changed += PublishHealth; HealthEnabled = true;
+            ShieldRules = PlayerShieldSceneConfig.Resolve(config.gameObject.scene);
+            if (ShieldRules != null) { ShieldRules.Changed += PublishShield; PublishShield(ShieldRules.Snapshot); }
             if (_health.Snapshot.Health <= 0)
                 _life.TryDown(PlayerDownedCause.Fall, new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, (double)Runner.Tick.Raw * Runner.DeltaTime));
             PublishHealth(_health.Snapshot);
@@ -244,6 +282,8 @@ namespace Fracture.Networking.FusionAdapter
             _player.ResetOrientation(pose.rotation.eulerAngles.y); _retryLocked = true;
             _life.RestoreSafe(now);
             _health?.Restore(false, now);
+            ShieldRules?.Restore();
+            ResetBeams();
         }
 
         private void TryRespawn(in SimulationStep step, NetMissionWorld mission)
@@ -264,17 +304,26 @@ namespace Fracture.Networking.FusionAdapter
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);
             _life.TryRespawn(checkpoint, generation, step);
+            ShieldRules?.Restore();
+            ResetBeams();
             if (_health != null && _health.Snapshot.Health <= 0) _health.Restore(true, step.Time);
         }
 
         private void OnLifeChanged(PlayerLifeSnapshot snapshot)
         {
             Downed = snapshot.State == PlayerLifeState.Downed;
+            if (Downed) ShieldRules?.Lower();
             RespawnAt = (float)snapshot.RespawnAt;
             GraceUntil = (float)snapshot.GraceUntil;
             RespawnBlocked = snapshot.RespawnBlocked;
             LifeGeneration = (int)snapshot.Generation;
             if (_abilities != null) _abilities.SetLifeActive(snapshot.State == PlayerLifeState.Active);
+        }
+        private void ResetBeams()
+        {
+            var step = new SimulationStep((ulong)Runner.Tick.Raw, Runner.DeltaTime, Runner.Tick.Raw * (double)Runner.DeltaTime);
+            foreach (var sentinel in NetSentinel.All)
+                if (sentinel && sentinel.GetComponent<NetSentinel>().Runner == Runner) sentinel.ResetBeam(step);
         }
 
         // Relevo A3 (D-026): se consulta para cada Centinela, también si acaba de recrearse en un reinicio.
@@ -286,10 +335,24 @@ namespace Fracture.Networking.FusionAdapter
         private bool _lastDowned;
         private bool _lastDownedKnown;
 
-        public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            All.Remove(this);
+            if (ShieldRules != null) ShieldRules.Changed -= PublishShield;
+            if (_shieldView) _shieldView.Present(default);
+        }
 
         public override void Render()
         {
+            if (ShieldAvailable)
+            {
+                if (!_shieldView) _shieldView = GetComponent<Fracture.UI.PlayerShieldView>() ?? gameObject.AddComponent<Fracture.UI.PlayerShieldView>();
+                _shieldView.SetDirection(Quaternion.Euler(_player.Pitch, _player.Yaw, 0) * Vector3.forward);
+                _shieldView.Present(ShieldSnapshot);
+            }
+            else if (_shieldView) _shieldView.Present(default);
+            if (_shownShieldRevision != ShieldRevision)
+            { _shownShieldRevision = ShieldRevision; ShieldChanged?.Invoke(); }
             if (HealthEnabled && (_shownHealthRevision != HealthRevision || _shownHealthDowned != (bool)Downed))
             { _shownHealthRevision = HealthRevision; _shownHealthDowned = Downed; HealthChanged?.Invoke(); }
             if (_report && (!_lastDownedKnown || _lastDowned != Downed))
@@ -305,6 +368,7 @@ namespace Fracture.Networking.FusionAdapter
             body.material.color = Downed ? Color.Lerp(baseColor, Color.gray, 0.8f) : baseColor;
         }
         private ulong _shownHealthRevision;
+        private ulong _shownShieldRevision;
         private bool _shownHealthDowned;
     }
 }

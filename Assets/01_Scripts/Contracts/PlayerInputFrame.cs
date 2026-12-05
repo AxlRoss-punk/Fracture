@@ -33,6 +33,7 @@ namespace Fracture.Contracts
         public bool GrenadePreparePressed { get; }
         public bool GrenadeThrowPressed { get; }
         public bool GrenadeGravity { get; }
+        public bool ShieldHeld { get; }
 
         /// <summary>Crea un frame; yaw y pitch deben ser finitos.</summary>
         public PlayerInputFrame(Vector2 move, float yaw, float pitch, bool sprintHeld,
@@ -41,7 +42,8 @@ namespace Fracture.Contracts
             MagneticPolarity magneticPolarity = MagneticPolarity.Positive,
             bool magnetismRemovePressed = false, bool magnetismResetPressed = false,
             ulong equipmentSequence = 0, bool toggleWeapon = false,
-            bool grenadePreparePressed = false, bool grenadeThrowPressed = false, bool grenadeGravity = false)
+            bool grenadePreparePressed = false, bool grenadeThrowPressed = false, bool grenadeGravity = false,
+            bool shieldHeld = false)
         {
             Move = Vector2.ClampMagnitude(move, 1f);
             Yaw = yaw;
@@ -59,6 +61,11 @@ namespace Fracture.Contracts
             MagnetismResetPressed = magnetismResetPressed;
             EquipmentSequence = equipmentSequence; ToggleWeapon = toggleWeapon;
             GrenadePreparePressed = grenadePreparePressed; GrenadeThrowPressed = grenadeThrowPressed; GrenadeGravity = grenadeGravity;
+            ShieldHeld = shieldHeld;
         }
+        /// <summary>Descarta acciones ofensivas del paso; conserva movimiento e interacción.</summary>
+        public PlayerInputFrame WithoutOffense() => new PlayerInputFrame(Move, Yaw, Pitch, SprintHeld,
+            JumpPressed, JumpSequence, false, AbilitySequence, SelectedAbility, InteractHeld, RetryHeld,
+            MagneticPolarity, false, false, EquipmentSequence, ToggleWeapon, false, false, GrenadeGravity, ShieldHeld);
     }
 }

@@ -11,6 +11,8 @@ namespace Fracture.UI
         [SerializeField] private TMP_Text _text;
         private PlayerHealthHudSnapshot _snapshot;
         private Func<double> _now;
+        private PlayerShieldSnapshot _shield;
+        public void PresentShield(PlayerShieldSnapshot snapshot) { _shield = snapshot; Refresh(); }
         public string Text => _text ? _text.text : "";
         public bool IsConfigured => _text && _text.isActiveAndEnabled && _text.gameObject.scene == gameObject.scene;
         public void Bind(Func<double> now) { _now = now; }
@@ -30,12 +32,17 @@ namespace Fracture.UI
                 : "\nRetroceso a " + (string.IsNullOrEmpty(_snapshot.DestinationName) ? _snapshot.Destination.ToString() : _snapshot.DestinationName)
                     + (_snapshot.Cause == CampaignRecoveryCause.LevelRestart ? " — entrada al nivel" : " — última estación");
             if (_snapshot.WriteFailed) recovery += "\nNo se pudo guardar. Recuperación bloqueada; F10: menú.";
+            string shield = !_shield.Available ? "" : " | Escudo " + (_shield.Charges > 0 ? "[|]" : "[ ]")
+                + (_shield.Charges > 1 ? "[|]" : "[ ]") + (_shield.Charges > 2 ? "[|]" : "[ ]")
+                + (_shield.Active ? " ALZADO" : _shield.Charges == 0 ? " ROTO" : "");
             _text.text = "Salud " + _snapshot.Personal.Health.ToString("0") + "/" + _snapshot.Personal.Maximum.ToString("0") + own
-                + " | Vidas del equipo: " + _snapshot.Lives + mate + damage + recovery
+                + shield + " | Vidas del equipo: " + _snapshot.Lives + mate + damage + recovery
+                + (_shield.Available ? "\nMantén Q: escudo contra el rayo" : "")
                 + (_snapshot.Phase == CampaignRecoveryPhase.Playing ? "\nR 4 s — reiniciar nivel; consume una vida del equipo" : "");
         }
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
+            : cause == PlayerDamageCause.Beam ? "rayo del Guardián"
             : cause == PlayerDamageCause.Contact ? "peligro de contacto" : "vacío / fuera del volumen jugable";
-        public void Clear() { _snapshot = default; _now = null; if (_text) _text.text = ""; }
+        public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; }
     }
 }

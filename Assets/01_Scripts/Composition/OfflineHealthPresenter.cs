@@ -17,15 +17,18 @@ namespace Fracture.Offline
             _driver = driver; _view.Bind(() => driver.SimulationTime);
             _presenter.SetHealthMode(true);
             driver.Health.Changed += OnHealth;
+            if (driver.Shield != null) driver.Shield.Changed += OnShield;
             driver.Life.SnapshotChanged += OnLife;
             driver.Saves.RecoveryChanged += Present;
             Present();
         }
         private void OnHealth(PlayerHealthSnapshot snapshot) => Present();
+        private void OnShield(PlayerShieldSnapshot snapshot) => _view.PresentShield(snapshot);
         private void OnLife(PlayerLifeSnapshot snapshot) => Present();
         private void Present()
         {
             var saves = _driver.Saves;
+            _view.PresentShield(_driver.Shield?.Snapshot ?? default);
             _view.Present(new PlayerHealthHudSnapshot(_driver.Health.Snapshot, _driver.Life.State == PlayerLifeState.Downed,
                 default, false, saves.Session.Run.Lives, saves.Session.Run.Recovery, saves.RecoveryCause, saves.RecoveryLevel,
                 saves.RecoveryUntil, saves.HealthRecovery?.WriteFailed ?? false, saves.RecoveryDestination));
@@ -35,6 +38,7 @@ namespace Fracture.Offline
             if (_driver)
             {
                 if (_driver.Health != null) _driver.Health.Changed -= OnHealth;
+                if (_driver.Shield != null) _driver.Shield.Changed -= OnShield;
                 if (_driver.Life != null) _driver.Life.SnapshotChanged -= OnLife;
                 if (_driver.Saves) _driver.Saves.RecoveryChanged -= Present;
             }
