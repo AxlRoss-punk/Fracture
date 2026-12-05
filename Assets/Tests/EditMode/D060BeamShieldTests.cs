@@ -309,15 +309,17 @@ namespace Fracture.Tests.EditMode
         public void FusionMapperCarriesHeldShieldAsButtonFifteenAndMonotonicSamples()
         {
             var type = Type.GetType("Fracture.Networking.FusionAdapter.NetInputMapper, Fracture.Networking.Fusion", true);
-            var mapper = Activator.CreateInstance(type); var map = type.GetMethod("Map");
+            var mapper = Activator.CreateInstance(type);
+            var map = type.GetMethod("Map", new[] { typeof(PlayerInputFrame), typeof(bool) });
             var frame = new PlayerInputFrame(Vector2.zero, 0, 0, false, false, 0, shieldHeld: true);
             object a = map.Invoke(mapper, new object[] { frame, true }); var input = a.GetType();
             Assert.That(input.GetField("ButtonShield").GetRawConstantValue(), Is.EqualTo(15));
             object buttons = input.GetField("Buttons").GetValue(a);
-            Assert.That(buttons.GetType().GetMethod("IsSet").Invoke(buttons, new object[] { 15 }), Is.EqualTo(true));
+            var isSet = buttons.GetType().GetMethod("IsSet", new[] { typeof(int) });
+            Assert.That(isSet.Invoke(buttons, new object[] { 15 }), Is.EqualTo(true));
             object b = map.Invoke(mapper, new object[] { frame, false });
             buttons = input.GetField("Buttons").GetValue(b);
-            Assert.That(buttons.GetType().GetMethod("IsSet").Invoke(buttons, new object[] { 15 }), Is.EqualTo(false));
+            Assert.That(isSet.Invoke(buttons, new object[] { 15 }), Is.EqualTo(false));
             Assert.That((ulong)input.GetField("ShieldSample").GetValue(b), Is.GreaterThan((ulong)input.GetField("ShieldSample").GetValue(a)));
         }
         [Test]
@@ -370,32 +372,60 @@ namespace Fracture.Tests.EditMode
             {
                 if (tick >= 235) controller.Simulate(new SimulationStep(235, .02f, 4.7));
                 if (tick >= 285) controller.Simulate(new SimulationStep(285, .02f, 5.7));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(tick == 175 ? GuardianBeamPhase.Warning
+                    : tick == 235 ? GuardianBeamPhase.Firing : GuardianBeamPhase.Cooldown));
+                if (tick >= 235)
+                {
+                    Assert.That(controller.TakeBeamPulse(tick, out var pulse), Is.True);
+                    Assert.That(pulse.PulseId, Is.EqualTo(tick == 235 ? 1UL : 2UL));
+                }
                 var center = target.GetComponent<Collider>().bounds.center;
                 Assert.That(controller.CanCatchTarget(target, center), Is.False);
                 Field(controller, "_beam", null);
                 Assert.That(controller.CanCatchTarget(target, center), Is.True, "Misma pose y objetivo: solo el rayo suspende la captura.");
             });
         }
-        private static void WithController(Action<SentinelController, Transform> test)
+        [TestCase(.8f), TestCase(9.98f)]
+        public void InitializedGuardianEntersWarningForVisiblePlayerWithinBeamRange(float distance)
+        {
+            WithController((controller, target) =>
+            {
+                Assert.That(controller.Beam.Origin.y - controller.transform.position.y, Is.EqualTo(1.5f));
+                Assert.That(Vector3.Distance(controller.Beam.Origin, target.GetComponent<Collider>().bounds.center),
+                    Is.LessThanOrEqualTo(10f));
+                Assert.That(controller.Beam.DischargeId, Is.EqualTo(1UL));
+                Assert.That(controller.Beam.StartTick, Is.EqualTo(175UL));
+            }, distance);
+        }
+        private static void WithController(Action<SentinelController, Transform> test, float distance = .8f)
         {
             var root = new GameObject("D060 controller"); root.transform.position = Vector3.one * 10000;
             var data = ScriptableObject.CreateInstance<SentinelData>();
             try
             {
                 Field(data, "_kind", SentinelKind.Guardian); Field(data, "_bodyMassOverride", 50f);
-                Field(data, "_occluderMask", (LayerMask)1); Field(data, "_beamEnabled", true);
+                Field(data, "_occluderMask", (LayerMask)~((1 << 8) | (1 << 10))); Field(data, "_beamEnabled", true);
                 var player = new GameObject("player"); player.transform.SetParent(root.transform, false);
-                player.layer = 8; player.transform.localPosition = Vector3.forward * .8f;
+                player.layer = 8; player.transform.localPosition = Vector3.forward * distance;
                 var capsule = player.AddComponent<BoxCollider>(); capsule.center = Vector3.up; capsule.size = new Vector3(.5f, 2, .5f);
                 var actor = new GameObject("guardian"); actor.transform.SetParent(root.transform, false); actor.SetActive(false);
+                actor.layer = 10;
                 var agent = actor.AddComponent<NavMeshAgent>(); agent.enabled = false;
                 var body = actor.AddComponent<Rigidbody>(); body.isKinematic = true;
                 var controller = actor.AddComponent<SentinelController>();
                 Field(controller, "_data", data); Field(controller, "_entityId", 10UL);
                 Field(controller, "_patrolPoints", new[] { root.transform }); Field(controller, "_targets", new[] { player.transform });
-                Field(controller, "_agent", agent); Field(controller, "_body", body); Field(controller, "_colliders", Array.Empty<Collider>());
-                actor.SetActive(true); controller.SetEncounterActive(true); UnityEngine.Physics.SyncTransforms();
-                controller.Simulate(new SimulationStep(0, .02f, 0)); controller.Simulate(new SimulationStep(175, .02f, 3.5));
+                actor.SetActive(true);
+                // EditMode no ejecuta Awake al activar este MonoBehaviour. Usar la inicialización
+                // real de Play, que crea tanto SentinelBrain como GuardianBeamRules.
+                typeof(SentinelController).GetMethod("Awake", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(controller, null);
+                Assert.That(controller.enabled && data.IsValid && data.BeamSettings.Enabled, Is.True);
+                controller.SetEncounterActive(true); UnityEngine.Physics.SyncTransforms();
+                for (ulong tick = 0; tick <= 175; ++tick)
+                    controller.Simulate(new SimulationStep(tick, .02f, tick * (double).02f));
+                Assert.That(controller.State, Is.EqualTo(SentinelState.Chase));
+                Assert.That(controller.TargetIndex, Is.Zero);
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
                 test(controller, player.transform);
             }
             finally { Object.DestroyImmediate(root); Object.DestroyImmediate(data); }
