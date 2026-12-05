@@ -11,7 +11,8 @@ namespace Fracture.Gameplay
         [SerializeField] private bool _available;
         [SerializeField] private LevelId _level = LevelId.N1;
         [SerializeField] private PlayerShieldData _data;
-        public bool Available => isActiveAndEnabled && _available && (_level == LevelId.N2 || _level == LevelId.N3);
+        public bool Available => isActiveAndEnabled && _available
+            && (_level == LevelId.N1 || _level == LevelId.N2 || _level == LevelId.N3);
         public PlayerShieldRules CreateRules() => Available
             ? new PlayerShieldRules(_data ? _data.Capture() : throw new ArgumentException("Falta PlayerShieldData."), true) : null;
         public static PlayerShieldRules Resolve(Scene scene)

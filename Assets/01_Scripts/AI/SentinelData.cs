@@ -46,11 +46,11 @@ namespace Fracture.AI
         [SerializeField, Range(0, 31)] private int _neutralizedBodyLayer = 11;
         [SerializeField, Min(0.01f)] private float _adhesionSeconds = 4f;
         [SerializeField, Min(0.01f)] private float _adhesionImmunitySeconds = 2f;
-        [Header("D-060: rayo (habilitar solo en el Guardián de N2)")]
+        [Header("D-060: rayo (habilitar solo en perfiles de jefes de N1, N2 y N3)")]
         [SerializeField] private bool _beamEnabled;
         [SerializeField, Min(.01f)] private float _beamWarningSeconds = 1.2f, _beamPulseInterval = 1f, _beamCooldownSeconds = 3.5f;
         [SerializeField, Min(.01f)] private float _beamRange = 10f, _beamDamage = 15f;
-        public GuardianBeamSettings BeamSettings => new GuardianBeamSettings(_beamEnabled && _kind == SentinelKind.Guardian,
+        public GuardianBeamSettings BeamSettings => new GuardianBeamSettings(_beamEnabled,
             _beamWarningSeconds, _beamPulseInterval, _beamCooldownSeconds, _beamRange, _beamDamage);
         [Header("D-059: alerta (requiere estabilizadores asignados al Centinela)")]
         [SerializeField] private bool _alertEnabled = false;

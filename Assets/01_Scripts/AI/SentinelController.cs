@@ -12,7 +12,7 @@ namespace Fracture.AI
     public sealed class SentinelController : MonoBehaviour, IManipulationHost, ISentinelAdhesionTarget, IMagneticStateSource, IStunnable, IStunStateSource, ICampaignEnemyRestore
     {
         [SerializeField] private SentinelData _data = null;
-        [SerializeField, Tooltip("D-060: ojo autoritativo del Guardián; vacío usa EyeHeight.")]
+        [SerializeField, Tooltip("D-060: ojo autoritativo del jefe; vacío usa EyeHeight.")]
         private Transform _beamOrigin;
         private GuardianBeamRules _beam;
         private GuardianBeamPresenter _beamPresenter;
