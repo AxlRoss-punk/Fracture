@@ -1,6 +1,6 @@
 # D-058 B8g — Sesión manual de la candidata B8
 
-Guía para jugar y entregar evidencia a Claude. Build: **`D:\RV\Fracture\Builds\D058-B8\Fracture.exe`**. Preparada sobre `a02caa5` y B8e aplicado, a partir de los informes B8b/B8e, los parámetros de los lanzadores, las instrucciones de `Run-D058Scenario.ps1` y la §11 de la especificación. **Guía sin ejecución en la build; tiempos de juego estimados, por confirmar.** Claude debe confirmar que la candidata incorpora B8e antes de empezar.
+Guía para jugar y entregar evidencia a Claude. Build: **`D:\RV\Fracture\Builds\D058-B8h\Fracture.exe`** (código `14eadeb`, verificada el 4-dic: EditMode 3703/3703, automáticos y humo PASA). Preparada sobre `a02caa5` y B8e aplicado, a partir de los informes B8b/B8e, los parámetros de los lanzadores, las instrucciones de `Run-D058Scenario.ps1` y la §11 de la especificación. **Guía sin ejecución en la build; tiempos de juego estimados, por confirmar.** Claude debe confirmar que la candidata incorpora B8e antes de empezar.
 
 ## Preparación (5 minutos)
 
@@ -34,17 +34,17 @@ Para reducir un bloque de Q3 puedes sustituir `-Trial All` por `-Trial early`, `
 **Tiempo orientativo:** 10–20 min por modo/operador con los tres ensayos; depende del recorrido. Primero 1P:
 
 ```powershell
-.\tools\Run-D058Q3.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Trial All -OutputDirectory QA_Salida/D-058/B8b/Q3-1P
+.\tools\Run-D058Q3.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Trial All -OutputDirectory QA_Salida/D-058/B8b/Q3-1P
 ```
 
 Después, en el bloque 2P, ejecuta host y cliente por separado:
 
 ```powershell
-.\tools\Run-D058Q3.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Trial All -OutputDirectory QA_Salida/D-058/B8b/Q3-H
+.\tools\Run-D058Q3.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Trial All -OutputDirectory QA_Salida/D-058/B8b/Q3-H
 ```
 
 ```powershell
-.\tools\Run-D058Q3.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Trial All -OutputDirectory QA_Salida/D-058/B8b/Q3-C
+.\tools\Run-D058Q3.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Trial All -OutputDirectory QA_Salida/D-058/B8b/Q3-C
 ```
 
 1. Cada ensayo abre una campaña N1 nueva con tres vidas. En la pregunta `boss`, el operador indicado debe usar el disparo inicial 0, cambiar realmente una trampa con E, neutralizar al jefe por el entorno y verificar Empuje/Gravedad. Ruta y solución del jefe: **por confirmar**. Pulsa Enter en la consola después.
@@ -58,15 +58,15 @@ Después, en el bloque 2P, ejecuta host y cliente por separado:
 **Tiempo orientativo:** 8–15 min por modo/operador; son dos partidas independientes.
 
 ```powershell
-.\tools\Run-D058Q5a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Cut Both -OutputDirectory QA_Salida/D-058/B8b/Q5a-1P
+.\tools\Run-D058Q5a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Cut Both -OutputDirectory QA_Salida/D-058/B8b/Q5a-1P
 ```
 
 ```powershell
-.\tools\Run-D058Q5a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Cut Both -OutputDirectory QA_Salida/D-058/B8b/Q5a-H
+.\tools\Run-D058Q5a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Cut Both -OutputDirectory QA_Salida/D-058/B8b/Q5a-H
 ```
 
 ```powershell
-.\tools\Run-D058Q5a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Cut Both -OutputDirectory QA_Salida/D-058/B8b/Q5a-C
+.\tools\Run-D058Q5a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Cut Both -OutputDirectory QA_Salida/D-058/B8b/Q5a-C
 ```
 
 1. En `boss`, realiza el prólogo N1, disparo inicial 0, cambio de trampa E y jefe ambiental; verifica Empuje/Gravedad. Pulsa Enter.
@@ -82,17 +82,17 @@ Después, en el bloque 2P, ejecuta host y cliente por separado:
 **Tiempo:** por nivel y rol, tres ventanas de 30 s de calentamiento + 60 s de medida = **4 min 30 s mínimos**, más preparación. Reserva 7–10 min para N1 1P.
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Levels N1 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-1P-N1
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Levels N1 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-1P-N1
 ```
 
 Los comandos 2P siguientes cubren N1–N3 y tres repeticiones por nivel: **13 min 30 s mínimos cada uno**, sin preparación. Para acortarlos usa `-Levels N1` y registra N2/N3 pendientes.
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Levels N1,N2,N3 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-H
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Levels N1,N2,N3 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-H
 ```
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Levels N1,N2,N3 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-C
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Levels N1,N2,N3 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-C
 ```
 
 1. Antes de medir, prepara un circuito que permita expulsar y recuperar cuerpos y sostener acciones con cápsulas normales. Ubicación del circuito, forma de expulsar/recuperar y suministro suficiente: **por confirmar**; si no es practicable, registra el obstáculo para Claude.
@@ -105,7 +105,7 @@ Los comandos 2P siguientes cubren N1–N3 y tres repeticiones por nivel: **13 mi
 Para completar 1P en N2/N3, fuera del bloque N1:
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Levels N2,N3 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-1P-N2N3
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Levels N2,N3 -Load c -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSc-1P-N2N3
 ```
 
 ## Ficha 4 — Q2: conservar equipo y energía entre N1 y N2
@@ -113,15 +113,15 @@ Para completar 1P en N2/N3, fuera del bloque N1:
 **Tiempo orientativo:** 8–15 min por modo/operador.
 
 ```powershell
-.\tools\Run-D058Q2.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -OutputDirectory QA_Salida/D-058/B8b/Q2-1P
+.\tools\Run-D058Q2.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -OutputDirectory QA_Salida/D-058/B8b/Q2-1P
 ```
 
 ```powershell
-.\tools\Run-D058Q2.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -OutputDirectory QA_Salida/D-058/B8b/Q2-H
+.\tools\Run-D058Q2.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -OutputDirectory QA_Salida/D-058/B8b/Q2-H
 ```
 
 ```powershell
-.\tools\Run-D058Q2.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -OutputDirectory QA_Salida/D-058/B8b/Q2-C
+.\tools\Run-D058Q2.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -OutputDirectory QA_Salida/D-058/B8b/Q2-C
 ```
 
 Responde a cada captura con Enter, después de lo siguiente:
@@ -143,15 +143,15 @@ Responde a cada captura con Enter, después de lo siguiente:
 **Tiempo orientativo:** 5–10 min por modo/operador. N2 se prepara mediante importación QA; esta ficha no acredita haber llegado desde N1.
 
 ```powershell
-.\tools\Run-D058Q6a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q6a-1P
+.\tools\Run-D058Q6a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q6a-1P
 ```
 
 ```powershell
-.\tools\Run-D058Q6a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q6a-H
+.\tools\Run-D058Q6a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q6a-H
 ```
 
 ```powershell
-.\tools\Run-D058Q6a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q6a-C
+.\tools\Run-D058Q6a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q6a-C
 ```
 
 1. En `saved`, usa S1, preferiblemente N2 con receptor capturado. Recoge alguna parte, deja energía menor de 100 y guarda con E. Espera confirmación y pulsa Enter. Ruta a S1 y solución del receptor: **por confirmar**.
@@ -165,15 +165,15 @@ Responde a cada captura con Enter, después de lo siguiente:
 **Tiempo orientativo:** 20–40 min o más por recorrido; no cabe sumar los tres recorridos a la agenda corta. El límite de espera del comando es 3600 s, no una promesa de duración.
 
 ```powershell
-.\tools\Run-D058T1.ps1 -Build Builds/D058-B8/Fracture.exe -Preparation Continuous -Mode 1P -TimeoutSeconds 3600 -OutputDirectory QA_Salida/D-058/B8b/T1-1P
+.\tools\Run-D058T1.ps1 -Build Builds/D058-B8h/Fracture.exe -Preparation Continuous -Mode 1P -TimeoutSeconds 3600 -OutputDirectory QA_Salida/D-058/B8b/T1-1P
 ```
 
 ```powershell
-.\tools\Run-D058T1.ps1 -Build Builds/D058-B8/Fracture.exe -Preparation Continuous -Mode 2P -Operator Host -TimeoutSeconds 3600 -OutputDirectory QA_Salida/D-058/B8b/T1-H
+.\tools\Run-D058T1.ps1 -Build Builds/D058-B8h/Fracture.exe -Preparation Continuous -Mode 2P -Operator Host -TimeoutSeconds 3600 -OutputDirectory QA_Salida/D-058/B8b/T1-H
 ```
 
 ```powershell
-.\tools\Run-D058T1.ps1 -Build Builds/D058-B8/Fracture.exe -Preparation Continuous -Mode 2P -Operator Client -TimeoutSeconds 3600 -OutputDirectory QA_Salida/D-058/B8b/T1-C
+.\tools\Run-D058T1.ps1 -Build Builds/D058-B8h/Fracture.exe -Preparation Continuous -Mode 2P -Operator Client -TimeoutSeconds 3600 -OutputDirectory QA_Salida/D-058/B8b/T1-C
 ```
 
 Sigue las preguntas en este orden; pulsa Enter sin texto tras cada acción:
@@ -198,15 +198,15 @@ Sigue las preguntas en este orden; pulsa Enter sin texto tras cada acción:
 **Tiempo mínimo por comando:** 13 min 30 s, más preparar los tres niveles; tres repeticiones por nivel.
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Levels N1,N2,N3 -Load b -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSb-1P
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Levels N1,N2,N3 -Load b -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSb-1P
 ```
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Levels N1,N2,N3 -Load b -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSb-H
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Levels N1,N2,N3 -Load b -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSb-H
 ```
 
 ```powershell
-.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Levels N1,N2,N3 -Load b -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSb-C
+.\tools\Run-D058FPS.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Levels N1,N2,N3 -Load b -Warmup 30 -OutputDirectory QA_Salida/D-058/B8b/FPSb-C
 ```
 
 1. Resuelve el jefe y prepara un circuito de acciones sobre cuerpos con cápsulas normales suficientes. Circuito y controles de habilidades: **por confirmar**. Este lanzador no genera energía infinita ni cápsulas sintéticas.
@@ -220,15 +220,15 @@ Sigue las preguntas en este orden; pulsa Enter sin texto tras cada acción:
 **Tiempo orientativo:** 10–20 min por modo/operador para los tres niveles; depende de encontrar escondite y enemigo adecuados.
 
 ```powershell
-.\tools\Run-D058Camuflaje.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 1P -Levels N1,N2,N3 -OutputDirectory QA_Salida/D-058/B8b/Camuflaje-1P
+.\tools\Run-D058Camuflaje.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 1P -Levels N1,N2,N3 -OutputDirectory QA_Salida/D-058/B8b/Camuflaje-1P
 ```
 
 ```powershell
-.\tools\Run-D058Camuflaje.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Levels N1,N2,N3 -OutputDirectory QA_Salida/D-058/B8b/Camuflaje-H
+.\tools\Run-D058Camuflaje.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Levels N1,N2,N3 -OutputDirectory QA_Salida/D-058/B8b/Camuflaje-H
 ```
 
 ```powershell
-.\tools\Run-D058Camuflaje.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Levels N1,N2,N3 -OutputDirectory QA_Salida/D-058/B8b/Camuflaje-C
+.\tools\Run-D058Camuflaje.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Levels N1,N2,N3 -OutputDirectory QA_Salida/D-058/B8b/Camuflaje-C
 ```
 
 | Paso | Qué hacer | Respuesta a consola |
@@ -257,7 +257,7 @@ Fuera de FPS, cambia de ventana para jugar con el rol necesario y vuelve a Power
 **Tiempo orientativo:** 10–20 min o más; las ventanas de admisión son breves y puede requerir repetir.
 
 ```powershell
-.\tools\Run-D058Q4a.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -OutputDirectory QA_Salida/D-058/B8b/Q4a
+.\tools\Run-D058Q4a.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -OutputDirectory QA_Salida/D-058/B8b/Q4a
 ```
 
 Empiezas con el host solo. **No hay preguntas Read-Host ni debes pulsar Enter**: lee el aviso `Provoca ... en el host` y actúa cuando aparezca, en este orden:
@@ -276,11 +276,11 @@ En cada fase el lanzador intenta unir un cliente automáticamente. Observa su re
 **Tiempo orientativo:** 5–10 min por pasada. Aunque ponga Client, el historial de guardado/restauración siempre pertenece al host.
 
 ```powershell
-.\tools\Run-D058Q4b.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Host -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q4b-H
+.\tools\Run-D058Q4b.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Host -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q4b-H
 ```
 
 ```powershell
-.\tools\Run-D058Q4b.ps1 -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Client -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q4b-C
+.\tools\Run-D058Q4b.ps1 -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Client -Levels N2 -OutputDirectory QA_Salida/D-058/B8b/Q4b-C
 ```
 
 1. En `saved`, con el host solo, llega a S1, modifica progreso/partes/energía y guarda con E. Espera Guardado y pulsa Enter. Ruta a S1: **por confirmar**.
@@ -331,19 +331,19 @@ B8e automatiza estos **11 casos**, que PASAN en Player (tanda `auto_07`). Claude
 Comandos para Claude, cada uno de una línea; no forman parte de tu sesión manual:
 
 ```powershell
-.\tools\Run-D058Q5b.ps1 -Auto -Build Builds/D058-B8/Fracture.exe -Mode 2P -Operator Both -Levels N1 -OutputDirectory QA_Salida/D-058/B8e/Q5b-auto-01
+.\tools\Run-D058Q5b.ps1 -Auto -Build Builds/D058-B8h/Fracture.exe -Mode 2P -Operator Both -Levels N1 -OutputDirectory QA_Salida/D-058/B8e/Q5b-auto-01
 ```
 
 ```powershell
-.\tools\Run-D058Q6b.ps1 -Auto -Build Builds/D058-B8/Fracture.exe -Mode All -Operator Both -Levels N1 -OutputDirectory QA_Salida/D-058/B8e/Q6b-auto-01
+.\tools\Run-D058Q6b.ps1 -Auto -Build Builds/D058-B8h/Fracture.exe -Mode All -Operator Both -Levels N1 -OutputDirectory QA_Salida/D-058/B8e/Q6b-auto-01
 ```
 
 ```powershell
-.\tools\Run-D058T1.ps1 -Auto -Build Builds/D058-B8/Fracture.exe -Preparation Synthetic -Levels N2,N3 -Mode All -Operator Both -OutputDirectory QA_Salida/D-058/B8e/T1-sint-auto-01
+.\tools\Run-D058T1.ps1 -Auto -Build Builds/D058-B8h/Fracture.exe -Preparation Synthetic -Levels N2,N3 -Mode All -Operator Both -OutputDirectory QA_Salida/D-058/B8e/T1-sint-auto-01
 ```
 
 ```powershell
-.\tools\Run-D058Humo.ps1 -Build Builds/D058-B8/Fracture.exe -Levels N1,N2,N3 -Seconds 25 -Region sa -OutputDirectory QA_Salida/D-058/B8b/Humo-01
+.\tools\Run-D058Humo.ps1 -Build Builds/D058-B8h/Fracture.exe -Levels N1,N2,N3 -Seconds 25 -Region sa -OutputDirectory QA_Salida/D-058/B8b/Humo-01
 ```
 
 Claude puede revalidar carpetas con `-ValidateOnly` sin volver a abrir el juego. No uses `-Auto` en las fichas guiadas: no las convierte en automáticas.
