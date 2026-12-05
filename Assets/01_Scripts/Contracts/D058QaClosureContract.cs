@@ -595,7 +595,8 @@ namespace Fracture.Contracts
                     && b.end > b.start && Near((b.end - b.start) * first.delta, b.warning),
                     "QBeam dirección/aviso no fijo o demasiado corto");
                 Need(b.active == (burst == 1) && b.charges == 3, "QBeam primera ráfaga sin Q y segunda con Q/cargas 3");
-                Need(Near(Subject(first).health, last == null ? Subject(start).health : Subject(last).health), "QBeam salud restaurada/captura incidental entre ráfagas");
+                // Solo en la autoridad: el cliente puede recibir el pulso un tick antes que la salud replicada (QBeam-07).
+                Need(!first.authority || Near(Subject(first).health, last == null ? Subject(start).health : Subject(last).health), "QBeam salud restaurada/captura incidental entre ráfagas");
                 var previous = warning.Last();
                 for (ulong pulse = b.pulse + 1; pulse <= b.pulse + 2; ++pulse)
                 {
