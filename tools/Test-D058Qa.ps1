@@ -367,15 +367,15 @@ function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSe
     $authority=if ($Mode -eq '1P') {'Offline'} else {'Host'}
     $actorRole=if ($Mode -eq '1P') {'Offline'} else {$Actor}
     $template=$f.peers[$authority][0]
-    $plan=@(@(1,'start'),@(250,'auto-beam-first'),@(251,''),@(260,'beam-shot-warning'),@(300,''),@(311,'beam-shot-flash'),@(361,''),
-        @(365,'auto-beam-shield'),@(548,'auto-beam-second'),@(550,''),@(560,'beam-shot-shield'),@(600,''),@(610,''),@(660,''),@(890,'auto-beam-safe'))
+    $plan=@(@(1,'start'),@(250,'auto-beam-first'),@(251,''),@(260,'beam-shot-warning'),@(300,''),@(311,'beam-shot-flash'),@(361,''),@(362,'auto-beam-first-done'),
+        @(365,'auto-beam-shield'),@(548,'auto-beam-second'),@(550,''),@(560,'beam-shot-shield'),@(600,''),@(610,''),@(660,''),@(661,'auto-beam-second-done'),@(890,'auto-beam-safe'))
     foreach ($tick in 900..1160 | Where-Object {$_%10 -eq 0}) {$plan+=,@($tick,$(if ($tick -eq 900) {'beam-safe-start'} elseif ($tick -eq 1160) {'beam-safe-end'} else {''}))}
     $plan+=,@(1170,'end')
     foreach ($role in @($f.peers.Keys)) {
         $rows=@();$i=0
         foreach ($point in $plan) {
             $tick=[int]$point[0];$label=[string]$point[1]
-            if ($label -in @('auto-beam-first','auto-beam-second','auto-beam-safe') -and $role -ne $authority) {$label=''}
+            if ($label -in @('auto-beam-first','auto-beam-second','auto-beam-safe','auto-beam-first-done','auto-beam-second-done') -and $role -ne $authority) {$label=''}
             if (($label -eq 'auto-beam-shield' -or $label -like 'beam-shot-*') -and $role -ne $actorRole) {$label=''}
             $s=ConvertTo-D058Typed ($template | ConvertTo-Json -Depth 10 | ConvertFrom-Json) ([Fracture.Contracts.D058QaClosureSample])
             $s.role=$role;$s.operatorRole=$actorRole;$s.process='synthetic-'+$role;$s.key='fracture.qa.campaign.D058.synthetic.'+$role
@@ -417,6 +417,11 @@ $beamTests=@(
     @{name='2P-client-interpolates-pose';mode='2P';ok=$true;change={param($f) ($f.peers.Client | Where-Object tick -eq 300).beam[0].bx+=.1}},
     @{name='invulnerability-real-values';immune=$true;ok=$true;change={param($f)}},
     @{name='missing-pulse';ok=$false;change={param($f) $f.peers.Offline=@($f.rows | Where-Object {$_.beam[0].pulse -ne 1})}},
+    @{name='second-only-one-pulse';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.beam[0].pulse -eq 4}) {$s.beam[0].pulse=3}}},
+    @{name='second-no-pulses';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 550}) {$s.beam[0].pulse=2}}},
+    @{name='missing-first-completion';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-first-done').label=''}},
+    @{name='missing-second-completion';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-second-done').label=''}},
+    @{name='premature-second-completion';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-second-done').beam[0].pulse=2}},
     @{name='direction-tracks-player';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].dx=.4}},
     @{name='boss-moves';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].bx++}},
     @{name='health-restored';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).players[0].health=100}},
@@ -460,6 +465,44 @@ foreach ($test in $beamTests) {
     try {$null=& $wrapper -Auto -ValidateOnly -OutputDirectory $folder;$passed=$true} catch {$reason=$_.Exception.Message}
     Require ($passed -eq $test.ok) "QBeam inesperado $($test.name): esperado=$($test.ok), observado=$passed; $reason"
     $results+=,[pscustomobject]@{test=('QBeam-'+$test.name);result='PASA';validatorAccepted=$passed;scope='JSON e imágenes sintéticos; NO Player'}
+}
+# Ejecuta la función real del driver con un Player simulado: una confirmación anterior
+# y el acuse de la orden actual jamás deben permitir enviar la siguiente orden.
+$beamDriverTokens=$null;$beamDriverErrors=$null
+$beamDriverAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $toolsDir 'Run-D058Scenario.ps1'),[ref]$beamDriverTokens,[ref]$beamDriverErrors)
+$beamFunction=$beamDriverAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Beam-Action'},$true)
+Require ($null -ne $beamFunction) 'Falta la espera QBeam del driver'
+foreach ($beamProbeMode in 'delayed','timeout','false-receipt','exited') {
+    & {
+        param($definition,$probeMode)
+        . ([scriptblock]::Create($definition))
+        $script:beamProbeMode=$probeMode;$script:beamProbeStage=0;$script:beamProbeSends=0;$script:beamProbeWaits=0
+        $script:caseDeadline=[DateTime]::UtcNow.AddSeconds(60)
+        $script:live=@{Host=[pscustomobject]@{role='Host';process=[pscustomobject]@{HasExited=($probeMode -eq 'exited')}}}
+        function Last([string]$Role) {
+            [pscustomobject]@{beam=@([pscustomobject]@{pulse=$(if ($script:beamProbeStage -eq 2 -and $script:beamProbeMode -eq 'delayed') {4} else {2});
+                state='Search';targeted=$false;visible=$true;phase='Idle';active=$true;distance=6.5})}
+        }
+        function Label-Count([string]$Role,[string]$Label) {
+            if ($Label -eq 'auto-done') {return 1} # Confirmación vieja, como QBeam-03.
+            if ($script:beamProbeStage -eq 2 -or ($script:beamProbeStage -eq 1 -and $script:beamProbeMode -eq 'false-receipt')) {return 1}
+            return 0
+        }
+        function Send([string]$Role,[string]$Label) {
+            $script:beamProbeSends++;$script:beamProbeStage=1
+            if ($script:beamProbeMode -eq 'timeout') {$script:caseDeadline=[DateTime]::UtcNow.AddSeconds(-1)}
+        }
+        function Start-Sleep([int]$Milliseconds) {$script:beamProbeWaits++;$script:beamProbeStage=2}
+        $beamProbeFailure=''
+        try {Beam-Action 'Host' 'auto-beam-second';Send 'Host' 'auto-beam-safe'} catch {$beamProbeFailure=$_.Exception.Message}
+        if ($probeMode -eq 'delayed') {
+            Require ($beamProbeFailure -eq '' -and $script:beamProbeWaits -eq 1 -and $script:beamProbeSends -eq 2) 'Driver avanzó antes de confirmar dos pulsos'
+        } else {
+            Require ($beamProbeFailure -match 'QBeam FALLA' -and $script:beamProbeSends -eq 1) "Driver envió orden siguiente o perdió motivo de fallo: $probeMode; $beamProbeFailure"
+            if ($probeMode -eq 'timeout') {Require ($beamProbeFailure -match 'state=Search; targeted=False; visible=True') 'Timeout QBeam sin diagnóstico de adquisición'}
+        }
+    } $beamFunction.Extent.Text $beamProbeMode
+    $results+=,[pscustomobject]@{test=('QBeam-driver-'+$beamProbeMode);result='PASA';scope='Driver real con Player simulado; NO Player'}
 }
 $results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $root 'tests.json') -Encoding UTF8
 Write-Output "$($results.Count) comprobaciones D058 pasan (humo, cierre, sintaxis y wrappers). NO es evidencia en build: $root"

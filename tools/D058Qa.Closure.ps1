@@ -141,6 +141,13 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
             }
             if ($case.scenario -eq 'QBeam') {
                 Require ($provenance -ceq 'auto-script' -and $case.level -ceq 'N1') 'QBeam requiere Auto N1'
+                $beamAuthority=if ($case.mode -eq '1P') {'Offline'} else {'Host'}
+                foreach ($command in 'auto-beam-first','auto-beam-second') {
+                    $issued=@($peers[$beamAuthority] | Where-Object label -ceq $command)
+                    $completed=@($peers[$beamAuthority] | Where-Object label -ceq ($command+'-done'))
+                    Require ($issued.Count -eq 1 -and $completed.Count -eq 1) "QBeam sin orden/confirmación única: $command"
+                    Require ($completed[0].tick -gt $issued[0].tick -and $completed[0].beam[0].pulse -eq $issued[0].beam[0].pulse+2) "QBeam confirmó sin dos pulsos nuevos: $command"
+                }
                 foreach ($launch in $case.launches) {
                     $log=Read-Log (Get-D058ClosureLogPath $Out $launch.log)
                     Require ([regex]::Matches($log,'(?m)^\[QA-D058-Closure-Auto-Capabilities\] qbeam-v1\r?$').Count -eq 1) 'Build sin QBeam v1'

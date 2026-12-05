@@ -153,6 +153,30 @@ if ($ValidateOnly) {
         Send $Role $Command
         Wait-Step { (Label-Count $Role 'auto-done') -eq $done+1 } "efecto nuevo de $Role/$Command" $Seconds
     }
+    function Beam-Action([string]$Role,[string]$Command) {
+        $beamPulseBefore=(Last $Role).beam[0].pulse
+        $beamReceipt=$Command+'-done'
+        $beamReceiptBefore=Label-Count $Role $beamReceipt
+        $beamDeadline=[DateTime]::UtcNow.AddSeconds(30)
+        Send $Role $Command
+        # Espera aislada de las variables dinámicas de Wait-Step/Wait-D058Condition ($done).
+        while ($true) {
+            $beamReceiptCount=Label-Count $Role $beamReceipt
+            $beamLatest=Last $Role
+            $beamState=$beamLatest.beam[0]
+            if ($beamReceiptCount -gt $beamReceiptBefore) {
+                Require ($beamState.pulse -eq $beamPulseBefore+2) "QBeam FALLA: $Command confirmó sin dos pulsos reales"
+                return
+            }
+            if ([DateTime]::UtcNow -ge $beamDeadline -or [DateTime]::UtcNow -ge $script:caseDeadline) {
+                throw "QBeam FALLA: $Command pendiente sin confirmación; pulsos=$($beamState.pulse-$beamPulseBefore)/2; state=$($beamState.state); targeted=$($beamState.targeted); visible=$($beamState.visible); phase=$($beamState.phase); active=$($beamState.active); distance=$($beamState.distance)"
+            }
+            foreach ($beamPeer in $script:live.Values) {
+                Require (!$beamPeer.process.HasExited) "QBeam FALLA: Player $($beamPeer.role) terminó con $Command pendiente"
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    }
     function Auto-PrepareS1 {
         Auto-Action $authority 'auto-part'
         $before=@{};foreach ($r in $script:live.Keys) {$before[$r]=Last $r}
@@ -237,11 +261,13 @@ if ($ValidateOnly) {
                                 $s=Last $authority;$b=$s.beam[0]
                                 $b -and !$b.grace -and $s.simulationTime -gt $b.cooldown+1 -and $s.simulationTime -gt $b.invulnerableUntil
                             } 'gracia y recarga inicial reales' 30
-                            Auto-Action $authority 'auto-beam-first' 30
+                            Beam-Action $authority 'auto-beam-first'
                             Send $actor 'auto-beam-shield'
-                            Wait-Step { $s=Last $authority;$s.beam[0].active -and $s.simulationTime -gt $s.beam[0].end*$s.delta+.2 } 'Q aceptada y recarga tras primera ráfaga' 30
-                            Auto-Action $authority 'auto-beam-second' 30
-                            Wait-Step { $s=Last $authority;$s.simulationTime -gt $s.beam[0].end*$s.delta+.2 } 'recarga antes de zona segura' 30
+                            Wait-Step {
+                                $s=Last $authority;$b=$s.beam[0]
+                                $b.active -and $b.state -eq 'Chase' -and $b.targeted -and $b.visible -and !$b.safe -and $b.distance -le 10
+                            } 'Q aceptada, Chase y operador seguido con visión antes de segunda ráfaga' 15
+                            Beam-Action $authority 'auto-beam-second'
                             Send $authority 'auto-beam-safe'
                             Wait-Step {
                                 @($script:live.Keys | Where-Object { $s=Last $_;!$s.beam[0].safe -or $s.beam[0].state -ne 'Chase' }).Count -eq 0 -and

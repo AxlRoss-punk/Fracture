@@ -82,11 +82,11 @@ namespace Fracture.QA
                 if (label == "auto-beam-first" && _runner)
                     foreach (var p in NetPlayer.All.Where(p => p && p.Object && p.Object.IsValid && p.Runner == _runner && p != BeamActor()))
                         PlaceBeamPlayer(new Vector3(8, 0, 3), p);
-                Vector3 feet = label == "auto-beam-first" ? new Vector3(-7.25f, 0, 12.95f)
-                    : label == "auto-beam-safe" ? new Vector3(-7.25f, 0, 4.7f) : BeamStandoff();
                 if (label == "auto-beam-second" && !s.beam[0].active)
                     throw new InvalidOperationException("QBeam: Q aún no fue aceptada por la autoridad");
-                PlaceBeamPlayer(feet);
+                // La segunda orden conserva la pose exterior y la persecución de la primera.
+                if (label != "auto-beam-second")
+                    PlaceBeamPlayer(label == "auto-beam-first" ? new Vector3(-7.25f, 0, 12.95f) : new Vector3(-7.25f, 0, 4.7f));
                 _beamPulseBase = s.beam[0].pulse;
                 if (label != "auto-beam-safe") { _beamAction = label; _beamLimit = Time.realtimeSinceStartupAsDouble + 25; }
             }
@@ -96,7 +96,8 @@ namespace Fracture.QA
         private void PlaceBeamPlayer(Vector3 feet, NetPlayer peer = null)
         {
             if (_runner && !_runner.IsServer) throw new InvalidOperationException("QBeam: un proxy no puede colocar");
-            var pose = new Pose(feet, Quaternion.identity);
+            var facing = BeamBoss().transform.position - feet; facing.y = 0;
+            var pose = new Pose(feet, facing.sqrMagnitude > .001f ? Quaternion.LookRotation(facing) : Quaternion.identity);
             if (_driver)
             {
                 if (!_driver.IsRestorePoseFree(pose)) throw new InvalidOperationException("QBeam: pose Offline ocupada " + feet);
@@ -117,11 +118,11 @@ namespace Fracture.QA
         }
         private Vector3 BeamStandoff()
         {
-            // Alternativa acotada al hueco inicial: un único retiro antes de la segunda ráfaga.
+            // Retiro único al acabar la primera ráfaga, sin refugio ni pérdida voluntaria de Chase.
             // Se prueban poses sobre suelo real a 6,5 / 5 / 4 m, sin mover al jefe ni abrir barreras.
             var boss = BeamBoss(); var actor = BeamTransform();
             foreach (float distance in new[] { 6.5f, 5, 4 })
-            foreach (var angle in new[] { 0f, 30, -30, 60, -60, 90, -90, 120, -120, 180 })
+            foreach (var angle in new[] { 0f, 30, -30, 60, -60 })
             {
                 var feet = boss.transform.position + Quaternion.Euler(0, angle, 0) * boss.transform.forward * distance;
                 feet.y = 0;
@@ -141,7 +142,8 @@ namespace Fracture.QA
         {
             var s = Capture(""); if (!s.ready || s.beam.Length != 1) return;
             var b = s.beam[0];
-            string observed = b.phase + "/" + b.discharge + "/" + b.pulse + "/" + b.healthRevision + "/" + b.shieldRevision;
+            string observed = b.phase + "/" + b.discharge + "/" + b.pulse + "/" + b.healthRevision + "/" + b.shieldRevision
+                + "/" + b.state + "/" + b.targeted + "/" + b.visible;
             if (_beamObserved != observed) { _beamObserved = observed; s.label = "beam-observed"; Write(s); }
             if (Role == _operator && b.phase == "Warning")
             {
@@ -151,11 +153,16 @@ namespace Fracture.QA
             if (Role == _operator && b.pulse > 0 && _automatic.Add("beam-shot-flash")) StartCoroutine(BeamScreenshot("flash", false));
             if (_beamAction == null) return;
             if (Time.realtimeSinceStartupAsDouble > _beamLimit)
-                throw new TimeoutException("QBeam: sin dos pulsos reales; colocación/activación/LOS no acreditadas; " + _beamAction);
+                throw new TimeoutException("QBeam FALLA: sin dos pulsos reales; acción=" + _beamAction
+                    + "; pulsos=" + (b.pulse - _beamPulseBase) + "/2; state=" + b.state + "; targeted=" + b.targeted
+                    + "; visible=" + b.visible + "; phase=" + b.phase + "; active=" + b.active + "; distance=" + b.distance);
             if (b.pulse < _beamPulseBase + 2) return;
             if (b.pulse != _beamPulseBase + 2) throw new InvalidOperationException("QBeam: pulsos saltados");
-            _beamAction = null; Write(Capture("auto-done"));
-            PlaceBeamPlayer(new Vector3(-2, 0, 3)); // Refugio del operador separado del compañero (8,0,3).
+            string completed = _beamAction;
+            if (completed == "auto-beam-first") PlaceBeamPlayer(BeamStandoff());
+            _beamAction = null;
+            Write(Capture("auto-done"));
+            Write(Capture(completed + "-done")); // Confirmación propia: nunca reutilizar el auto-done anterior.
         }
         private IEnumerator BeamScreenshot(string name, bool warning)
         {
