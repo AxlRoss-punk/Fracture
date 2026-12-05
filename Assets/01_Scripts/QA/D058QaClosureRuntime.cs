@@ -724,7 +724,8 @@ namespace Fracture.QA
                 s.bosses = d.GetComponent<OfflineProgressionAdapter>()?.Rules?.Progression.DefeatedMask ?? 0;
                 s.flight = d.GetComponent<OfflineGrenadeAdapter>()?.Runtime?.GrenadeInFlight == true;
                 sentinels = d.CaptureSentinels();
-                s.ready = d.IsCampaignReady && !d.Saves.BlocksGameplay && s.admission;
+                // C1: sin un paso simulado, B7 aún no resolvió el camuflaje (OfflineCamouflageAdapter.Active).
+                s.ready = d.IsCampaignReady && !d.Saves.BlocksGameplay && s.admission && d.SimulationTick > 0;
                 s.anchor = session.RestoreDocument?.Station.StationId ?? 0;
             }
             else if (!qa.Offline && _runner && NetMissionState.Current && NetMissionState.Current.Object && NetMissionState.Current.Object.IsValid && NetMissionState.Current.Saves
