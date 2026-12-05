@@ -631,12 +631,16 @@ namespace Fracture.Contracts
             }
             var safe = At(samples, "beam-safe-start"); var safeEnd = At(samples, "beam-safe-end");
             var safeRows = rows.Where(s => s.utcTicks >= safe.utcTicks && s.utcTicks <= safeEnd.utcTicks).ToArray();
+            Need(safeEnd.utcTicks < rows.First(s => s.beam[0].phase == "Warning").utcTicks
+                && safe.beam[0].discharge == 0 && safe.beam[0].pulse == 0, "QBeam zona segura debe probarse antes de las ráfagas");
             Need(safeRows.Length >= 10 && safeEnd.simulationTime - safe.simulationTime >= safe.beam[0].cooldown + safe.beam[0].warning
                 && safeRows.All(s => s.beam[0].safe && s.beam[0].phase != "Warning" && s.beam[0].phase != "Firing"
-                    && s.beam[0].discharge == ids[1] && s.beam[0].pulse == last.beam[0].pulse
-                    && s.beam[0].charges == safe.beam[0].charges), "QBeam zona segura sin ventana suficiente o inició otro aviso");
+                    && s.beam[0].discharge == safe.beam[0].discharge && s.beam[0].pulse == safe.beam[0].pulse
+                    && s.beam[0].charges == safe.beam[0].charges && s.beam[0].shieldRevision == safe.beam[0].shieldRevision
+                    && s.beam[0].healthRevision == safe.beam[0].healthRevision && s.beam[0].cause == "None"
+                    && Near(Subject(s).health, Subject(start).health)), "QBeam zona segura sin ventana suficiente, con captura o inició otro aviso");
             Need(!safe.authority || safeRows.All(s => s.beam[0].visible && s.beam[0].targeted && s.beam[0].distance <= 10.02
-                && s.beam[0].state == "Chase" && !s.beam[0].grace),
+                && s.beam[0].distance >= 1.5 && s.beam[0].state == "Chase" && !s.beam[0].grace),
                 "QBeam zona segura no era objetivo elegible con LOS/rango/persecución");
             if (start.authority) Need(samples.Count(s => s.label == "auto-beam-first") == 1 && samples.Count(s => s.label == "auto-beam-second") == 1
                 && samples.Count(s => s.label == "auto-beam-safe") == 1, "QBeam sin preparación autoritativa única");

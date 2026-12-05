@@ -261,6 +261,19 @@ if ($ValidateOnly) {
                                 $s=Last $authority;$b=$s.beam[0]
                                 $b -and !$b.grace -and $s.simulationTime -gt $b.cooldown+1 -and $s.simulationTime -gt $b.invulnerableUntil
                             } 'gracia y recarga inicial reales' 30
+                            # Probar el umbral antes de que dos recargas arrastren al jefe hasta la sala inicial.
+                            # auto-beam-safe no es acción con recibo: solo coloca; la siguiente orden (auto-beam-first)
+                            # sale tras la ventana completa, y Beam-Action espera su propio recibo antes de seguir.
+                            Send $authority 'auto-beam-safe'
+                            Wait-Step {
+                                @($script:live.Keys | Where-Object {
+                                    $s=Last $_;$b=$s.beam[0]
+                                    !$b.safe -or $b.state -ne 'Chase' -or !$b.visible -or $b.distance -gt 10 -or $b.distance -lt 1.5
+                                }).Count -eq 0 -and (Last $authority).beam[0].targeted
+                            } 'réplica de pose segura elegible con visión y alcance (el Player reintenta 25 s mientras el jefe patrulla)' 30
+                            Mark 'beam-safe-start';$safeTime=(Last $authority).simulationTime
+                            Wait-Step { $s=Last $authority;$s.simulationTime-$safeTime -ge $s.beam[0].cooldown+$s.beam[0].warning+.3 } 'zona segura sin aviso durante recarga y aviso completos' 20
+                            Mark 'beam-safe-end'
                             Beam-Action $authority 'auto-beam-first'
                             Send $actor 'auto-beam-shield'
                             Wait-Step {
@@ -268,16 +281,7 @@ if ($ValidateOnly) {
                                 $b.active -and $b.state -eq 'Chase' -and $b.targeted -and $b.visible -and !$b.safe -and $b.distance -le 10
                             } 'Q aceptada, Chase y operador seguido con visión antes de segunda ráfaga' 15
                             Beam-Action $authority 'auto-beam-second'
-                            Send $authority 'auto-beam-safe'
-                            Wait-Step {
-                                @($script:live.Keys | Where-Object {
-                                    $s=Last $_;$b=$s.beam[0]
-                                    !$b.safe -or $b.state -ne 'Chase' -or !$b.visible -or $b.distance -gt 10
-                                }).Count -eq 0 -and (Last $authority).beam[0].targeted
-                            } 'réplica de pose segura elegible con visión y alcance' 15
-                            Mark 'beam-safe-start';$safeTime=(Last $authority).simulationTime
-                            Wait-Step { $s=Last $authority;$s.simulationTime-$safeTime -ge $s.beam[0].cooldown+$s.beam[0].warning+.3 } 'zona segura sin aviso durante recarga y aviso completos' 20
-                            Mark 'beam-safe-end';Mark 'end'
+                            Mark 'end'
                             Wait-Step {
                                 @('warning','shield','flash' | Where-Object { !(Test-Path -LiteralPath (Join-Path $script:dir ('qbeam-'+$actor.ToLowerInvariant()+'-'+$_+'.png'))) }).Count -eq 0
                             } 'ScreenCapture guardadas en evidencia' 15

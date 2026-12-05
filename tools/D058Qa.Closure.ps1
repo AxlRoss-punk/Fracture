@@ -150,7 +150,7 @@ function Test-D058ClosureRun($Manifest,[string]$Out) {
                 }
                 # Examinar toda la exposición, no solo los cuatro fotogramas de impacto.
                 # Una captura durante recarga puede quedar oculta por cause=Beam en el siguiente pulso.
-                $beamFirstTick=($peers[$beamAuthority] | Where-Object label -ceq 'auto-beam-first').tick
+                $beamFirstTick=($peers[$beamAuthority] | Where-Object label -ceq 'auto-beam-safe').tick
                 foreach ($beamRole in $peers.Keys) {
                     $beamPrevious=$null
                     foreach ($row in @($peers[$beamRole] | Where-Object {$_.tick -ge $beamFirstTick -and $_.beam.Count -eq 1})) {

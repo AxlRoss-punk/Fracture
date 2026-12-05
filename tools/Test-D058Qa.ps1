@@ -367,10 +367,11 @@ function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSe
     $authority=if ($Mode -eq '1P') {'Offline'} else {'Host'}
     $actorRole=if ($Mode -eq '1P') {'Offline'} else {$Actor}
     $template=$f.peers[$authority][0]
-    $plan=@(@(1,'start'),@(250,'auto-beam-first'),@(251,''),@(260,'beam-shot-warning'),@(300,''),@(311,'beam-shot-flash'),@(361,''),@(362,'auto-beam-first-done'),
-        @(365,'auto-beam-shield'),@(548,'auto-beam-second'),@(550,''),@(560,'beam-shot-shield'),@(600,''),@(610,''),@(660,''),@(661,'auto-beam-second-done'),@(890,'auto-beam-safe'))
-    foreach ($tick in 900..1160 | Where-Object {$_%10 -eq 0}) {$plan+=,@($tick,$(if ($tick -eq 900) {'beam-safe-start'} elseif ($tick -eq 1160) {'beam-safe-end'} else {''}))}
-    $plan+=,@(1170,'end')
+    # Orden D-060 ronda 4: ventana segura (180–460) ANTES de las ráfagas (+300 sobre el orden anterior).
+    $plan=@(@(1,'start'),@(180,'auto-beam-safe'))
+    foreach ($tick in 190..460 | Where-Object {$_%10 -eq 0}) {$plan+=,@($tick,$(if ($tick -eq 190) {'beam-safe-start'} elseif ($tick -eq 460) {'beam-safe-end'} else {''}))}
+    $plan+=@(@(550,'auto-beam-first'),@(551,''),@(560,'beam-shot-warning'),@(600,''),@(611,'beam-shot-flash'),@(661,''),@(662,'auto-beam-first-done'),
+        @(665,'auto-beam-shield'),@(848,'auto-beam-second'),@(850,''),@(860,'beam-shot-shield'),@(900,''),@(910,''),@(960,''),@(961,'auto-beam-second-done'),@(1190,''),@(1200,'end'))
     foreach ($role in @($f.peers.Keys)) {
         $rows=@();$i=0
         foreach ($point in $plan) {
@@ -389,20 +390,21 @@ function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSe
             $b=[Fracture.Contracts.D058QaBeam]::new();$b.maximum=$b.charges=3;$b.available=$true;$b.rules=$s.authority;$b.state='Chase';$b.cause='None'
             $b.damage=15;$b.warning=1.2;$b.interval=1;$b.cooldown=3.5;$b.visible=$b.targeted=$true;$b.distance=6
             $b.bx=$b.ox=-5;$b.bz=$b.oz=13.6;$b.oy=1;$b.dz=-1;$b.healthRevision=$b.shieldRevision=1
-            $b.phase='Cooldown';$b.end=175;$b.safe=$tick -lt 250 -or $tick -ge 890
-            if ($tick -ge 251) {$b.discharge=1;$b.phase='Warning';$b.start=251;$b.end=311}
-            if ($tick -ge 311) {$b.pulse=1;$b.pulseTick=311;$b.phase='Firing';$b.start=311;$b.end=361}
-            if ($tick -ge 361) {$b.pulse=2;$b.pulseTick=361;$b.phase='Cooldown';$b.start=361;$b.end=536}
-            if ($tick -ge 365) {$b.active=$true;$b.shieldRevision=2}
-            if ($tick -ge 550) {$b.discharge=2;$b.phase='Warning';$b.start=550;$b.end=610}
-            if ($tick -ge 610) {$b.pulse=3;$b.pulseTick=610;$b.phase='Firing';$b.start=610;$b.end=660;$b.charges=2;$b.shieldRevision=3}
-            if ($tick -ge 660) {$b.pulse=4;$b.pulseTick=660;$b.phase='Cooldown';$b.start=660;$b.end=835;$b.charges=if ($ImmuneSecond) {2} else {1};$b.shieldRevision=if ($ImmuneSecond) {3} else {4}}
-            if ($tick -ge 890) {$b.phase='Idle';$b.start=835;$b.end=835;$b.distance=9}
+            $b.phase='Cooldown';$b.end=175;$b.safe=$tick -lt 550 -or $tick -ge 1190
+            if ($tick -ge 180) {$b.phase='Idle';$b.start=175}
+            if ($tick -ge 551) {$b.discharge=1;$b.phase='Warning';$b.start=551;$b.end=611}
+            if ($tick -ge 611) {$b.pulse=1;$b.pulseTick=611;$b.phase='Firing';$b.start=611;$b.end=661}
+            if ($tick -ge 661) {$b.pulse=2;$b.pulseTick=661;$b.phase='Cooldown';$b.start=661;$b.end=836}
+            if ($tick -ge 665) {$b.active=$true;$b.shieldRevision=2}
+            if ($tick -ge 850) {$b.discharge=2;$b.phase='Warning';$b.start=850;$b.end=910}
+            if ($tick -ge 910) {$b.pulse=3;$b.pulseTick=910;$b.phase='Firing';$b.start=910;$b.end=960;$b.charges=2;$b.shieldRevision=3}
+            if ($tick -ge 960) {$b.pulse=4;$b.pulseTick=960;$b.phase='Cooldown';$b.start=960;$b.end=1135;$b.charges=if ($ImmuneSecond) {2} else {1};$b.shieldRevision=if ($ImmuneSecond) {3} else {4}}
+            if ($tick -ge 1190) {$b.phase='Idle';$b.start=1135;$b.end=1135;$b.distance=4;$b.visible=$false}
             $subject=$s.players | Where-Object id -eq $s.subject
-            if ($tick -ge 311) {$subject.health=85;$b.cause='Beam';$b.healthRevision=2;$b.invulnerableUntil=6.22+$(if($ImmuneSecond){1.25}else{.6})}
-            if ($tick -ge 361 -and !$ImmuneSecond) {$subject.health=70;$b.healthRevision=3;$b.invulnerableUntil=7.22+.6}
-            if ($tick -ge 610) {$b.healthRevision++;$b.invulnerableUntil=12.2+$(if($ImmuneSecond){1.25}else{.6})}
-            if ($tick -ge 660 -and !$ImmuneSecond) {$b.healthRevision++;$b.invulnerableUntil=13.2+.6}
+            if ($tick -ge 611) {$subject.health=85;$b.cause='Beam';$b.healthRevision=2;$b.invulnerableUntil=12.22+$(if($ImmuneSecond){1.25}else{.6})}
+            if ($tick -ge 661 -and !$ImmuneSecond) {$subject.health=70;$b.healthRevision=3;$b.invulnerableUntil=13.22+.6}
+            if ($tick -ge 910) {$b.healthRevision++;$b.invulnerableUntil=18.2+$(if($ImmuneSecond){1.25}else{.6})}
+            if ($tick -ge 960 -and !$ImmuneSecond) {$b.healthRevision++;$b.invulnerableUntil=19.2+.6}
             $s.beam=@($b);$rows+=,$s
         }
         $f.peers[$role]=$rows
@@ -414,49 +416,55 @@ $beamTests=@(
     @{name='1P';ok=$true;change={param($f)}},
     @{name='2P-host';mode='2P';ok=$true;change={param($f)}},
     @{name='2P-client';mode='2P';actor='Client';ok=$true;change={param($f)}},
-    @{name='2P-client-interpolates-pose';mode='2P';ok=$true;change={param($f) ($f.peers.Client | Where-Object tick -eq 300).beam[0].bx+=.1}},
+    @{name='2P-client-interpolates-pose';mode='2P';ok=$true;change={param($f) ($f.peers.Client | Where-Object tick -eq 600).beam[0].bx+=.1}},
     @{name='invulnerability-real-values';immune=$true;ok=$true;change={param($f)}},
     @{name='missing-pulse';ok=$false;change={param($f) $f.peers.Offline=@($f.rows | Where-Object {$_.beam[0].pulse -ne 1})}},
     @{name='second-only-one-pulse';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.beam[0].pulse -eq 4}) {$s.beam[0].pulse=3}}},
-    @{name='second-no-pulses';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 550}) {$s.beam[0].pulse=2}}},
+    @{name='second-no-pulses';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 850}) {$s.beam[0].pulse=2}}},
     @{name='missing-first-completion';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-first-done').label=''}},
     @{name='missing-second-completion';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-second-done').label=''}},
     @{name='premature-second-completion';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-second-done').beam[0].pulse=2}},
-    @{name='direction-tracks-player';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].dx=.4}},
-    @{name='boss-moves';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].bx++}},
-    @{name='health-restored';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).players[0].health=100}},
+    @{name='direction-tracks-player';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 600).beam[0].dx=.4}},
+    @{name='boss-moves';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 600).beam[0].bx++}},
+    @{name='health-restored';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 850).players[0].health=100}},
     @{name='capture-during-cooldown';ok=$false;change={param($f)
-        foreach ($s in $f.rows | Where-Object {$_.tick -ge 365}) { $s.players[0].health-=25;$s.beam[0].healthRevision++ }
-        foreach ($s in $f.rows | Where-Object {$_.tick -ge 365 -and $_.tick -lt 610}) {$s.beam[0].cause='Sentinel'}
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 665}) { $s.players[0].health-=25;$s.beam[0].healthRevision++ }
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 665 -and $_.tick -lt 910}) {$s.beam[0].cause='Sentinel'}
     }},
-    @{name='capture-cause-without-health-loss';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 365).beam[0].cause='Sentinel'}},
+    @{name='capture-cause-without-health-loss';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 665).beam[0].cause='Sentinel'}},
     @{name='capture-hidden-by-next-beam';ok=$false;change={param($f)
-        foreach ($s in $f.rows | Where-Object {$_.tick -ge 610}) {$s.beam[0].healthRevision++}
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 910}) {$s.beam[0].healthRevision++}
     }},
     @{name='health-loss-between-pulses';ok=$false;change={param($f)
-        foreach ($s in $f.rows | Where-Object {$_.tick -ge 365}) {$s.players[0].health-=25}
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 665}) {$s.players[0].health-=25}
     }},
     @{name='capture-during-shield-warning';ok=$false;change={param($f)
-        foreach ($s in $f.rows | Where-Object {$_.tick -ge 560}) {$s.players[0].health-=25;$s.beam[0].healthRevision++}
-        ($f.rows | Where-Object tick -eq 560).beam[0].cause='Sentinel'
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 860}) {$s.players[0].health-=25;$s.beam[0].healthRevision++}
+        ($f.rows | Where-Object tick -eq 860).beam[0].cause='Sentinel'
     }},
     @{name='capture-after-second';ok=$false;change={param($f)
-        foreach ($s in $f.rows | Where-Object {$_.tick -ge 890}) {$s.players[0].health-=25;$s.beam[0].healthRevision++;$s.beam[0].cause='Sentinel'}
+        foreach ($s in $f.rows | Where-Object {$_.tick -ge 1190}) {$s.players[0].health-=25;$s.beam[0].healthRevision++;$s.beam[0].cause='Sentinel'}
     }},
-    @{name='client-capture-observed';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 365).beam[0].cause='Sentinel'}},
-    @{name='damage-not-15';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 311).players[0].health=90}},
-    @{name='second-pulse-unexplained-zero';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 361).players[0].health=85}},
-    @{name='shield-not-raised';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).beam[0].active=$false}},
-    @{name='shield-did-not-spend';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 610).beam[0].charges=3}},
-    @{name='shield-took-damage';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 610).players[0].health=55}},
-    @{name='initial-grace';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 311).beam[0].grace=$true}},
+    @{name='client-capture-observed';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 665).beam[0].cause='Sentinel'}},
+    @{name='damage-not-15';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 611).players[0].health=90}},
+    @{name='second-pulse-unexplained-zero';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 661).players[0].health=85}},
+    @{name='shield-not-raised';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 850).beam[0].active=$false}},
+    @{name='shield-did-not-spend';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 910).beam[0].charges=3}},
+    @{name='shield-took-damage';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 910).players[0].health=55}},
+    @{name='initial-grace';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 611).beam[0].grace=$true}},
     @{name='safe-no-los';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'beam-safe-start').beam[0].visible=$false}},
-    @{name='safe-lost-target';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 1000).beam[0].targeted=$false}},
-    @{name='safe-out-of-range';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 1000).beam[0].distance=11}},
-    @{name='safe-new-warning';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 1000).beam[0].phase='Warning'}},
-    @{name='safe-too-short';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'beam-safe-end').simulationTime=20}},
-    @{name='client-wrong-phase';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 311).beam[0].phase='Cooldown'}},
-    @{name='client-wrong-charges';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 610).beam[0].charges=0}},
+    @{name='safe-lost-target';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].targeted=$false}},
+    @{name='safe-out-of-range';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].distance=11}},
+    @{name='safe-new-warning';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].phase='Warning'}},
+    @{name='safe-window-spans-bursts';ok=$false;change={param($f)
+        ($f.rows | Where-Object label -eq 'beam-safe-end').label='';($f.rows | Where-Object tick -eq 1190).label='beam-safe-end'
+    }},
+    @{name='safe-capture';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 300}) {$s.players[0].health-=25;$s.beam[0].healthRevision++};($f.rows | Where-Object tick -eq 300).beam[0].cause='Sentinel'}},
+    @{name='safe-too-close';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].distance=1.2}},
+    @{name='safe-patrol-only';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].state='Patrol'}},
+    @{name='safe-too-short';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'beam-safe-end').simulationTime=5}},
+    @{name='client-wrong-phase';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 611).beam[0].phase='Cooldown'}},
+    @{name='client-wrong-charges';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 910).beam[0].charges=0}},
     @{name='missing-png';ok=$false;change={param($f) $f.noPng=$true}},
     @{name='wrong-png-size';ok=$false;change={param($f) $f.smallPng=$true}},
     @{name='missing-capability';ok=$false;change={param($f) $f.noBeamCapability=$true}},
@@ -513,7 +521,7 @@ foreach ($beamProbeMode in 'delayed','timeout','false-receipt','exited') {
         }
         function Start-Sleep([int]$Milliseconds) {$script:beamProbeWaits++;$script:beamProbeStage=2}
         $beamProbeFailure=''
-        try {Beam-Action 'Host' 'auto-beam-second';Send 'Host' 'auto-beam-safe'} catch {$beamProbeFailure=$_.Exception.Message}
+        try {Beam-Action 'Host' 'auto-beam-second';Send 'Host' 'end'} catch {$beamProbeFailure=$_.Exception.Message}
         if ($probeMode -eq 'delayed') {
             Require ($beamProbeFailure -eq '' -and $script:beamProbeWaits -eq 1 -and $script:beamProbeSends -eq 2) 'Driver avanzó antes de confirmar dos pulsos'
         } else {
