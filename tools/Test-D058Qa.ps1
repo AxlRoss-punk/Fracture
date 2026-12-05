@@ -369,20 +369,24 @@ function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSe
     $template=$f.peers[$authority][0]
     # Orden D-060 ronda 4: ventana segura (180–460) ANTES de las ráfagas (+300 sobre el orden anterior).
     $plan=@(@(1,'start'),@(180,'auto-beam-safe'))
-    foreach ($tick in 190..460 | Where-Object {$_%10 -eq 0}) {$plan+=,@($tick,$(if ($tick -eq 190) {'beam-safe-start'} elseif ($tick -eq 460) {'beam-safe-end'} else {''}))}
+    foreach ($tick in 190..460 | Where-Object {$_%10 -eq 0}) {
+        $plan+=,@($tick,$(if ($tick -eq 190) {'beam-safe-start'} elseif ($tick -eq 460) {'beam-safe-end'} else {''}))
+        # QBeam-06: LOS rasante perdida y corregida por el arnés en el mismo tick (beam-observed → beam-standoff).
+        if ($tick -eq 300) {$plan+=@(@(305,'beam-observed'),@(305,'beam-standoff'))}
+    }
     $plan+=@(@(550,'auto-beam-first'),@(551,''),@(560,'beam-shot-warning'),@(600,''),@(611,'beam-shot-flash'),@(661,''),@(662,'auto-beam-first-done'),
         @(665,'auto-beam-shield'),@(848,'auto-beam-second'),@(850,''),@(860,'beam-shot-shield'),@(900,''),@(910,''),@(960,''),@(961,'auto-beam-second-done'),@(1190,''),@(1200,'end'))
     foreach ($role in @($f.peers.Keys)) {
         $rows=@();$i=0
         foreach ($point in $plan) {
             $tick=[int]$point[0];$label=[string]$point[1]
-            if ($label -in @('auto-beam-first','auto-beam-second','auto-beam-safe','auto-beam-first-done','auto-beam-second-done') -and $role -ne $authority) {$label=''}
+            if ($label -in @('auto-beam-first','auto-beam-second','auto-beam-safe','auto-beam-first-done','auto-beam-second-done','beam-standoff') -and $role -ne $authority) {$label=''}
             if (($label -eq 'auto-beam-shield' -or $label -like 'beam-shot-*') -and $role -ne $actorRole) {$label=''}
             $s=ConvertTo-D058Typed ($template | ConvertTo-Json -Depth 10 | ConvertFrom-Json) ([Fracture.Contracts.D058QaClosureSample])
             $s.role=$role;$s.operatorRole=$actorRole;$s.process='synthetic-'+$role;$s.key='fracture.qa.campaign.D058.synthetic.'+$role
             $s.subject=if ($Actor -eq 'Client' -and $Mode -eq '2P') {2} else {1}
             $s.authority=$role -ne 'Client';$s.synthetic=$true;$s.provenance='auto-script';$s.tick=$tick;$s.delta=.02
-            $s.frame=++$i;$s.simulationTime=$tick*.02;$s.utcTicks=$tick*200000L;$s.label=$label
+            $s.frame=++$i;$s.simulationTime=$tick*.02;$s.utcTicks=$tick*200000L+$i;$s.label=$label
             $s.players=@(foreach ($id in 1..$(if ($Mode -eq '1P') {1} else {2})) {
                 $p=[Fracture.Contracts.D058QaActor]::new();$p.id=$id;$p.generation=1;$p.active=$true;$p.energy=100;$p.health=100
                 $p.local=$id -eq $(if ($role -eq 'Client') {2} else {1});$p.playerRole=if ($id -eq 1) {'Host'} else {'Companion'};$p
@@ -405,6 +409,7 @@ function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSe
             if ($tick -ge 661 -and !$ImmuneSecond) {$subject.health=70;$b.healthRevision=3;$b.invulnerableUntil=13.22+.6}
             if ($tick -ge 910) {$b.healthRevision++;$b.invulnerableUntil=18.2+$(if($ImmuneSecond){1.25}else{.6})}
             if ($tick -ge 960 -and !$ImmuneSecond) {$b.healthRevision++;$b.invulnerableUntil=19.2+.6}
+            if ($tick -eq 305 -and $label -eq 'beam-observed') {$b.visible=$false;$b.distance=9.7}
             $s.beam=@($b);$rows+=,$s
         }
         $f.peers[$role]=$rows
@@ -462,6 +467,11 @@ $beamTests=@(
     @{name='safe-capture';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 300}) {$s.players[0].health-=25;$s.beam[0].healthRevision++};($f.rows | Where-Object tick -eq 300).beam[0].cause='Sentinel'}},
     @{name='safe-too-close';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].distance=1.2}},
     @{name='safe-patrol-only';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].state='Patrol'}},
+    @{name='safe-los-lost-uncorrected';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].visible=$false}},
+    @{name='safe-los-mostly-lost';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 200 -and $_.tick -le 400}) {$s.beam[0].visible=$false;$s.label='beam-standoff'}}},
+    @{name='safe-beam-not-ready';ok=$false;change={param($f) foreach ($s in $f.rows | Where-Object {$_.tick -ge 190 -and $_.tick -le 460}) {$s.beam[0].phase='Cooldown'}}},
+    @{name='client-stale-avatar-at-warning';mode='2P';ok=$true;change={param($f) foreach ($s in $f.peers.Client | Where-Object {$_.tick -in 551,560}) {$s.beam[0].safe=$true;$s.beam[0].distance=3.1}}},
+    @{name='authority-safe-at-warning';mode='2P';ok=$false;change={param($f) ($f.peers.Host | Where-Object tick -eq 551).beam[0].safe=$true}},
     @{name='safe-too-short';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'beam-safe-end').simulationTime=5}},
     @{name='client-wrong-phase';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 611).beam[0].phase='Cooldown'}},
     @{name='client-wrong-charges';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 910).beam[0].charges=0}},

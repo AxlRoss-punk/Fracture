@@ -39,11 +39,14 @@ namespace Fracture.Networking.FusionAdapter
         {
             if (!HasStateAuthority || !Runner.IsForward || ShieldRules == null) return;
             var owner = NetMissionState.Current;
-            bool valid = GetInput(out NetPlayerInput input) && input.Capturing && _player.CampaignReady
-                && _life.State == PlayerLifeState.Active
-                && input.MatchesContext(LifeGeneration, _player.CampaignEpoch)
-                && owner && owner.Runner == Runner && owner.AcceptsFeatures(input) && !owner.Completed
+            bool context = _player.CampaignReady && _life.State == PlayerLifeState.Active
+                && owner && owner.Runner == Runner && !owner.Completed
                 && owner.Features.AdmissionOpen && (!owner.Saves || !owner.Saves.BlocksGameplay);
+            // Un tick sin entrada del cliente no es una frontera de juego (como NetAbilities): conserva el
+            // escudo alzado; un cambio de vida/misión/guardado lo baja igualmente. QBeam-06 2P cliente.
+            if (!GetInput(out NetPlayerInput input)) { if (!context) ShieldRules.Lower(); return; }
+            bool valid = context && input.Capturing && input.MatchesContext(LifeGeneration, _player.CampaignEpoch)
+                && owner.AcceptsFeatures(input);
             ShieldRules.ObserveInput(input.Buttons.IsSet(NetPlayerInput.ButtonShield), valid, input.ShieldSample);
         }
         internal void ResolveBeam(SentinelController source, GuardianBeamSnapshot pulse, in SimulationStep step)

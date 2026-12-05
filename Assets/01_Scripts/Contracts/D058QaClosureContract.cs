@@ -588,8 +588,8 @@ namespace Fracture.Contracts
             {
                 var warning = rows.Where(s => s.beam[0].discharge == ids[burst] && s.beam[0].phase == "Warning").ToArray();
                 var first = warning[0]; var b = first.beam[0];
-                Need(warning.Length >= 2 && warning.Last().tick > first.tick && b.state == "Chase" && !b.safe
-                    && (!first.authority || (b.visible && b.targeted && !b.grace)) && b.distance <= 10.02 && b.distance > 0
+                Need(warning.Length >= 2 && warning.Last().tick > first.tick && b.state == "Chase"
+                    && (!first.authority || (!b.safe && b.visible && b.targeted && !b.grace && b.distance <= 10.02)) && b.distance > 0
                     && Near(b.dx * b.dx + b.dy * b.dy + b.dz * b.dz, 1), "QBeam aviso sin persecución/LOS/rango exterior");
                 Need(warning.All(s => BeamVector(b, s.beam[0]) && s.beam[0].active == (burst == 1))
                     && b.end > b.start && Near((b.end - b.start) * first.delta, b.warning),
@@ -603,7 +603,7 @@ namespace Fracture.Contracts
                     Need(hits.Length > 0, "QBeam pulso ausente: " + pulse);
                     var hit = hits[0]; var h = hit.beam[0]; var old = previous.beam[0];
                     Need(h.phase == (pulse == b.pulse + 1 ? "Firing" : "Cooldown") && h.pulseTick > b.start
-                        && h.pulseTick <= (ulong)hit.tick && BeamVector(b, h) && !h.safe && h.active == (burst == 1),
+                        && h.pulseTick <= (ulong)hit.tick && BeamVector(b, h) && (!hit.authority || !h.safe) && h.active == (burst == 1),
                         "QBeam pulso/fase/dirección inválidos");
                     var fixedRows = rows.Where(s => s.utcTicks >= first.utcTicks && s.utcTicks <= hit.utcTicks).ToArray();
                     Need(fixedRows.All(s => BeamVector(b, s.beam[0])), "QBeam cambió dirección durante la descarga");
@@ -639,9 +639,25 @@ namespace Fracture.Contracts
                     && s.beam[0].charges == safe.beam[0].charges && s.beam[0].shieldRevision == safe.beam[0].shieldRevision
                     && s.beam[0].healthRevision == safe.beam[0].healthRevision && s.beam[0].cause == "None"
                     && Near(Subject(s).health, Subject(start).health)), "QBeam zona segura sin ventana suficiente, con captura o inició otro aviso");
-            Need(!safe.authority || safeRows.All(s => s.beam[0].visible && s.beam[0].targeted && s.beam[0].distance <= 10.02
-                && s.beam[0].distance >= 1.5 && s.beam[0].state == "Chase" && !s.beam[0].grace),
-                "QBeam zona segura no era objetivo elegible con LOS/rango/persecución");
+            if (safe.authority)
+            {
+                Need(safeRows.All(s => s.beam[0].targeted && s.beam[0].distance <= 10.02
+                    && s.beam[0].distance >= 1.5 && s.beam[0].state == "Chase" && !s.beam[0].grace),
+                    "QBeam zona segura no era objetivo elegible con rango/persecución");
+                // El jefe sigue en Chase y se mueve: una fila sin LOS solo se admite si el arnés la
+                // corrige en el mismo tick (beam-standoff visible). Nunca se relaja aviso, daño ni gasto.
+                Need(safeRows.Where(s => !s.beam[0].visible).All(s => rows.Any(c => c.tick == s.tick
+                    && c.utcTicks >= s.utcTicks && c.label == "beam-standoff" && c.beam[0].visible)),
+                    "QBeam zona segura perdió LOS sin recolocación en el mismo tick");
+                Need(safeRows.Count(s => s.beam[0].visible) * 2 > safeRows.Length, "QBeam zona segura con LOS en minoría de filas");
+                // Con el rayo listo (Idle), un tramo visible continuo de un aviso completo habría bastado
+                // fuera de la zona para avisar y disparar.
+                double best = 0; D058QaClosureSample from = null;
+                foreach (var s in safeRows)
+                    if (s.beam[0].visible && s.beam[0].phase == "Idle") { if (from == null) from = s; best = Math.Max(best, s.simulationTime - from.simulationTime); }
+                    else from = null;
+                Need(best + 1e-6 >= safe.beam[0].warning, "QBeam zona segura sin tramo visible continuo de un aviso completo");
+            }
             if (start.authority) Need(samples.Count(s => s.label == "auto-beam-first") == 1 && samples.Count(s => s.label == "auto-beam-second") == 1
                 && samples.Count(s => s.label == "auto-beam-safe") == 1, "QBeam sin preparación autoritativa única");
             if (start.role == start.operatorRole) Need(samples.Count(s => s.label == "auto-beam-shield") == 1, "QBeam Q no inyectada por input");

@@ -21,13 +21,16 @@ namespace Fracture.Gameplay
             if (settings.Charges <= 0) throw new ArgumentException("Falta balance de escudo.");
             _settings = settings; _available = available; _charges = settings.Charges;
         }
-        /// <summary>Una muestra repetida/obsoleta jamás alza el escudo, tampoco tras un hueco de entrada.</summary>
+        /// <summary>Una muestra repetida/obsoleta jamás alza el escudo, tampoco tras un hueco de entrada.
+        /// Con una muestra repetida (hueco de entrada; p. ej. último input repetido en la autoridad) conserva
+        /// el escudo ya alzado, como Sprint/Interact conservan su botón; soltar Q o un contexto inválido lo bajan.</summary>
         public void ObserveInput(bool held, bool valid, ulong sample)
         {
             if (!valid) { Lower(); return; }
             bool fresh = sample > _lastSample;
-            if (fresh) _lastSample = sample;
-            bool next = _available && _charges > 0 && held && fresh;
+            if (!fresh) { if (!held) Lower(); return; }
+            _lastSample = sample;
+            bool next = _available && _charges > 0 && held;
             if (_active == next) return;
             _active = next; Publish();
         }

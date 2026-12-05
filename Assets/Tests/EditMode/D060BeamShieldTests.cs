@@ -184,6 +184,21 @@ namespace Fracture.Tests.EditMode
             shield.ObserveInput(true, false, ulong.MaxValue);
             shield.ObserveInput(true, true, 15); Assert.That(shield.Snapshot.Active, Is.True, "El contexto rechazado no envenena la secuencia válida.");
         }
+        [Test]
+        public void InputGapKeepsARaisedShieldButNeverRaisesIt()
+        {
+            // QBeam-06 (2P cliente): ticks sin entrada nueva repetían ShieldSample y bajaban el escudo mantenido.
+            var shield = Shield(); shield.ObserveInput(true, true, 5); Assert.That(shield.Snapshot.Active, Is.True);
+            ulong revision = shield.Snapshot.Revision;
+            for (int i = 0; i < 40; ++i) shield.ObserveInput(true, true, 5);
+            Assert.That(shield.Snapshot.Active, Is.True, "Un hueco de entrada no baja el escudo mantenido.");
+            Assert.That(shield.Snapshot.Revision, Is.EqualTo(revision), "Sin parpadeo ni publicaciones espurias.");
+            Assert.That(shield.TryBlock(PlayerDamageCause.Beam, Vector3.forward, Vector3.forward), Is.True);
+            shield.ObserveInput(false, true, 5); Assert.That(shield.Snapshot.Active, Is.False, "La última entrada conocida sin Q baja.");
+            shield.ObserveInput(true, true, 5); Assert.That(shield.Snapshot.Active, Is.False, "Una muestra obsoleta jamás alza.");
+            shield.ObserveInput(true, true, 6); Assert.That(shield.Snapshot.Active, Is.True);
+            shield.ObserveInput(true, false, 6); Assert.That(shield.Snapshot.Active, Is.False, "Contexto inválido baja aunque se repita.");
+        }
         [TestCase(100f, true, InteractionReason.Activated, 100f, 3)]
         [TestCase(50f, false, InteractionReason.Activated, 75f, 3)]
         [TestCase(50f, true, InteractionReason.Activated, 75f, 3)]

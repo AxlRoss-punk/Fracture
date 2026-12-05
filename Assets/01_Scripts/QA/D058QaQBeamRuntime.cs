@@ -30,6 +30,19 @@ namespace Fracture.QA
             var eye = Field<Transform>(boss, "_beamOrigin");
             return eye ? eye.position : boss.transform.position + Vector3.up * boss.Data.EyeHeight;
         }
+        // Pose SIMULADA del jefe. En Fusion, Render interpola el Transform también en el host
+        // (ver SentinelController.Simulate); el agente conserva la pose que SynchronizeNavigationPose
+        // copia al inicio de cada paso. QBeam-06 Client: Transform -5,399→-5,410 mientras el origen
+        // simulado del aviso ya era -5,410 desde el primer tick: retraso de presentación, no movimiento.
+        private Vector3 BeamBossPosition(SentinelController boss)
+        {
+            if (!_driver && _runner && _runner.IsServer)
+            {
+                var agent = boss.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh && !agent.updatePosition) return agent.nextPosition;
+            }
+            return boss.transform.position;
+        }
         private GuardianBeamSnapshot BeamState(SentinelController boss)
         {
             if (_driver) return boss.Beam;
@@ -46,14 +59,14 @@ namespace Fracture.QA
             var life = _driver ? null : actor.GetComponent<NetLife>();
             var health = _driver ? _driver.Health.Snapshot : life.HealthSnapshot;
             var shield = _driver ? _driver.Shield?.Snapshot ?? default : life.ShieldSnapshot;
-            var b = BeamState(boss); var settings = boss.Data.BeamSettings;
+            var b = BeamState(boss); var settings = boss.Data.BeamSettings; var pose = BeamBossPosition(boss);
             Vector3 origin = BeamEye(boss);
             var target = capsule ? (Collider)capsule : actor.GetComponent<Collider>();
             s.beam = new[] { new D058QaBeam {
                 phase = b.Phase.ToString(), state = (_driver ? boss.State : (SentinelState)boss.GetComponent<NetSentinel>().State).ToString(),
                 start = b.StartTick, end = b.EndTick, discharge = b.DischargeId, pulse = b.PulseId, pulseTick = b.PulseTick,
                 ox = b.Origin.x, oy = b.Origin.y, oz = b.Origin.z, dx = b.Direction.x, dy = b.Direction.y, dz = b.Direction.z,
-                bx = boss.transform.position.x, by = boss.transform.position.y, bz = boss.transform.position.z,
+                bx = pose.x, by = pose.y, bz = pose.z,
                 distance = Vector3.Distance(origin, center), safe = BeamSafeZone.Resolve(UnityEngine.SceneManagement.SceneManager.GetActiveScene()).Contains(center),
                 visible = target && AutoVisible(target, origin, boss.transform),
                 targeted = s.authority && TargetIs(boss, actor),
@@ -155,8 +168,12 @@ namespace Fracture.QA
             float minimum = safe ? 1.5f : 4;
             // Sin persecución previa, la pose segura debe poder adquirirse desde Patrol.
             bool needView = safe && requireSight && BeamBossState(boss) != SentinelState.Chase;
-            int outOfView = 0;
+            int outOfView = 0, marginal = 0;
             int directions = safe ? 144 : 72;
+            // Ventana segura: primero poses cuya LOS resiste un desplazamiento lateral del ojo de ±0,4 m
+            // (el jefe sigue en Chase y se mueve); QBeam-06 perdía LOS rasante cada pocos ticks.
+            bool robustWanted = safe && requireSight;
+            for (int pass = robustWanted ? 0 : 1; pass < 2; ++pass)
             for (float distance = 9.75f; distance >= minimum; distance -= .25f)
             for (int step = 0; step < directions; ++step)
             {
@@ -181,13 +198,13 @@ namespace Fracture.QA
                 if (safe && boss.CanCatchTarget(actor, bounds.center)) { ++capturable; continue; }
                 if (needView && !BeamInView(boss, position)) { ++outOfView; continue; }
                 if (!(_driver ? _driver.IsRestorePoseFree(pose) : NetSpawnSelection.IsFreeForPlayer(pose, actor))) { ++occupied; continue; }
-                var ray = bounds.center - eye;
-                // Mismo criterio que AutoVisible: sólidos anteriores a la entrada en la cápsula,
-                // todas las capas, ignorando al jefe y la cápsula en su posición anterior.
-                if (requireSight && (!bounds.IntersectRay(new Ray(eye, ray.normalized), out float entry)
-                    || UnityEngine.Physics.RaycastAll(eye, ray.normalized, ray.magnitude, ~0, QueryTriggerInteraction.Ignore)
-                        .Any(h => !h.collider.transform.IsChildOf(boss.transform) && !h.collider.transform.IsChildOf(actor)
-                            && h.distance < entry - .02f))) { ++occluded; continue; }
+                if (requireSight && !BeamClear(eye, bounds, boss, actor)) { ++occluded; continue; }
+                if (pass == 0)
+                {
+                    var side = Vector3.Cross(Vector3.up, bounds.center - eye); side.y = 0;
+                    side = side.sqrMagnitude > 1e-6f ? side.normalized * .4f : Vector3.zero;
+                    if (!BeamClear(eye + side, bounds, boss, actor) || !BeamClear(eye - side, bounds, boss, actor)) { ++marginal; continue; }
+                }
                 _beamRetreatAt = safe ? Mathf.Max(2, Mathf.Min(8, range - .5f)) : Mathf.Min(8, range - 1);
                 result = feet; failure = null;
                 return true;
@@ -198,8 +215,18 @@ namespace Fracture.QA
                 + " a " + minimum + "–10 m; boss=" + boss.transform.position + "; eye=" + eye
                 + "; actor=" + actor.position + "; floorY=" + floorY + "; tested=" + tested + "; wrongZone=" + wrongZone
                 + "; noFloor=" + noFloor + "; occupied=" + occupied + "; outOfRange=" + outOfRange + "; occluded=" + occluded
-                + "; capturable=" + capturable + "; outOfView=" + outOfView + "; bossState=" + BeamBossState(boss);
+                + "; capturable=" + capturable + "; outOfView=" + outOfView + "; marginal=" + marginal + "; bossState=" + BeamBossState(boss);
             return false;
+        }
+        // Mismo criterio que AutoVisible: sólidos anteriores a la entrada en la cápsula,
+        // todas las capas, ignorando al jefe y la cápsula en su posición anterior.
+        private static bool BeamClear(Vector3 eye, Bounds bounds, SentinelController boss, Transform actor)
+        {
+            var ray = bounds.center - eye;
+            return bounds.IntersectRay(new Ray(eye, ray.normalized), out float entry)
+                && !UnityEngine.Physics.RaycastAll(eye, ray.normalized, ray.magnitude, ~0, QueryTriggerInteraction.Ignore)
+                    .Any(h => !h.collider.transform.IsChildOf(boss.transform) && !h.collider.transform.IsChildOf(actor)
+                        && h.distance < entry - .02f);
         }
         // tolerate: solo la ventana segura previa puede esperar a que la patrulla deje ver el umbral.
         private bool PlaceBeamStandoff(bool tolerate = false)
