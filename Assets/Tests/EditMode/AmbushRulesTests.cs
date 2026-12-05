@@ -124,6 +124,29 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void DormantVisorIsDimPatrolBlueNeverNeutralizedBlackAndWakingRestoresStateColour()
+        {
+            SentinelVisorPresentation.Resolve(SentinelState.Patrol, false, out var patrol, out var patrolGlow);
+            SentinelVisorPresentation.Resolve(SentinelState.Patrol, true, out var dormant, out var dormantGlow);
+            SentinelVisorPresentation.Resolve(SentinelState.Neutralized, false, out var dead, out var deadGlow);
+            SentinelVisorPresentation.Resolve(SentinelState.Neutralized, true, out var deadDormant, out var deadDormantGlow);
+            // Tenue: más oscuro que patrulla, con brillo > 0 y el mismo tono azul (no gris).
+            Assert.That(dormant.maxColorComponent, Is.LessThan(patrol.maxColorComponent));
+            Assert.That(dormantGlow.maxColorComponent, Is.GreaterThan(0f).And.LessThan(patrolGlow.maxColorComponent));
+            Assert.That(dormant.b, Is.GreaterThan(dormant.r * 2f), "Azul, distinto del gris neutralizado");
+            Assert.That(dormant, Is.Not.EqualTo(dead)); Assert.That(dormantGlow, Is.Not.EqualTo(deadGlow));
+            // Neutralizado prevalece sobre dormido.
+            Assert.That(deadDormant, Is.EqualTo(dead)); Assert.That(deadDormantGlow, Is.EqualTo(Color.black));
+            // Al despertar vuelve el color de su estado (búsqueda del pulso, persecución).
+            SentinelVisorPresentation.Resolve(SentinelState.Search, false, out var search, out _);
+            SentinelVisorPresentation.Resolve(SentinelState.Chase, false, out var chase, out var chaseGlow);
+            Assert.That(search, Is.EqualTo(new Color(1f, 0.65f, 0.1f)));
+            Assert.That(chase, Is.EqualTo(new Color(1f, 0.15f, 0.1f)));
+            Assert.That(chaseGlow, Is.EqualTo(chase * 2f));
+            Assert.That(patrol, Is.EqualTo(new Color(0.2f, 0.8f, 1f)), "Sin cambio para los Centinelas comunes");
+        }
+
+        [Test]
         public void AlertPulseWithoutStabilizerLastsItsProfileAndRespectsDisabledProfile()
         {
             var settings = new SentinelAlertSettings(true, 6, 7, 10, 6, 1.15f, 1.10f);

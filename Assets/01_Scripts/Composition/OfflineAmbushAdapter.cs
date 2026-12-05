@@ -24,7 +24,8 @@ namespace Fracture.Offline
         {
             _sentinels = sentinels; _parts = parts;
             _rules = new AmbushRules(ids); _pulses = new bool[ids.Length];
-            foreach (var sentinel in _sentinels) { sentinel.ConfigureAmbushSlot(); sentinel.SetEncounterActive(false); }
+            foreach (var sentinel in _sentinels)
+            { sentinel.ConfigureAmbushSlot(); sentinel.SetEncounterActive(false); PresentDormant(sentinel, true); }
         }
 
         /// <summary>Null sin configuración. Lanza ArgumentException si la configuración está incompleta.</summary>
@@ -64,7 +65,8 @@ namespace Fracture.Offline
             if (restarting || equipment == null)
             {
                 // Sin inventario no hay parte recogida: dormidos.
-                foreach (var sentinel in _sentinels) if (sentinel) sentinel.SetEncounterActive(false);
+                foreach (var sentinel in _sentinels)
+                    if (sentinel) { sentinel.SetEncounterActive(false); PresentDormant(sentinel, true); }
                 return 0;
             }
             _rules.Observe(equipment.Snapshot, equipment.WorldEpoch, _pulses);
@@ -76,8 +78,16 @@ namespace Fracture.Offline
                 // Un neutralizado sigue neutralizado y no cuenta para el aviso.
                 if (_pulses[i] && sentinel.WakeForAmbush(_parts[i] ? _parts[i].position : sentinel.transform.position, step)) ++woke;
                 else sentinel.SetEncounterActive(_rules.IsAwake(i));
+                PresentDormant(sentinel, !_rules.IsAwake(i));
             }
             return woke;
+        }
+
+        /// <summary>Solo presentación: el visor tenue del robot dormido; neutralizado prevalece en el presentador.</summary>
+        internal static void PresentDormant(SentinelController sentinel, bool dormant)
+        {
+            var presenter = sentinel ? sentinel.GetComponent<SentinelStatePresenter>() : null;
+            if (presenter) presenter.SetDormant(dormant);
         }
     }
 }

@@ -387,8 +387,16 @@ namespace Fracture.Networking.FusionAdapter
             { _ambushNotice.Reset(); _ambushSource = common; _ambushRun = common.EquipmentRun; }
             // Solo fotos coherentes: el cliente puede ver la época nueva antes de decodificar su inventario, y al entrar
             // tarde presenta primero el inventario inicial. La primera foto coherente nunca avisa.
-            if (common.EquipmentEpoch == 0 || common.Snapshot.EquipmentRevision != common.EquipmentRevision) return;
-            if (_ambushNotice.Observe(common.Snapshot, common.EquipmentEpoch, _ambushPulses) == 0) return;
+            bool coherent = common.EquipmentEpoch != 0 && common.Snapshot.EquipmentRevision == common.EquipmentRevision;
+            int woke = coherent ? _ambushNotice.Observe(common.Snapshot, common.EquipmentEpoch, _ambushPulses) : 0;
+            // Visor dormido/despierto en host y cliente desde la última foto coherente (también actores nuevos tras R).
+            for (int i = 0; i < _ambushTemplates.Length; ++i)
+            {
+                var actor = NetAmbushAdapter.Resolve(_runner, _ambushTemplates[i]);
+                var presenter = actor ? actor.GetComponent<SentinelStatePresenter>() : null;
+                if (presenter) presenter.SetDormant(!_ambushNotice.IsAwake(i));
+            }
+            if (woke == 0) return;
             for (int i = 0; i < _ambushPulses.Length; ++i)
             {
                 if (!_ambushPulses[i]) continue;
