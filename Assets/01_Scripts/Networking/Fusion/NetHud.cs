@@ -88,6 +88,19 @@ namespace Fracture.Networking.FusionAdapter
             if (_saveSource && _saves) _saveSource.Subscribe(_saves.Present);
         }
         private NetPlayerResources _energySource;
+        private float _energyCapacity = -1f;
+
+        // Presentación de la réplica propia: misma condición que ResourceFull en el host.
+        private bool CapsuleFull()
+        {
+            if (!_energySource || !_energySource.Object || !_energySource.Object.IsValid || !_healthOwn) return false;
+            if (_energyCapacity < 0f)
+            {
+                var config = EnergySceneConfig.FindFor(gameObject.scene);
+                _energyCapacity = config ? config.Settings.Capacity : 0f;
+            }
+            return CapsulePromptRules.IsFull(_energySource.Resources.Energy, _energyCapacity, _healthOwn.ShieldSnapshot);
+        }
         [SerializeField] private InventoryView _inventory;
         private NetPlayerEquipment _equipmentSource;
         private NetEquipmentAdapter _commonEquipment;
@@ -275,7 +288,7 @@ namespace Fracture.Networking.FusionAdapter
                 if (abilities.FocusSaveStation != 0)
                     _presenter.SetInteraction("Guardar campaña", new ObjectiveSnapshot(new ObjectiveId(abilities.FocusSaveStation), false, abilities.FocusProgress));
                 else if (abilities.FocusWeaponPart != 0) _presenter.SetInstantInteraction("Parte " + abilities.FocusWeaponPart);
-                else if (abilities.FocusEnergyValue > 0) _presenter.SetInstantInteraction("Cápsula +" + abilities.FocusEnergyValue.ToString("0"));
+                else if (abilities.FocusEnergyValue > 0) _presenter.SetCapsuleInteraction("Cápsula +" + abilities.FocusEnergyValue.ToString("0"), CapsuleFull());
                 else if (abilities.FocusTrapAction != 0) _presenter.SetTrapInteraction(abilities.FocusTrapAction == 1);
                 else if (abilities.FocusDevicePiece != 0 && _device)
                 {

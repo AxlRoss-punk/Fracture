@@ -220,6 +220,44 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
+        public void Salida_ExigeVencerAlJefe_ParaNoLlegarANivel2SinEmpujeNiGravedad()
+        {
+            WithScene(1, c =>
+            {
+                // Prueba manual fc35a23: N1 se podía cerrar sin el jefe y N2 quedaba imposible sin Gravedad.
+                var gate = c.One<BossPermissionGate>();
+                var source = c.One<BossUnlockSceneConfig>();
+                var barrier = (GameObject)Reference(gate, "_barrier");
+                Assert.That(Reference(gate, "_source"), Is.SameAs(source));
+                Assert.That(Integer(gate, "_permission"), Is.EqualTo((int)AbilityKind.Gravity));
+                Assert.That(barrier && barrier != gate.gameObject && !gate.transform.IsChildOf(barrier.transform), Is.True);
+                var solid = barrier.GetComponentsInChildren<Collider>(true).Single(col => !col.isTrigger);
+                Assert.That(solid.enabled && barrier.activeInHierarchy, Is.True);
+                var obstacle = barrier.GetComponent<UnityEngine.AI.NavMeshObstacle>();
+                Assert.That(obstacle && obstacle.enabled && obstacle.carving, Is.True);
+                // Tapa todo el vano de la compuerta de salida, entre ella y la zona de salida.
+                var exit = (Collider)Reference(c.Named("Salida").GetComponent<ExitGate>(), "_barrier");
+                var zone = c.Named("Zona_Salida");
+                Assert.That(solid.bounds.min.x <= exit.bounds.min.x && solid.bounds.max.x >= exit.bounds.max.x, Is.True);
+                Assert.That(solid.bounds.min.z >= exit.bounds.max.z && solid.bounds.max.z < zone.position.z - .5f, Is.True);
+                Assert.That(solid.bounds.min.y <= .05f && solid.bounds.max.y >= exit.bounds.max.y - .05f, Is.True);
+                var rules = new BossUnlockRules(source.Capture(), 58, 1);
+                source.Bind(rules);
+                try
+                {
+                    typeof(BossPermissionGate).GetMethod("OnDisable", PrivateInstance).Invoke(gate, null);
+                    typeof(BossPermissionGate).GetMethod("OnEnable", PrivateInstance).Invoke(gate, null);
+                    Assert.That(barrier.activeSelf, Is.True, "Sin el jefe la salida queda cerrada.");
+                    Assert.That(rules.AcceptNeutralization(LevelId.N1, new SentinelNeutralized(c.Boss.Id, NeutralizationCause.Fall, 1), 58, 1), Is.True);
+                    Assert.That(barrier.activeSelf, Is.False, "Vencer al jefe (Empuje y Gravedad) abre la salida.");
+                    rules.Restore(2, 0);
+                    Assert.That(barrier.activeSelf, Is.True, "Restaurar a antes del jefe vuelve a cerrar.");
+                }
+                finally { source.Bind(null); barrier.SetActive(true); }
+            });
+        }
+
+        [Test]
         public void Prologo_BarreraSalaBComparteIdentidadDelJefe_YCompuertaDeRecuperacion()
         {
             WithScene(1, c =>

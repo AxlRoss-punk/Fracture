@@ -121,12 +121,35 @@ namespace Fracture.Offline
             }
         }
 
+        private bool? _capsuleFull;
+        private float _energyCapacity = -1f;
+        private OfflineResourceAdapter _resources;
+
+        // Con el foco en una cápsula, el aviso sigue el estado lleno/no lleno (gasto o rotura del escudo).
+        private void Update()
+        {
+            if (_interactions?.CurrentFocus is EnergyPickup && CapsuleFull() != _capsuleFull) PresentInteraction();
+        }
+
+        private bool CapsuleFull()
+        {
+            if (!_resources) _resources = _driver ? _driver.GetComponent<OfflineResourceAdapter>() : null;
+            if (!_resources || _resources.Energy == null) return false;
+            if (_energyCapacity < 0f)
+            {
+                var config = EnergySceneConfig.FindFor(gameObject.scene);
+                _energyCapacity = config ? config.Settings.Capacity : 0f;
+            }
+            return CapsulePromptRules.IsFull(_resources.Energy.Resources.Energy, _energyCapacity, _driver.Shield?.Snapshot ?? default);
+        }
+
         // El porcentaje es el de este jugador; nunca se consulta al servicio por frame.
         private void PresentInteraction()
         {
             if (!_hud) return;
             if (_interactions?.CurrentFocus is WeaponPartPickup part) _hud.SetInstantInteraction(part.DisplayName);
-            else if (_interactions?.CurrentFocus is EnergyPickup capsule) _hud.SetInstantInteraction(capsule.DisplayName);
+            else if (_interactions?.CurrentFocus is EnergyPickup capsule)
+            { _capsuleFull = CapsuleFull(); _hud.SetCapsuleInteraction(capsule.DisplayName, _capsuleFull.Value); }
             else if (_interactions?.CurrentFocus is Fracture.Physics.EnvironmentalTrap trap && _driver.Features != null
                 && _driver.Features.Profile.Uses(CampaignSystems.BossPermissions)) _hud.SetTrapInteraction(trap.Armed);
             else _hud.SetInteraction(_focusedName, _focusedState);

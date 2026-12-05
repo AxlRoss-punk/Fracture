@@ -111,6 +111,13 @@ namespace Fracture.UI
         public void SetInstantInteraction(string name)
         { if (_interaction) _interaction.ShowAction("Recoger " + name); }
 
+        // Cápsula con energía y escudo completos: la recogida se rechaza (ResourceFull); no anunciar E.
+        public void SetCapsuleInteraction(string name, bool full)
+        {
+            if (!full) SetInstantInteraction(name);
+            else if (_interaction) _interaction.ShowInfo(CapsulePromptRules.FullText);
+        }
+
         public void Bind(Func<double> simulationTime, float pushCooldown, float gravityCooldown)
         {
             _simulationTime = simulationTime ?? throw new ArgumentNullException(nameof(simulationTime));
