@@ -23,7 +23,7 @@ namespace Fracture.UI
         public static IReadOnlyList<CampaignStoryRecord> Records { get; } = System.Array.AsReadOnly(new[]
         {
             new CampaignStoryRecord("n1.entry", LevelId.N1, StoryTrigger.Entry,
-                "Un experimento fallido abrió fracturas dimensionales; NEXUS volvió hostiles los sistemas. Reconstruye el dispositivo con las piezas del laboratorio."),
+                "Un experimento fallido abrió fracturas dimensionales; NEXUS volvió hostiles los sistemas. Usa el entorno para neutralizar a los Centinelas y estabilizar el laboratorio."),
             new CampaignStoryRecord("n1.stabilizer.west", LevelId.N1, StoryTrigger.Objective,
                 "Estabilizador A activo. La fractura oeste del laboratorio está contenida.", 1),
             new CampaignStoryRecord("n1.stabilizer.east", LevelId.N1, StoryTrigger.Objective,
@@ -31,7 +31,7 @@ namespace Fracture.UI
             new CampaignStoryRecord("n2.arrival", LevelId.N2, StoryTrigger.Arrival,
                 "El laboratorio está estabilizado. Avanza al sector magnético: NEXUS aún controla el complejo."),
             new CampaignStoryRecord("n2.entry", LevelId.N2, StoryTrigger.Entry,
-                "NEXUS mantiene las fracturas del sector magnético. Recupera el núcleo de magnetismo y despeja el paso al núcleo del complejo."),
+                "NEXUS mantiene las fracturas del sector magnético. Domina el magnetismo y despeja el paso al núcleo del complejo."),
             new CampaignStoryRecord("n2.stabilizer.west", LevelId.N2, StoryTrigger.Objective,
                 "Estabilizador A activo. La fractura oeste de la planta está contenida.", 1),
             new CampaignStoryRecord("n2.receiver", LevelId.N2, StoryTrigger.Receiver,
@@ -41,7 +41,7 @@ namespace Fracture.UI
             new CampaignStoryRecord("n3.arrival", LevelId.N3, StoryTrigger.Arrival,
                 "La planta está estabilizada y la ruta al núcleo está abierta. Entra para detener a NEXUS."),
             new CampaignStoryRecord("n3.entry", LevelId.N3, StoryTrigger.Entry,
-                "NEXUS alimenta las fracturas desde el núcleo del complejo. Recupera el núcleo de viento y abre el acceso para detenerla."),
+                "NEXUS alimenta las fracturas desde el núcleo del complejo. Domina el viento y abre el acceso para detenerla."),
             new CampaignStoryRecord("n3.access", LevelId.N3, StoryTrigger.Objective,
                 "Acceso habilitado. La compuerta queda abierta hacia la cámara de NEXUS.", 1, order: 10),
             new CampaignStoryRecord("n3.grate.west", LevelId.N3, StoryTrigger.WestSealed,
