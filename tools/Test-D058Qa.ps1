@@ -253,6 +253,7 @@ function Set-ClosureAuto($f,[string]$Operator='Host') {
 $closureTests=@(
     @{name='closure-Q2';scenario='Q2';ok=$true;change={param($f)}},
     @{name='closure-legacy-provenance';scenario='Q2';ok=$true;change={param($f) $f.omitProvenance=$true}},
+    @{name='closure-legacy-without-beam';scenario='Q2';ok=$true;change={param($f) $f.omitBeam=$true}},
     @{name='closure-Q2-2P';scenario='Q2';mode='2P';ok=$true;change={param($f)}},
     @{name='closure-Q2-refill-1P';scenario='Q2';ok=$false;change={param($f) ($f.rows | Where-Object label -ceq 'arrivedN2').players[0].energy=100}},
     @{name='closure-Q2-refill-2P';scenario='Q2';mode='2P';ok=$false;change={param($f) foreach ($peer in $f.peers.Values) {($peer | Where-Object label -ceq 'arrivedN2').players[1].energy=100}}},
@@ -321,6 +322,7 @@ foreach ($test in $closureTests) {
         foreach ($s in $f.peers[$role]) {
             $json=$s | ConvertTo-Json -Depth 10 -Compress
             if ($f.omitProvenance) {$obj=$json | ConvertFrom-Json;$obj.PSObject.Properties.Remove('provenance');$json=$obj | ConvertTo-Json -Depth 10 -Compress}
+            if ($f.omitBeam) {$obj=$json | ConvertFrom-Json;$obj.PSObject.Properties.Remove('beam');$json=$obj | ConvertTo-Json -Depth 10 -Compress}
             $lines+='[QA-D058-Closure] '+$json
         }
         $lines+=$f.extra;$lines | Set-Content -LiteralPath (Join-Path $dir ('initial-'+$role.ToLowerInvariant()+'.log')) -Encoding UTF8
@@ -357,6 +359,107 @@ foreach ($suffix in 'Q3','Q4a','Q4b','Q5a','Q5b','Q6a','Q6b','FPS','Camuflaje') 
     try {$null=& $wrapper -ValidateOnly -OutputDirectory $folder} catch {$rejected=$true}
     Require $rejected "Wrapper $suffix aceptó evidencia Q2 ajena"
     $results+=,[pscustomobject]@{test="wrapper-$suffix-rejects-foreign-evidence";result='PASA';scope='ValidateOnly; NO Player'}
+}
+# D-060: datos deliberadamente sintéticos; prueban rechazo de falsos positivos, jamás un jefe jugado.
+function QBeamFixture([string]$Mode='1P',[string]$Actor='Host',[switch]$ImmuneSecond) {
+    $f=ClosureFixture 'QBeam' $Mode
+    Set-ClosureAuto $f $Actor
+    $authority=if ($Mode -eq '1P') {'Offline'} else {'Host'}
+    $actorRole=if ($Mode -eq '1P') {'Offline'} else {$Actor}
+    $template=$f.peers[$authority][0]
+    $plan=@(@(1,'start'),@(250,'auto-beam-first'),@(251,''),@(260,'beam-shot-warning'),@(300,''),@(311,'beam-shot-flash'),@(361,''),
+        @(365,'auto-beam-shield'),@(548,'auto-beam-second'),@(550,''),@(560,'beam-shot-shield'),@(600,''),@(610,''),@(660,''),@(890,'auto-beam-safe'))
+    foreach ($tick in 900..1160 | Where-Object {$_%10 -eq 0}) {$plan+=,@($tick,$(if ($tick -eq 900) {'beam-safe-start'} elseif ($tick -eq 1160) {'beam-safe-end'} else {''}))}
+    $plan+=,@(1170,'end')
+    foreach ($role in @($f.peers.Keys)) {
+        $rows=@();$i=0
+        foreach ($point in $plan) {
+            $tick=[int]$point[0];$label=[string]$point[1]
+            if ($label -in @('auto-beam-first','auto-beam-second','auto-beam-safe') -and $role -ne $authority) {$label=''}
+            if (($label -eq 'auto-beam-shield' -or $label -like 'beam-shot-*') -and $role -ne $actorRole) {$label=''}
+            $s=ConvertTo-D058Typed ($template | ConvertTo-Json -Depth 10 | ConvertFrom-Json) ([Fracture.Contracts.D058QaClosureSample])
+            $s.role=$role;$s.operatorRole=$actorRole;$s.process='synthetic-'+$role;$s.key='fracture.qa.campaign.D058.synthetic.'+$role
+            $s.subject=if ($Actor -eq 'Client' -and $Mode -eq '2P') {2} else {1}
+            $s.authority=$role -ne 'Client';$s.synthetic=$true;$s.provenance='auto-script';$s.tick=$tick;$s.delta=.02
+            $s.frame=++$i;$s.simulationTime=$tick*.02;$s.utcTicks=$tick*200000L;$s.label=$label
+            $s.players=@(foreach ($id in 1..$(if ($Mode -eq '1P') {1} else {2})) {
+                $p=[Fracture.Contracts.D058QaActor]::new();$p.id=$id;$p.generation=1;$p.active=$true;$p.energy=100;$p.health=100
+                $p.local=$id -eq $(if ($role -eq 'Client') {2} else {1});$p.playerRole=if ($id -eq 1) {'Host'} else {'Companion'};$p
+            })
+            $b=[Fracture.Contracts.D058QaBeam]::new();$b.maximum=$b.charges=3;$b.available=$true;$b.rules=$s.authority;$b.state='Chase'
+            $b.damage=15;$b.warning=1.2;$b.interval=1;$b.cooldown=3.5;$b.visible=$b.targeted=$true;$b.distance=6
+            $b.bx=$b.ox=-5;$b.bz=$b.oz=13.6;$b.oy=1;$b.dz=-1;$b.healthRevision=$b.shieldRevision=1
+            $b.phase='Cooldown';$b.end=175;$b.safe=$tick -lt 250 -or $tick -ge 890
+            if ($tick -ge 251) {$b.discharge=1;$b.phase='Warning';$b.start=251;$b.end=311}
+            if ($tick -ge 311) {$b.pulse=1;$b.pulseTick=311;$b.phase='Firing';$b.start=311;$b.end=361}
+            if ($tick -ge 361) {$b.pulse=2;$b.pulseTick=361;$b.phase='Cooldown';$b.start=361;$b.end=536}
+            if ($tick -ge 365) {$b.active=$true;$b.shieldRevision=2}
+            if ($tick -ge 550) {$b.discharge=2;$b.phase='Warning';$b.start=550;$b.end=610}
+            if ($tick -ge 610) {$b.pulse=3;$b.pulseTick=610;$b.phase='Firing';$b.start=610;$b.end=660;$b.charges=2;$b.shieldRevision=3}
+            if ($tick -ge 660) {$b.pulse=4;$b.pulseTick=660;$b.phase='Cooldown';$b.start=660;$b.end=835;$b.charges=if ($ImmuneSecond) {2} else {1};$b.shieldRevision=if ($ImmuneSecond) {3} else {4}}
+            if ($tick -ge 890) {$b.phase='Idle';$b.start=835;$b.end=835;$b.distance=9}
+            $subject=$s.players | Where-Object id -eq $s.subject
+            if ($tick -ge 311) {$subject.health=85;$b.cause='Beam';$b.healthRevision=2;$b.invulnerableUntil=6.22+$(if($ImmuneSecond){1.25}else{.6})}
+            if ($tick -ge 361 -and !$ImmuneSecond) {$subject.health=70;$b.healthRevision=3;$b.invulnerableUntil=7.22+.6}
+            if ($tick -ge 610) {$b.healthRevision++;$b.invulnerableUntil=12.2+$(if($ImmuneSecond){1.25}else{.6})}
+            if ($tick -ge 660 -and !$ImmuneSecond) {$b.healthRevision++;$b.invulnerableUntil=13.2+.6}
+            $s.beam=@($b);$rows+=,$s
+        }
+        $f.peers[$role]=$rows
+    }
+    foreach ($launch in $f.manifest.cases[0].launches) {$launch.key='fracture.qa.campaign.D058.synthetic.'+$launch.role}
+    $f.rows=$f.peers[$authority];return $f
+}
+$beamTests=@(
+    @{name='1P';ok=$true;change={param($f)}},
+    @{name='2P-host';mode='2P';ok=$true;change={param($f)}},
+    @{name='2P-client';mode='2P';actor='Client';ok=$true;change={param($f)}},
+    @{name='2P-client-interpolates-pose';mode='2P';ok=$true;change={param($f) ($f.peers.Client | Where-Object tick -eq 300).beam[0].bx+=.1}},
+    @{name='invulnerability-real-values';immune=$true;ok=$true;change={param($f)}},
+    @{name='missing-pulse';ok=$false;change={param($f) $f.peers.Offline=@($f.rows | Where-Object {$_.beam[0].pulse -ne 1})}},
+    @{name='direction-tracks-player';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].dx=.4}},
+    @{name='boss-moves';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 300).beam[0].bx++}},
+    @{name='health-restored';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).players[0].health=100}},
+    @{name='damage-not-15';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 311).players[0].health=90}},
+    @{name='second-pulse-unexplained-zero';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 361).players[0].health=85}},
+    @{name='shield-not-raised';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 550).beam[0].active=$false}},
+    @{name='shield-did-not-spend';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 610).beam[0].charges=3}},
+    @{name='shield-took-damage';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 610).players[0].health=55}},
+    @{name='initial-grace';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 311).beam[0].grace=$true}},
+    @{name='safe-no-los';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'beam-safe-start').beam[0].visible=$false}},
+    @{name='safe-lost-target';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 1000).beam[0].targeted=$false}},
+    @{name='safe-out-of-range';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 1000).beam[0].distance=11}},
+    @{name='safe-new-warning';ok=$false;change={param($f) ($f.rows | Where-Object tick -eq 1000).beam[0].phase='Warning'}},
+    @{name='safe-too-short';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'beam-safe-end').simulationTime=20}},
+    @{name='client-wrong-phase';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 311).beam[0].phase='Cooldown'}},
+    @{name='client-wrong-charges';mode='2P';ok=$false;change={param($f) ($f.peers.Client | Where-Object tick -eq 610).beam[0].charges=0}},
+    @{name='missing-png';ok=$false;change={param($f) $f.noPng=$true}},
+    @{name='wrong-png-size';ok=$false;change={param($f) $f.smallPng=$true}},
+    @{name='missing-capability';ok=$false;change={param($f) $f.noBeamCapability=$true}},
+    @{name='missing-input';ok=$false;change={param($f) ($f.rows | Where-Object label -eq 'auto-beam-shield').label=''}}
+)
+Add-Type -AssemblyName System.Drawing
+foreach ($test in $beamTests) {
+    $mode=if ($test.mode) {$test.mode} else {'1P'};$actor=if ($test.actor) {$test.actor} else {'Host'}
+    $f=QBeamFixture $mode $actor -ImmuneSecond:([bool]$test.immune);& $test.change $f
+    $folder=Join-Path $root ('QBeam-'+$test.name);$dir=Join-Path $folder $f.name;$null=New-Item -ItemType Directory -Path $dir
+    foreach ($role in $f.peers.Keys) {
+        $lines=@('[QA-Campaign-Monitor] active','[QA-D058-Closure-Capabilities] d058-closure-v1','[QA-D058-Closure-Auto-Capabilities] b8e-v1')
+        if (!$f.noBeamCapability) {$lines+='[QA-D058-Closure-Auto-Capabilities] qbeam-v1'}
+        foreach ($s in $f.peers[$role]) {$lines+='[QA-D058-Closure] '+($s | ConvertTo-Json -Depth 10 -Compress)}
+        $lines | Set-Content -LiteralPath (Join-Path $dir ('initial-'+$role.ToLowerInvariant()+'.log')) -Encoding UTF8
+    }
+    if (!$f.noPng) {
+        $width=if ($f.smallPng) {64} else {1280};$height=if ($f.smallPng) {64} else {720}
+        $bitmap=[Drawing.Bitmap]::new($width,$height)
+        try {foreach ($shot in 'warning','shield','flash') {$bitmap.Save((Join-Path $dir ('qbeam-'+$f.manifest.cases[0].operator.ToLowerInvariant()+'-'+$shot+'.png')),[Drawing.Imaging.ImageFormat]::Png)}} finally {$bitmap.Dispose()}
+    }
+    $f.manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $folder 'd058-closure-run.json') -Encoding UTF8
+    $wrapper=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $toolsDir 'Run-D058QBeam.ps1')))
+    $passed=$false;$reason=''
+    try {$null=& $wrapper -Auto -ValidateOnly -OutputDirectory $folder;$passed=$true} catch {$reason=$_.Exception.Message}
+    Require ($passed -eq $test.ok) "QBeam inesperado $($test.name): esperado=$($test.ok), observado=$passed; $reason"
+    $results+=,[pscustomobject]@{test=('QBeam-'+$test.name);result='PASA';validatorAccepted=$passed;scope='JSON e imágenes sintéticos; NO Player'}
 }
 $results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $root 'tests.json') -Encoding UTF8
 Write-Output "$($results.Count) comprobaciones D058 pasan (humo, cierre, sintaxis y wrappers). NO es evidencia en build: $root"

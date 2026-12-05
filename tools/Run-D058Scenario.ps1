@@ -47,6 +47,7 @@ if ($ValidateOnly) {
     }
     Require (!($Mode -eq '1P' -and @($Scenario | Where-Object { $_ -in @('Q4a','Q4b','Q5b') }).Count)) 'Q4a/Q4b/Q5b requieren dos roles de red; 1P no aplica'
     if ($Scenario -contains 'T1Synthetic') { Require (@($Levels | Where-Object { $_ -notin @('N2','N3') }).Count -eq 0) 'Regresión sintética requiere N2/N3' }
+    if ($Scenario -contains 'QBeam') {Require ($Auto -and ($Levels -join ',') -ceq 'N1') 'QBeam requiere -Auto y N1'}
     if (@($Scenario | Where-Object { $_ -in @('FPSb','FPSc') }).Count) { Require ($Repetitions -eq 3) 'FPS requiere tres repeticiones por nivel y rol' }
     $buildPath=(Resolve-Path -LiteralPath $Build).Path
     Require ([IO.Path]::GetExtension($buildPath) -eq '.exe') 'Build debe ser ejecutable Windows'
@@ -95,6 +96,7 @@ if ($ValidateOnly) {
         Persist
         if ($Auto) {
             Wait-Step { Update-D058LogCursor $entry.cursor $script:caseDeadline; $entry.cursor.autoReady } 'build con Auto B8e' 30
+            if ($case.scenario -eq 'QBeam') {Wait-Step { Update-D058LogCursor $entry.cursor $script:caseDeadline; $entry.cursor.qbeamReady } 'build con QBeam v1' 30}
             if ($case.scenario -in @('Q6a','Q4b')) {Wait-Step { Update-D058LogCursor $entry.cursor $script:caseDeadline; $entry.cursor.b8hReady } 'build con Auto B8h' 30}
             if ($case.scenario -eq 'Q6a' -and $Stage -eq 'resume') {Send $Role 'watch-resumed'}
         }
@@ -229,6 +231,28 @@ if ($ValidateOnly) {
                         }
                     }
                     switch ($scenarioName) {
+                        'QBeam' {
+                            Wait-Step {
+                                $s=Last $authority;$b=$s.beam[0]
+                                $b -and !$b.grace -and $s.simulationTime -gt $b.cooldown+1 -and $s.simulationTime -gt $b.invulnerableUntil
+                            } 'gracia y recarga inicial reales' 30
+                            Auto-Action $authority 'auto-beam-first' 30
+                            Send $actor 'auto-beam-shield'
+                            Wait-Step { $s=Last $authority;$s.beam[0].active -and $s.simulationTime -gt $s.beam[0].end*$s.delta+.2 } 'Q aceptada y recarga tras primera ráfaga' 30
+                            Auto-Action $authority 'auto-beam-second' 30
+                            Wait-Step { $s=Last $authority;$s.simulationTime -gt $s.beam[0].end*$s.delta+.2 } 'recarga antes de zona segura' 30
+                            Send $authority 'auto-beam-safe'
+                            Wait-Step {
+                                @($script:live.Keys | Where-Object { $s=Last $_;!$s.beam[0].safe -or $s.beam[0].state -ne 'Chase' }).Count -eq 0 -and
+                                    (Last $authority).beam[0].visible -and (Last $authority).beam[0].distance -le 10
+                            } 'réplica de pose segura elegible con visión y alcance' 15
+                            Mark 'beam-safe-start';$safeTime=(Last $authority).simulationTime
+                            Wait-Step { $s=Last $authority;$s.simulationTime-$safeTime -ge $s.beam[0].cooldown+$s.beam[0].warning+.3 } 'zona segura sin aviso durante recarga y aviso completos' 20
+                            Mark 'beam-safe-end';Mark 'end'
+                            Wait-Step {
+                                @('warning','shield','flash' | Where-Object { !(Test-Path -LiteralPath (Join-Path $script:dir ('qbeam-'+$actor.ToLowerInvariant()+'-'+$_+'.png'))) }).Count -eq 0
+                            } 'ScreenCapture guardadas en evidencia' 15
+                        }
                         'Q2' {
                             Guide 'savedN1' 'Activa una estación N1 con E y espera Guardado en ambos peers.'
                             Guide 'beforeExit' 'Recoge partes libremente; detente ANTES de salir N1, con el estado que se transportará.'

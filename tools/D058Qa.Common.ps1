@@ -2,7 +2,7 @@
 # Sondeo del cierre: lector persistente, JSON ligero una sola vez y límites de memoria.
 # La conversión tipada y el contrato completo siguen ejecutándose al validar la evidencia final.
 function New-D058LogCursor([string]$Path) {
-    return @{path=$Path;reader=$null;pending='';rows=[Collections.Generic.List[object]]::new();labels=@{};autoReady=$false;b8hReady=$false;bytes=0L}
+    return @{path=$Path;reader=$null;pending='';rows=[Collections.Generic.List[object]]::new();labels=@{};autoReady=$false;b8hReady=$false;qbeamReady=$false;bytes=0L}
 }
 function Update-D058LogCursor($Cursor,[DateTime]$Deadline) {
     if ([DateTime]::UtcNow -ge $Deadline) {throw 'Timeout global del caso D058'}
@@ -31,6 +31,7 @@ function Update-D058LogCursor($Cursor,[DateTime]$Deadline) {
             }
             if ($line -ceq '[QA-D058-Closure-Auto-Capabilities] b8e-v1') {$Cursor.autoReady=$true}
             if ($line -ceq '[QA-D058-Closure-Auto-Capabilities] b8h-v1') {$Cursor.b8hReady=$true}
+            if ($line -ceq '[QA-D058-Closure-Auto-Capabilities] qbeam-v1') {$Cursor.qbeamReady=$true}
             if ($line.StartsWith('[QA-D058-Closure] ')) {
                 $row=$line.Substring(18) | ConvertFrom-Json
                 $Cursor.rows.Add($row)

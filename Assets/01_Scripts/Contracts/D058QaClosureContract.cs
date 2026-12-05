@@ -4,6 +4,16 @@ using System.Linq;
 
 namespace Fracture.Contracts
 {
+    // Extensión optativa: los logs anteriores conservan beam vacío.
+    [Serializable] public sealed class D058QaBeam
+    {
+        public int boss = 1002, charges, maximum;
+        public string phase = "", state = "", cause = "";
+        public ulong start, end, discharge, pulse, pulseTick, healthRevision, shieldRevision;
+        public float ox, oy, oz, dx, dy, dz, bx, by, bz, distance, damage, warning, interval, cooldown;
+        public double invulnerableUntil;
+        public bool available, active, safe, visible, targeted, grace, rules;
+    }
     // C# 5 intencional: PowerShell carga ESTE contrato con Add-Type; no hay un segundo validador.
     [Serializable] public sealed class D058QaActor
     {
@@ -40,6 +50,7 @@ namespace Fracture.Contracts
         public float delta, reserveHost, reserveCompanion;
         public D058QaActor[] players = new D058QaActor[0];
         public D058QaPart[] parts = new D058QaPart[0];
+        public D058QaBeam[] beam = new D058QaBeam[0];
     }
 
     /// <summary>Contrato de evidencia, sin Unity, E/S, inyección de permisos ni decisiones de juego.
@@ -48,13 +59,13 @@ namespace Fracture.Contracts
     {
         public const string Version = "d058-closure-v1";
         private static readonly ulong[] PartIds = { 1001, 1002, 1003, 2001, 2002, 2003, 3001, 3002, 3003 };
-        public static readonly string[] Scenarios = { "Q2", "Q3early", "Q3edge", "Q3late", "Q4a", "Q4b", "Q5a", "Q5b", "Q6a", "Q6b", "T1", "T1Synthetic", "FPSb", "FPSc", "Camouflage" };
+        public static readonly string[] Scenarios = { "Q2", "Q3early", "Q3edge", "Q3late", "Q4a", "Q4b", "Q5a", "Q5b", "Q6a", "Q6b", "T1", "T1Synthetic", "FPSb", "FPSc", "Camouflage", "QBeam" };
         public static bool CanAuto(string scenario)
-        { return scenario == "Q5b" || scenario == "Q6b" || scenario == "T1Synthetic"; }
+        { return scenario == "Q5b" || scenario == "Q6b" || scenario == "T1Synthetic" || scenario == "QBeam"; }
         // Se conserva exactamente el conjunto y los validadores históricos de evidencia B8h.
         // Leer un log anterior no habilita su ruta para nuevas ejecuciones.
         private static bool CanValidateAutoEvidence(string scenario)
-        { return scenario == "Q5b" || scenario == "Q6b" || scenario == "T1Synthetic" || scenario == "Q6a" || scenario == "Q4b"; }
+        { return CanAuto(scenario) || scenario == "Q6a" || scenario == "Q4b"; }
         public static bool CanAuto(string scenario, string level, string operatorRole)
         { return AutoUnavailableReason(scenario, level, operatorRole).Length == 0; }
         public static string AutoUnavailableReason(string scenario, string level, string operatorRole)
@@ -164,6 +175,7 @@ namespace Fracture.Contracts
         {
             switch (scenario)
             {
+                case "QBeam": return new[] { "start", "beam-safe-start", "beam-safe-end", "end" };
                 case "Q2": return new[] { "start", "boss", "savedN1", "beforeExit", "arrivedN2", "savedN2" };
                 case "Q3early": case "Q3edge": case "Q3late": return new[] { "start", "boss", "armed", "returned" };
                 case "Q4a": return new[] { "start", "closedVictory", "closedLoading", "closedRestore", "closedGameOver" };
@@ -266,6 +278,7 @@ namespace Fracture.Contracts
                 if (!s.menu && s.ready) Need(s.compatible && s.authorityRules && s.authority == (role != "Client"), "Perfil/autoridad incompatible");
             }
             var start = At(samples, steps[0]);
+            if (scenario == "QBeam") ValidateBeam(samples);
             Need(start.ready && start.compatible && start.run > 0 && start.epoch > 0, "Inicio no preparado");
             Need(samples.All(s => s.process.Length > 0) && samples.GroupBy(s => s.process).All(g =>
                 g.Last().frame > g.First().frame && g.Zip(g.Skip(1), (a, b) => b.frame >= a.frame).All(v => v)), "Frames sin avance dentro de un proceso");
@@ -549,6 +562,97 @@ namespace Fracture.Contracts
             if (scenario == "FPSc") Need(end.bodyRecoveries > first.bodyRecoveries && end.retryCheckpoints > first.retryCheckpoints
                 && window.Any(s => s.players.Any(p => p.checkpointSeconds > 0 && p.retrySeconds >= p.checkpointSeconds && p.retrySeconds < p.restartSeconds)),
                 "FPS c sin expulsión/recuperación de cuerpos y R corto observado");
+        }
+        private static bool Near(double a, double b) { return Finite(a) && Finite(b) && Math.Abs(a - b) <= .02; }
+        private static bool BeamVector(D058QaBeam a, D058QaBeam b)
+        { return Near(a.ox, b.ox) && Near(a.oy, b.oy) && Near(a.oz, b.oz) && Near(a.dx, b.dx) && Near(a.dy, b.dy) && Near(a.dz, b.dz); }
+        public static void ValidateBeam(D058QaClosureSample[] samples)
+        {
+            var start = At(samples, "start"); var end = At(samples, "end");
+            Need(start.provenance == "auto-script", "QBeam requiere Auto declarado");
+            var rows = samples.Where(s => s.utcTicks >= start.utcTicks && s.utcTicks <= end.utcTicks).ToArray();
+            Need(rows.All(s => s.ready && s.synthetic && s.level == "N1" && s.run == start.run && s.epoch == start.epoch
+                && s.lives == start.lives && s.players.Any(p => p.id == start.subject && p.active && p.generation == Subject(start).generation)
+                && s.subject == start.subject && s.beam != null && s.beam.Length == 1), "QBeam perdió composición, actor o época");
+            Need(rows.All(s => s.beam[0].boss == 1002 && s.beam[0].rules == s.authority && s.beam[0].available
+                && s.beam[0].maximum == 3 && s.beam[0].charges >= 0 && s.beam[0].charges <= 3
+                && Near(s.beam[0].damage, 15) && Near(s.beam[0].warning, 1.2) && Near(s.beam[0].interval, 1)
+                && Near(s.beam[0].cooldown, 3.5) && Finite(s.beam[0].invulnerableUntil)), "QBeam sin reglas/replica/balance D-060");
+            Need(rows.Zip(rows.Skip(1), (a, b) => Subject(b).health <= Subject(a).health && b.beam[0].charges <= a.beam[0].charges
+                && b.beam[0].healthRevision >= a.beam[0].healthRevision && b.beam[0].shieldRevision >= a.beam[0].shieldRevision).All(v => v),
+                "QBeam restauró salud/cargas o retrocedió revisiones");
+            var ids = rows.Where(s => s.beam[0].phase == "Warning").Select(s => s.beam[0].discharge).Distinct().ToArray();
+            Need(ids.Length == 2 && ids[0] > 0 && ids[1] == ids[0] + 1, "QBeam requiere dos avisos/ráfagas completos");
+            D058QaClosureSample last = null;
+            for (int burst = 0; burst < 2; ++burst)
+            {
+                var warning = rows.Where(s => s.beam[0].discharge == ids[burst] && s.beam[0].phase == "Warning").ToArray();
+                var first = warning[0]; var b = first.beam[0];
+                Need(warning.Length >= 2 && warning.Last().tick > first.tick && b.state == "Chase" && !b.safe
+                    && (!first.authority || (b.visible && b.targeted && !b.grace)) && b.distance <= 10.02 && b.distance > 0
+                    && Near(b.dx * b.dx + b.dy * b.dy + b.dz * b.dz, 1), "QBeam aviso sin persecución/LOS/rango exterior");
+                Need(warning.All(s => BeamVector(b, s.beam[0]) && s.beam[0].active == (burst == 1))
+                    && b.end > b.start && Near((b.end - b.start) * first.delta, b.warning),
+                    "QBeam dirección/aviso no fijo o demasiado corto");
+                Need(b.active == (burst == 1) && b.charges == 3, "QBeam primera ráfaga sin Q y segunda con Q/cargas 3");
+                Need(Near(Subject(first).health, last == null ? Subject(start).health : Subject(last).health), "QBeam salud restaurada/captura incidental entre ráfagas");
+                var previous = warning.Last();
+                for (ulong pulse = b.pulse + 1; pulse <= b.pulse + 2; ++pulse)
+                {
+                    var hits = rows.Where(s => s.beam[0].discharge == b.discharge && s.beam[0].pulse == pulse).ToArray();
+                    Need(hits.Length > 0, "QBeam pulso ausente: " + pulse);
+                    var hit = hits[0]; var h = hit.beam[0]; var old = previous.beam[0];
+                    Need(h.phase == (pulse == b.pulse + 1 ? "Firing" : "Cooldown") && h.pulseTick > b.start
+                        && h.pulseTick <= (ulong)hit.tick && BeamVector(b, h) && !h.safe && h.active == (burst == 1),
+                        "QBeam pulso/fase/dirección inválidos");
+                    var fixedRows = rows.Where(s => s.utcTicks >= first.utcTicks && s.utcTicks <= hit.utcTicks).ToArray();
+                    Need(fixedRows.All(s => BeamVector(b, s.beam[0])), "QBeam cambió dirección durante la descarga");
+                    Need(!first.authority || fixedRows.All(s => Near(b.bx, s.beam[0].bx) && Near(b.by, s.beam[0].by) && Near(b.bz, s.beam[0].bz)), "QBeam jefe se movió durante aviso/descarga");
+                    if (pulse == b.pulse + 1) Need(Near((h.pulseTick - b.start) * hit.delta, b.warning), "QBeam no respetó el aviso de 1,2 s");
+                    else Need(Near((h.pulseTick - old.pulseTick) * hit.delta, b.interval), "QBeam intervalo de pulsos distinto de 1 s");
+                    // El cliente observa saltos de réplica; la admisión exacta solo se decide en la autoridad.
+                    if (hit.authority)
+                    {
+                        double impactTime = h.pulseTick * (double)hit.delta;
+                        bool admitted = !h.grace && impactTime + .000001 >= old.invulnerableUntil;
+                        Need(pulse != b.pulse + 1 || admitted, "QBeam primer pulso aún bajo gracia/invulnerabilidad");
+                        float loss = Subject(previous).health - Subject(hit).health;
+                        Need(Near(loss, burst == 0 && admitted ? 15 : 0)
+                            && h.charges == old.charges - (burst == 1 && admitted ? 1 : 0),
+                            "QBeam salud/cargas no corresponden al pulso y la invulnerabilidad");
+                        Need(!admitted || (h.cause == "Beam" && h.healthRevision > old.healthRevision && h.invulnerableUntil > impactTime), "QBeam sin impacto de salud real");
+                        Need(burst == 0 || (h.active && (!admitted || h.shieldRevision > old.shieldRevision)), "QBeam bloqueo sin escudo activo/revisión");
+                    }
+                    previous = hit;
+                }
+                if (burst == 0) Need(Subject(previous).health < Subject(first).health, "QBeam sin daño real");
+                else Need(Near(Subject(previous).health, Subject(first).health) && previous.beam[0].charges < 3, "QBeam sin bloqueo real");
+                last = previous;
+            }
+            var safe = At(samples, "beam-safe-start"); var safeEnd = At(samples, "beam-safe-end");
+            var safeRows = rows.Where(s => s.utcTicks >= safe.utcTicks && s.utcTicks <= safeEnd.utcTicks).ToArray();
+            Need(safeRows.Length >= 10 && safeEnd.simulationTime - safe.simulationTime >= safe.beam[0].cooldown + safe.beam[0].warning
+                && safeRows.All(s => s.beam[0].safe && s.beam[0].phase != "Warning" && s.beam[0].phase != "Firing"
+                    && s.beam[0].discharge == ids[1] && s.beam[0].pulse == last.beam[0].pulse
+                    && s.beam[0].charges == safe.beam[0].charges), "QBeam zona segura sin ventana suficiente o inició otro aviso");
+            Need(!safe.authority || safeRows.All(s => s.beam[0].visible && s.beam[0].targeted && s.beam[0].distance <= 10.02
+                && s.beam[0].state == "Chase" && !s.beam[0].grace),
+                "QBeam zona segura no era objetivo elegible con LOS/rango/persecución");
+            if (start.authority) Need(samples.Count(s => s.label == "auto-beam-first") == 1 && samples.Count(s => s.label == "auto-beam-second") == 1
+                && samples.Count(s => s.label == "auto-beam-safe") == 1, "QBeam sin preparación autoritativa única");
+            if (start.role == start.operatorRole) Need(samples.Count(s => s.label == "auto-beam-shield") == 1, "QBeam Q no inyectada por input");
+        }
+        public static void ValidateBeamPair(D058QaClosureSample[] host, D058QaClosureSample[] client)
+        {
+            var h = host.Where(s => s.beam.Length == 1 && s.beam[0].discharge > 0).ToArray();
+            foreach (var c in client.Where(s => s.beam.Length == 1 && (s.beam[0].phase == "Warning" || s.beam[0].pulse > 0))
+                .GroupBy(s => s.beam[0].discharge + "/" + s.beam[0].phase + "/" + s.beam[0].pulse).Select(g => g.Last()))
+                Need(h.Any(s => s.subject == c.subject && s.run == c.run && s.epoch == c.epoch && s.beam[0].phase == c.beam[0].phase
+                    && s.beam[0].discharge == c.beam[0].discharge && s.beam[0].pulse == c.beam[0].pulse && s.beam[0].start == c.beam[0].start
+                    && s.beam[0].end == c.beam[0].end && s.beam[0].pulseTick == c.beam[0].pulseTick && BeamVector(s.beam[0], c.beam[0])
+                    && s.beam[0].charges == c.beam[0].charges && s.beam[0].active == c.beam[0].active
+                    && s.beam[0].healthRevision == c.beam[0].healthRevision && s.beam[0].shieldRevision == c.beam[0].shieldRevision
+                    && Near(Subject(s).health, Subject(c).health)), "QBeam cliente sin fase/pulsos/cargas de la autoridad");
         }
         public static void ValidatePair(D058QaClosureSample[] host, D058QaClosureSample[] client, string[] labels)
         {

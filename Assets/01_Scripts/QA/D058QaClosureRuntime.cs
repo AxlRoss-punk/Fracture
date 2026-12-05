@@ -21,8 +21,9 @@ using UnityEngine.SceneManagement;
 namespace Fracture.QA
 {
     /// <summary>QA D058 optativa. Observa reglas reales; Q3 secuencia R y B8e conduce entrada normal.
-    /// No escribe poses/guardados ni concede permisos. Auto solo se habilita con CLI D058 explícita.</summary>
-    public sealed class D058QaClosureRuntime : MonoBehaviour, IScriptedPlayerInput, IScriptedInputClock
+    /// QBeam declara colocaciones sintéticas autoritativas. No escribe guardados ni concede permisos.
+    /// Auto solo se habilita con CLI D058 explícita.</summary>
+    public sealed partial class D058QaClosureRuntime : MonoBehaviour, IScriptedPlayerInput, IScriptedInputClock
     {
         public const string ScenarioFlag = "-fracture-qa-d058-scenario";
         public const string ControlFlag = "-fracture-qa-d058-control";
@@ -116,6 +117,7 @@ namespace Fracture.QA
                 if (autoFlags == 1 && !D058QaClosureContract.CanAuto(scenario))
                     throw new ArgumentException(D058QaClosureContract.AutoUnavailableReason(scenario));
                 bool restoreAuto = autoFlags == 1 && (scenario == "Q6a" || scenario == "Q4b");
+                if (scenario == "QBeam" && autoFlags != 1) throw new ArgumentException("QBeam requiere CLI -Auto explícita");
                 if (restoreAuto && ((scenario == "Q6a" && actor == "Client") || (scenario == "Q4b" && qa.Offline)))
                     throw new ArgumentException("Auto B8h: Q6a solo Offline/Host y Q4b solo red");
                 string count = restoreAuto ? Argument("-fracture-qa-d058-auto-avatars") : "1";
@@ -134,6 +136,7 @@ namespace Fracture.QA
                 Debug.Log("[QA-D058-Closure-Capabilities] " + D058QaClosureContract.Version);
                 if (observer._auto) Debug.Log("[QA-D058-Closure-Auto-Capabilities] b8e-v1");
                 if (observer._auto && (scenario == "Q6a" || scenario == "Q4b")) Debug.Log("[QA-D058-Closure-Auto-Capabilities] b8h-v1");
+                if (observer._auto && scenario == "QBeam") Debug.Log("[QA-D058-Closure-Auto-Capabilities] qbeam-v1");
             }
             catch (ArgumentException error) { Debug.LogError("[QA-D058-Closure-Failure] " + error.Message); }
         }
@@ -156,6 +159,7 @@ namespace Fracture.QA
             {
                 Attach(); ObserveFlow(); ObserveRecovery(); AdvanceQ3();
                 if (_auto) AdvanceAuto();
+                if (_auto && _scenario == "QBeam") AdvanceBeamQa();
                 if (_measuring)
                 {
                     _frames.Add(Time.unscaledDeltaTime); _focusLost |= !Application.isFocused || SceneManager.GetActiveScene().path != _fpsScene;
@@ -518,6 +522,7 @@ namespace Fracture.QA
         }
         private void AutoCommand(string label)
         {
+            if (_auto && _scenario == "QBeam") { BeamCommand(label); return; }
             if (!_auto || _autoAction != null)
                 throw new InvalidOperationException("Orden Auto fuera de CLI D058/escenario o con acción pendiente");
             if (!D058QaClosureContract.CanAuto(_scenario))
@@ -610,6 +615,7 @@ namespace Fracture.QA
         }
         private PlayerInputFrame AutoInput()
         {
+            if (_scenario == "QBeam") return BeamInput();
             float yaw = _input ? _input.Orientation.x : 0, pitch = _input ? _input.Orientation.y : 0;
             // Q5b guarda antes de desbloquear Empuje. La entrada normal de arma base usa BaseShot
             // (sin disparar); None se traduce a Empuje en NetInputMapper y bloquearía igual el foco.
@@ -668,7 +674,7 @@ namespace Fracture.QA
                 utcTicks = DateTime.UtcNow.Ticks, frame = Time.frameCount, focused = Application.isFocused, process = _process,
                 // El cliente no importa/escribe un guardado: declara el origen compartido del ensayo.
                 // El validador cruza su partida con el host y exige allí la traza de importación real.
-                synthetic = qa.SeedLevel != LevelId.None || (_auto && (_scenario == "Q6a" || _scenario == "Q4b")) || (_scenario == "T1Synthetic" && Role == "Client"),
+                synthetic = qa.SeedLevel != LevelId.None || (_auto && (_scenario == "Q6a" || _scenario == "Q4b" || _scenario == "QBeam")) || (_scenario == "T1Synthetic" && Role == "Client"),
                 scene = scene.path, menu = scene.name == "Menu_Principal", notice = SessionLaunch.Notice ?? "", charged = _charged, movingBodies = _motion,
                 bodyRecoveries = _recovered, retryCheckpoints = _checkpoints, baseShots = _shots, trapChanges = _traps,
                 deadline = _plan?.Deadline ?? _deadline, inputTick = _firstInput, requestTick = _requestTick,
@@ -800,6 +806,7 @@ namespace Fracture.QA
             foreach (var actor in s.players) actor.charged = Charges((ulong)actor.id);
             s.charged = _charged; // Incluir las fotos personales observadas durante esta captura.
             if (s.canonical && s.authority) s.canonical = CanonicalBodies(saveConfig, s.anchor, behaviours);
+            if (_scenario == "QBeam" && s.ready) CaptureBeam(s);
             return s;
         }
         private static void ApplySnapshot(D058QaClosureSample s, CampaignSnapshot snapshot)
