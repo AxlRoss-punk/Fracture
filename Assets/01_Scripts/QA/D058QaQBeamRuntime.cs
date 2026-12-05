@@ -166,7 +166,10 @@ namespace Fracture.QA
             { Fail(new InvalidOperationException("QBeam: aviso/escudo perdido antes de ScreenCapture")); yield break; }
             string path = Path.Combine(Path.GetDirectoryName(_control), "qbeam-" + Role.ToLowerInvariant() + "-" + name + ".png");
             if (!SafePath(path)) { Fail(new InvalidOperationException("QBeam: captura fuera de evidencia")); yield break; }
-            ScreenCapture.CaptureScreenshot(path);
+            // Captura síncrona del fotograma ya renderizado: CaptureScreenshot (asíncrona) falló en el Player D3D12.
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            try { File.WriteAllBytes(path, tex.EncodeToPNG()); }
+            finally { Destroy(tex); }
             Write(s);
         }
     }

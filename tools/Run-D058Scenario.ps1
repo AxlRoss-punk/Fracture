@@ -84,7 +84,8 @@ if ($ValidateOnly) {
         if ($case.scenario -eq 'Q5a') {$arguments+=@('-fracture-qa-d058-cut',$case.cut)}
         if ($Auto) {$arguments+='-fracture-qa-d058-auto'}
         if ($Auto -and $case.scenario -in @('Q6a','Q4b')) { $arguments+=@('-fracture-qa-d058-auto-avatars',$(if ($case.mode -eq '1P') {'1'} else {'2'})) }
-        $Visible=!$Auto -and ($case.scenario -notin @('FPSb','FPSc') -or $Role -eq $case.operator)
+        # QBeam necesita un framebuffer visible del operador para ScreenCapture (oculto no renderiza).
+        $Visible=(!$Auto -and ($case.scenario -notin @('FPSb','FPSc') -or $Role -eq $case.operator)) -or ($case.scenario -eq 'QBeam' -and $Role -eq $case.operator)
         $p=Launch $arguments
         $entry=[pscustomobject]@{process=$p;log=$log;control=$control;id=0;role=$Role;cursor=(New-D058LogCursor $log)}
         $script:live[$Role]=$entry
