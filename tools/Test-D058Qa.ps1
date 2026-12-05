@@ -25,7 +25,7 @@ function Fixture {
                 [pscustomobject]@{contract='d058-smoke-v1';role=$role;key=$key;room='synthetic';
                     utcTicks=[long](100000000+$i*3000000);frame=100+$i;tick=100+$i;systems=127;
                     signature='38606452490566022';profileReady=$true;catalogReady=$true;initial=$true;worldClean=$true;
-                    actorCount=$(@{N1=3;N2=5;N3=4}[$level]);catalog='Campana_D058';networkVersion='D058.1-B7.9';contentVersion='D058.1';
+                    actorCount=$(@{N1=3;N2=5;N3=4}[$level]);catalog='Campana_D058';networkVersion='D058.1-B7.10';contentVersion='D058.1';
                     admission=$true;authorityRules=$true;lives=3;recovery='Playing';phase='Playing';ready=$true;diagnostic='';
                     scene="Assets/00_Scenes/Campana/D058/$(@{N1='N1_Experimento_D058';N2='N2_CampoMagnetico_D058';N3='N3_AccesoNucleo_D058'}[$level]).unity";
                     level=$level;run='12345678901234567890';epoch='2';inventory='synthetic-complete-inventory';shared='synthetic-full-projection';
