@@ -737,10 +737,12 @@ namespace Fracture.AI
                 || (_stun != null && _stun.BlocksNavigation(step.Tick, _manipulated, _adhered, _neutralized)))
             {
                 _agent.isStopped = true;
+                // D-060: el jefe queda inmóvil en aviso y descarga; isStopped solo desacelera (deslizaba ~0,3 m).
+                if (_beam != null && _beam.BlocksNavigation) _agent.velocity = Vector3.zero;
                 _destinationApplied = false;
                 return;
             }
-            _agent.speed = _brain.DesiredSpeed * (State == SentinelState.Chase ? (_alert?.ChaseMultiplier ?? 1f) : 1f);
+            _agent.speed =_brain.DesiredSpeed * (State == SentinelState.Chase ? (_alert?.ChaseMultiplier ?? 1f) : 1f);
             _agent.stoppingDistance = State == SentinelState.Chase ? 1.2f : _data.ArrivalTolerance * 0.5f;
             _agent.isStopped = !_brain.HasDestination;
             if (!_brain.HasDestination) return;
