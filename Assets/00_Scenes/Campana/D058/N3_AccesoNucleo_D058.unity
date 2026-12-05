@@ -65948,7 +65948,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c02ab1e90d4064744a03c381dd8c4b1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelController
-  _data: {fileID: 11400000, guid: dba45ba459f082249b4a7e82f50627fa, type: 2}
+  _data: {fileID: 11400000, guid: bd276e86745ab6b46ad6364fb94526a1, type: 2}
   _beamOrigin: {fileID: 0}
   _patrolPoints:
   - {fileID: 893235842}

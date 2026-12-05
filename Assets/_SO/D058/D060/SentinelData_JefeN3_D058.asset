@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a541d1ee5c1a0a2428caecb0d51d6ddc, type: 3}
+  m_Name: SentinelData_JefeN3_D058
+  m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelData
+  _kind: 0
+  _activationPolicy: 0
+  _stunSeconds: 1.5
+  _stunImmunitySeconds: 2
+  _guardianStunSeconds: 0.75
+  _guardianStunImmunitySeconds: 3
+  _bodyMassOverride: 0
+  _patrolSpeed: 2.8
+  _chaseSpeed: 5.5
+  _detectionRange: 13
+  _fieldOfViewDegrees: 130
+  _proximityRadius: 3.5
+  _detectionDelay: 0.25
+  _loseSightTime: 3.5
+  _searchDuration: 5
+  _patrolWaitTime: 1
+  _arrivalTolerance: 0.5
+  _maxTravelTime: 15
+  _eyeHeight: 1.5
+  _repathInterval: 0.25
+  _occluderMask:
+    serializedVersion: 2
+    m_Bits: 4294965755
+  _settleSpeed: 0.3
+  _settleTime: 0.5
+  _navMeshSnapDistance: 0.6
+  _strandedTime: 10
+  _impactMinSpeed: 1
+  _impactMinMass: 5
+  _impactMinMomentum: 40
+  _catchDistance: 1.2
+  _catchHeight: 1.5
+  _neutralizedBodyLayer: 11
+  _adhesionSeconds: 4
+  _adhesionImmunitySeconds: 2
+  _beamEnabled: 1
+  _beamWarningSeconds: 1.2
+  _beamPulseInterval: 1
+  _beamCooldownSeconds: 3.5
+  _beamRange: 10
+  _beamDamage: 15
+  _alertEnabled: 1
+  _alertEnterRadius: 6
+  _alertExitRadius: 7
+  _alertPulseRadius: 10
+  _alertPulseSeconds: 6
+  _alertRangeMultiplier: 1.15
+  _alertChaseMultiplier: 1.1
