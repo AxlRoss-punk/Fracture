@@ -1,16 +1,16 @@
 # F5-09 — Acta de aceptación final (tres niveles, 1P y 2P)
 
-**2026-11-26 · Preparada por Claude · estado: En curso. Actualizada el 2026-12-04 al paquete de entrega de D-058.** El paquete está listo y probado en arranque. Falta la demostración humana (guion de abajo), que se hace **después** de la sesión manual de D-058 (`docs/QA/D-058/SESION_MANUAL_B8.md`). Igual que en F4-06, las pruebas automáticas cuentan como **antecedente**. La jugabilidad se acepta con teclado y ratón humanos, y el cooperativo, en **dos laptops**.
+**2026-11-26 · Preparada por Claude · estado: En curso. Actualizada el 2026-12-04 al paquete de entrega de D-058 (285d749: textos de entrada coherentes con D-058).** El paquete está listo y probado en arranque. Falta la demostración humana (guion de abajo), que se hace **después** de la sesión manual de D-058 (`docs/QA/D-058/SESION_MANUAL_B8.md`). Igual que en F4-06, las pruebas automáticas cuentan como **antecedente**. La jugabilidad se acepta con teclado y ratón humanos, y el cooperativo, en **dos laptops**.
 
 ## Identificación
 | Campo | Valor |
 |---|---|
-| Código del paquete | `14eadeb` (D-058 B0–B8 integrado; después solo documentos) |
-| Paquete Windows | `Builds/Fracture_D058_entrega_14eadeb.zip`: 57 MB; build limpia sin `DoNotShip` y con `LEEME.txt` en la raíz. **Incluye el App ID: no publicarlo.** SHA-256 `2064590E5BD44358A0313EAA669409056E3CB3E7319FDFAA64395E89FD5E4CD3` (en `.sha256`). |
-| Build de origen | `Builds/D058-B8-cand_14eadeb` (build limpia; EditMode 3703/3703) |
+| Código del paquete | `285d749` (D-058 B0–B8 integrado en `14eadeb`; después, documentos y los tres textos de entrada de la historia) |
+| Paquete Windows | `Builds/Fracture_D058_entrega_285d749.zip`: 57 MB; build limpia sin `DoNotShip` y con `LEEME.txt` en la raíz. **Incluye el App ID: no publicarlo.** SHA-256 `128DD599558D95D3F3F292767FD034EB1E10E34FE59A837DD5EDA5DE87517EF8` (en `.sha256`). |
+| Build de origen | `Builds/D058-cand_285d749` (build limpia; EditMode 3703/3703). Anterior: `Fracture_D058_entrega_14eadeb.zip`, sustituido. |
 | Respaldo | `Builds/Fracture_D-053_c13_2dbb231.zip` (D-053 cerrado, D-058 p. 10); no se sobrescribe. |
 | Motor / red | Unity 6000.5.6f1 · URP · Photon Fusion 2 (Host Mode, región `sa`) |
-| Arranque del .zip extraído | Humo N1–N3 1P/2P 6/6 PASA (`QA_Salida/D-058/B8b/humo-20-entrega`) |
+| Arranque del .zip extraído | Humo N1–N3 1P/2P 6/6 PASA (`QA_Salida/D-058/B8b/humo-21-entrega-285d749`) |
 
 ## Criterios de F5-09
 | # | Criterio | Antecedente verificado | Demostración humana |
