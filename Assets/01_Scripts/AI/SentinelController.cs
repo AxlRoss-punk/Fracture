@@ -48,7 +48,7 @@ namespace Fracture.AI
                 if (capsule) aim = capsule.bounds.center;
             }
             _beam.Step(step, State, perception.VisibleTarget, origin, aim, interrupted || !_beamMissionActive,
-                BeamSafeZones.Contains(aim));
+                BeamSafeZones.Contains(aim), GuardianBeamRules.Faces(transform.position, transform.forward, aim, _data.FieldOfViewDegrees));
             PresentBeam(Beam, step.Tick, step.DeltaTime);
         }
         private void CancelBeam()

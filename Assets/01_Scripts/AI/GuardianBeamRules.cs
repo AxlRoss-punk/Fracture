@@ -38,8 +38,15 @@ namespace Fracture.AI
         public bool BlocksNavigation => BlocksCapture;
         public GuardianBeamRules(GuardianBeamSettings settings)
         { if (!settings.IsValid) throw new ArgumentException("Balance de rayo inválido."); _settings = settings; }
+        /// <summary>Cono frontal horizontal del jefe (campo de visión de SentinelData).</summary>
+        public static bool Faces(Vector3 position, Vector3 forward, Vector3 target, float fieldOfViewDegrees)
+        {
+            forward.y = 0f; var to = target - position; to.y = 0f;
+            if (forward.sqrMagnitude < 1e-8f || to.sqrMagnitude < 1e-8f) return false;
+            return Vector3.Dot(forward.normalized, to.normalized) >= Mathf.Cos(Mathf.Clamp(fieldOfViewDegrees, 0f, 360f) * 0.5f * Mathf.Deg2Rad);
+        }
         public void Step(in SimulationStep step, SentinelState state, int visibleTarget, Vector3 origin, Vector3 target,
-            bool interrupted, bool targetInSafeZone = false)
+            bool interrupted, bool targetInSafeZone = false, bool facing = true)
         {
             if (!float.IsFinite(step.DeltaTime) || step.DeltaTime <= 0 || (_hasStep && step.Tick <= _lastTick)) return;
             _lastTick = step.Tick; _hasStep = true;
@@ -57,7 +64,8 @@ namespace Fracture.AI
             if (_phase == GuardianBeamPhase.Idle)
             {
                 var delta = target - origin;
-                if (state != SentinelState.Chase || !visible || targetInSafeZone || delta.sqrMagnitude < 1e-8f
+                // Prueba manual 9ca0386: el aviso solo empieza con el objetivo de frente (la proximidad detecta, no apunta).
+                if (state != SentinelState.Chase || !visible || !facing || targetInSafeZone || delta.sqrMagnitude < 1e-8f
                     || delta.sqrMagnitude > _settings.Range * _settings.Range) return;
                 _origin = origin; _direction = delta.normalized; _target = visibleTarget; ++_discharge;
                 Transition(GuardianBeamPhase.Warning, step.Tick, Ticks(_settings.WarningSeconds, step.DeltaTime));

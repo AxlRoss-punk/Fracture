@@ -61,6 +61,21 @@ namespace Fracture.Tests.EditMode
             Assert.That(beam.Snapshot.Phase == GuardianBeamPhase.Warning, Is.EqualTo(expected));
         }
         [Test]
+        public void WarningStartsOnlyWithTargetInFrontCone()
+        {
+            // Prueba manual 9ca0386: de espaldas (detectado por proximidad) el jefe no empieza a apuntar.
+            Assert.That(GuardianBeamRules.Faces(Vector3.zero, Vector3.forward, Vector3.forward * 5, 130f), Is.True);
+            Assert.That(GuardianBeamRules.Faces(Vector3.zero, Vector3.forward, Quaternion.Euler(0, 64f, 0) * Vector3.forward * 5, 130f), Is.True);
+            Assert.That(GuardianBeamRules.Faces(Vector3.zero, Vector3.forward, Quaternion.Euler(0, 66f, 0) * Vector3.forward * 5, 130f), Is.False);
+            Assert.That(GuardianBeamRules.Faces(Vector3.zero, Vector3.forward, Vector3.back * 2, 130f), Is.False);
+            Assert.That(GuardianBeamRules.Faces(Vector3.zero, Vector3.forward, Vector3.up * 2, 130f), Is.False, "Sin dirección horizontal no hay frente.");
+            var beam = new GuardianBeamRules(Settings()); Advance(beam, 0);
+            beam.Step(Step(175), SentinelState.Chase, 0, Vector3.up, Vector3.back * 3, false, false, facing: false);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Idle));
+            beam.Step(Step(176), SentinelState.Chase, 0, Vector3.up, Vector3.forward * 3, false, false, facing: true);
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+        }
+        [Test]
         public void IdleRequiresVisibleChaseAndLocksOriginAndDirectionForBothPulses()
         {
             var beam = new GuardianBeamRules(Settings()); Advance(beam, 0); Advance(beam, 175, target: -1);
