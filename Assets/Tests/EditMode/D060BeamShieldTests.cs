@@ -576,17 +576,19 @@ namespace Fracture.Tests.EditMode
         [Test]
         public void SceneResolutionMatchesOfflineAndFusionBindingAndExcludesOtherScenes()
         {
-            var previousActiveScene = SceneManager.GetActiveScene();
-            Scene scene = default, runnerScene = default;
+            // Como las demás pruebas de composición: escena de contenido = escena vacía nueva (Single).
+            // La escena del Runner es una escena de vista previa: EditMode no permite escenas aditivas
+            // nuevas mientras haya una escena sin título y sin guardar.
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), runnerScene = default;
             GameObject content = null, actor = null;
             try
             {
-                scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-                SceneManager.SetActiveScene(scene);
                 content = new GameObject("content");
-                runnerScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-                SceneManager.SetActiveScene(runnerScene);
+                runnerScene = EditorSceneManager.NewPreviewScene();
                 actor = new GameObject("fusion actor"); actor.SetActive(false);
+                SceneManager.MoveGameObjectToScene(actor, runnerScene);
+                Assert.That(actor.scene, Is.EqualTo(runnerScene));
+                Assert.That(content.scene, Is.EqualTo(scene));
                 Assert.That(BeamSafeZone.Resolve(scene).Contains(Vector3.zero), Is.False);
                 var a = CreateSafeZone(content.transform, new Bounds(Vector3.zero, Vector3.one * 2));
                 CreateSafeZone(content.transform, new Bounds(Vector3.right * 10, Vector3.one * 2));
@@ -613,13 +615,8 @@ namespace Fracture.Tests.EditMode
             }
             finally
             {
-                // Solo las escenas temporales reciben objetos/cambios; conservar la escena
-                // previa (incluso si estaba sucia) y restaurarla antes de cerrar las de prueba.
-                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
-                    SceneManager.SetActiveScene(previousActiveScene);
                 Object.DestroyImmediate(content); Object.DestroyImmediate(actor);
-                if (runnerScene.IsValid() && runnerScene.isLoaded) EditorSceneManager.CloseScene(runnerScene, true);
-                if (scene.IsValid() && scene.isLoaded) EditorSceneManager.CloseScene(scene, true);
+                if (runnerScene.IsValid()) EditorSceneManager.ClosePreviewScene(runnerScene);
             }
         }
         private static BeamSafeZone CreateSafeZone(Transform parent, Bounds bounds)
