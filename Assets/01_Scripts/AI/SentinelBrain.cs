@@ -141,6 +141,19 @@ namespace Fracture.AI
             HasDestination = false;
         }
 
+        /// <summary>D-059: navega al aviso y solo al llegar empieza SearchDuration. Nunca corta Chase.</summary>
+        public bool InvestigateAt(Vector3 position)
+        {
+            if (State == SentinelState.Chase) return false;
+            PreviousState = State;
+            ChangeState(SentinelState.Search);
+            StateChanged = PreviousState != State;
+            TrackedTargetIndex = -1;
+            Destination = position;
+            HasDestination = true;
+            return true;
+        }
+
         /// <summary>Search conserva la identidad perseguida; no altera una persecución del compañero.</summary>
         public bool ForgetTarget(int target, Vector3 position)
         {

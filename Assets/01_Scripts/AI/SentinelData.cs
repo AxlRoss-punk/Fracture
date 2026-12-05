@@ -46,6 +46,13 @@ namespace Fracture.AI
         [SerializeField, Range(0, 31)] private int _neutralizedBodyLayer = 11;
         [SerializeField, Min(0.01f)] private float _adhesionSeconds = 4f;
         [SerializeField, Min(0.01f)] private float _adhesionImmunitySeconds = 2f;
+        [Header("D-059: alerta (requiere estabilizadores asignados al Centinela)")]
+        [SerializeField] private bool _alertEnabled = false;
+        [SerializeField, Min(0.01f)] private float _alertEnterRadius = 6f, _alertExitRadius = 7f, _alertPulseRadius = 10f;
+        [SerializeField, Min(0.01f)] private float _alertPulseSeconds = 6f;
+        [SerializeField, Min(1f)] private float _alertRangeMultiplier = 1.15f, _alertChaseMultiplier = 1.10f;
+        public SentinelAlertSettings AlertSettings => new SentinelAlertSettings(_alertEnabled, _alertEnterRadius,
+            _alertExitRadius, _alertPulseRadius, _alertPulseSeconds, _alertRangeMultiplier, _alertChaseMultiplier);
         public float AdhesionSeconds => _adhesionSeconds;
         public SentinelKind Kind => _kind;
         public float BodyMassOverride => _bodyMassOverride;
@@ -75,6 +82,8 @@ namespace Fracture.AI
         public float RepathInterval => _repathInterval;
         public LayerMask OccluderMask => _occluderMask;
         public bool IsValid => (_kind == SentinelKind.Sentinel || _kind == SentinelKind.Guardian)
+            && AlertSettings.IsValid
+            && Finite(_detectionRange * _alertRangeMultiplier) && Finite(_chaseSpeed * _alertChaseMultiplier)
             && Finite(_bodyMassOverride) && _bodyMassOverride >= 0f
             && (_kind != SentinelKind.Guardian || _bodyMassOverride > 0f)
             && Finite(_patrolSpeed) && _patrolSpeed > 0f
