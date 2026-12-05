@@ -2162,6 +2162,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelController
   _data: {fileID: 11400000, guid: 50b39ad779729e74fad639d744ffb7cb, type: 2}
+  _beamOrigin: {fileID: 0}
   _patrolPoints:
   - {fileID: 335134395}
   - {fileID: 71337170}
@@ -11122,6 +11123,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelController
   _data: {fileID: 11400000, guid: 50b39ad779729e74fad639d744ffb7cb, type: 2}
+  _beamOrigin: {fileID: 0}
   _patrolPoints:
   - {fileID: 2109621979}
   - {fileID: 1707017603}
@@ -137638,6 +137640,53 @@ Transform:
   - {fileID: 1349038332}
   m_Father: {fileID: 2050470302}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1649070914
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1649070916}
+  - component: {fileID: 1649070915}
+  m_Layer: 0
+  m_Name: Escudo_D060
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1649070915
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1649070914}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ddfafda99395fe4e87420b01741b161, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.PlayerShieldSceneConfig
+  _available: 1
+  _level: 2
+  _data: {fileID: 11400000, guid: b2287b378a1d01d44bb9fc483f455148, type: 2}
+--- !u!4 &1649070916
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1649070914}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1651167920
 GameObject:
   m_ObjectHideFlags: 0
@@ -176332,6 +176381,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.SentinelController
   _data: {fileID: 11400000, guid: 50b39ad779729e74fad639d744ffb7cb, type: 2}
+  _beamOrigin: {fileID: 0}
   _patrolPoints:
   - {fileID: 868757840}
   - {fileID: 1841302382}
@@ -182027,3 +182077,4 @@ SceneRoots:
   - {fileID: 1897525916}
   - {fileID: 884399953}
   - {fileID: 360496639}
+  - {fileID: 1649070916}

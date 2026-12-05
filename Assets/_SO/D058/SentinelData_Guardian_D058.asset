@@ -47,3 +47,16 @@ MonoBehaviour:
   _neutralizedBodyLayer: 11
   _adhesionSeconds: 4
   _adhesionImmunitySeconds: 2
+  _beamEnabled: 1
+  _beamWarningSeconds: 1.2
+  _beamPulseInterval: 1
+  _beamCooldownSeconds: 3.5
+  _beamRange: 10
+  _beamDamage: 15
+  _alertEnabled: 0
+  _alertEnterRadius: 6
+  _alertExitRadius: 7
+  _alertPulseRadius: 10
+  _alertPulseSeconds: 6
+  _alertRangeMultiplier: 1.15
+  _alertChaseMultiplier: 1.1
