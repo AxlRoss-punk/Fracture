@@ -15,6 +15,11 @@ namespace Fracture.AI
         [SerializeField, Tooltip("D-060: ojo autoritativo del jefe; vacío usa EyeHeight.")]
         private Transform _beamOrigin;
         private GuardianBeamRules _beam;
+        private BeamSafeZoneRules _beamSafeZones;
+        public BeamSafeZoneRules BeamSafeZones => _beamSafeZones ?? (_beamSafeZones = BeamSafeZone.Resolve(gameObject.scene));
+        /// <summary>Fusion usa la escena del layout, aunque Runner cree el actor en otra escena.</summary>
+        public void ConfigureBeamSafeZones(UnityEngine.SceneManagement.Scene scene)
+            => _beamSafeZones = BeamSafeZone.Resolve(scene);
         private GuardianBeamPresenter _beamPresenter;
         private bool _beamMissionActive = true;
         private bool _beamNeedsRecharge;
@@ -42,7 +47,8 @@ namespace Fracture.AI
                 var capsule = _targets[perception.VisibleTarget].GetComponent<Collider>();
                 if (capsule) aim = capsule.bounds.center;
             }
-            _beam.Step(step, State, perception.VisibleTarget, origin, aim, interrupted || !_beamMissionActive);
+            _beam.Step(step, State, perception.VisibleTarget, origin, aim, interrupted || !_beamMissionActive,
+                BeamSafeZones.Contains(aim));
             PresentBeam(Beam, step.Tick, step.DeltaTime);
         }
         private void CancelBeam()

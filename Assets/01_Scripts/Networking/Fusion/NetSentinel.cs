@@ -66,6 +66,8 @@ namespace Fracture.Networking.FusionAdapter
                 if (body != null) { body.isKinematic = true; body.detectCollisions = false; }
             }
             NetPhysicsWorld world = NetPhysicsWorld.Instance;
+            if (HasStateAuthority) _controller.ConfigureBeamSafeZones(world && world.Layout
+                ? world.Layout.gameObject.scene : gameObject.scene);
             if (world != null && world.Layout != null && !world.Layout.TryApplySentinel(CatalogId - 1, _controller))
             {
                 Debug.LogError("[Red] No se pudo aplicar la plantilla del Centinela " + CatalogId + ".", this);

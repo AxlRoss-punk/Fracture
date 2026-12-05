@@ -252,6 +252,63 @@ namespace Fracture.Tests.EditMode
             }
             Assert.That(h.Snapshot.Health, Is.EqualTo(100)); Assert.That(shield.Snapshot.Charges, Is.EqualTo(1)); return times;
         }
+        [TestCase(false), TestCase(true)]
+        public void SafeTargetCannotStartWarningAndLeavingZoneAllowsIt(bool protectedTarget)
+        {
+            var zones = protectedTarget ? new BeamSafeZoneRules(new[] { new Bounds(Vector3.forward * 5, Vector3.one) })
+                : BeamSafeZoneRules.Empty;
+            var beam = new GuardianBeamRules(Settings());
+            foreach (ulong tick in new ulong[] { 0, 175, 235, 285 })
+                beam.Step(Step(tick), SentinelState.Chase, 0, Vector3.zero, Vector3.forward * 5, false,
+                    zones.Contains(Vector3.forward * 5));
+            Assert.That(beam.Snapshot.DischargeId, Is.EqualTo(protectedTarget ? 0UL : 1UL));
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(protectedTarget ? GuardianBeamPhase.Idle : GuardianBeamPhase.Cooldown));
+            if (!protectedTarget) return;
+            Assert.That(beam.TakePulse(285, out _), Is.False);
+            beam.Step(Step(286), SentinelState.Chase, 0, Vector3.zero, Vector3.forward * 6, false,
+                zones.Contains(Vector3.forward * 6));
+            Assert.That(beam.Snapshot.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+            Assert.That(beam.Snapshot.EndTick, Is.EqualTo(346UL));
+        }
+        [Test]
+        public void EnteringSafeZoneDuringWarningStillProducesConsumablePulsesWithLockedDirection()
+        {
+            var beam = Warning(); var locked = beam.Snapshot;
+            foreach (ulong tick in new ulong[] { 235, 285 })
+            {
+                beam.Step(Step(tick), SentinelState.Chase, 0, Vector3.zero, Vector3.forward * 4, false, true);
+                Assert.That(beam.TakePulse(tick, out var pulse), Is.True);
+                Assert.That(pulse.Direction, Is.EqualTo(locked.Direction));
+                Assert.That(beam.TakePulse(tick, out _), Is.False);
+            }
+        }
+        [Test]
+        public void SafeZonesAreAnImmutableUnionWithInclusiveFacesAndRejectNonFiniteCenters()
+        {
+            var bounds = new[] { new Bounds(new Vector3(0, 3, 2.8f), new Vector3(24, 6, 5.6f)),
+                new Bounds(Vector3.right * 30, Vector3.one * 2) };
+            var zones = new BeamSafeZoneRules(bounds);
+            bounds[0] = new Bounds(Vector3.one * 1000, Vector3.one);
+            Assert.That(zones.Contains(new Vector3(2, 1, 3)), Is.True, "Aparición B de N3.");
+            foreach (float x in new[] { -12f, 12f }) foreach (float y in new[] { 0f, 6f })
+                foreach (float z in new[] { 0f, 5.6f }) Assert.That(zones.Contains(new Vector3(x, y, z)), Is.True);
+            Assert.That(zones.Contains(new Vector3(0, 3, 5.601f)), Is.False);
+            Assert.That(zones.Contains(new Vector3(12.001f, 3, 3)), Is.False);
+            Assert.That(zones.Contains(new Vector3(0, 6.001f, 3)), Is.False);
+            Assert.That(zones.Contains(Vector3.right * 30), Is.True);
+            Assert.That(zones.Contains(Vector3.right * 20), Is.False);
+            Assert.That(zones.Contains(new Vector3(float.NaN, 1, 3)), Is.False);
+            Assert.That(zones.Contains(new Vector3(0, float.PositiveInfinity, 3)), Is.False);
+            Assert.That(BeamSafeZoneRules.Empty.Contains(Vector3.zero), Is.False);
+        }
+        [Test]
+        public void SafeZonesRejectInvalidBounds()
+        {
+            Assert.Throws<ArgumentNullException>(() => new BeamSafeZoneRules(null));
+            Assert.Throws<ArgumentException>(() => new BeamSafeZoneRules(new[] { new Bounds(Vector3.zero, Vector3.zero) }));
+            Assert.Throws<ArgumentException>(() => new BeamSafeZoneRules(new[] { new Bounds(Vector3.zero, -Vector3.one) }));
+            Assert.Throws<ArgumentException>(() => new BeamSafeZoneRules(new[] { new Bounds(Vector3.one * float.NaN, Vector3.one) }));
+        }
         [Test]
         public void ExistingHealthSignatureAndCaptureBalanceRemainCompatible()
         {
@@ -441,8 +498,121 @@ namespace Fracture.Tests.EditMode
                 Assert.That(controller.Beam.DischargeId, Is.EqualTo(2UL));
             }, kind: SentinelKind.Sentinel);
         }
+        [TestCase(SentinelKind.Guardian), TestCase(SentinelKind.Sentinel)]
+        public void ControllerUsesTargetCenterAndDoesNotWarnInsideSceneSafeZone(SentinelKind kind)
+        {
+            WithController((controller, target) =>
+            {
+                Assert.That(controller.BeamSafeZones.Contains(target.position), Is.False, "Los pies están fuera; cuenta el centro.");
+                target.position += Vector3.forward;
+                UnityEngine.Physics.SyncTransforms();
+                controller.Simulate(new SimulationStep(176, .02f, 3.52));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Warning));
+            }, kind: kind, beforeSimulation: (controller, target) =>
+            {
+                CreateSafeZone(target.parent, new Bounds(target.GetComponent<Collider>().bounds.center, Vector3.one * .5f));
+            }, expectedPhase: GuardianBeamPhase.Idle);
+        }
+        [TestCase("none", false, 85f, 3), TestCase("none", true, 100f, 2)]
+        [TestCase("outside", false, 85f, 3), TestCase("outside", true, 100f, 2)]
+        [TestCase("inside", false, 100f, 3), TestCase("inside", true, 100f, 3)]
+        public void OfflinePulseInsideZoneConsumesPulseWithoutHealthOrShieldChanges(string location, bool raised,
+            float expectedHealth, int expectedCharges)
+        {
+            WithController((controller, target) =>
+            {
+                // Aviso iniciado fuera; el jugador entra en la zona estática antes del impacto.
+                var capsule = target.gameObject.AddComponent<CharacterController>();
+                capsule.center = Vector3.up; capsule.height = 2; capsule.radius = .25f;
+                target.rotation = Quaternion.Euler(0, 180, 0);
+                if (location == "inside") target.position += Vector3.forward * .4f;
+                UnityEngine.Physics.SyncTransforms();
+                var host = new GameObject("D060 pulse adapter"); host.transform.SetParent(target.parent, false); host.SetActive(false);
+                var driverType = Type.GetType("Fracture.Offline.OfflineSimulationDriver, Fracture.Offline", true);
+                var targetsType = Type.GetType("Fracture.Offline.OfflineTargetComposition, Fracture.Offline", true);
+                var driver = host.AddComponent(driverType); var targets = host.AddComponent(targetsType);
+                Field(targets, "_cameraPivot", target);
+                Field(driver, "_targets", targets); Field(driver, "_capsule", capsule);
+                Field(driver, "_sentinels", new[] { controller });
+                var health = new PlayerHealthRules(new PlayerId(1), PlayerHealthRulesTests.Settings);
+                var shield = new PlayerShieldRules(new PlayerShieldSettings(3, 100), true);
+                shield.ObserveInput(raised, true, 1);
+                Field(driver, "<Health>k__BackingField", health); Field(driver, "<Shield>k__BackingField", shield);
+                var resolve = driverType.GetMethod("ResolveBeamDamage", BindingFlags.NonPublic | BindingFlags.Instance);
+                var before = health.Snapshot; var beforeShield = shield.Snapshot;
+                var step = new SimulationStep(235, .02f, 4.7);
+                controller.Simulate(step);
+                Assert.That(controller.Beam.PulseId, Is.EqualTo(1UL));
+                Assert.That(GuardianBeamPhysics.FirstPlayer(controller.Beam, 10, controller.Data.OccluderMask,
+                    new Collider[] { capsule }), Is.Zero, "El pulso alcanza la cápsula antes del filtro de zona.");
+                resolve.Invoke(driver, new object[] { step, false });
+                Assert.That(health.Snapshot.Health, Is.EqualTo(expectedHealth));
+                Assert.That(shield.Snapshot.Charges, Is.EqualTo(expectedCharges));
+                if (location == "inside")
+                {
+                    Assert.That(health.Snapshot.Revision, Is.EqualTo(before.Revision));
+                    Assert.That(health.Snapshot.InvulnerableUntil, Is.EqualTo(before.InvulnerableUntil));
+                    Assert.That(shield.Snapshot.Revision, Is.EqualTo(beforeShield.Revision));
+                }
+                Assert.That(controller.TakeBeamPulse(235, out _), Is.False);
+                resolve.Invoke(driver, new object[] { step, false });
+                Assert.That(health.Snapshot.Health, Is.EqualTo(expectedHealth));
+                Assert.That(shield.Snapshot.Charges, Is.EqualTo(expectedCharges));
+            }, beforeSimulation: (controller, target) =>
+            {
+                if (location != "none") CreateSafeZone(target.parent, new Bounds(target.GetComponent<Collider>().bounds.center
+                    + Vector3.forward * (location == "inside" ? .4f : 4), Vector3.one * .2f));
+            });
+        }
+        [Test]
+        public void SceneResolutionMatchesOfflineAndFusionBindingAndExcludesOtherScenes()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.CreateScene("D060 safe content");
+            var runnerScene = UnityEngine.SceneManagement.SceneManager.CreateScene("D060 safe runner");
+            var content = new GameObject("content"); var actor = new GameObject("fusion actor"); actor.SetActive(false);
+            try
+            {
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(content, scene);
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(actor, runnerScene);
+                Assert.That(BeamSafeZone.Resolve(scene).Contains(Vector3.zero), Is.False);
+                var a = CreateSafeZone(content.transform, new Bounds(Vector3.zero, Vector3.one * 2));
+                CreateSafeZone(content.transform, new Bounds(Vector3.right * 10, Vector3.one * 2));
+                var inactive = CreateSafeZone(content.transform, new Bounds(Vector3.right * 20, Vector3.one * 2));
+                inactive.gameObject.SetActive(false);
+                var disabled = CreateSafeZone(content.transform, new Bounds(Vector3.right * 30, Vector3.one * 2));
+                disabled.enabled = false;
+                // Los límites mundiales no dependen del Transform de organización.
+                content.transform.SetPositionAndRotation(Vector3.one * 100, Quaternion.Euler(0, 45, 0));
+                content.transform.localScale = Vector3.one * 3;
+                var offline = BeamSafeZone.Resolve(scene);
+                actor.AddComponent<NavMeshAgent>().enabled = false;
+                var fusion = actor.AddComponent<SentinelController>();
+                Assert.That(fusion.BeamSafeZones.Contains(Vector3.zero), Is.False, "La escena del Runner no tiene zonas.");
+                fusion.ConfigureBeamSafeZones(scene); // mismo enlace usado por NetSentinel.Spawned
+                foreach (var point in new[] { Vector3.zero, Vector3.one, Vector3.right * 10, Vector3.right * 5,
+                    Vector3.right * 20, Vector3.right * 30 })
+                    Assert.That(fusion.BeamSafeZones.Contains(point), Is.EqualTo(offline.Contains(point)));
+                Assert.That(offline.Contains(Vector3.zero) && offline.Contains(Vector3.right * 10), Is.True);
+                Assert.That(offline.Contains(Vector3.right * 20) || offline.Contains(Vector3.right * 30), Is.False);
+                a.gameObject.SetActive(false);
+                Assert.That(offline.Contains(Vector3.zero), Is.True, "Foto estática hasta reconstruir la misión.");
+                Assert.That(BeamSafeZone.Resolve(scene).Contains(Vector3.zero), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(content); Object.DestroyImmediate(actor);
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(runnerScene, true);
+            }
+        }
+        private static BeamSafeZone CreateSafeZone(Transform parent, Bounds bounds)
+        {
+            var go = new GameObject("D060 safe zone"); go.transform.SetParent(parent, false);
+            var zone = go.AddComponent<BeamSafeZone>(); Field(zone, "_worldBounds", bounds); return zone;
+        }
         private static void WithController(Action<SentinelController, Transform> test, float distance = .8f,
-            SentinelKind kind = SentinelKind.Guardian, bool beamEnabled = true)
+            SentinelKind kind = SentinelKind.Guardian, bool beamEnabled = true,
+            Action<SentinelController, Transform> beforeSimulation = null, GuardianBeamPhase? expectedPhase = null)
         {
             var root = new GameObject("D060 controller"); root.transform.position = Vector3.one * 10000;
             var data = ScriptableObject.CreateInstance<SentinelData>();
@@ -474,11 +644,12 @@ namespace Fracture.Tests.EditMode
                     Assert.That(controller.EncounterActive, Is.True, "El jefe Centinela no depende del receptor del Guardián.");
                 }
                 UnityEngine.Physics.SyncTransforms();
+                beforeSimulation?.Invoke(controller, player.transform);
                 for (ulong tick = 0; tick <= 175; ++tick)
                     controller.Simulate(new SimulationStep(tick, .02f, tick * (double).02f));
                 Assert.That(controller.State, Is.EqualTo(SentinelState.Chase));
                 Assert.That(controller.TargetIndex, Is.Zero);
-                Assert.That(controller.Beam.Phase, Is.EqualTo(beamEnabled ? GuardianBeamPhase.Warning : GuardianBeamPhase.Idle));
+                Assert.That(controller.Beam.Phase, Is.EqualTo(expectedPhase ?? (beamEnabled ? GuardianBeamPhase.Warning : GuardianBeamPhase.Idle)));
                 test(controller, player.transform);
             }
             finally { Object.DestroyImmediate(root); Object.DestroyImmediate(data); }

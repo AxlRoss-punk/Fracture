@@ -682,6 +682,8 @@ namespace Fracture.Offline
                 var settings = sentinel.Data.BeamSettings;
                 if (Fracture.AI.GuardianBeamPhysics.FirstPlayer(pulse, settings.Range, sentinel.Data.OccluderMask,
                     new Collider[] { _capsule }) < 0) continue;
+                // TakeBeamPulse ya lo consumió: una zona segura no gasta escudo ni concede inmunidad.
+                if (sentinel.BeamSafeZones.Contains(_capsule.bounds.center)) continue;
                 Health.Beam(sentinel.Id.Value, settings.Damage, settings.PulseInterval, step.Time, grace,
                     Shield, _targets.CameraPivot.forward, -pulse.Direction);
             }

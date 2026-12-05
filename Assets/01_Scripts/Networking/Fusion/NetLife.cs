@@ -52,6 +52,9 @@ namespace Fracture.Networking.FusionAdapter
             if (!HasStateAuthority || !Runner.IsForward || _health == null || !_player.CampaignReady
                 || _life.State != PlayerLifeState.Active || !owner || owner.Runner != Runner || owner.Completed
                 || !owner.Features.AdmissionOpen || (owner.Saves && owner.Saves.BlocksGameplay)) return;
+            // El primer impacto consume el pulso incluso si la zona lo bloquea; no llega al escudo/salud.
+            var capsule = GetComponent<CharacterController>();
+            if (source.BeamSafeZones.Contains(capsule ? capsule.bounds.center : transform.position)) return;
             var settings = source.Data.BeamSettings;
             var forward = Quaternion.Euler(_player.Pitch, _player.Yaw, 0) * Vector3.forward;
             _health.Beam(source.Id.Value, settings.Damage, settings.PulseInterval, step.Time, _life.HasGrace(step.Time),
