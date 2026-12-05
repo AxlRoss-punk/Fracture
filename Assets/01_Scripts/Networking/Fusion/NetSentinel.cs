@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Fracture.AI;
 using Fracture.Contracts;
+using Fracture.Missions;
 using Fracture.Physics;
 using Fusion;
 using UnityEngine;
@@ -20,6 +21,7 @@ namespace Fracture.Networking.FusionAdapter
         public static readonly List<SentinelController> All = new List<SentinelController>();
 
         private SentinelController _controller;
+        private MissionDirector _alertMission;
         private readonly List<Transform> _targets = new List<Transform>();
         private bool _report;
         private SentinelStatePresenter _presenter;
@@ -62,6 +64,12 @@ namespace Fracture.Networking.FusionAdapter
                 _controller.enabled = false;
                 return;
             }
+            if (HasStateAuthority && world && world.Layout && !ConfigureSceneAlerts(world.Layout, _controller))
+            {
+                Debug.LogError("[Red] D-059 requiere una sola plantilla Offline por EntityId en la escena.", this);
+                _controller.enabled = false;
+                return;
+            }
             // Spawned ya recibe la pose de Runner.Spawn, tanto con catálogo como en el banco sin layout.
             // Cada reinicio global crea otra instancia y pasa por aquí. Nunca recolocar un proxy tardío.
             if (HasStateAuthority && !_controller.InitializeNavigation(new Pose(transform.position, transform.rotation), externalPosePresentation: true))
@@ -91,6 +99,7 @@ namespace Fracture.Networking.FusionAdapter
                 if (argument == "-fracture-report") _report = true;
             if (HasStateAuthority)
             {
+                BindAlerts();
                 // F3-08b: capa 10 y máscara 1280 no bastan; Query exige pertenecer al registro del host.
                 world?.Register(GetComponent<ManipulableBody>());
                 TryRegisterAdhesion();
@@ -104,12 +113,74 @@ namespace Fracture.Networking.FusionAdapter
             var world = NetMagnetismWorld.ForRunner(Runner);
             if (world && world.RegisterSentinel(this)) _magnetism = world;
         }
-        public override void FixedUpdateNetwork() => TryRegisterAdhesion();
+
+        // El catálogo actual copia patrulla/perfil pero no referencias nuevas. Resolver una vez por aparición,
+        // por identidad de contenido y escena (también incluye plantillas inactivas), nunca por distancia u orden.
+        private static bool ConfigureSceneAlerts(NetWorldLayout layout, SentinelController target)
+        {
+            if (!target.Data || !target.Data.AlertSettings.Enabled)
+                return target.ConfigureAlertStabilizers(System.Array.Empty<MonoBehaviour>());
+            SentinelController template = null;
+            foreach (var root in layout.gameObject.scene.GetRootGameObjects())
+                foreach (var candidate in root.GetComponentsInChildren<SentinelController>(true))
+                {
+                    if (candidate == target || candidate.GetComponent<NetSentinel>() || candidate.Id != target.Id) continue;
+                    if (template) return false;
+                    template = candidate;
+                }
+            // El catálogo Legacy puede tener solo un Transform. En tal caso no hay estabilizadores asignados.
+            return target.ConfigureAlertStabilizers(template
+                ? template.CaptureWatchedStabilizers() : System.Array.Empty<MonoBehaviour>());
+        }
+
+        private void BindAlerts()
+        {
+            if (!HasStateAuthority || !_controller || !_controller.enabled) return;
+            var world = NetMissionWorld.Instance;
+            MissionDirector mission = world ? world.Director : null;
+            if (_alertMission != mission)
+            {
+                ReleaseAlerts();
+                _alertMission = mission;
+                if (_alertMission)
+                {
+                    _alertMission.ObjectiveStateChanged += OnAlertObjective;
+                    _alertMission.SnapshotChanged += OnAlertSnapshot;
+                }
+            }
+            if (_alertMission) _controller.ObserveAlertSnapshot(_alertMission.Snapshot);
+        }
+
+        private void OnAlertObjective(ObjectiveStateChanged change)
+        {
+            if (!HasStateAuthority || !_controller || !_controller.enabled) return;
+            var step = new SimulationStep(change.Tick, Runner.DeltaTime, change.Tick * (double)Runner.DeltaTime);
+            _controller.ObserveAlertObjective(change, step);
+        }
+        private void OnAlertSnapshot(MissionSnapshot snapshot)
+        { if (HasStateAuthority && _controller) _controller.ObserveAlertSnapshot(snapshot); }
+        private void ReleaseAlerts()
+        {
+            if (_alertMission)
+            {
+                _alertMission.ObjectiveStateChanged -= OnAlertObjective;
+                _alertMission.SnapshotChanged -= OnAlertSnapshot;
+            }
+            _alertMission = null;
+            if (_controller) _controller.ClearAlerts();
+        }
+
+        public override void FixedUpdateNetwork()
+        {
+            TryRegisterAdhesion();
+            BindAlerts();
+        }
 
         // Relevo A1 (D-017): el coordinador lo resuelve tras habilidades/movimiento y antes de los derribos.
         internal void ResolveAfterTick(in SimulationStep step)
         {
             if (!HasStateAuthority || _controller == null || !_controller.enabled) return;
+            BindAlerts();
             RefreshTargets();
             NetMissionWorld mission = NetMissionWorld.Instance;
             bool completed = mission != null && mission.IsHostReady && mission.Director.Snapshot.IsCompleted;
@@ -133,6 +204,7 @@ namespace Fracture.Networking.FusionAdapter
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            ReleaseAlerts();
             // También si un proveedor reutiliza el prefab: no arrastrar la malla ni sus ocultaciones al actor siguiente.
             if (_variantVisual) { _variantVisual.SetActive(false); Destroy(_variantVisual); _variantVisual = null; }
             foreach (var pair in _variantRendererStates) if (pair.Key) pair.Key.enabled = pair.Value;

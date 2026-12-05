@@ -14,7 +14,9 @@ namespace Fracture.Tests.EditMode
             "_detectionDelay", "_loseSightTime", "_searchDuration", "_patrolWaitTime", "_arrivalTolerance",
             "_eyeHeight", "_repathInterval", "_maxTravelTime", "_settleSpeed", "_settleTime",
             "_navMeshSnapDistance", "_strandedTime", "_impactMinSpeed", "_impactMinMass", "_impactMinMomentum",
-            "_catchDistance", "_catchHeight", "_adhesionSeconds", "_adhesionImmunitySeconds"
+            "_catchDistance", "_catchHeight", "_adhesionSeconds", "_adhesionImmunitySeconds",
+            "_alertEnterRadius", "_alertExitRadius", "_alertPulseRadius", "_alertPulseSeconds",
+            "_alertRangeMultiplier", "_alertChaseMultiplier"
         };
 
         [SetUp]
@@ -39,7 +41,9 @@ namespace Fracture.Tests.EditMode
         {
             Assert.That(_data.IsValid, Is.True);
             float[] expected = { 2.5f, 3.8f, 12f, 110f, 2.5f, 0.3f, 2.5f, 3f, 1f, 0.5f, 1.5f, 0.25f, 15f,
-                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f, 1.2f, 1.5f, 4f, 2f };
+                0.3f, 0.5f, 0.6f, 10f, 1f, 5f, 40f, 1.2f, 1.5f, 4f, 2f, 6f, 7f, 10f, 6f, 1.15f, 1.10f };
+            Assert.That(_data.AlertSettings.Enabled, Is.False);
+            Assert.That(expected.Length, Is.EqualTo(FloatFields.Length));
             for (int i = 0; i < FloatFields.Length; ++i)
                 Assert.That(typeof(SentinelData).GetField(FloatFields[i], BindingFlags.Instance | BindingFlags.NonPublic)
                     .GetValue(_data), Is.EqualTo(expected[i]), FloatFields[i]);
@@ -116,6 +120,14 @@ namespace Fracture.Tests.EditMode
         [TestCase("_impactMinMass", -1f)]
         [TestCase("_impactMinMomentum", 0f)]
         [TestCase("_impactMinMomentum", -1f)]
+        [TestCase("_alertEnterRadius", 0f)]
+        [TestCase("_alertEnterRadius", 7f)]
+        [TestCase("_alertExitRadius", 6f)]
+        [TestCase("_alertExitRadius", 10.01f)]
+        [TestCase("_alertPulseRadius", 6.99f)]
+        [TestCase("_alertPulseSeconds", 0f)]
+        [TestCase("_alertRangeMultiplier", .99f)]
+        [TestCase("_alertChaseMultiplier", .99f)]
         public void InvalidBoundsAreRejected(string field, float value)
         {
             Set(field, value);
@@ -131,6 +143,9 @@ namespace Fracture.Tests.EditMode
         [TestCase("_searchDuration", 0f)]
         [TestCase("_patrolWaitTime", 0f)]
         [TestCase("_settleTime", 0f)]
+        [TestCase("_alertPulseRadius", 7f)]
+        [TestCase("_alertRangeMultiplier", 1f)]
+        [TestCase("_alertChaseMultiplier", 1f)]
         [TestCase("_impactMinSpeed", 0f)]
         [TestCase("_impactMinMass", 0f)]
         public void InclusiveBoundsAreValid(string field, float value)

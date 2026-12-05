@@ -10,7 +10,7 @@ namespace Fracture.AI
         /// <summary>Recibe la base y el frente del Centinela y raíces de objetivos; ignora nulos e inactivos.</summary>
         public static SentinelPerception Sense(Vector3 position, Vector3 forward, Transform[] targets, SentinelData data,
             ISet<Transform> unavailable = null, IReadOnlyDictionary<Transform, CamouflageEffect> camouflage = null,
-            Transform exempt = null)
+            Transform exempt = null, float alertRangeMultiplier = 1f)
         {
             var result = new SentinelPerception(-1, default, false);
             if (targets == null) return result;
@@ -18,7 +18,8 @@ namespace Fracture.AI
             forward.y = 0f;
             forward.Normalize();
             float nearestSquared = float.PositiveInfinity;
-            float rangeSquared = data.DetectionRange * data.DetectionRange;
+            float range = data.DetectionRange * alertRangeMultiplier;
+            float rangeSquared = range * range;
             float proximitySquared = data.ProximityRadius * data.ProximityRadius;
             float minimumDot = Mathf.Cos(data.FieldOfViewDegrees * 0.5f * Mathf.Deg2Rad);
             for (int i = 0; i < targets.Length; ++i)
@@ -33,7 +34,7 @@ namespace Fracture.AI
                 var effect = CamouflageEffect.None;
                 if (camouflage != null && target != exempt && camouflage.TryGetValue(target, out var found)) effect = found;
                 float targetRangeSquared = effect.IsNone ? rangeSquared
-                    : Square(SentinelDetectionRules.EffectiveRange(data.DetectionRange, data.ProximityRadius, effect.RangeMultiplier));
+                    : Square(SentinelDetectionRules.EffectiveRange(range, data.ProximityRadius, effect.RangeMultiplier));
                 if (distanceSquared > targetRangeSquared || distanceSquared >= nearestSquared) continue;
                 bool proximity = distanceSquared <= proximitySquared;
                 if (!proximity && Vector3.Dot(forward, horizontal.normalized) < minimumDot) continue;

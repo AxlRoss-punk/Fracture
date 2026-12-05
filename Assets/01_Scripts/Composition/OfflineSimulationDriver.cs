@@ -19,6 +19,7 @@ namespace Fracture.Offline
         [SerializeField] private InteractionData _interactionData;
         [SerializeField] private RaycastInteractionWorld _interactionWorld;
         [SerializeField] private MissionDirector _mission;
+        private MissionDirector _alertMission;
         [SerializeField] private PlayerLifeData _lifeData;
         [SerializeField] private CapsulePoseWorld _poseWorld;
         [SerializeField] private BoxCollider _playableVolume;
@@ -211,6 +212,8 @@ namespace Fracture.Offline
                 return;
             if (!AcquireNexus()) return;
             var step = new SimulationStep(_tick, Time.fixedDeltaTime, _simulationTime);
+            // D-059: suscripción autoritativa antes de restauración, acciones y percepción.
+            BindSentinelAlerts();
             if (Saves)
             {
                 try
@@ -345,6 +348,42 @@ namespace Fracture.Offline
                     _targets.CameraPivot.forward, step, context);
             }
             else Interactions?.Simulate(input, Interactions.Generation, _targets.CameraPivot.position, _targets.CameraPivot.forward, step);
+        }
+
+        private void BindSentinelAlerts()
+        {
+            if (_alertMission != _mission)
+            {
+                ReleaseSentinelAlerts();
+                _alertMission = _mission;
+                if (_alertMission)
+                {
+                    _alertMission.ObjectiveStateChanged += OnAlertObjective;
+                    _alertMission.SnapshotChanged += OnAlertSnapshot;
+                }
+            }
+            if (_alertMission) OnAlertSnapshot(_alertMission.Snapshot);
+        }
+        private void OnAlertObjective(ObjectiveStateChanged change)
+        {
+            var step = new SimulationStep(change.Tick, Time.fixedDeltaTime, _simulationTime);
+            if (_sentinels != null) foreach (var sentinel in _sentinels)
+                if (sentinel && sentinel.isActiveAndEnabled) sentinel.ObserveAlertObjective(change, step);
+        }
+        private void OnAlertSnapshot(MissionSnapshot snapshot)
+        {
+            if (_sentinels != null) foreach (var sentinel in _sentinels)
+                if (sentinel && sentinel.isActiveAndEnabled) sentinel.ObserveAlertSnapshot(snapshot);
+        }
+        private void ReleaseSentinelAlerts()
+        {
+            if (_alertMission)
+            {
+                _alertMission.ObjectiveStateChanged -= OnAlertObjective;
+                _alertMission.SnapshotChanged -= OnAlertSnapshot;
+            }
+            _alertMission = null;
+            if (_sentinels != null) foreach (var sentinel in _sentinels) if (sentinel) sentinel.ClearAlerts();
         }
         private Vector3 PlayerCenter => _capsule.transform.TransformPoint(_capsule.center);
 
@@ -483,6 +522,7 @@ namespace Fracture.Offline
 
         private void OnDisable()
         {
+            ReleaseSentinelAlerts();
             if (_device) _device.Release(this);
             if (_nexus) _nexus.Shutdown();
             if (_wind) _wind.Shutdown();

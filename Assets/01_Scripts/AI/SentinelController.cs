@@ -16,6 +16,108 @@ namespace Fracture.AI
         [SerializeField] private Transform[] _targets = new Transform[0];
         [SerializeField] private ulong _entityId = 0;
         [SerializeField] private BoxCollider[] _neutralizationZones = new BoxCollider[0];
+        [SerializeField, Tooltip("D-059: estabilizadores vigilados de este encuentro. Vacía excluye al actor (incluido el jefe).")]
+        private MonoBehaviour[] _watchedStabilizers = Array.Empty<MonoBehaviour>();
+        private SentinelAlertRules _alert;
+        private SentinelAlertSource[] _alertSources;
+        private MissionSnapshot _alertSnapshot;
+        private ulong _alertEpoch, _alertExpectedRevision;
+        private bool _alertCompleted, _alertHasSnapshot;
+        public bool IsAlert => _alert != null && _alert.IsAlert;
+        public MonoBehaviour[] CaptureWatchedStabilizers() => _watchedStabilizers == null
+            ? Array.Empty<MonoBehaviour>() : (MonoBehaviour[])_watchedStabilizers.Clone();
+
+        /// <summary>Catálogo Fusion: copia la asignación de escena antes de simular; no hereda la del prefab.</summary>
+        public bool ConfigureAlertStabilizers(MonoBehaviour[] stabilizers)
+        {
+            if (_hasStep || stabilizers == null) return false;
+            for (int i = 0; i < stabilizers.Length; ++i)
+            {
+                if (!stabilizers[i] || !(stabilizers[i] is IInteractable source) || !source.Id.IsValid) return false;
+                for (int j = 0; j < i; ++j) if (source.Id == ((IInteractable)stabilizers[j]).Id) return false;
+            }
+            ClearAlerts();
+            _watchedStabilizers = (MonoBehaviour[])stabilizers.Clone();
+            return true;
+        }
+
+        private void InitializeAlert()
+        {
+            if (_alert != null || !_data || !_data.AlertSettings.Enabled
+                || _watchedStabilizers == null || _watchedStabilizers.Length == 0) return;
+            var ids = new ObjectiveId[_watchedStabilizers.Length];
+            for (int i = 0; i < ids.Length; ++i)
+            {
+                if (!_watchedStabilizers[i] || !(_watchedStabilizers[i] is IInteractable source) || !source.Id.IsValid)
+                    throw new ArgumentException("D-059 requiere estabilizadores vigilados válidos.");
+                ids[i] = source.Id;
+            }
+            _alert = new SentinelAlertRules(_data.AlertSettings, ids);
+            _alertSources = new SentinelAlertSource[ids.Length];
+        }
+
+        /// <summary>Los adaptadores autoritativos limpian al soltar la misión; no conserva listeners ni objetos de Missions.</summary>
+        public void ClearAlerts()
+        {
+            _alert?.Clear(); _alert = null; _alertSources = null; _alertHasSnapshot = false;
+            _alertSnapshot = default;
+        }
+
+        /// <summary>Solo Offline/host reenvía ObjectiveStateChanged antes de su snapshot, con el paso del conductor.</summary>
+        public void ObserveAlertObjective(ObjectiveStateChanged change, in SimulationStep step)
+        {
+            InitializeAlert();
+            if (_alert == null || !_alertHasSnapshot) return;
+            // MissionObjectives publica esta revisión antes del snapshot correspondiente, también al cancelar E.
+            _alertExpectedRevision = change.Revision;
+            if (!isActiveAndEnabled || _brain == null || _neutralized) return;
+            foreach (var stabilizer in _watchedStabilizers)
+            {
+                if (!stabilizer || ((IInteractable)stabilizer).Id != change.Current.Id) continue;
+                SynchronizeNavigationPose();
+                if (!_alert.TryPulse(change, transform.position, stabilizer.transform.position, step)) return;
+                // El pulso conserva sus efectos durante interrupciones, pero no las cancela ni difiere la convocatoria.
+                if (_encounterInactive || _adhered || _manipulated || _hasImpact || InFallZone()
+                    || (_stun != null && _stun.Snapshot.IsStunned(step.Tick))) return;
+                SentinelState previous = State;
+                if (!_brain.InvestigateAt(stabilizer.transform.position)) return;
+                _stunFromNavigation = false; // Si venció en este tick, ResumeAt no debe borrar el nuevo destino.
+                _destinationApplied = false;
+                // El conductor aplicará navegación y percepción en el siguiente Simulate, con su tiempo real.
+                if (previous != State) StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, step.Tick));
+                return;
+            }
+        }
+
+        /// <summary>Foto actual sin reproducir activaciones. Una restauración o época nueva limpia pulsos.</summary>
+        public void ObserveAlertSnapshot(MissionSnapshot snapshot)
+        {
+            InitializeAlert();
+            if (_alert == null) return;
+            // Restore no emite ObjectiveStateChanged; R crea otra época. Ambas fotos limpian pulsos sin reproducir E.
+            bool completion = snapshot.IsCompleted && !_alertCompleted && snapshot.Revision == _alertExpectedRevision + 1;
+            if (_alertHasSnapshot && (snapshot.Epoch != _alertEpoch
+                || (snapshot.Revision != _alertExpectedRevision && !completion))) _alert.Clear();
+            _alertEpoch = snapshot.Epoch; _alertExpectedRevision = snapshot.Revision;
+            _alertCompleted = snapshot.IsCompleted;
+            _alertSnapshot = snapshot; _alertHasSnapshot = true;
+        }
+
+        private void SampleAlert(in SimulationStep step)
+        {
+            if (_alert == null || !_alertHasSnapshot) return;
+            MissionSnapshot snapshot = _alertSnapshot;
+            for (int i = 0; i < _watchedStabilizers.Length; ++i)
+            {
+                var stabilizer = _watchedStabilizers[i];
+                bool pending = false;
+                if (stabilizer) for (int j = 0; j < snapshot.Count; ++j)
+                    if (snapshot[j].Id == ((IInteractable)stabilizer).Id) { pending = !snapshot[j].IsActivated; break; }
+                _alertSources[i] = stabilizer
+                    ? new SentinelAlertSource(((IInteractable)stabilizer).Id, stabilizer.transform.position, pending) : default;
+            }
+            _alert.Step(transform.position, _alertSources, step);
+        }
         private NavMeshAgent _agent;
         private Rigidbody _body;
         private ManipulableBody _manipulable;
@@ -239,6 +341,7 @@ namespace Fracture.AI
             _hasStep = true;
             _lastTick = step.Tick;
             _lastTime = step.Time;
+            SampleAlert(step);
             if (_stun != null) PresentStunState(_stun.Snapshot.IsStunned(step.Tick));
             if (InFallZone())
             {
@@ -275,7 +378,7 @@ namespace Fracture.AI
             Transform exempt = _brain.State == SentinelState.Chase && _brain.TrackedTargetIndex >= 0
                 && _brain.TrackedTargetIndex < _targets.Length ? _targets[_brain.TrackedTargetIndex] : null;
             SentinelPerception perception = SentinelSensor.Sense(transform.position, transform.forward, _targets, _data,
-                _unavailableTargets, _camouflage.Count == 0 ? null : _camouflage, exempt);
+                _unavailableTargets, _camouflage.Count == 0 ? null : _camouflage, exempt, _alert?.RangeMultiplier ?? 1f);
             bool reachedNavigableEnd = _agent.isActiveAndEnabled && _agent.isOnNavMesh
                 && !_agent.pathPending && _destinationApplied
                 && (_agent.pathStatus != NavMeshPathStatus.PathComplete || !_agent.hasPath)
@@ -321,6 +424,7 @@ namespace Fracture.AI
         {
             SentinelState previous = State;
             _neutralized = true;
+            _alert?.Clear();
             _stun?.Clear(); _stunFromNavigation = false; PresentStunState(false); StunChanged?.Invoke(Stun);
             _adhered = false;
             PresentAdhesion(MagneticPolarity.None, 0);
@@ -348,6 +452,7 @@ namespace Fracture.AI
         {
             if (!CanRestoreEnemy) throw new System.InvalidOperationException("Actor canónico no preparado.");
             _neutralized = true; _stun?.Clear(); _stunFromNavigation = false; PresentStunState(false);
+            _alert?.Clear();
             _adhered = _manipulated = _hasImpact = false; _impactMomentum = 0; _impactor = default;
             _agent.enabled = false; _body.isKinematic = false; _body.useGravity = true;
             _body.linearVelocity = Vector3.zero; _body.angularVelocity = Vector3.zero;
@@ -386,6 +491,7 @@ namespace Fracture.AI
             var points = new Vector3[_patrolPoints.Length];
             for (int i = 0; i < points.Length; ++i) points[i] = _patrolPoints[i].position;
             _brain = new SentinelBrain(_data, points);
+            ClearAlerts();
             ApplyProfile();
             _initialPosition = initialPose.position;
             _initialRotation = initialPose.rotation;
@@ -574,7 +680,7 @@ namespace Fracture.AI
                 _destinationApplied = false;
                 return;
             }
-            _agent.speed = _brain.DesiredSpeed;
+            _agent.speed = _brain.DesiredSpeed * (State == SentinelState.Chase ? (_alert?.ChaseMultiplier ?? 1f) : 1f);
             _agent.stoppingDistance = State == SentinelState.Chase ? 1.2f : _data.ArrivalTolerance * 0.5f;
             _agent.isStopped = !_brain.HasDestination;
             if (!_brain.HasDestination) return;
@@ -608,6 +714,7 @@ namespace Fracture.AI
 
         private void OnDisable()
         {
+            ClearAlerts();
             if (_adhered)
             {
                 _adhered = false; _manipulated = true;
