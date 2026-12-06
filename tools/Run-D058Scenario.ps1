@@ -391,9 +391,9 @@ if ($ValidateOnly) {
                         'T1' {
                             Guide 'grenadeReady' 'Recoge DOS partes N1, F prepara la granada antes de instalar el arma (aún no recojas la tercera).'
                             Guide 'grenadeRecovered' 'G lanza; observa explosión/recuperación y vuelve a recoger AMBAS partes en sus bancos nuevos.'
-                            Guide 'saved' 'Recoge la tercera parte, verifica arma N1, gasta energía y guarda en estación con E.'
+                            Guide 'saved' 'Recoge la tercera parte, verifica arma N1 (la 1003 despierta la emboscada D-062: esperado), gasta energía y guarda en estación con E.'
                             Guide 'defeated' 'Derrota real: 1P salud cero, o ambos derribados simultáneamente en 2P. Espera restauración; exactamente una vida menos.'
-                            Guide 'N2boss' 'Avance normal a N2; neutraliza Guardián, recoge 2001/2002/2003 y resuelve N2-R1.'
+                            Guide 'N2boss' 'Avance normal a N2; neutraliza Guardián, recoge 2001/2002/2003 (la 2003 despierta la emboscada D-062: esperado) y resuelve N2-R1.'
                             Guide 'N3boss' 'Avance normal a N3; jefe Z1 concede Viento. Recoge 3001/3002/3003 y resuelve C3.'
                             Guide 'final' 'Resuelve las DOS fases ambientales de NEXUS y la salida. Captura Final con las nueve partes instaladas.'
                         }
