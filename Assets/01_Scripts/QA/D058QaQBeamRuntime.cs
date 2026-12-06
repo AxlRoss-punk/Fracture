@@ -17,7 +17,7 @@ namespace Fracture.QA
         private bool _beamHeld, _beamPositioning, _beamSafe, _beamSightRequired = true;
         private float _beamRetreatAt;
         private ulong _beamPulseBase;
-        private double _beamLimit, _beamSafeUntil, _beamRetryAt;
+        private double _beamLimit, _beamSafeUntil, _beamRetryAt, _beamFrontRetryAt;
         private string _beamWaitReason;
 
         private SentinelController BeamBoss() => (_driver ? _driver.CaptureSentinels() : NetSentinel.All.ToArray())
@@ -152,6 +152,40 @@ namespace Fracture.QA
             return forward.sqrMagnitude > 1e-6f && horizontal.sqrMagnitude > 1e-6f
                 && Vector3.Angle(forward, horizontal) <= boss.Data.FieldOfViewDegrees * .5f - 10;
         }
+        // 150f246: el aviso solo empieza con el objetivo en el cono frontal del jefe (GuardianBeamRules.Faces,
+        // mismo frente horizontal que el sensor). Margen de 15° por la interpolación del Transform en el host.
+        private static bool BeamFacing(SentinelController boss, Vector3 target)
+        {
+            var horizontal = target - boss.transform.position; horizontal.y = 0;
+            var forward = boss.transform.forward; forward.y = 0;
+            return forward.sqrMagnitude > 1e-6f && horizontal.sqrMagnitude > 1e-6f
+                && Vector3.Angle(forward, horizontal) <= boss.Data.FieldOfViewDegrees * .5f - 15;
+        }
+        private SentinelController[] BeamOthers()
+        {
+            var boss = BeamBoss();
+            return (_driver ? _driver.CaptureSentinels() : NetSentinel.All.ToArray())
+                .Where(c => c && c != boss && (!_runner || c.GetComponent<NetSentinel>().Runner == _runner)
+                    && BeamBossState(c) != SentinelState.Neutralized).ToArray();
+        }
+        // QBeam-08 Offline: la pose exterior en z=23 quedó al alcance del Centinela central (z≈28) y la
+        // captura (cause=Sentinel) invalidó la ráfaga. Ningún Centinela normal puede estar cerca ni ver la pose.
+        private static bool BeamUnwatched(SentinelController[] others, Bounds bounds, Transform actor)
+        {
+            foreach (var other in others)
+            {
+                var horizontal = bounds.center - other.transform.position; horizontal.y = 0;
+                float distance = horizontal.magnitude;
+                if (distance < Mathf.Max(7, other.Data.ProximityRadius + 3.5f)) return false;
+                var forward = other.transform.forward; forward.y = 0;
+                if (distance <= other.Data.DetectionRange + 1 && forward.sqrMagnitude > 1e-6f
+                    && Vector3.Angle(forward, horizontal) <= other.Data.FieldOfViewDegrees * .5f + 10
+                    && BeamClear(BeamEye(other), bounds, other, actor)) return false;
+            }
+            return true;
+        }
+        private bool BeamChasedByOther(Transform actor)
+            => BeamOthers().Any(o => BeamBossState(o) == SentinelState.Chase && TargetIs(o, actor));
         private bool TryBeamStandoff(bool safe, bool requireSight, out Vector3 result, out string failure)
         {
             // Buscar desde la mayor distancia: centro real de la cápsula a <=10 m del ojo.
@@ -163,18 +197,24 @@ namespace Fracture.QA
             var eye = BeamEye(boss);
             float floorY = _driver ? actor.position.y : actor.position.y - NetSpawnSelection.AvatarCenterHeight;
             int tested = 0, wrongZone = 0, noFloor = 0, occupied = 0, outOfRange = 0, occluded = 0, capturable = 0;
+            int outOfCone = 0, watched = 0;
+            var others = BeamOthers();
+            // Refugio tras la segunda ráfaga (segura, sin LOS): el jefe puede haber perseguido lejos de la
+            // sala inicial (QBeam-08/09 Host: jefe en z≈22, zona segura z<11,7); el refugio no exige rango.
+            bool refuge = safe && !requireSight;
+            float farthest = refuge ? 30 : 9.75f, stride = refuge ? .5f : .25f;
             // La abertura del umbral exige poses seguras próximas, también si el jefe ya entró.
             // Primero las lejanas; nunca admitir captura ni relajar suelo, espacio o pertenencia.
             float minimum = safe ? 1.5f : 4;
             // Sin persecución previa, la pose segura debe poder adquirirse desde Patrol.
             bool needView = safe && requireSight && BeamBossState(boss) != SentinelState.Chase;
             int outOfView = 0, marginal = 0;
-            int directions = safe ? 144 : 72;
+            int directions = safe && !refuge ? 144 : 72;
             // Ventana segura: primero poses cuya LOS resiste un desplazamiento lateral del ojo de ±0,4 m
             // (el jefe sigue en Chase y se mueve); QBeam-06 perdía LOS rasante cada pocos ticks.
             bool robustWanted = safe && requireSight;
             for (int pass = robustWanted ? 0 : 1; pass < 2; ++pass)
-            for (float distance = 9.75f; distance >= minimum; distance -= .25f)
+            for (float distance = farthest; distance >= minimum; distance -= stride)
             for (int step = 0; step < directions; ++step)
             {
                 float angle = ((step + 1) / 2) * (360f / directions) * (step % 2 == 0 ? -1 : 1);
@@ -194,9 +234,11 @@ namespace Fracture.QA
                 bounds.center = position + pose.rotation * Quaternion.Inverse(actor.rotation) * (bounds.center - actor.position);
                 if (zones.Contains(bounds.center) != safe) { ++wrongZone; continue; }
                 float range = Vector3.Distance(eye, bounds.center);
-                if (range > 10 || (safe && range < minimum)) { ++outOfRange; continue; }
+                if ((!refuge && range > 10) || (safe && range < minimum)) { ++outOfRange; continue; }
                 if (safe && boss.CanCatchTarget(actor, bounds.center)) { ++capturable; continue; }
                 if (needView && !BeamInView(boss, position)) { ++outOfView; continue; }
+                if (!safe && !BeamFacing(boss, position)) { ++outOfCone; continue; }
+                if (!BeamUnwatched(others, bounds, actor)) { ++watched; continue; }
                 if (!(_driver ? _driver.IsRestorePoseFree(pose) : NetSpawnSelection.IsFreeForPlayer(pose, actor))) { ++occupied; continue; }
                 if (requireSight && !BeamClear(eye, bounds, boss, actor)) { ++occluded; continue; }
                 if (pass == 0)
@@ -215,7 +257,8 @@ namespace Fracture.QA
                 + " a " + minimum + "–10 m; boss=" + boss.transform.position + "; eye=" + eye
                 + "; actor=" + actor.position + "; floorY=" + floorY + "; tested=" + tested + "; wrongZone=" + wrongZone
                 + "; noFloor=" + noFloor + "; occupied=" + occupied + "; outOfRange=" + outOfRange + "; occluded=" + occluded
-                + "; capturable=" + capturable + "; outOfView=" + outOfView + "; marginal=" + marginal + "; bossState=" + BeamBossState(boss);
+                + "; capturable=" + capturable + "; outOfView=" + outOfView + "; marginal=" + marginal
+                + "; outOfCone=" + outOfCone + "; watched=" + watched + "; bossState=" + BeamBossState(boss);
             return false;
         }
         // Mismo criterio que AutoVisible: sólidos anteriores a la entrada en la cápsula,
@@ -268,11 +311,18 @@ namespace Fracture.QA
                 var boss = BeamBoss();
                 bool tolerate = _beamSafe && _beamSightRequired && Time.realtimeSinceStartupAsDouble < _beamSafeUntil;
                 bool seek = _beamSafe && _beamSightRequired && b.state != "Chase" && !BeamInView(boss, BeamTransform().position);
+                double now = Time.realtimeSinceStartupAsDouble;
+                // Exterior: si el jefe persigue sin encarar la pose, el aviso no empezaría (150f246); recolocar
+                // de frente, como mucho cada 0,5 s. Y retirarse si un Centinela normal persigue al operador.
+                bool front = !_beamSafe && _beamSightRequired && _beamAction != null && b.state == "Chase"
+                    && !BeamFacing(boss, BeamTransform().position) && now >= _beamFrontRetryAt;
+                bool chased = BeamChasedByOther(BeamTransform()) && now >= _beamFrontRetryAt;
                 if ((_beamAction == null || b.pulse < _beamPulseBase + 2) && (b.phase == "Idle" || b.phase == "Cooldown")
-                    && (!tolerate || Time.realtimeSinceStartupAsDouble >= _beamRetryAt)
-                    && (b.distance < _beamRetreatAt || b.safe != _beamSafe || seek
+                    && (!tolerate || now >= _beamRetryAt)
+                    && (b.distance < _beamRetreatAt || b.safe != _beamSafe || seek || front || chased
                         || (_beamSightRequired && (b.distance > 10 || !b.visible))))
                 {
+                    if (front || chased) _beamFrontRetryAt = now + .5;
                     if (PlaceBeamStandoff(tolerate)) Write(Capture("beam-standoff"));
                 }
             }
