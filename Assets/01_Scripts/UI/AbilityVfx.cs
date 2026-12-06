@@ -30,7 +30,10 @@ namespace Fracture.UI
         public static void Emit(AbilityKind kind, Component target)
         {
             if (!_current || !_current.isActiveAndEnabled || !target || !target.gameObject.activeInHierarchy) return;
-            var mesh = target.GetComponentInChildren<Renderer>();
+            // El primer renderer que se pinta: un rival con malla propia oculta la esfera base (renderer apagado).
+            Renderer mesh = null;
+            foreach (var candidate in target.GetComponentsInChildren<Renderer>())
+                if (candidate.enabled && !(candidate is LineRenderer)) { mesh = candidate; break; }
             Vector3 point = mesh ? mesh.bounds.center + Vector3.up * (mesh.bounds.extents.y + .12f)
                 : target.transform.position + Vector3.up * .65f;
             _current.Enqueue(new AbilityVfxCue(kind, point));
