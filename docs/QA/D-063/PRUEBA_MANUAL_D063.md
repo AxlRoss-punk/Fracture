@@ -36,3 +36,14 @@ Usa el ZIP indicado en PROGRESO (F5-12.p). Extráelo en una carpeta nueva y abre
 ## 5. Regresión rápida
 - N1 → N2 → N3 completos en 1P (jefes, estabilizadores y salidas).
 - El rayo de los jefes 1002 sigue igual (aviso de 1,2 s, solo de frente y sin disparar en la sala inicial).
+
+## 6. Resistencia de carrera (D-064)
+| # | Paso | Esperado |
+|---|------|----------|
+| 6.1 | Mantén Shift corriendo en línea recta. | A los ~5 s la barra bajo la mira se vacía, se pone roja y pasas a caminar aunque sigas con Shift. |
+| 6.2 | Sigue caminando con Shift pulsado. | No vuelves a correr hasta que la barra recupera ~30 % (unos 5 s caminando). |
+| 6.3 | Agótate y quédate completamente quieto. | Tras ~1 s, la barra se llena en unos 4 s (mucho más rápido que caminando). |
+| 6.4 | Corre y salta seguido. | Saltar no da carrera gratis: en el aire sigue gastando y no recarga. |
+| 6.5 | Con la barra llena. | La barra no se ve. |
+| 6.6 | Cae al foso o deja que te neutralicen y reaparece. | Vuelves con la resistencia llena. |
+| 6.7 | 2P: el cliente corre hasta agotarse. | Su barra baja igual que en 1P y su avatar pasa a caminar sin tirones visibles. |

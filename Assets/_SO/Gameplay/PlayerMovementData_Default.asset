@@ -23,3 +23,9 @@ MonoBehaviour:
   _maxPitch: 85
   _slopeLimit: 45
   _stepOffset: 0.3
+  _staminaMax: 100
+  _sprintDrain: 20
+  _walkRegen: 6
+  _idleRegen: 25
+  _staminaResumeAt: 30
+  _staminaRegenDelay: 0.8

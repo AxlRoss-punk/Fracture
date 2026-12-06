@@ -272,6 +272,7 @@ namespace Fracture.Offline
             {
                 _motorComponent.transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
                 _motor.Simulate(input, step);
+                if (_fpsMotor) Fracture.UI.StaminaHudView.Present(_fpsMotor.StaminaFraction, _fpsMotor.StaminaExhausted); // D-064
                 _targets.CameraPivot.localRotation = Quaternion.Euler(input.Pitch, 0f, 0f);
                 GetComponent<OfflineGrenadeAdapter>()?.Submit(input, step, _targets.CameraPivot.position, _targets.CameraPivot.forward);
                 if (Equipment != null) SimulateInteraction(input, step);

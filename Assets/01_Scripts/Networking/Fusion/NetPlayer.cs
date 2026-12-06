@@ -33,6 +33,24 @@ namespace Fracture.Networking.FusionAdapter
         [Networked] public ulong CampaignEpoch { get; set; }
         [Networked] public NetworkBool CampaignReady { get; set; }
         [Networked] private NetworkButtons PreviousButtons { get; set; }
+        // D-064: resistencia de carrera; rebobinable como la pose (el cliente la predice para su avatar).
+        [Networked] private float Stamina { get; set; }
+        [Networked] private NetworkBool StaminaExhausted { get; set; }
+        [Networked] private float StaminaRegenWait { get; set; }
+        [Networked] private NetworkBool StaminaReady { get; set; }
+        [Networked] private ulong StaminaEpoch { get; set; }
+
+        /// <summary>D-064: fracción 0..1 para el HUD del avatar local.</summary>
+        public float StaminaFraction => _movementData && StaminaReady
+            ? PlayerStaminaRules.Fraction(_movementData, new PlayerStaminaState { Value = Stamina, Exhausted = StaminaExhausted }) : 1f;
+        public bool IsStaminaExhausted => StaminaReady && StaminaExhausted;
+
+        /// <summary>D-064: reaparecer devuelve la resistencia llena (lo llama NetLife al recolocar).</summary>
+        public void RefillStamina()
+        {
+            if (!HasStateAuthority || !_movementData) return;
+            Stamina = _movementData.StaminaMax; StaminaExhausted = false; StaminaRegenWait = 0f; StaminaReady = true;
+        }
 
         public override void Spawned()
         {
@@ -109,6 +127,15 @@ namespace Fracture.Networking.FusionAdapter
             // El estado mutable sigue siendo el del NCC, que Fusion restaura antes de resimular.
             Vector3 velocity = _controller.Velocity;
             if (downed || completed) velocity.x = velocity.z = 0f;
+            // D-064: misma regla que Offline (PlayerMovementModel.Simulate) antes de integrar.
+            // Nivel o campaña nuevos (otra época) = resistencia llena, como Offline al recolocar.
+            if (StaminaReady && StaminaEpoch != CampaignEpoch) StaminaReady = false;
+            StaminaEpoch = CampaignEpoch;
+            var stamina = StaminaReady ? new PlayerStaminaState { Value = Stamina, Exhausted = StaminaExhausted, RegenWait = StaminaRegenWait }
+                : PlayerStaminaState.Full(_movementData);
+            sprint = PlayerStaminaRules.Step(_movementData, ref stamina, sprint, move,
+                _controller.Grounded && velocity.y <= 0f, Runner.DeltaTime);
+            Stamina = stamina.Value; StaminaExhausted = stamina.Exhausted; StaminaRegenWait = stamina.RegenWait; StaminaReady = true;
             Vector3 displacement = PlayerMovementModel.Integrate(_movementData, move, Yaw, sprint,
                 jumpPressed, Runner.DeltaTime, _controller.Grounded, ref velocity);
             CollisionFlags flags = _capsule.Move(displacement);
@@ -118,6 +145,13 @@ namespace Fracture.Networking.FusionAdapter
             _controller.Velocity = velocity;
             _controller.Grounded = grounded;
             transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
+        }
+
+        /// <summary>D-064: el avatar local pinta su resistencia (predicha en el cliente, autoritativa en el host).</summary>
+        public override void Render()
+        {
+            if (HasInputAuthority && _movementData && _movementData.UsesStamina)
+                Fracture.UI.StaminaHudView.Present(StaminaFraction, IsStaminaExhausted);
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);

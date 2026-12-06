@@ -27,7 +27,7 @@ nombre; el progreso del equipo se conserva. Si el anfitrión sale, la sala se ci
 
 CONTROLES
   W A S D ............ moverse
-  Shift .............. correr
+  Shift .............. correr (gasta resistencia: barra bajo la mira; se recarga despacio caminando y rápido quieto)
   Espacio ............ saltar
   Ratón .............. mirar
   Clic izquierdo ..... disparar el arma seleccionada sobre lo que apuntas

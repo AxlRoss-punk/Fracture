@@ -10,6 +10,9 @@ namespace Fracture.Gameplay
         private CharacterController _controller;
         private PlayerMovementModel _model;
         private bool _groundingNeedsRefresh;
+        /// <summary>D-064: resistencia de carrera del jugador local (HUD).</summary>
+        public float StaminaFraction => _model != null ? PlayerStaminaRules.Fraction(_movementData, _model.Stamina) : 1f;
+        public bool StaminaExhausted => _model != null && _model.Stamina.Exhausted;
 
         private void Awake()
         {

@@ -12,12 +12,18 @@ namespace Fracture.Gameplay
         public Vector3 HorizontalVelocity { get; private set; }
         public float VerticalVelocity { get; private set; }
         public bool IsGrounded { get; private set; }
+        private PlayerStaminaState _stamina;
+        /// <summary>D-064: resistencia de carrera (HUD).</summary>
+        public PlayerStaminaState Stamina => _stamina;
+        /// <summary>D-064: si el último paso corrió de verdad (camuflaje y HUD).</summary>
+        public bool SprintingEffective { get; private set; }
 
         public PlayerMovementModel(PlayerMovementData data)
         {
             if (data == null || !data.IsValid)
                 throw new ArgumentException("Datos de movimiento ausentes o inválidos.", nameof(data));
             _data = data;
+            _stamina = PlayerStaminaState.Full(data);
         }
 
         public Vector3 Simulate(in PlayerInputFrame input, in SimulationStep step, bool grounded)
@@ -31,7 +37,8 @@ namespace Fracture.Gameplay
                 _lastJumpSequence = input.JumpSequence;
 
             Vector3 velocity = HorizontalVelocity + Vector3.up * VerticalVelocity;
-            Vector3 displacement = Integrate(_data, input.Move, input.Yaw, input.SprintHeld,
+            SprintingEffective = PlayerStaminaRules.Step(_data, ref _stamina, input.SprintHeld, input.Move, IsGrounded, step.DeltaTime);
+            Vector3 displacement = Integrate(_data, input.Move, input.Yaw, SprintingEffective,
                 newJump, step.DeltaTime, IsGrounded, ref velocity);
             HorizontalVelocity = new Vector3(velocity.x, 0f, velocity.z);
             VerticalVelocity = velocity.y;
@@ -84,6 +91,8 @@ namespace Fracture.Gameplay
             HorizontalVelocity = Vector3.zero;
             VerticalVelocity = 0f;
             IsGrounded = false;
+            _stamina = PlayerStaminaState.Full(_data); // D-064: reaparecer devuelve la resistencia llena.
+            SprintingEffective = false;
             // Las secuencias siguen creciendo; no se reutilizan flancos de la vida anterior.
         }
 

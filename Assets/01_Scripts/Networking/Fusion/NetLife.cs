@@ -286,6 +286,7 @@ namespace Fracture.Networking.FusionAdapter
             controller.Teleport(NetSpawnSelection.AvatarPosition(pose), pose.rotation);
             controller.Velocity = Vector3.zero; controller.Grounded = false;
             _player.ResetOrientation(pose.rotation.eulerAngles.y); _retryLocked = true;
+            _player.RefillStamina(); // D-064
             _life.RestoreSafe(now);
             _health?.Restore(false, now);
             ShieldRules?.Restore();
@@ -307,6 +308,7 @@ namespace Fracture.Networking.FusionAdapter
             controller.Velocity = Vector3.zero; // la reaparición no hereda el movimiento anterior
             controller.Grounded = false; // F5-fix8: ni el apoyo de la pose anterior (como FpsMotor.Relocate)
             _player.ResetOrientation(pose.rotation.eulerAngles.y);
+            _player.RefillStamina(); // D-064
             foreach (SentinelController sentinel in NetSentinel.All)
                 if (sentinel != null) sentinel.ForgetTarget(transform, step);
             _life.TryRespawn(checkpoint, generation, step);
