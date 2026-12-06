@@ -584,7 +584,16 @@ namespace Fracture.QA
             else if (label == "auto-part" && restoreCase)
             {
                 // Solo observar disponibilidad; E recorre la interacción/autoridad normal y decide la recogida.
-                _autoTarget = FindObjectsByType<WeaponPartPickup>().Where(p => p.isActiveAndEnabled && Field<bool>(p, "_available"))
+                // D-062 §5: recoger una parte de emboscada despertaría a su robot y la recuperación del QA podría
+                // acabar en captura incidental. Se excluyen las partes ligadas en AmbushSceneConfig.
+                var ambushParts = AmbushSceneConfig.FindFor(SceneManager.GetActiveScene())?.CaptureSlots()
+                    .Select(slot => slot.Part).ToArray() ?? Array.Empty<Transform>();
+                var available = FindObjectsByType<WeaponPartPickup>().Where(p => p.isActiveAndEnabled && Field<bool>(p, "_available")).ToArray();
+                var eligible = available.Where(p => !ambushParts.Any(part => p.transform == part || p.transform.IsChildOf(part))).ToArray();
+                if (available.Length > 0 && eligible.Length == 0)
+                    throw new InvalidOperationException("Auto FALLA: solo quedan partes de emboscada (D-062); disponibles="
+                        + string.Join(",", available.Select(p => Field<ulong>(p, "_partId"))));
+                _autoTarget = eligible
                     .Select(p => p.GetComponentsInChildren<Collider>().FirstOrDefault(c => c.enabled && !c.isTrigger))
                     .Where(c => c && AutoVisible(c, eye, player)).OrderBy(c => Vector3.Distance(eye, c.bounds.center)).FirstOrDefault();
                 _autoInventory = before.inventory; _autoAction = "part";
