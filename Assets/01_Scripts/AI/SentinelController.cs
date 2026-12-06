@@ -89,8 +89,9 @@ namespace Fracture.AI
 
         private void InitializeAlert()
         {
-            if (_alert != null || !_data || !_data.AlertSettings.Enabled
-                || _watchedStabilizers == null || _watchedStabilizers.Length == 0) return;
+            // D-062: un robot de emboscada conserva el perfil de alerta sin estabilizadores para su pulso.
+            if (_alert != null || !_data || !_data.AlertSettings.Enabled || _watchedStabilizers == null
+                || (_watchedStabilizers.Length == 0 && !_ambushSlot)) return;
             var ids = new ObjectiveId[_watchedStabilizers.Length];
             for (int i = 0; i < ids.Length; ++i)
             {
@@ -217,8 +218,39 @@ namespace Fracture.AI
         {
             if (_neutralized || _encounterInactive == !active) return;
             _encounterInactive = !active;
+            if (!active) _ambushGraceUntilTick = 0;
             if (_agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh) _agent.isStopped = !active;
             _destinationApplied = false;
+        }
+        // D-062: ranura de emboscada y gracia de captura tras despertar (solo la fija WakeForAmbush).
+        private bool _ambushSlot;
+        private ulong _ambushGraceUntilTick;
+        public bool IsAmbushSlot => _ambushSlot;
+        public bool AmbushCatchGraceActive => AmbushRules.BlocksCatch(_lastTick, _ambushGraceUntilTick);
+        /// <summary>D-062: Offline/host marca el actor antes de simular; permite el perfil de alerta sin estabilizadores.</summary>
+        public void ConfigureAmbushSlot() => _ambushSlot = true;
+        /// <summary>
+        /// D-062: solo Offline/host, en la transición autoritativa de su parte. Nunca resucita a un neutralizado.
+        /// Despierta, concede la gracia de captura, emite el pulso de alerta D-059 y busca en el origen.
+        /// </summary>
+        public bool WakeForAmbush(Vector3 origin, in SimulationStep step)
+        {
+            if (!isActiveAndEnabled || _brain == null || _neutralized || step.DeltaTime <= 0f) return false;
+            _ambushSlot = true;
+            SetEncounterActive(true);
+            _ambushGraceUntilTick = AmbushRules.GraceUntilTick(step.Tick, step.DeltaTime, AmbushRules.CatchGraceSeconds);
+            InitializeAlert();
+            if (_alert != null && _alertHasSnapshot) _alert.TryPulseAt(step);
+            SynchronizeNavigationPose();
+            // Como el pulso D-059: conserva sus efectos durante interrupciones, pero no las cancela.
+            if (_adhered || _manipulated || _hasImpact || InFallZone()
+                || (_stun != null && _stun.Snapshot.IsStunned(step.Tick))) return true;
+            SentinelState previous = State;
+            if (!_brain.InvestigateAt(origin)) return true;
+            _stunFromNavigation = false;
+            _destinationApplied = false;
+            if (previous != State) StateChanged?.Invoke(new SentinelStateChanged(Id, previous, State, step.Tick));
+            return true;
         }
         /// <summary>D-048: el primer N2-R1 válido libera al Guardián; retirar la pieza no reinicia el encuentro.</summary>
         public void AdvanceGuardianEncounter(bool receptorActive)
@@ -632,6 +664,7 @@ namespace Fracture.AI
         {
             if (_beam != null && _beam.BlocksCapture) return false;
             if (_stun != null && _stun.BlocksCapture(_lastTick, _neutralized)) return false;
+            if (AmbushRules.BlocksCatch(_lastTick, _ambushGraceUntilTick)) return false;
             if (_encounterInactive || !enabled || !gameObject.activeInHierarchy || _brain == null || !target || !target.gameObject.activeInHierarchy)
                 return false;
             int index = Array.IndexOf(_targets, target);

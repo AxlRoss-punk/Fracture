@@ -66,6 +66,10 @@ namespace Fracture.Offline
         private OfflineEquipmentAdapter _equipment;
         public OfflineSaveAdapter Saves { get; private set; }
         public EquipmentRules Equipment => _equipment ? _equipment.Rules : null;
+        private OfflineAmbushAdapter _ambush;
+        /// <summary>D-062: al menos un robot de emboscada despertó en este paso (aviso del HUD).</summary>
+        public event System.Action Ambushed;
+        public AmbushRules Ambush => _ambush?.Rules;
         private bool _started;
         private bool _nexusPending;
         private FpsMotor _fpsMotor;
@@ -499,6 +503,8 @@ namespace Fracture.Offline
             if (_magnetism) _magnetism.Step(step.Tick, step.DeltaTime);
             if (_nexus) _nexus.Step(step, Life == null || Life.State == PlayerLifeState.Active,
                 _capsule ? PlayerCenter : Vector3.zero, restarting);
+            // D-062: antes de simular los Centinelas, como S2; R completo solo olvida la foto.
+            if (_ambush != null && _ambush.Step(Equipment, step, restarting) > 0) Ambushed?.Invoke();
             if (restarting && _progression && _progression.Rules != null) return;
             if (_sentinels == null) return;
             foreach (SentinelController sentinel in _sentinels)
@@ -615,6 +621,8 @@ namespace Fracture.Offline
                     _equipment = GetComponent<OfflineEquipmentAdapter>();
                     if (!_equipment || !_equipment.isActiveAndEnabled) throw new System.ArgumentException("Falta OfflineEquipmentAdapter activo para D058/Equipment.");
                     _equipment.Initialize(this, _input);
+                    // D-062: la emboscada deriva del inventario común; sin inventario no hay emboscada.
+                    _ambush = OfflineAmbushAdapter.Create(gameObject.scene);
                 }
                 catch (System.Exception error) when (error is System.ArgumentException || error is System.InvalidOperationException)
                 { _features.Reject(error.Message); _input.SetGameplayEnabled(false); Debug.LogError(error.Message, this); enabled = false; return; }
