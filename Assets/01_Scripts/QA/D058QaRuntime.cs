@@ -184,7 +184,7 @@ namespace Fracture.QA
             CamouflageSceneConfig.ResolveFor(scene, profile);
             e.initial = D058QaContract.InitialInventory(inventory)
                 && scope.Permissions.Granted == D058QaContract.InitialPermissions(campaign.Current.Id)
-                && e.worldClean && e.actorCount == (campaign.Current.Id == LevelId.N1 ? 4 /* D-062: Centinela_Emboscada */ : campaign.Current.Id == LevelId.N2 ? 6 /* D-062 */ : 4)
+                && e.worldClean && e.actorCount == (campaign.Current.Id == LevelId.N1 ? 4 /* D-062: Centinela_Emboscada */ : campaign.Current.Id == LevelId.N2 ? 6 /* D-062 */ : 5 /* D-062 */)
                 && e.lives == 3 && e.players.All(p => p.ready && p.energy == energy.Settings.Initial && p.health == 100
                     && p.weapon == (int)WeaponKind.Base && p.ability == (int)AbilityKind.None && p.camouflage == (int)CamouflageStatus.Outside);
             Need(e.initial, "Estado inicial distinto al contrato (permisos, partes, salud, energía, vidas o selección)." + cleanDetail);

@@ -17,9 +17,10 @@ namespace Fracture.Tests.EditMode
             null,
             "Assets/00_Scenes/Campana/D058/N1_Experimento_D058.unity",
             "Assets/00_Scenes/Campana/D058/N2_CampoMagnetico_D058.unity",
+            "Assets/00_Scenes/Campana/D058/N3_AccesoNucleo_D058.unity",
         };
 
-        [TestCase(1, 1003UL, 1003UL), TestCase(2, 1005UL, 2003UL)]
+        [TestCase(1, 1003UL, 1003UL), TestCase(2, 1005UL, 2003UL), TestCase(3, 1004UL, 3003UL)]
         public void Emboscada_RanuraValida_PerfilPropio_BaseA4a6m_YCensosCompletos(int level, ulong sentinelId, ulong partId)
         {
             var scene = EditorSceneManager.OpenPreviewScene(Scenes[level]);

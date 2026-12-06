@@ -32,7 +32,7 @@ namespace Fracture.Tests.EditMode
             {
                 SentinelController[] offline = References(c.Driver, "_sentinels").Cast<SentinelController>().ToArray();
                 Component[] templates = References(c.Layout, "_sentinelTemplates");
-                Assert.That(offline.Length, Is.EqualTo(level == 2 ? 6 /* D-062: + Centinela_Emboscada */ : 4));
+                Assert.That(offline.Length, Is.EqualTo(level == 2 ? 6 : 5)); // D-062: + Centinela_Emboscada
                 Assert.That(templates, Is.EqualTo(offline));
                 Assert.That(c.All<SentinelController>(), Is.EquivalentTo(offline), "No dejar actores fuera del conductor.");
                 Assert.That(offline.All(s => s && s.Id.IsValid), Is.True);
