@@ -21,7 +21,7 @@ MonoBehaviour:
   _bodyMassOverride: 0
   _patrolSpeed: 2.5
   _chaseSpeed: 5
-  _detectionRange: 12
+  _detectionRange: 8
   _fieldOfViewDegrees: 130
   _proximityRadius: 3.5
   _detectionDelay: 0.3
@@ -47,6 +47,12 @@ MonoBehaviour:
   _neutralizedBodyLayer: 11
   _adhesionSeconds: 4
   _adhesionImmunitySeconds: 2
+  _beamEnabled: 0
+  _beamWarningSeconds: 1.2
+  _beamPulseInterval: 1
+  _beamCooldownSeconds: 3.5
+  _beamRange: 10
+  _beamDamage: 15
   _alertEnabled: 1
   _alertEnterRadius: 6
   _alertExitRadius: 7
