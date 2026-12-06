@@ -6,7 +6,7 @@ namespace Fracture.Contracts
     public static class D058QaContract
     {
         public const string Version = "d058-smoke-v1";
-        public const string NetworkVersion = "D058.1-B7.11";
+        public const string NetworkVersion = "D058.1-B7.12";
         public static CampaignFeatureProfile ExpectedProfile() => new CampaignFeatureProfile("D058.1", (CampaignSystems)127,
             new[] {
                 new CampaignCatalogStamp("parts", 7770595672249813719UL),

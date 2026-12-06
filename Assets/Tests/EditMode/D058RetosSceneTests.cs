@@ -40,7 +40,7 @@ namespace Fracture.Tests.EditMode
                 Component[] templates = References(c.Layout, "_bodyTemplates");
                 AssertSuffix(initial, names);
                 AssertSuffix(templates, names);
-                Assert.That(initial.Length, Is.EqualTo(level == 1 ? 13 /* D-062: Centinela_Emboscada */ : level == 2 ? 15 : 16));
+                Assert.That(initial.Length, Is.EqualTo(level == 1 ? 13 /* D-062: Centinela_Emboscada */ : level == 2 ? 16 /* D-062 */ : 16));
                 Assert.That(templates.Length, Is.EqualTo(level == 1 ? 9 : level == 2 ? 10 : 12));
                 Assert.That((bool)c.Layout.GetType().GetProperty("IsComplete").GetValue(c.Layout), Is.True);
 
