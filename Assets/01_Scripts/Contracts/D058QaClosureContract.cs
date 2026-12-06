@@ -422,7 +422,7 @@ namespace Fracture.Contracts
             {
                 var plays = steps.Where(s => s.StartsWith("play", StringComparison.Ordinal)).Select(s => At(samples, s)).ToArray();
                 var menus = steps.Where(s => s.StartsWith("menu", StringComparison.Ordinal)).Select(s => At(samples, s)).ToArray();
-                Need(plays.All(s => s.ready && s.compatible && s.level == "N1" && s.actorCount == 3 && s.permissions == 0 && s.weapons == 0
+                Need(plays.All(s => s.ready && s.compatible && s.level == "N1" && s.actorCount == 4 && s.permissions == 0 && s.weapons == 0
                     && s.bosses == 0 && !s.grenade && !s.flight && s.lives == 3 && s.parts.Length == 9 && s.parts.All(p => p.state == 0 && p.generation == 1 && p.bank == 0)
                     && s.players.All(p => p.health == 100 && p.energy == 100) && s.census.Length > 0 && s.subscriptions.Length > 0
                     && s.inventory == plays[0].inventory && s.logical == plays[0].logical && s.durable == plays[0].durable
