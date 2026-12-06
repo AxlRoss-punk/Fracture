@@ -153218,7 +153218,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.AI::Fracture.AI.AmbushSceneConfig
   _slots:
   - Sentinel: {fileID: 203046823}
-    Part: {fileID: 0}
+    Part: {fileID: 2081326490}
 --- !u!4 &1791575961
 Transform:
   m_ObjectHideFlags: 0
