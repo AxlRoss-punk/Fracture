@@ -662,6 +662,7 @@ namespace Fracture.AI
         /// <summary>Consulta después de Simulate: una neutralización del mismo tick ya excluye el alcance.</summary>
         public bool CanCatchTarget(Transform target, Vector3 playerCenter)
         {
+            if (_data && !_data.CanCatch) return false; // D-063: microrrobot de emboscada, solo rayo.
             if (_beam != null && _beam.BlocksCapture) return false;
             if (_stun != null && _stun.BlocksCapture(_lastTick, _neutralized)) return false;
             if (AmbushRules.BlocksCatch(_lastTick, _ambushGraceUntilTick)) return false;

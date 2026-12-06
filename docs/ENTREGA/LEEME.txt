@@ -45,18 +45,21 @@ CONTROLES
   Retroceso (Backspace) restablece las piezas magnéticas del nivel
   E .................. recoger partes y cápsulas de energía; activar trampas
   E (mantener) ....... activar estaciones de guardado, estabilizadores y paneles
-  Q (mantener) ....... escudo holográfico frontal contra el rayo de los jefes (no dispara mientras)
+  Q (mantener) ....... escudo holográfico frontal contra el rayo (no dispara mientras)
   R 1,5 s ............ volver al último punto de control (sin coste)
   R 4 s .............. reiniciar el nivel: CONSUME UNA VIDA del equipo
   Esc ................ liberar el ratón (clic para volver a jugar)
 Las físicas (1 a 5) se usan cuando un jefe las concede; antes, solo el disparo inicial.
 
 ENERGÍA, SALUD Y VIDAS
-- Energía (100, personal): cada física gasta energía. Se recupera con cápsulas, rompiendo objetos
-  frágiles y neutralizando Centinelas; además se regenera sola, despacio, hasta 40.
+- Energía (100, personal): cada física gasta energía. Se recupera sobre todo con cápsulas, rompiendo
+  objetos frágiles y neutralizando Centinelas; además se regenera sola, muy despacio, hasta 40.
 - Salud (personal): las capturas de los Centinelas y los peligros la reducen; a cero quedas derribado.
 - Rayo de los jefes: cada jefe avisa (línea fina durante 1,2 s), se detiene y lanza dos pulsos de 15
   de salud en esa línea. Muévete de lado o cúbrete tras una caja. No dispara dentro de la sala inicial.
+- Emboscada: al recoger cierta parte de arma de cada nivel despiertan tres microrrobots. No te
+  atrapan, pero disparan el mismo rayo (aviso de 1,2 s, 8 de salud por pulso): bloquéalo con Q o
+  usa el entorno (empujarlos, caídas, cajas) para neutralizarlos.
 - Escudo (Q, desde el Nivel 1): bloquea por delante el rayo; aguanta 3 impactos y cada cápsula de
   energía repara uno. No protege de las capturas ni de los peligros.
 - Vidas (tres, compartidas por el equipo): si cae el jugador en solitario, o los dos en cooperativo,

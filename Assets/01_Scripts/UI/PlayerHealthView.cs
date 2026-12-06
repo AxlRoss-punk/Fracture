@@ -41,7 +41,7 @@ namespace Fracture.UI
                 + (_snapshot.Phase == CampaignRecoveryPhase.Playing ? "\nR 4 s — reiniciar nivel; consume una vida del equipo" : "");
         }
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
-            : cause == PlayerDamageCause.Beam ? "rayo del jefe"
+            : cause == PlayerDamageCause.Beam ? "rayo de Centinela"
             : cause == PlayerDamageCause.Contact ? "peligro de contacto" : "vacío / fuera del volumen jugable";
         public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; }
     }

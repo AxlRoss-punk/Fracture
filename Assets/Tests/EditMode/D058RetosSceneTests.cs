@@ -40,7 +40,7 @@ namespace Fracture.Tests.EditMode
                 Component[] templates = References(c.Layout, "_bodyTemplates");
                 AssertSuffix(initial, names);
                 AssertSuffix(templates, names);
-                Assert.That(initial.Length, Is.EqualTo(level == 1 ? 13 /* D-062: Centinela_Emboscada */ : level == 2 ? 16 /* D-062 */ : 17 /* D-062 */));
+                Assert.That(initial.Length, Is.EqualTo(level == 1 ? 15 /* D-063: 3 microrrobots */ : level == 2 ? 18 /* D-063 */ : 19 /* D-063 */));
                 Assert.That(templates.Length, Is.EqualTo(level == 1 ? 9 : level == 2 ? 10 : 12));
                 Assert.That((bool)c.Layout.GetType().GetProperty("IsComplete").GetValue(c.Layout), Is.True);
 
@@ -224,7 +224,7 @@ namespace Fracture.Tests.EditMode
                 ManipulableBody box = c.Body("Caja_Reto_2003");
                 float before = box.GetComponent<Rigidbody>().linearVelocity.x;
                 Assert.That(Apply(box, c.Push, Vector3.left, false).Accepted, Is.True);
-                Assert.That(box.GetComponent<Rigidbody>().linearVelocity.x - before, Is.EqualTo(-80f / 15f).Within(.001f));
+                Assert.That(box.GetComponent<Rigidbody>().linearVelocity.x - before, Is.EqualTo(-Mathf.Min(c.Push.Impulse / 15f, c.Push.MaxSpeed)).Within(.001f)); // D-063: 100 / 15 = 6,67
                 Simulate(150);
                 AssertSolved(c, 2003, new Vector3(-9.5f, 0f, 52.4f));
             });
@@ -323,7 +323,7 @@ namespace Fracture.Tests.EditMode
                 Rigidbody box = body.GetComponent<Rigidbody>();
                 float velocity = box.linearVelocity.x;
                 Assert.That(Apply(body, c.Push, Vector3.right, false).Accepted, Is.True);
-                Assert.That(box.linearVelocity.x - velocity, Is.EqualTo(1f).Within(.001f));
+                Assert.That(box.linearVelocity.x - velocity, Is.EqualTo(c.Push.Impulse / 80f).Within(.001f)); // D-063: 1,25 m/s (antes 1)
                 AssertClosedWhileSimulating(c, 3002, 150);
             });
         }
@@ -649,7 +649,8 @@ namespace Fracture.Tests.EditMode
                 Gravity = (AbilityData)Reference(Targets, "_gravityAbility");
                 Assert.That(Push, Is.SameAs(Load<AbilityData>("Assets/_SO/Gameplay/AbilityData_Empuje.asset")));
                 Assert.That(Gravity, Is.SameAs(Load<AbilityData>("Assets/_SO/Gameplay/AbilityData_Gravedad.asset")));
-                Assert.That(Push.Impulse, Is.EqualTo(80f));
+                Assert.That(Push.Impulse, Is.EqualTo(100f));
+                Assert.That(Push.MaxSpeed, Is.EqualTo(8f)); // D-063: menos «como papel»
                 Assert.That(Push.MaxMass, Is.EqualTo(80f));
                 Assert.That(Gravity.MaxMass, Is.EqualTo(100f));
                 Assert.That(Gravity.MaxRiseSpeed, Is.EqualTo(.5f));
@@ -657,7 +658,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(Gravity.GravityFactor, Is.EqualTo(-.15f));
                 Assert.That(Gravity.ReferenceMass, Is.EqualTo(25f));
                 Assert.That(Gravity.MinRiseScale, Is.EqualTo(.25f));
-                Assert.That(Gravity.AdditionalDamping, Is.EqualTo(.1f));
+                Assert.That(Gravity.AdditionalDamping, Is.EqualTo(.8f));
                 Assert.That(Movement.JumpHeight, Is.EqualTo(1.2f));
                 Assert.That(Player.height, Is.EqualTo(1.8f));
                 Assert.That(Player.radius, Is.EqualTo(.35f));

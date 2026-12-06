@@ -32,12 +32,12 @@ namespace Fracture.Tests.EditMode
             {
                 SentinelController[] offline = References(c.Driver, "_sentinels").Cast<SentinelController>().ToArray();
                 Component[] templates = References(c.Layout, "_sentinelTemplates");
-                Assert.That(offline.Length, Is.EqualTo(level == 2 ? 6 : 5)); // D-062: + Centinela_Emboscada
+                Assert.That(offline.Length, Is.EqualTo(level == 2 ? 8 : 7)); // D-063: + 3 microrrobots de emboscada
                 Assert.That(templates, Is.EqualTo(offline));
                 Assert.That(c.All<SentinelController>(), Is.EquivalentTo(offline), "No dejar actores fuera del conductor.");
                 Assert.That(offline.All(s => s && s.Id.IsValid), Is.True);
                 Assert.That(offline.Select(s => s.Id.Value).Distinct().Count(), Is.EqualTo(offline.Length));
-                Assert.That(offline.Last(s => s.name != "Centinela_Emboscada"), Is.SameAs(c.Rival)); // D-062: la emboscada va tras el rival.
+                Assert.That(offline.Last(s => !s.name.StartsWith("Centinela_Emboscada")), Is.SameAs(c.Rival)); // D-062: la emboscada va tras el rival.
                 Assert.That(c.Rival.Id.Value, Is.EqualTo(level == 2 ? 1004UL : 1003UL));
 
                 SentinelData data = Load<SentinelData>("Assets/_SO/D058/B7/SentinelData_N" + level + "_D058.asset");
@@ -52,7 +52,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(data.DetectionRange, Is.EqualTo(level == 2 ? 12f : 13f));
                 Assert.That(data.DetectionDelay, Is.EqualTo(level == 2 ? .3f : .25f));
                 Assert.That(data.BeamSettings.Enabled, Is.False, "D-060: los Centinelas normales no disparan.");
-                foreach (var actor in offline.Where(s => s.Data.Kind == SentinelKind.Sentinel && s.Id.Value != 1002UL && s.name != "Centinela_Emboscada")) // D-062: perfil propio
+                foreach (var actor in offline.Where(s => s.Data.Kind == SentinelKind.Sentinel && s.Id.Value != 1002UL && !s.name.StartsWith("Centinela_Emboscada"))) // D-062: perfil propio
                     Assert.That(actor.Data, Is.SameAs(data), actor.name + ": perfil regular del nivel.");
                 if (level == 3)
                 {
@@ -109,7 +109,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(Entry(entry, "Id"), Is.EqualTo(c.Rival.Id));
                 Assert.That(Entry(entry, "Data"), Is.SameAs(data));
                 Assert.That(Entry(entry, "Pose"), Is.EqualTo(new Pose(c.Rival.transform.position, c.Rival.transform.rotation)));
-                Assert.That(Entry(entry, "Mass"), Is.EqualTo(c.Rival.GetComponent<Rigidbody>().mass));
+                Assert.That(Entry(entry, "Mass"), Is.EqualTo(c.Rival.Data.BodyMassOverride > 0f ? c.Rival.Data.BodyMassOverride : c.Rival.GetComponent<Rigidbody>().mass)); // D-063: masa de perfil 75
                 Assert.That(Entry(entry, "Scale"), Is.EqualTo(c.Rival.transform.lossyScale));
             });
         }

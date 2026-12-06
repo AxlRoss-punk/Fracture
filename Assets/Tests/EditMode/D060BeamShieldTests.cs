@@ -512,6 +512,23 @@ namespace Fracture.Tests.EditMode
             }, kind: SentinelKind.Sentinel, beamEnabled: false);
         }
         [Test]
+        public void D063Microrrobot_DisparaElRayoConAvisoPeroNuncaCaptura()
+        {
+            WithController((controller, target) =>
+            {
+                Assert.That(controller.Beam.Phase, Is.EqualTo(GuardianBeamPhase.Warning), "Aviso de 1,2 s antes del primer pulso.");
+                int pulses = 0;
+                for (ulong tick = 176; tick <= 1000; ++tick)
+                {
+                    controller.Simulate(new SimulationStep(tick, .02f, tick * (double).02f));
+                    if (controller.TakeBeamPulse(tick, out _)) ++pulses;
+                    Assert.That(controller.CanCatchTarget(target, target.GetComponent<Collider>().bounds.center), Is.False,
+                        "D-063: solo rayo, nunca captura (tick " + tick + ").");
+                }
+                Assert.That(pulses, Is.GreaterThan(0));
+            }, kind: SentinelKind.Sentinel, beforeSimulation: (c, _) => Field(c.Data, "_canCatch", false));
+        }
+        [Test]
         public void SentinelBossResumesBeamAfterItsOwnEncounterIsReactivated()
         {
             WithController((controller, target) =>

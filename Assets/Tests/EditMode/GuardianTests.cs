@@ -112,8 +112,8 @@ namespace Fracture.Tests.EditMode
         {
             var standard = Actor(_standard); var guardian = Actor(_guardian, 4);
             Apply(standard, _push); Apply(guardian, _push);
-            Assert.That(standard.GetComponent<Rigidbody>().linearVelocity.z, Is.EqualTo(80f / 60).Within(.00001));
-            Assert.That(guardian.GetComponent<Rigidbody>().linearVelocity.z, Is.EqualTo(1).Within(.00001));
+            Assert.That(standard.GetComponent<Rigidbody>().linearVelocity.z, Is.EqualTo(_push.Impulse / 60).Within(.00001)); // D-063: 100 / 60
+            Assert.That(guardian.GetComponent<Rigidbody>().linearVelocity.z, Is.EqualTo(_push.Impulse / 80).Within(.00001)); // D-063: masa de perfil 80
         }
         [Test]
         public void RealGravityUsesMassForBothAccelerationAndRiseLimit()

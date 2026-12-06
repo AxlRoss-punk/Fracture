@@ -43,6 +43,8 @@ namespace Fracture.AI
         [SerializeField, Min(0.01f)] private float _impactMinMomentum = 40f;
         [SerializeField, Min(0.01f)] private float _catchDistance = 1.2f;
         [SerializeField, Min(0.01f)] private float _catchHeight = 1.5f;
+        [SerializeField, Tooltip("D-063: false en los microrrobots de emboscada (solo rayo, no capturan al tocar).")]
+        private bool _canCatch = true;
         [SerializeField, Range(0, 31)] private int _neutralizedBodyLayer = 11;
         [SerializeField, Min(0.01f)] private float _adhesionSeconds = 4f;
         [SerializeField, Min(0.01f)] private float _adhesionImmunitySeconds = 2f;
@@ -65,6 +67,7 @@ namespace Fracture.AI
         public float AdhesionImmunitySeconds => _adhesionImmunitySeconds;
         public float CatchDistance => _catchDistance;
         public float CatchHeight => _catchHeight;
+        public bool CanCatch => _canCatch;
         public int NeutralizedBodyLayer => _neutralizedBodyLayer;
         public float SettleSpeed => _settleSpeed;
         public float SettleTime => _settleTime;

@@ -25,7 +25,7 @@ function Fixture {
                 [pscustomobject]@{contract='d058-smoke-v1';role=$role;key=$key;room='synthetic';
                     utcTicks=[long](100000000+$i*3000000);frame=100+$i;tick=100+$i;systems=127;
                     signature='38606452490566022';profileReady=$true;catalogReady=$true;initial=$true;worldClean=$true;
-                    actorCount=$(@{N1=4;N2=6;N3=5}[$level]);catalog='Campana_D058';networkVersion='D058.1-B7.13';contentVersion='D058.1';
+                    actorCount=$(@{N1=6;N2=8;N3=7}[$level]);catalog='Campana_D058';networkVersion='D058.1-B7.14';contentVersion='D058.1';
                     admission=$true;authorityRules=$true;lives=3;recovery='Playing';phase='Playing';ready=$true;diagnostic='';
                     scene="Assets/00_Scenes/Campana/D058/$(@{N1='N1_Experimento_D058';N2='N2_CampoMagnetico_D058';N3='N3_AccesoNucleo_D058'}[$level]).unity";
                     level=$level;run='12345678901234567890';epoch='2';inventory='synthetic-complete-inventory';shared='synthetic-full-projection';
@@ -117,7 +117,7 @@ function ClosureFixture([string]$Scenario='Q2',[string]$Mode='1P') {
         $s.parts=@(foreach ($id in 1001,1002,1003,2001,2002,2003,3001,3002,3003) {$part=[Fracture.Contracts.D058QaPart]::new();$part.id=$id;$part.generation=1;$part})
         if ($Scenario -notin @('T1Synthetic','Q6b') -and $label -ne 'start') {$s.permissions=3;$s.bosses=1;$s.baseShots=$s.trapChanges=1}
         if ($Scenario -eq 'Q6b') {
-            $s.actorCount=4;$s.census='stable-census';$s.subscriptions='stable-subscriptions';$p.energy=100
+            $s.actorCount=6;$s.census='stable-census';$s.subscriptions='stable-subscriptions';$p.energy=100
             if ($label -like 'play*') {$s.run=[uint64](100+[int]$label.Substring(4))}
             else {$s.ready=$false;$s.menu=$true;$s.runners=$s.avatars=$s.offline=0;$s.players=@()}
         }

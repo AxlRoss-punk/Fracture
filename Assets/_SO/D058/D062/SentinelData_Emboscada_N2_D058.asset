@@ -18,11 +18,11 @@ MonoBehaviour:
   _stunImmunitySeconds: 2
   _guardianStunSeconds: 0.75
   _guardianStunImmunitySeconds: 3
-  _bodyMassOverride: 0
-  _patrolSpeed: 2.6
-  _chaseSpeed: 5.2
-  _detectionRange: 8
-  _fieldOfViewDegrees: 130
+  _bodyMassOverride: 35
+  _patrolSpeed: 2.2
+  _chaseSpeed: 3.2
+  _detectionRange: 10
+  _fieldOfViewDegrees: 140
   _proximityRadius: 3.5
   _detectionDelay: 0.3
   _loseSightTime: 3.5
@@ -30,7 +30,7 @@ MonoBehaviour:
   _patrolWaitTime: 1
   _arrivalTolerance: 0.5
   _maxTravelTime: 15
-  _eyeHeight: 1.5
+  _eyeHeight: 0.85
   _repathInterval: 0.25
   _occluderMask:
     serializedVersion: 2
@@ -44,15 +44,16 @@ MonoBehaviour:
   _impactMinMomentum: 40
   _catchDistance: 1.2
   _catchHeight: 1.5
+  _canCatch: 0
   _neutralizedBodyLayer: 11
   _adhesionSeconds: 4
   _adhesionImmunitySeconds: 2
-  _beamEnabled: 0
+  _beamEnabled: 1
   _beamWarningSeconds: 1.2
   _beamPulseInterval: 1
-  _beamCooldownSeconds: 3.5
-  _beamRange: 10
-  _beamDamage: 15
+  _beamCooldownSeconds: 4.5
+  _beamRange: 9
+  _beamDamage: 8
   _alertEnabled: 1
   _alertEnterRadius: 6
   _alertExitRadius: 7

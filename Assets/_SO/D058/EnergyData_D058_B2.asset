@@ -20,7 +20,7 @@ MonoBehaviour:
   _wind: 25
   _capsule: 25
   _neutralization: 20
-  _delay: 3
-  _rate: 5
+  _delay: 8
+  _rate: 0.125
   _ceiling: 40
   _breakImpulse: 20

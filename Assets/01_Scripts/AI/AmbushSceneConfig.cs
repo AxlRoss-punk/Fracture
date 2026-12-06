@@ -16,8 +16,11 @@ namespace Fracture.AI
         [Serializable]
         public struct Slot
         {
-            [Tooltip("Centinela dormido de la emboscada (sin rayo, no jefe).")] public SentinelController Sentinel;
+            [Tooltip("Microrrobot dormido de la emboscada (D-063: rayo, sin captura, no jefe).")] public SentinelController Sentinel;
             [Tooltip("Objeto con el WeaponPartPickup cuya recogida lo despierta; su posición es el origen del pulso.")] public Transform Part;
+            [Tooltip("D-063 (opcional): punto navegable al que acude al despertar; vacío usa la parte (que puede estar sobre una repisa).")] public Transform Lookout;
+            /// <summary>Origen del pulso al despertar: el mirador navegable o, sin él, la parte.</summary>
+            public Transform WakeOrigin => Lookout ? Lookout : Part;
         }
 
         [SerializeField] private Slot[] _slots = Array.Empty<Slot>();
@@ -30,11 +33,13 @@ namespace Fracture.AI
             foreach (var slot in _slots)
             {
                 if (!slot.Sentinel || !slot.Part || slot.Sentinel.gameObject.scene != gameObject.scene
-                    || slot.Part.gameObject.scene != gameObject.scene || !sentinels.Add(slot.Sentinel))
+                    || slot.Part.gameObject.scene != gameObject.scene || (slot.Lookout && slot.Lookout.gameObject.scene != gameObject.scene)
+                    || !sentinels.Add(slot.Sentinel))
                     throw new ArgumentException("Ranura de emboscada incompleta, de otra escena o con Centinela repetido.");
                 var data = slot.Sentinel.Data;
-                if (!data || data.Kind == SentinelKind.Guardian || data.BeamSettings.Enabled)
-                    throw new ArgumentException("El Centinela de emboscada necesita un perfil regular sin rayo.");
+                // D-063: microrrobot de emboscada = perfil regular con rayo y sin captura.
+                if (!data || data.Kind == SentinelKind.Guardian || !data.BeamSettings.Enabled || data.CanCatch)
+                    throw new ArgumentException("El microrrobot de emboscada necesita un perfil regular con rayo y sin captura (D-063).");
             }
             return (Slot[])_slots.Clone();
         }

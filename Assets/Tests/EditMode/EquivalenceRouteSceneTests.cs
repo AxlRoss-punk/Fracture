@@ -624,7 +624,7 @@ namespace Fracture.Tests.EditMode
                 Assert.That(push && push.IsValid, Is.True);
                 float speed = Mathf.Min(push.Impulse / rb.mass, push.MaxSpeed);
                 Assert.That(rb.mass, Is.EqualTo(10));
-                Assert.That(speed, Is.EqualTo(8), "Push: min(80 N·s / 10 kg, 12 m/s).");
+                Assert.That(speed, Is.EqualTo(8f), "Push D-063: min(100 N·s / 10 kg, 8 m/s).");
                 var s1 = Object.FindObjectsByType<SentinelController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                     .Single(s => s.Id.Value == 1000);
                 Assert.That(s1.Data.ChaseSpeed, Is.EqualTo(3.8f));

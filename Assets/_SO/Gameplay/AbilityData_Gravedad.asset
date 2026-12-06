@@ -23,4 +23,4 @@ MonoBehaviour:
   _maxRiseSpeed: 0.5
   _referenceMass: 25
   _minRiseScale: 0.25
-  _additionalDamping: 0.1
+  _additionalDamping: 0.8

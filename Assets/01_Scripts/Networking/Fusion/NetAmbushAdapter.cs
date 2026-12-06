@@ -42,7 +42,7 @@ namespace Fracture.Networking.FusionAdapter
             templates = new SentinelController[slots.Length]; parts = new Transform[slots.Length]; ids = new ulong[slots.Length];
             for (int i = 0; i < slots.Length; ++i)
             {
-                templates[i] = slots[i].Sentinel; parts[i] = slots[i].Part;
+                templates[i] = slots[i].Sentinel; parts[i] = slots[i].WakeOrigin; // D-063: mirador navegable
                 var pickup = slots[i].Part.GetComponent<WeaponPartPickup>();
                 if (!pickup || !pickup.ActionTargetId.IsValid || !slots[i].Sentinel.Id.IsValid)
                     throw new ArgumentException("Ranura de emboscada sin WeaponPartPickup o sin EntityId de Centinela.");

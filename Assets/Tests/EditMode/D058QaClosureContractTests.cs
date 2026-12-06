@@ -26,7 +26,7 @@ namespace Fracture.Tests.EditMode
                 simulationTime = index, regenerationCeiling = 40, regenerationRate = 5,
                 ready = true, compatible = true, authority = role != "Client", authorityRules = true, admission = true, focused = true,
                 lives = 3, avatars = 1, runners = role == "Offline" ? 0 : 1, offline = role == "Offline" ? 1 : 0,
-                actorCount = 4 /* D-062: N1 suma Centinela_Emboscada */, inventory = "all-identities-and-generations", logical = "logical-state", world = "canonical-world",
+                actorCount = 6 /* D-063: N1 con 3 microrrobots de emboscada */, inventory = "all-identities-and-generations", logical = "logical-state", world = "canonical-world",
                 census = "declared-census", subscriptions = "declared-subscriptions", reserveHost = 70, reserveCompanion = 40,
                 players = new[] { new D058QaActor { id = 1, playerRole = "Host", local = true, active = true, generation = 1, health = 100, energy = 70, charged = 0 } }, parts = Parts()
             };

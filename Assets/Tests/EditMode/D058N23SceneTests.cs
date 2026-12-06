@@ -663,7 +663,7 @@ namespace Fracture.Tests.EditMode
         {
             Check(new[] { s.Capacity, s.Initial, s.Push, s.Gravity, s.Magnetism, s.Wind, s.Capsule, s.Neutralization },
                 Is.EqualTo(new[] { 100f, 100f, 10f, 20f, 15f, 25f, 25f, 20f }), "Comprobar new[] { s.Capacity, s.Initial, s.Push, s.Gravity, s.Magnetism, s.Wind, s.Capsule, s.Neutralization }");
-            Check(new[] { s.Delay, s.Rate, s.Ceiling }, Is.EqualTo(new[] { 3d, 5d, 40d }), "Comprobar new[] { s.Delay, s.Rate, s.Ceiling }");
+            Check(new[] { s.Delay, s.Rate, s.Ceiling }, Is.EqualTo(new[] { 8d, .125d, 40d }), "Comprobar new[] { s.Delay, s.Rate, s.Ceiling }");
         }
         private static void AssertSensor(Collider surface, NexusPhysicsBridge bridge, NexusContactKind kind)
         {

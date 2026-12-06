@@ -40,7 +40,7 @@ namespace Fracture.Offline
             var ids = new ulong[slots.Length];
             for (int i = 0; i < slots.Length; ++i)
             {
-                sentinels[i] = slots[i].Sentinel; parts[i] = slots[i].Part;
+                sentinels[i] = slots[i].Sentinel; parts[i] = slots[i].WakeOrigin; // D-063: mirador navegable
                 ids[i] = PartId(slots[i].Part);
             }
             return new OfflineAmbushAdapter(sentinels, parts, ids);
