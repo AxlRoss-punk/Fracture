@@ -81,7 +81,7 @@ namespace Fracture.UI
                 {
                     if (image.name == "Seleccion") image.color = theme.Alert;
                     else if (image.name == "Fondo") { image.color = theme.Panel; Outline(image, theme); }
-                    else if (image.name == "Recarga") image.color = WithAlpha(theme.Line, 0.35f);
+                    else if (image.name == "Recarga") image.color = new Color(0f, 0f, 0f, 0.55f);
                 }
 
             var energy = Find<EnergyHudView>();
