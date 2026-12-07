@@ -174886,9 +174886,9 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 543450652198606924}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 66154507}
+  - {fileID: 1011282241}
+  - {fileID: 269914679}
   _patrolPoints:
   - {fileID: 2087118884}
   - {fileID: 2027671792}

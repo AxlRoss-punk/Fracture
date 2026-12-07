@@ -91,5 +91,37 @@ namespace Fracture.Tests.EditMode
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
+
+        // Tripo v2: el microrrobot se ve igual en 1P y 2P (D-041). En Fusion, NetSentinel copia la ranura visual del
+        // layout; sin ella mostraría el Visual_Centinela de Centinela_Red (Centinela v2 a escala 0,55).
+        [TestCase(1), TestCase(2), TestCase(3)]
+        public void Emboscada_RanuraVisualDeRed_EsSuMallaDeMicrorrobot(int level)
+        {
+            var micro = AssetDatabase.LoadAllAssetsAtPath("Assets/06_Models/Tripo/Enemigos_v2/Microrrobot_Tripo.fbx").OfType<Mesh>().Single();
+            var scene = EditorSceneManager.OpenPreviewScene(Scenes[level]);
+            try
+            {
+                var layout = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MonoBehaviour>(true))
+                    .Single(m => m && m.GetType().Name == "NetWorldLayout");
+                var so = new SerializedObject(layout);
+                var templates = so.FindProperty("_sentinelTemplates");
+                var visuals = so.FindProperty("_sentinelVisualTemplates");
+                Assert.That(visuals.arraySize, Is.EqualTo(templates.arraySize));
+                var canCopy = layout.GetType().Assembly.GetType("Fracture.Networking.FusionAdapter.SentinelVisualPresentation", true).GetMethod("CanCopy");
+                int count = 0;
+                for (int i = 0; i < templates.arraySize; ++i)
+                {
+                    var sentinel = templates.GetArrayElementAtIndex(i).objectReferenceValue as SentinelController;
+                    if (!sentinel || !sentinel.name.StartsWith("Centinela_Emboscada")) continue;
+                    ++count;
+                    var visual = visuals.GetArrayElementAtIndex(i).objectReferenceValue as Transform;
+                    Assert.That(visual, Is.SameAs(sentinel.transform.Find("Visual_Centinela")), sentinel.name);
+                    Assert.That(visual.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(micro), sentinel.name);
+                    Assert.That((bool)canCopy.Invoke(null, new object[] { visual }), Is.True, sentinel.name);
+                }
+                Assert.That(count, Is.EqualTo(3));
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
     }
 }

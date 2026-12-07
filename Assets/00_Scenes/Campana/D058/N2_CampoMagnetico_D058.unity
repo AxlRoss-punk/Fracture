@@ -193695,9 +193695,9 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 543450653466333918}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 376613521}
+  - {fileID: 1011282241}
+  - {fileID: 269914679}
   _patrolPoints:
   - {fileID: 2087118884}
   - {fileID: 2027671792}
