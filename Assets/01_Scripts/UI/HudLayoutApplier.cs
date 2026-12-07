@@ -97,15 +97,27 @@ namespace Fracture.UI
         private void Restyle(HudTheme theme)
         {
             foreach (var text in GetComponentsInChildren<TMP_Text>(true))
+            {
                 if (text.color == Color.white) text.color = theme.Text;
+                // Ámbar heredado del prototipo: avisos de jefe en rojo de alerta; el resto, texto del tema.
+                else if (IsLegacyAmber(text.color)) text.color = text.name == "Aviso_Jefes" ? theme.Alert : theme.Text;
+            }
+            // Ayudas secundarias (teclas Q/R y línea de controles) en gris: no compiten con la información de juego.
+            var health = Find<PlayerHealthView>();
+            if (health) foreach (var text in health.GetComponentsInChildren<TMP_Text>(true)) text.color = theme.Dim;
+            var controls = transform.Find("Controles");
+            if (controls && controls.TryGetComponent(out TMP_Text hint)) hint.color = new Color(theme.Dim.r, theme.Dim.g, theme.Dim.b, hint.color.a);
 
             foreach (var slot in GetComponentsInChildren<AbilitySlotView>(true))
+            {
+                slot.CompactLock = true;
                 foreach (var image in slot.GetComponentsInChildren<Image>(true))
                 {
                     if (image.name == "Seleccion") image.color = theme.Alert;
                     else if (image.name == "Fondo") { image.color = theme.Panel; HudWidgets.Frame(image.rectTransform, theme); }
                     else if (image.name == "Recarga") image.color = new Color(0f, 0f, 0f, 0.55f);
                 }
+            }
 
             var energy = Find<EnergyHudView>();
             if (energy)
@@ -122,6 +134,9 @@ namespace Fracture.UI
                 Set(panel.rectTransform, Vector2.one, new Vector2(-theme.Margin, -theme.Margin), null);
             }
         }
+
+        /// <summary>El ámbar #FFBF33 de los textos del prototipo (y tonos cercanos).</summary>
+        public static bool IsLegacyAmber(Color c) => c.r > 0.9f && c.g > 0.6f && c.g < 0.85f && c.b < 0.35f;
 
         private T Find<T>() where T : Component => GetComponentInChildren<T>(true);
 

@@ -17,6 +17,14 @@ namespace Fracture.UI
         public void SetEnergy(float energy, float cost) => _insufficientEnergy = energy + 1e-6f < cost;
         public void ClearEnergy() => _insufficientEnergy = false;
         public bool IsLocked => _lockedText.Length != 0;
+        /// <summary>D-065: en la casilla solo «BLOQUEADO»; el motivo queda en el bloque de estado y en el aviso al pulsar.</summary>
+        public bool CompactLock { get; set; }
+        public string LockLabel => CompactLock ? Short(_lockedText) : _lockedText;
+        private static string Short(string text)
+        {
+            int cut = text.IndexOf(" — ", System.StringComparison.Ordinal);
+            return cut > 0 ? text.Substring(0, cut) : text;
+        }
         public void SetPermission(bool granted, string lockedText = "BLOQUEADO")
         {
             _lockedText = granted ? string.Empty : lockedText;
@@ -36,7 +44,7 @@ namespace Fracture.UI
             if (_cooldownFill)
                 _cooldownFill.fillAmount = IsLocked ? 1f : HudPresentation.Fill(_state.ReadyAt, simulationTime, _cooldown);
             if (_seconds)
-                _seconds.text = IsLocked ? _lockedText : _state.ReadyAt > simulationTime
+                _seconds.text = IsLocked ? LockLabel : _state.ReadyAt > simulationTime
                     ? HudPresentation.Seconds(HudPresentation.Remaining(_state.ReadyAt, simulationTime))
                     : _insufficientEnergy ? "Energía insuficiente" : string.Empty;
         }

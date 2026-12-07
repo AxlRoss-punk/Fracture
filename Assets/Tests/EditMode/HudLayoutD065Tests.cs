@@ -143,6 +143,29 @@ namespace Fracture.Tests.EditMode
             finally { Object.DestroyImmediate(canvas); Object.DestroyImmediate(text); Object.DestroyImmediate(theme); }
         }
 
+        [Test]
+        public void Casilla_BloqueoCompacto_SoloBloqueado_YAmbarHeredadoDetectado()
+        {
+            var go = new GameObject("Casilla");
+            try
+            {
+                var slot = go.AddComponent<AbilitySlotView>();
+                slot.SetPermission(false, BossProgressionPresentation.Locked);
+                Assert.AreEqual(BossProgressionPresentation.Locked, slot.LockLabel, "Sin tema, el texto completo no cambia");
+                slot.CompactLock = true;
+                Assert.AreEqual("BLOQUEADO", slot.LockLabel);
+                slot.SetPermission(false, "BLOQUEADO");
+                Assert.AreEqual("BLOQUEADO", slot.LockLabel);
+                slot.SetPermission(true);
+                Assert.IsFalse(slot.IsLocked);
+            }
+            finally { Object.DestroyImmediate(go); }
+            Assert.IsTrue(HudLayoutApplier.IsLegacyAmber(new Color32(0xFF, 0xBF, 0x33, 0xFF)));
+            Assert.IsFalse(HudLayoutApplier.IsLegacyAmber(Color.white));
+            Assert.IsFalse(HudLayoutApplier.IsLegacyAmber(new Color32(0xE6, 0x39, 0x46, 0xFF)));
+            Assert.IsFalse(HudLayoutApplier.IsLegacyAmber(new Color32(0x8C, 0xF2, 0xFF, 0xFF)));
+        }
+
         private static PlayerHealthHudSnapshot Snapshot(float health) => new PlayerHealthHudSnapshot(
             new PlayerHealthSnapshot(new PlayerId(1), health, 100f, 1, PlayerDamageCause.None, 0), false,
             default, false, 3, CampaignRecoveryPhase.Playing, default, default, 0, false);
