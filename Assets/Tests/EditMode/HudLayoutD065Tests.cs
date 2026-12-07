@@ -37,6 +37,7 @@ namespace Fracture.Tests.EditMode
         {
             string previous = SceneManager.GetActiveScene().path;
             var theme = ScriptableObject.CreateInstance<HudTheme>(); // activo por defecto: la prueba no depende del interruptor
+            theme.hideFlags = HideFlags.DontUnloadUnusedAsset; // sobrevive a OpenScene(Single)
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
