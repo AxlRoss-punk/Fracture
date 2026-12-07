@@ -66,7 +66,7 @@ namespace Fracture.UI
                 if (notice.name == "Aviso_Jefes")
                     Set(rect, new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(900f, 44f), new Vector2(0.5f, 1f));
                 else if (notice.name == "Aviso_Aturdido")
-                    Set(rect, new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(600f, 40f), new Vector2(0.5f, 0.5f));
+                    Set(rect, new Vector2(0.5f, 0.5f), new Vector2(0f, -100f), new Vector2(600f, 40f), new Vector2(0.5f, 0.5f));
                 else
                 {
                     var dock = notice.GetComponent<HudMessageDock>();
