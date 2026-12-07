@@ -36,18 +36,18 @@ namespace Fracture.Tests.EditMode
         public void Aplicar_ConservaReferenciasDelCanvas_YNoSolapaBloques(string path)
         {
             string previous = SceneManager.GetActiveScene().path;
-            var theme = ScriptableObject.CreateInstance<HudTheme>(); // activo por defecto: la prueba no depende del interruptor
-            theme.hideFlags = HideFlags.DontUnloadUnusedAsset; // sobrevive a OpenScene(Single)
+            HudTheme theme = null;
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                theme = ScriptableObject.CreateInstance<HudTheme>(); // activo por defecto: la prueba no depende del interruptor
                 var hud = FindInScene<HudPresenter>(scene);
                 if (!hud) Assert.Ignore(path + " no tiene HudPresenter: el aplicador no actúa ahí.");
                 var before = References(hud.transform.root);
                 var applier = hud.gameObject.AddComponent<HudLayoutApplier>();
                 applier.Apply(theme);
 
-                Assert.IsTrue(applier.Applied);
+                Assert.IsTrue(applier.Applied, "El aplicador no actuó (tema activo explícito)");
                 var after = References(hud.transform.root);
                 foreach (var pair in before)
                     Assert.AreSame(pair.Value, after[pair.Key], "Referencia cambiada: " + pair.Key);
@@ -67,13 +67,13 @@ namespace Fracture.Tests.EditMode
                     Add(corners, "Guardado", FindInScene<CampaignSaveStatusView>(scene), canvas);
                     var message = hud.transform.Find("Mensaje");
                     var dock = message ? message.GetComponent<HudMessageDock>() : null;
-                    if (dock) { dock.Dock(true); Assert.IsTrue(dock.InEventZone); Add(corners, "Eventos", dock, canvas); }
+                    if (dock) { dock.Dock(true); Assert.IsTrue(dock.InEventZone, "Aviso no acoplado a eventos"); Add(corners, "Eventos", dock, canvas); }
                     var boss = hud.transform.Find("Aviso_Jefes");
                     if (boss) Add(corners, "Aviso de jefes", boss, canvas);
                     Check(corners, canvas, screen);
 
                     var center = new List<(string, Rect)>();
-                    if (dock) { dock.Dock(false); Assert.IsFalse(dock.InEventZone); Add(center, "Acción", dock, canvas); }
+                    if (dock) { dock.Dock(false); Assert.IsFalse(dock.InEventZone, "Aviso no volvió a la mira"); Add(center, "Acción", dock, canvas); }
                     Add(center, "Interacción", FindInScene<InteractionPromptView>(scene), canvas);
                     var stun = hud.transform.Find("Aviso_Aturdido");
                     if (stun) Add(center, "Aturdido", stun, canvas);
@@ -82,7 +82,7 @@ namespace Fracture.Tests.EditMode
             }
             finally
             {
-                Object.DestroyImmediate(theme);
+                if (theme) Object.DestroyImmediate(theme);
                 if (!string.IsNullOrEmpty(previous)) EditorSceneManager.OpenScene(previous, OpenSceneMode.Single);
             }
         }
