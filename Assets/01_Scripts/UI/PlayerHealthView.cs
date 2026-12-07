@@ -21,6 +21,9 @@ namespace Fracture.UI
         /// <summary>D-065: con la barra de VIDA visible, el texto omite salud, escudo y vidas (ya dibujados).</summary>
         public bool Compact { get => _compact; set { _compact = value; Refresh(); } }
         private bool _compact;
+        private string _hintColor;
+        /// <summary>D-065: color de las líneas de ayuda (Q/R) en modo compacto.</summary>
+        public void SetHintColor(Color color) { _hintColor = "#" + ColorUtility.ToHtmlStringRGBA(color); Refresh(); }
         public bool IsConfigured => _text && _text.isActiveAndEnabled && _text.gameObject.scene == gameObject.scene;
         public void Bind(Func<double> now) { _now = now; }
         public void Present(PlayerHealthHudSnapshot snapshot) { _snapshot = snapshot; Refresh(); }
@@ -45,10 +48,15 @@ namespace Fracture.UI
                 + (_shield.Active ? " ALZADO" : _shield.Charges == 0 ? " ROTO" : "");
             string head = _compact ? "" : "Salud " + _snapshot.Personal.Health.ToString("0") + "/" + _snapshot.Personal.Maximum.ToString("0") + own
                 + shield + " | Vidas del equipo: " + _snapshot.Lives;
-            string body = mate + damage + recovery
-                + (_shield.Available ? "\nMantén Q: escudo contra el rayo" : "")
+            string info = mate + damage + recovery;
+            string hints = (_shield.Available ? "\nMantén Q: escudo contra el rayo" : "")
                 + (_snapshot.Phase == CampaignRecoveryPhase.Playing ? "\nR 4 s — reiniciar nivel; consume una vida del equipo" : "");
-            _text.text = _compact ? body.TrimStart('\n') : head + body;
+            if (!_compact) { _text.text = head + info + hints; return; }
+            info = info.TrimStart('\n');
+            if (info.Length == 0) hints = hints.TrimStart('\n');
+            // D-065: solo las ayudas de teclas en gris; daño, derribo y GAME OVER conservan el color del texto.
+            if (_hintColor != null && hints.Length != 0) hints = "<color=" + _hintColor + ">" + hints + "</color>";
+            _text.text = info + hints;
         }
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
             : cause == PlayerDamageCause.Beam ? "rayo de Centinela"

@@ -20,6 +20,7 @@ namespace Fracture.UI
         /// <summary>D-065: en la casilla solo «BLOQUEADO»; el motivo queda en el bloque de estado y en el aviso al pulsar.</summary>
         public bool CompactLock { get; set; }
         public string LockLabel => CompactLock ? Short(_lockedText) : _lockedText;
+        // Separador « — » común a DevicePresentation, BossProgressionPresentation y HudPresentation; sin él se muestra entero.
         private static string Short(string text)
         {
             int cut = text.IndexOf(" — ", System.StringComparison.Ordinal);

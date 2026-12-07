@@ -135,6 +135,9 @@ namespace Fracture.Tests.EditMode
                 StringAssert.DoesNotContain("Vidas del equipo", source.Text);
                 Assert.AreEqual(3, vitals.transform.Find("Escudo").childCount);
 
+                source.SetHintColor(theme.Dim);
+                StringAssert.StartsWith("<color=#", source.Text, "Solo las ayudas van envueltas en gris");
+                StringAssert.Contains("Mantén Q", source.Text);
                 source.Present(Snapshot(82f));
                 Assert.AreEqual(theme.Line, fill.color);
                 source.Compact = false;

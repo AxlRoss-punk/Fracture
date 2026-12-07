@@ -100,11 +100,15 @@ namespace Fracture.UI
             {
                 if (text.color == Color.white) text.color = theme.Text;
                 // Ámbar heredado del prototipo: avisos de jefe en rojo de alerta; el resto, texto del tema.
-                else if (IsLegacyAmber(text.color)) text.color = text.name == "Aviso_Jefes" ? theme.Alert : theme.Text;
+                else if (IsLegacyAmber(text.color))
+                {
+                    Color tint = text.name == "Aviso_Jefes" ? theme.Alert : theme.Text;
+                    text.color = new Color(tint.r, tint.g, tint.b, text.color.a);
+                }
             }
-            // Ayudas secundarias (teclas Q/R y línea de controles) en gris: no compiten con la información de juego.
+            // Ayudas secundarias en gris (solo las líneas de teclas Q/R y la línea de controles): no compiten con la información de juego.
             var health = Find<PlayerHealthView>();
-            if (health) foreach (var text in health.GetComponentsInChildren<TMP_Text>(true)) text.color = theme.Dim;
+            if (health) health.SetHintColor(theme.Dim);
             var controls = transform.Find("Controles");
             if (controls && controls.TryGetComponent(out TMP_Text hint)) hint.color = new Color(theme.Dim.r, theme.Dim.g, theme.Dim.b, hint.color.a);
 
