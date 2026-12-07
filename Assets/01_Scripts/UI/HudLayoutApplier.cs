@@ -13,6 +13,7 @@ namespace Fracture.UI
     public sealed class HudLayoutApplier : MonoBehaviour
     {
         public bool Applied { get; private set; }
+        public HudVitalsView Vitals { get; private set; }
 
         public static void Attach(Component hud)
         {
@@ -44,8 +45,12 @@ namespace Fracture.UI
                 Set(row, Vector2.zero, new Vector2(m, 96f), null);
                 row.localScale = new Vector3(0.62f, 0.62f, 1f);
             }
-            var health = Place<PlayerHealthView>(Vector2.zero, new Vector2(m, 182f), new Vector2(820f, 170f));
-            if (health) Texts(health.transform, 19f, TextAlignmentOptions.BottomLeft);
+            var health = Place<PlayerHealthView>(Vector2.zero, new Vector2(m, 236f), new Vector2(820f, 150f));
+            if (health)
+            {
+                Texts(health.transform, 17f, TextAlignmentOptions.BottomLeft);
+                Vitals = HudVitalsView.Create((RectTransform)transform, health, theme, new Vector2(m, 182f));
+            }
 
             // Abajo derecha: inventario/arma (ya está) y granada encima.
             var grenade = Place<GrenadeView>(new Vector2(1f, 0f), new Vector2(-m, 300f), new Vector2(560f, 90f));
@@ -80,7 +85,7 @@ namespace Fracture.UI
                 foreach (var image in slot.GetComponentsInChildren<Image>(true))
                 {
                     if (image.name == "Seleccion") image.color = theme.Alert;
-                    else if (image.name == "Fondo") { image.color = theme.Panel; Outline(image, theme); }
+                    else if (image.name == "Fondo") { image.color = theme.Panel; HudWidgets.Frame(image.rectTransform, theme); }
                     else if (image.name == "Recarga") image.color = new Color(0f, 0f, 0f, 0.55f);
                 }
 
@@ -88,8 +93,8 @@ namespace Fracture.UI
             if (energy)
                 foreach (var image in energy.GetComponentsInChildren<Image>(true))
                 {
-                    if (image.name == "Barra") image.color = theme.Line;
-                    else if (image.name == "Fondo") { image.color = theme.Panel; Outline(image, theme); }
+                    if (image.name == "Barra") { image.color = theme.Line; HudWidgets.Segments(image.rectTransform, 10, theme); }
+                    else if (image.name == "Fondo") { image.color = theme.Panel; HudWidgets.Frame(image.rectTransform, theme); }
                 }
 
             var reticle = Find<ReticleView>();
@@ -98,7 +103,7 @@ namespace Fracture.UI
                     if (image.color == Color.white) image.color = theme.Line;
 
             var mate = transform.Find("Companero");
-            if (mate && mate.TryGetComponent(out Image panel)) { panel.color = theme.Panel; Outline(panel, theme); }
+            if (mate && mate.TryGetComponent(out Image panel)) { panel.color = theme.Panel; HudWidgets.Frame(panel.rectTransform, theme); }
         }
 
         private T Find<T>() where T : Component => GetComponentInChildren<T>(true);
@@ -127,14 +132,6 @@ namespace Fracture.UI
                 text.fontSize = Mathf.Min(text.fontSize, size);
                 if (alignment.HasValue) text.alignment = alignment.Value;
             }
-        }
-
-        private static void Outline(Graphic graphic, HudTheme theme)
-        {
-            var outline = graphic.GetComponent<Outline>();
-            if (!outline) outline = graphic.gameObject.AddComponent<Outline>();
-            outline.effectColor = WithAlpha(theme.Line, 0.85f);
-            outline.effectDistance = new Vector2(theme.LineWidth, -theme.LineWidth);
         }
 
         private static Color WithAlpha(Color color, float alpha) { color.a = alpha; return color; }

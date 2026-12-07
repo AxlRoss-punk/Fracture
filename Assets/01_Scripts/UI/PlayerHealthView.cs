@@ -14,12 +14,17 @@ namespace Fracture.UI
         private PlayerShieldSnapshot _shield;
         public void PresentShield(PlayerShieldSnapshot snapshot) { _shield = snapshot; Refresh(); }
         public string Text => _text ? _text.text : "";
+        // D-065: lectura para la barra de vida (solo presentación).
+        public PlayerHealthHudSnapshot Snapshot => _snapshot;
+        public PlayerShieldSnapshot Shield => _shield;
+        public event Action Changed;
         public bool IsConfigured => _text && _text.isActiveAndEnabled && _text.gameObject.scene == gameObject.scene;
         public void Bind(Func<double> now) { _now = now; }
         public void Present(PlayerHealthHudSnapshot snapshot) { _snapshot = snapshot; Refresh(); }
         private void Update() { if (_snapshot.Phase == CampaignRecoveryPhase.GameOver) Refresh(); }
         private void Refresh()
         {
+            Changed?.Invoke();
             if (!_text || !_snapshot.Personal.Player.IsValid) return;
             string own = _snapshot.Downed ? " — DERRIBADO" : "";
             string mate = !_snapshot.Companion.Player.IsValid ? "" : "\nCompañero: " + _snapshot.Companion.Health.ToString("0")
@@ -43,6 +48,6 @@ namespace Fracture.UI
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
             : cause == PlayerDamageCause.Beam ? "rayo de Centinela"
             : cause == PlayerDamageCause.Contact ? "peligro de contacto" : "vacío / fuera del volumen jugable";
-        public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; }
+        public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; Changed?.Invoke(); }
     }
 }
