@@ -43,6 +43,7 @@ namespace Fracture.Tests.EditMode
                 if (applier.Vitals) Add(blocks, "Vida", applier.Vitals);
                 Add(blocks, "Inventario", FindInScene<InventoryView>(scene));
                 Add(blocks, "Granada", FindInScene<GrenadeView>(scene));
+                Add(blocks, "Camuflaje", FindInScene<CamouflageView>(scene));
                 Assert.GreaterOrEqual(blocks.Count, 3);
                 for (int i = 0; i < blocks.Count; i++)
                 {

@@ -55,6 +55,8 @@ namespace Fracture.UI
             // Abajo derecha: inventario/arma (ya está) y granada encima.
             var grenade = Place<GrenadeView>(new Vector2(1f, 0f), new Vector2(-m, 300f), new Vector2(560f, 90f));
             if (grenade) Texts(grenade.transform, 18f, TextAlignmentOptions.BottomRight);
+            var camouflage = Place<CamouflageView>(new Vector2(1f, 0f), new Vector2(-m, 400f), new Vector2(320f, 40f));
+            if (camouflage) Texts(camouflage.transform, 20f, TextAlignmentOptions.BottomRight);
 
             // Avisos: acción junto a la mira; jefes arriba al centro; aturdido bajo la mira.
             foreach (var notice in GetComponentsInChildren<ActionMessageView>(true))
@@ -67,8 +69,10 @@ namespace Fracture.UI
                     Set(rect, new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(600f, 40f), new Vector2(0.5f, 0.5f));
                 else
                 {
-                    Set(rect, new Vector2(0.5f, 0.5f), new Vector2(64f, 28f), new Vector2(520f, 40f), new Vector2(0f, 0.5f));
-                    Texts(rect, 24f, TextAlignmentOptions.Left);
+                    var dock = notice.GetComponent<HudMessageDock>();
+                    if (!dock) dock = notice.gameObject.AddComponent<HudMessageDock>();
+                    dock.Configure(m);
+                    dock.Dock(false);
                 }
             }
             Texts(Find<PlayerStatusView>() ? Find<PlayerStatusView>().transform : null, 28f, null);
