@@ -32,9 +32,19 @@ namespace Fracture.UI
 
             // Arriba izquierda: objetivo, guardado y estado de magnetismo (se quedan arriba).
             Place<CampaignSaveStatusView>(new Vector2(0f, 1f), new Vector2(m, -150f), null);
+            // Bloque de estado: con NEXUS es la información del jefe (arriba al centro); si no, magnetismo arriba a la izquierda.
+            var nexus = Find<NexusHudView>();
             var magnetism = Find<MagnetismHudView>();
-            if (magnetism && magnetism.transform.parent && magnetism.transform.parent != transform)
-                Set(magnetism.transform.parent as RectTransform, new Vector2(0f, 1f), new Vector2(m, -236f), null);
+            var state = (nexus ? nexus.transform.parent : magnetism ? magnetism.transform.parent : null) as RectTransform;
+            bool boss = nexus && state && state != transform;
+            if (boss)
+            {
+                Set(state, new Vector2(0.5f, 1f), new Vector2(0f, -m), null, new Vector2(0.5f, 1f));
+                if (state.TryGetComponent(out VerticalLayoutGroup layout)) layout.childAlignment = TextAnchor.UpperCenter;
+                Texts(state, 20f, TextAlignmentOptions.Top);
+            }
+            else if (state && state != transform)
+                Set(state, new Vector2(0f, 1f), new Vector2(m, -236f), null, new Vector2(0f, 1f));
 
             // Abajo izquierda, de abajo arriba: energía, fila de poderes y salud.
             Place<EnergyHudView>(Vector2.zero, new Vector2(m, m), null);
@@ -64,7 +74,7 @@ namespace Fracture.UI
                 var rect = notice.transform as RectTransform;
                 if (!rect || rect.parent != transform) continue;
                 if (notice.name == "Aviso_Jefes")
-                    Set(rect, new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(900f, 44f), new Vector2(0.5f, 1f));
+                    Set(rect, new Vector2(0.5f, 1f), new Vector2(0f, boss ? -290f : -m), new Vector2(900f, 44f), new Vector2(0.5f, 1f));
                 else if (notice.name == "Aviso_Aturdido")
                     Set(rect, new Vector2(0.5f, 0.5f), new Vector2(0f, -100f), new Vector2(600f, 40f), new Vector2(0.5f, 0.5f));
                 else
