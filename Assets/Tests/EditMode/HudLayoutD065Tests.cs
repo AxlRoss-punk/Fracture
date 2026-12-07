@@ -36,6 +36,7 @@ namespace Fracture.Tests.EditMode
         public void Aplicar_ConservaReferenciasDelCanvas_YNoSolapaBloques(string path)
         {
             string previous = SceneManager.GetActiveScene().path;
+            var theme = ScriptableObject.CreateInstance<HudTheme>(); // activo por defecto: la prueba no depende del interruptor
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -43,7 +44,7 @@ namespace Fracture.Tests.EditMode
                 if (!hud) Assert.Ignore(path + " no tiene HudPresenter: el aplicador no actúa ahí.");
                 var before = References(hud.transform.root);
                 var applier = hud.gameObject.AddComponent<HudLayoutApplier>();
-                applier.Apply(HudTheme.Current);
+                applier.Apply(theme);
 
                 Assert.IsTrue(applier.Applied);
                 var after = References(hud.transform.root);
@@ -80,6 +81,7 @@ namespace Fracture.Tests.EditMode
             }
             finally
             {
+                Object.DestroyImmediate(theme);
                 if (!string.IsNullOrEmpty(previous)) EditorSceneManager.OpenScene(previous, OpenSceneMode.Single);
             }
         }
@@ -103,17 +105,16 @@ namespace Fracture.Tests.EditMode
         }
 
         [Test]
-        public void TemaEnResources_ExisteYEstaActivo()
+        public void TemaEnResources_Existe()
         {
             var theme = Resources.Load<HudTheme>(HudTheme.ResourceName);
             Assert.IsNotNull(theme, "El interruptor de salida segura debe ser un asset editable en Resources");
-            Assert.IsTrue(theme.Enabled);
         }
 
         [Test]
         public void Vitales_VidaBajaEnRojo_YTextoCompactoSinDuplicar()
         {
-            var theme = HudTheme.Current;
+            var theme = ScriptableObject.CreateInstance<HudTheme>();
             var canvas = new GameObject("HUD", typeof(RectTransform));
             var text = new GameObject("Texto", typeof(RectTransform), typeof(TextMeshProUGUI));
             try
@@ -138,7 +139,7 @@ namespace Fracture.Tests.EditMode
                 source.Compact = false;
                 StringAssert.Contains("Salud 82/100", source.Text);
             }
-            finally { Object.DestroyImmediate(canvas); Object.DestroyImmediate(text); }
+            finally { Object.DestroyImmediate(canvas); Object.DestroyImmediate(text); Object.DestroyImmediate(theme); }
         }
 
         private static PlayerHealthHudSnapshot Snapshot(float health) => new PlayerHealthHudSnapshot(
