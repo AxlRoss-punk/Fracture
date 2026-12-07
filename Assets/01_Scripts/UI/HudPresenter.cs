@@ -21,6 +21,8 @@ namespace Fracture.UI
         private readonly DeviceMessageCursor _deviceMessages = new DeviceMessageCursor();
         private ulong _deviceEpoch;
         private bool _bossPermissions;
+        // D-065: estilo y disposición de líneas finas (solo presentación; HudTheme.Enabled = salida segura).
+        private void Awake() => HudLayoutApplier.Attach(this);
         public void SetBossPermissions(AbilityPermissionSnapshot state)
         {
             _bossPermissions = true;
