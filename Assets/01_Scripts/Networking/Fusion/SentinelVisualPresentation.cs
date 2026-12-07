@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Fracture.Physics;
 using UnityEngine;
 
 namespace Fracture.Networking.FusionAdapter
@@ -27,6 +28,25 @@ namespace Fracture.Networking.FusionAdapter
                 else return false;
             }
             return true;
+        }
+
+        /// <summary>Copia la variante bajo el actor y la suma al brillo de gravedad del actor, como en 1P (D-041).</summary>
+        public static GameObject Mount(Transform source, Transform parent)
+        {
+            var visual = Create(source, parent);
+            var glow = parent.GetComponent<GravityGlowPresenter>();
+            if (glow) glow.SetExtraRenderers(visual.GetComponentsInChildren<Renderer>(true));
+            return visual;
+        }
+
+        /// <summary>Retira la copia del brillo antes de destruirla.</summary>
+        public static void Unmount(GameObject visual, Transform parent)
+        {
+            if (parent && parent.TryGetComponent(out GravityGlowPresenter glow)) glow.SetExtraRenderers(null);
+            if (!visual) return;
+            visual.SetActive(false);
+            if (Application.isPlaying) UnityEngine.Object.Destroy(visual);
+            else UnityEngine.Object.DestroyImmediate(visual);
         }
 
         /// <summary>Admite mallas estáticas o piel con huesos internos; conserva la pose actual, sin Animator.</summary>

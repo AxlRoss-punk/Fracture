@@ -110,6 +110,92 @@ namespace Fracture.Tests.EditMode
             }
         }
 
+        // 2P (D-041): NetSentinel monta la ranura visual de la variante (microrrobot, Rival_M3/M4) con
+        // SentinelVisualPresentation.Mount; la copia debe brillar igual que la malla base y apagarse al desmontar.
+        [Test]
+        public void Glow_IncludesMountedNetworkVariantCopyAndReleasesItOnUnmount()
+        {
+            var root = new GameObject("Actor de red", typeof(Rigidbody), typeof(ManipulableBody), typeof(MeshRenderer));
+            var templates = new GameObject("Offline apagado");
+            var clockObject = new GameObject("Clock");
+            var registry = new ManipulationRegistry();
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            System.Type presentation = System.Type.GetType(
+                "Fracture.Networking.FusionAdapter.SentinelVisualPresentation, Fracture.Networking.Fusion", true);
+            GravityGlowPresenter glow = null;
+            try
+            {
+                templates.SetActive(false);
+                var source = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Object.DestroyImmediate(source.GetComponent<Collider>());
+                source.transform.SetParent(templates.transform, false);
+                source.GetComponent<Renderer>().sharedMaterial = material;
+                var part = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.DestroyImmediate(part.GetComponent<Collider>());
+                part.transform.SetParent(source.transform, false);
+                part.GetComponent<Renderer>().sharedMaterial = material;
+
+                var clock = clockObject.AddComponent<PresentationTestClock>();
+                clock.SimulationTime = 1d;
+                var body = root.GetComponent<ManipulableBody>();
+                registry.Register(body);
+                var baseRenderer = root.GetComponent<MeshRenderer>();
+                baseRenderer.sharedMaterial = material;
+                glow = root.AddComponent<GravityGlowPresenter>();
+                SetField(glow, "_body", body);
+                SetField(glow, "_clockSource", clock);
+                SetField(glow, "_renderers", new Renderer[] { baseRenderer }); // como Centinela_Red: solo la malla base
+                SetField(glow, "_emission", Color.magenta * 2f);
+                Call(glow, "OnEnable");
+                Apply(body, 1d);
+
+                var copy = (GameObject)presentation.GetMethod("Mount").Invoke(null, new object[] { source.transform, root.transform });
+                Renderer[] copies = copy.GetComponentsInChildren<Renderer>(true);
+                Assert.That(copies.Length, Is.EqualTo(2));
+                int emission = Shader.PropertyToID("_EmissionColor");
+                var block = new MaterialPropertyBlock();
+                foreach (var renderer in copies)
+                {
+                    renderer.GetPropertyBlock(block, 0);
+                    Assert.That(block.GetColor(emission), Is.EqualTo(Color.magenta * 2f), renderer.name);
+                }
+                clock.SimulationTime = 3.5d;
+                Call(glow, "LateUpdate");
+                foreach (var renderer in copies)
+                {
+                    renderer.GetPropertyBlock(block, 0);
+                    Assert.That(block.GetColor(emission), Is.EqualTo(Color.magenta), renderer.name);
+                }
+                body.RestoreGravity();
+                foreach (var renderer in copies)
+                {
+                    renderer.GetPropertyBlock(block, 0);
+                    Assert.That(block.GetColor(emission).maxColorComponent, Is.Zero, renderer.name);
+                }
+
+                Apply(body, 4d);
+                presentation.GetMethod("Unmount").Invoke(null, new object[] { null, root.transform });
+                foreach (var renderer in copies)
+                {
+                    renderer.GetPropertyBlock(block, 0);
+                    Assert.That(block.GetColor(emission).maxColorComponent, Is.Zero, "La copia retirada no conserva brillo.");
+                }
+                baseRenderer.GetPropertyBlock(block, 0);
+                Assert.That(block.GetColor(emission).maxColorComponent, Is.GreaterThan(0f), "La malla base sigue brillando.");
+                presentation.GetMethod("Unmount").Invoke(null, new object[] { copy, root.transform });
+                Assert.That(copy == null, Is.True, "Unmount destruye la copia.");
+            }
+            finally
+            {
+                if (glow) Call(glow, "OnDisable");
+                registry.Dispose();
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(templates);
+                Object.DestroyImmediate(clockObject);
+                Object.DestroyImmediate(material);
+            }
+        }
+
         private static void SetField(object target, string name, object value)
             => target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);
 
