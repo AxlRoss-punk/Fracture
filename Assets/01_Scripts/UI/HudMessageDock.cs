@@ -19,19 +19,26 @@ namespace Fracture.UI
 
         public bool InEventZone => _docked == true;
 
-        public void Configure(float margin) => _margin = margin;
+        public void Configure(float margin) { EnsureInit(); _margin = margin; }
 
-        private void Awake()
+        private float _fontSize;
+
+        private void Awake() => EnsureInit();
+
+        private void EnsureInit()
         {
+            if (_rect) return;
             _view = GetComponent<ActionMessageView>();
             _rect = transform as RectTransform;
             _text = GetComponent<TMP_Text>();
+            _fontSize = _text ? _text.fontSize : 24f;
         }
 
         private void LateUpdate() => Dock(_view && (_view.IsStoryVisible || _view.IsDeviceVisible));
 
         public void Dock(bool events)
         {
+            EnsureInit();
             if (!_rect || _docked == events) return;
             _docked = events;
             if (events)
@@ -39,7 +46,7 @@ namespace Fracture.UI
                 _rect.anchorMin = _rect.anchorMax = _rect.pivot = new Vector2(1f, 1f);
                 _rect.anchoredPosition = new Vector2(-_margin, -112f);
                 _rect.sizeDelta = new Vector2(620f, 120f);
-                if (_text) { _text.alignment = TextAlignmentOptions.TopRight; _text.fontSize = Mathf.Min(_text.fontSize, 22f); }
+                if (_text) { _text.alignment = TextAlignmentOptions.TopRight; _text.fontSize = Mathf.Min(_fontSize, 22f); }
             }
             else
             {
@@ -47,7 +54,7 @@ namespace Fracture.UI
                 _rect.pivot = new Vector2(0f, 0.5f);
                 _rect.anchoredPosition = new Vector2(64f, 28f);
                 _rect.sizeDelta = new Vector2(520f, 40f);
-                if (_text) { _text.alignment = TextAlignmentOptions.Left; _text.fontSize = Mathf.Min(_text.fontSize, 24f); }
+                if (_text) { _text.alignment = TextAlignmentOptions.Left; _text.fontSize = Mathf.Min(_fontSize, 24f); }
             }
         }
     }

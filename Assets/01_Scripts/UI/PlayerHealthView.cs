@@ -18,6 +18,9 @@ namespace Fracture.UI
         public PlayerHealthHudSnapshot Snapshot => _snapshot;
         public PlayerShieldSnapshot Shield => _shield;
         public event Action Changed;
+        /// <summary>D-065: con la barra de VIDA visible, el texto omite salud, escudo y vidas (ya dibujados).</summary>
+        public bool Compact { get => _compact; set { _compact = value; Refresh(); } }
+        private bool _compact;
         public bool IsConfigured => _text && _text.isActiveAndEnabled && _text.gameObject.scene == gameObject.scene;
         public void Bind(Func<double> now) { _now = now; }
         public void Present(PlayerHealthHudSnapshot snapshot) { _snapshot = snapshot; Refresh(); }
@@ -40,10 +43,12 @@ namespace Fracture.UI
             string shield = !_shield.Available ? "" : " | Escudo " + (_shield.Charges > 0 ? "[|]" : "[ ]")
                 + (_shield.Charges > 1 ? "[|]" : "[ ]") + (_shield.Charges > 2 ? "[|]" : "[ ]")
                 + (_shield.Active ? " ALZADO" : _shield.Charges == 0 ? " ROTO" : "");
-            _text.text = "Salud " + _snapshot.Personal.Health.ToString("0") + "/" + _snapshot.Personal.Maximum.ToString("0") + own
-                + shield + " | Vidas del equipo: " + _snapshot.Lives + mate + damage + recovery
+            string head = _compact ? "" : "Salud " + _snapshot.Personal.Health.ToString("0") + "/" + _snapshot.Personal.Maximum.ToString("0") + own
+                + shield + " | Vidas del equipo: " + _snapshot.Lives;
+            string body = mate + damage + recovery
                 + (_shield.Available ? "\nMantén Q: escudo contra el rayo" : "")
                 + (_snapshot.Phase == CampaignRecoveryPhase.Playing ? "\nR 4 s — reiniciar nivel; consume una vida del equipo" : "");
+            _text.text = _compact ? body.TrimStart('\n') : head + body;
         }
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
             : cause == PlayerDamageCause.Beam ? "rayo de Centinela"

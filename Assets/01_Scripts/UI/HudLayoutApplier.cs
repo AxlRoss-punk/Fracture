@@ -15,9 +15,11 @@ namespace Fracture.UI
         public bool Applied { get; private set; }
         public HudVitalsView Vitals { get; private set; }
 
-        public static void Attach(Component hud)
+        public static void Attach(Component hud) => Attach(hud, HudTheme.Current);
+
+        public static void Attach(Component hud, HudTheme theme)
         {
-            if (!hud || !HudTheme.Current.Enabled) return;
+            if (!hud || !theme || !theme.Enabled) return;
             if (!hud.GetComponent<HudLayoutApplier>()) hud.gameObject.AddComponent<HudLayoutApplier>();
         }
 
@@ -53,13 +55,14 @@ namespace Fracture.UI
             if (row && row != transform)
             {
                 Set(row, Vector2.zero, new Vector2(m, 96f), null);
-                row.localScale = new Vector3(0.62f, 0.62f, 1f);
+                row.localScale = new Vector3(0.75f, 0.75f, 1f);
             }
-            var health = Place<PlayerHealthView>(Vector2.zero, new Vector2(m, 236f), new Vector2(820f, 150f));
+            var health = Place<PlayerHealthView>(Vector2.zero, new Vector2(m, 254f), new Vector2(820f, 110f));
             if (health)
             {
                 Texts(health.transform, 17f, TextAlignmentOptions.BottomLeft);
-                Vitals = HudVitalsView.Create((RectTransform)transform, health, theme, new Vector2(m, 182f));
+                health.Compact = true;
+                Vitals = HudVitalsView.Create((RectTransform)transform, health, theme, new Vector2(m, 202f));
             }
 
             // Abajo derecha: inventario/arma (ya está) y granada encima.
@@ -85,7 +88,8 @@ namespace Fracture.UI
                     dock.Dock(false);
                 }
             }
-            Texts(Find<PlayerStatusView>() ? Find<PlayerStatusView>().transform : null, 28f, null);
+            var status = Find<PlayerStatusView>();
+            Texts(status ? status.transform : null, 28f, null);
 
             Restyle(theme);
         }
@@ -111,13 +115,12 @@ namespace Fracture.UI
                     else if (image.name == "Fondo") { image.color = theme.Panel; HudWidgets.Frame(image.rectTransform, theme); }
                 }
 
-            var reticle = Find<ReticleView>();
-            if (reticle)
-                foreach (var image in reticle.GetComponentsInChildren<Image>(true))
-                    if (image.color == Color.white) image.color = theme.Line;
-
             var mate = transform.Find("Companero");
-            if (mate && mate.TryGetComponent(out Image panel)) { panel.color = theme.Panel; HudWidgets.Frame(panel.rectTransform, theme); }
+            if (mate && mate.TryGetComponent(out Image panel))
+            {
+                panel.color = theme.Panel; HudWidgets.Frame(panel.rectTransform, theme);
+                Set(panel.rectTransform, Vector2.one, new Vector2(-theme.Margin, -theme.Margin), null);
+            }
         }
 
         private T Find<T>() where T : Component => GetComponentInChildren<T>(true);
@@ -148,6 +151,5 @@ namespace Fracture.UI
             }
         }
 
-        private static Color WithAlpha(Color color, float alpha) { color.a = alpha; return color; }
     }
 }
