@@ -181,14 +181,17 @@ namespace Fracture.Tests.EditMode
             foreach (var behaviour in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (!behaviour) continue;
+                string key = Path(behaviour.transform) + "#" + System.Array.IndexOf(behaviour.GetComponents<MonoBehaviour>(), behaviour);
                 for (var type = behaviour.GetType(); type != null && type != typeof(MonoBehaviour); type = type.BaseType)
                     foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
                         if (typeof(Object).IsAssignableFrom(field.FieldType)
                             && (field.IsPublic || field.GetCustomAttribute<SerializeField>() != null))
-                            map[behaviour.GetInstanceID() + "." + type.Name + "." + field.Name] = field.GetValue(behaviour) as Object;
+                            map[key + "#" + type.Name + "." + field.Name] = field.GetValue(behaviour) as Object;
             }
             return map;
         }
+
+        private static string Path(Transform t) => t.parent ? Path(t.parent) + "/" + t.name : t.name;
 
         private static void Add(List<(string, Rect)> blocks, string name, Component view, Vector2 canvas)
         {
