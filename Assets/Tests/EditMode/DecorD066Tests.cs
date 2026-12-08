@@ -76,6 +76,8 @@ namespace Fracture.Tests.EditMode
                         Assert.That(AssetDatabase.GetAssetPath(tex), Does.StartWith("Assets/06_Models/Tripo/Decor_D066/"), m.name);
                         Assert.That(((TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(tex))).maxTextureSize,
                             Is.LessThanOrEqualTo(1024), "Textura ≤ 1024: " + tex.name);
+                        Assert.That(MaxSaturationOf(AssetDatabase.GetAssetPath(tex)), Is.LessThanOrEqualTo(MaxSaturation),
+                            "Textura desaturada (sin rojo, naranja, violeta ni azul reservados): " + tex.name);
                     }
 
                 // Holgura con los objetos de juego: puntos de sus transforms y límites de sus colliders.
@@ -88,6 +90,12 @@ namespace Fracture.Tests.EditMode
                         if (c.bounds.size != Vector3.zero && c.name != "VolumenJugable" && !(c.bounds.size.x > 15f && c.bounds.size.z > 15f))
                             keep.Add(c.bounds);
                 }
+                // Geometría de juego de Entorno (repisas Reto_D053, plataformas, fosos, NoNav…): todo salvo suelo y paredes.
+                var entorno = s.GetRootGameObjects().Single(r => r.name == "Entorno");
+                foreach (Transform group in entorno.transform)
+                    if (group.name != "Suelo" && group.name != "Paredes")
+                        foreach (var c in group.GetComponentsInChildren<Collider>(true))
+                            if (c.bounds.size != Vector3.zero) keep.Add(c.bounds);
                 Assert.That(keep, Is.Not.Empty, "Objetos de juego encontrados");
                 foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
                 {
@@ -96,6 +104,25 @@ namespace Fracture.Tests.EditMode
                     Assert.That(keep.Any(k => k.Intersects(b)), Is.False, r.name + " a menos de 1,5 m de " + hit.center);
                 }
             });
+        }
+
+        // Lee el archivo fuente (la textura importada no es legible) y muestrea uno de cada 37 píxeles.
+        private static float MaxSaturationOf(string path)
+        {
+            var image = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(image.LoadImage(System.IO.File.ReadAllBytes(path)), Is.True, path);
+                var pixels = image.GetPixels32();
+                float max = 0f;
+                for (int i = 0; i < pixels.Length; i += 37)
+                {
+                    Color.RGBToHSV(pixels[i], out _, out float sat, out float val);
+                    if (val > 0.08f) max = Mathf.Max(max, sat);
+                }
+                return max;
+            }
+            finally { Object.DestroyImmediate(image); }
         }
 
         private static void WithScene(string name, System.Action<Scene> test)
