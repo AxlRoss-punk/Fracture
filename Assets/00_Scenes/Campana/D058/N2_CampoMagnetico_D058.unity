@@ -195964,6 +195964,63 @@ MonoBehaviour:
   m_EditorClassIdentifier: Fracture.UI::Fracture.UI.SentinelStunView
   _source: {fileID: 778474705}
   _indicator: {fileID: 1018840500}
+--- !u!1001 &6312534832792490994
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1111204495985258503, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1277331390265955652, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
+      propertyPath: m_Name
+      value: D066_Decor_N2
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 929639d6f4d38b64f82d422162bb050a, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -195997,3 +196054,4 @@ SceneRoots:
   - {fileID: 1649070916}
   - {fileID: 1172031932}
   - {fileID: 1791575961}
+  - {fileID: 6312534832792490994}
