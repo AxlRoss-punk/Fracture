@@ -1,0 +1,9 @@
+D-067 A8 — Imágenes de fondo de la historia (opcionales).
+Deja aquí imágenes PNG o JPG con estos nombres exactos (sin extensión en el nombre de la clave):
+  intro  — intro del caos (se usa en N1 si no existe n1)
+  n1     — texto de entrada de N1 «El Experimento»
+  n2     — texto de entrada de N2 «Campo Magnético»
+  n3     — texto de entrada de N3 «Acceso al Núcleo»
+  final  — texto del final de campaña
+Recomendado 1920×1080. Si falta una imagen se usa un fondo oscuro.
+En Unity: tipo de textura «Default», sin mipmaps.

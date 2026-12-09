@@ -14,6 +14,7 @@ namespace Fracture.UI
         private string _campaignMessage;
         private bool _bound;
         private bool _healthMode;
+        private StoryBackdrop _backdrop;
         public void SetHealthMode(bool health) => _healthMode = health;
         public void SetLife(PlayerLifeSnapshot snapshot) { _life = snapshot; _bound = true; }
         public void SetMission(MissionSnapshot snapshot) => _mission = snapshot;
@@ -29,12 +30,17 @@ namespace Fracture.UI
                 text += " — reiniciar consume una vida del equipo";
             if (!string.IsNullOrEmpty(_campaignMessage)) text += "\n" + _campaignMessage;
             if (_text) _text.text = text;
+            // D-067 A8: fondo del final de campaña (imagen «final» por datos o fondo oscuro).
+            bool final = _campaign.IsValid && _campaign.State == CampaignState.Final;
+            if (final && !_backdrop) _backdrop = StoryBackdrop.Create(transform);
+            if (_backdrop) { if (final) _backdrop.Show(StoryBackdropTable.Final); else _backdrop.Hide(); }
         }
         public void Clear()
         {
             _life = default; _mission = default; _retry = default; _bound = false;
             _campaign = default; _campaignMessage = null;
             if (_text) _text.text = string.Empty;
+            if (_backdrop) _backdrop.Hide();
         }
     }
 }

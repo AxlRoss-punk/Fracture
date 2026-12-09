@@ -14,6 +14,8 @@ namespace Fracture.UI
         [SerializeField, Min(0f)] private float _duration = 10f;
         private readonly MissionBriefingPresentation _presentation = new MissionBriefingPresentation();
         private Func<double> _simulationTime;
+        private StoryBackdrop _backdrop;
+        public StoryBackdrop Backdrop => _backdrop;
         public LevelId StoryLevel => _storyLevel;
         public bool IsVisible => isActiveAndEnabled && _presentation.IsVisible;
 
@@ -41,6 +43,10 @@ namespace Fracture.UI
         {
             if (_text) _text.text = !_presentation.IsVisible ? string.Empty
                 : _storyLevel == LevelId.None ? _message : CampaignStory.Intro(_storyLevel) + "\n" + _message;
+            // D-067 A8: fondo de historia (imagen por datos o fondo oscuro) solo con texto de historia.
+            bool story = _presentation.IsVisible && _storyLevel != LevelId.None;
+            if (story && !_backdrop) _backdrop = StoryBackdrop.Create(transform);
+            if (_backdrop) { if (story) _backdrop.Show(StoryBackdropTable.ForLevel(_storyLevel)); else _backdrop.Hide(); }
             // El grupo opcional oculta también el fondo, sin desactivar esta vista.
             if (_group) _group.alpha = _presentation.IsVisible ? 1f : 0f;
         }
