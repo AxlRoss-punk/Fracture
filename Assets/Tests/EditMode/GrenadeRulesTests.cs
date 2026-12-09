@@ -71,31 +71,68 @@ namespace Fracture.Tests.EditMode
                 false, true, AbilityKind.Push, MagneticPolarity.Positive, Vector3.zero, Vector3.forward, Step());
         private WeaponPartSnapshot Part(ulong id) => _equipment.Snapshot.Parts.Single(p => p.Id == id);
 
-        [Test] public void TwoFreePartsPrepareOneCommonGrenadeAndReserveThem()
+        private void CollectAll() { Collect(1001); Collect(1002); Collect(1003); }
+
+        [Test] public void D067GrenadeLockedUntilAllThreePartsMountTheWeapon()
         {
+            StringAssert.StartsWith("Granada: faltan 3 piezas", _runtime.Message);
             Assert.That(Prepare(), Is.False, "sin partes no hay receta");
             Collect(1001);
             Assert.That(Prepare(), Is.False, "una parte no basta");
+            StringAssert.StartsWith("Granada: faltan 2 piezas", _runtime.Message);
             Collect(1002);
+            Assert.That(Prepare(), Is.False, "D-067: dos partes ya no bastan");
+            StringAssert.StartsWith("Granada: faltan 1 pieza", _runtime.Message);
+            Assert.That(_equipment.Snapshot.GrenadePrepared, Is.False);
+            Collect(1003);
+            _runtime.Step(Step());
+            StringAssert.StartsWith("Arma montada → F preparar", _runtime.Message);
             Assert.That(Prepare(AbilityKind.Gravity), Is.True);
             Assert.That(_equipment.Snapshot.GrenadePrepared, Is.True);
             Assert.That(_equipment.Snapshot.GrenadeAbility, Is.EqualTo(AbilityKind.Gravity));
             Assert.That(Part(1001).State, Is.EqualTo(WeaponPartState.ReservedForGrenade));
             Assert.That(Part(1002).State, Is.EqualTo(WeaponPartState.ReservedForGrenade));
+            Assert.That(Part(1003).State, Is.EqualTo(WeaponPartState.Collected));
+            Assert.That(_equipment.Snapshot.Weapons, Is.EqualTo(InstalledWeapons.None), "preparar desmonta el arma");
+        }
+        [Test] public void D067MissingPartsCountsObtainedPartsOfTheLevelRecipe()
+        {
+            var catalog = D058EquipmentTestData.Catalog();
+            Assert.That(GrenadeRecipeRules.MissingParts(catalog, LevelId.N1, _equipment.Snapshot), Is.EqualTo(3));
+            Collect(1001); Collect(1002);
+            Assert.That(GrenadeRecipeRules.MissingParts(catalog, LevelId.N1, _equipment.Snapshot), Is.EqualTo(1));
+            Collect(1003);
+            Assert.That(GrenadeRecipeRules.MissingParts(catalog, LevelId.N1, _equipment.Snapshot), Is.Zero);
+            Assert.That(GrenadeRuntime.LockedText(1), Is.EqualTo("Granada: faltan 1 pieza"));
+            Assert.That(GrenadeRuntime.LockedText(2), Is.EqualTo("Granada: faltan 2 piezas"));
+        }
+        [Test] public void D067ReplicaAcceptsUninstallOnlyWithNewGrenadeGeneration()
+        {
+            var catalog = D058EquipmentTestData.Catalog();
+            var replica = new WeaponInventoryReplica(catalog, 1);
+            CollectAll();
+            var mounted = _equipment.Snapshot;
+            Assert.That(replica.TryApply(1, 1, mounted), Is.True);
+            Prepare();
+            Assert.That(replica.TryApply(1, 1, _equipment.Snapshot), Is.True, "desmontar para granada es legítimo");
+            var forged = new WeaponInventorySnapshot(_equipment.Snapshot.EquipmentRevision + 1, InstalledWeapons.None,
+                WeaponInventoryRules.CreateInitial(catalog).Parts);
+            Assert.That(replica.TryApply(1, 1, forged), Is.False, "perder un arma sin granada nueva se rechaza");
         }
         [Test] public void DoubleCraftingIsImpossibleSecondFDismantlesInstead()
         {
-            Collect(1001); Collect(1002);
+            CollectAll();
             Assert.That(Prepare(), Is.True); ulong generation = _equipment.Snapshot.GrenadeGeneration;
             Assert.That(Prepare(), Is.True, "F de nuevo desmonta");
             Assert.That(_equipment.Snapshot.GrenadePrepared, Is.False);
             Assert.That(_equipment.Snapshot.GrenadeGeneration, Is.EqualTo(generation), "no se fabrica otra unidad");
-            Assert.That(Part(1001).State, Is.EqualTo(WeaponPartState.Collected));
+            Assert.That(Part(1001).State, Is.EqualTo(WeaponPartState.Installed), "desmontar la granada remonta el arma");
+            Assert.That(_equipment.Snapshot.Weapons, Is.EqualTo(InstalledWeapons.KineticGravity));
             Assert.That(Part(1001).LocationId, Is.Zero, "desmontar no recoloca");
         }
         [Test] public void StaleRevisionOrRepeatedSequenceIsRejected()
         {
-            Collect(1001); Collect(1002);
+            CollectAll();
             ulong stale = _equipment.Snapshot.EquipmentRevision;
             Assert.That(Prepare(), Is.True);
             Assert.That(_runtime.Act(_scope.Context(new CommandId(_player, ++_sequence, 2)), stale, true, false, AbilityKind.Push,
@@ -105,17 +142,16 @@ namespace Fracture.Tests.EditMode
                 "secuencia repetida");
             Assert.That(_equipment.Snapshot.GrenadePrepared, Is.True);
         }
-        [Test] public void ThirdPartCanBeCollectedButNeverAssemblesWhileTwoAreReserved()
+        [Test] public void WeaponStaysUnmountedWhileTwoAreReserved()
         {
-            Collect(1001); Collect(1002); Assert.That(Prepare(), Is.True);
-            Assert.That(Collect(1003), Is.EqualTo(WeaponPickupResult.Accepted));
+            CollectAll(); Assert.That(Prepare(), Is.True);
             Assert.That(_equipment.Snapshot.Weapons, Is.EqualTo(InstalledWeapons.None));
             Assert.That(Prepare(), Is.True, "desmontar");
             Assert.That(_equipment.Snapshot.Weapons, Is.EqualTo(InstalledWeapons.KineticGravity), "con las tres libres se ensambla");
         }
         [Test] public void DoubleLaunchProducesOneFlight()
         {
-            Collect(1001); Collect(1002); Prepare();
+            CollectAll(); Prepare();
             Assert.That(Launch(), Is.True);
             Assert.That(_runtime.GrenadeInFlight, Is.True);
             Assert.That(Launch(), Is.False);
@@ -123,13 +159,13 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void BlockedExitDoesNotConsumeTheGrenade()
         {
-            Collect(1001); Collect(1002); Prepare(); _physics.ExitFree = false;
+            CollectAll(); Prepare(); _physics.ExitFree = false;
             Assert.That(Launch(), Is.False);
             Assert.That(_runtime.GrenadeInFlight, Is.False); Assert.That(_equipment.Snapshot.GrenadePrepared, Is.True);
         }
         [Test] public void ExplosionWithoutTargetsStillConsumesAndRecoversBothPartsElsewhere()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch();
+            CollectAll(); Prepare(); Launch();
             double expires = _runtime.Flight.ExpiresAt;
             _runtime.Step(Step(expires - .5)); Assert.That(_runtime.GrenadeInFlight, Is.True);
             _runtime.Step(Step(expires));
@@ -145,7 +181,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void LostProjectileRecoversPartsWithoutExploding()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch(); _physics.Lose = true;
+            CollectAll(); Prepare(); Launch(); _physics.Lose = true;
             _runtime.Step(Step());
             Assert.That(_physics.Explosions, Is.Zero);
             Assert.That(Part(1001).State, Is.EqualTo(WeaponPartState.Available));
@@ -153,7 +189,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void DuplicateOrOldGenerationRecoveryIsIgnored()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch();
+            CollectAll(); Prepare(); Launch();
             ulong generation = _runtime.Flight.Generation; _physics.Lose = true; _runtime.Step(Step());
             ulong revision = _equipment.Snapshot.EquipmentRevision;
             Assert.That(_runtime.Recover(generation), Is.False);
@@ -162,8 +198,8 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void RecoveredPartsCanBeCollectedAgainAndAssemble()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
-            Collect(1003);
+            CollectAll(); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
+
             Assert.That(_equipment.Collect(_scope.Context(new CommandId(_player, ++_sequence, 7), new Fracture.Contracts.EntityId(1001), 2)),
                 Is.EqualTo(WeaponPickupResult.Accepted));
             Assert.That(_equipment.Collect(_scope.Context(new CommandId(_player, ++_sequence, 7), new Fracture.Contracts.EntityId(1002), 2)),
@@ -172,7 +208,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void HudHintReturnsOnlyAfterBothRecoveredPartsAreCollectedAgain()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
+            CollectAll(); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
             StringAssert.Contains("Recupera las dos partes", _runtime.Message);
             Assert.That(_equipment.Collect(_scope.Context(new CommandId(_player, ++_sequence, 7), new Fracture.Contracts.EntityId(1001), 2)),
                 Is.EqualTo(WeaponPickupResult.Accepted));
@@ -181,7 +217,7 @@ namespace Fracture.Tests.EditMode
             Assert.That(_equipment.Collect(_scope.Context(new CommandId(_player, ++_sequence, 7), new Fracture.Contracts.EntityId(1002), 2)),
                 Is.EqualTo(WeaponPickupResult.Accepted));
             _runtime.Step(Step());
-            StringAssert.StartsWith("2 partes → F preparar", _runtime.Message);
+            StringAssert.StartsWith("Arma montada → F preparar", _runtime.Message);
         }
         [Test] public void BankSelectionSkipsClosedGatesOtherSegmentsAndPreviousLocation()
         {
@@ -198,7 +234,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void ConsecutiveRecoveriesRotateAndNeverRepeatThePreviousBank()
         {
-            Collect(1001); Collect(1002);
+            CollectAll();
             ulong previous = Part(1001).LocationId;
             for (int i = 0; i < 4; ++i)
             {
@@ -216,7 +252,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void RestoreKeepsCyclesAndCancelsFlightWithoutRedrawing()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
+            CollectAll(); Prepare(); Launch(); _physics.Lose = true; _runtime.Step(Step());
             var saved = _runtime.CapturePartRecoveries();
             _physics.Lose = false;
             _runtime.RestorePartRecoveries(saved);
@@ -248,7 +284,7 @@ namespace Fracture.Tests.EditMode
         [Test] public void TwoPlayersContendingForFAndGResolveOnce()
         {
             var other = new PlayerId(2); _equipment.ObservePlayer(other, 2, 7, true);
-            Collect(1001); Collect(1002);
+            CollectAll();
             ulong revision = _equipment.Snapshot.EquipmentRevision; var step = Step();
             bool first = _runtime.Act(_scope.Context(new CommandId(_player, ++_sequence, 2)), revision, true, false,
                 AbilityKind.Push, MagneticPolarity.Positive, Vector3.zero, Vector3.forward, step);
@@ -311,7 +347,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void FlightIntegratesBallisticallyAndFuseIsOneSecond()
         {
-            Collect(1001); Collect(1002); Prepare(); Launch();
+            CollectAll(); Prepare(); Launch();
             var flight = _runtime.Flight;
             Assert.That(flight.ExpiresAt - _tick * .02, Is.EqualTo(1).Within(1e-6));
             var next = GrenadeRules.Advance(flight, new Vector3(0, -10, 0), .1f);

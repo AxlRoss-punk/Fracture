@@ -23,7 +23,8 @@ namespace Fracture.Contracts
             if (Snapshot != null && worldEpoch == WorldEpoch)
             {
                 if (snapshot.EquipmentRevision <= Snapshot.EquipmentRevision
-                    || (snapshot.Weapons & Snapshot.Weapons) != Snapshot.Weapons) return false;
+                    || ((snapshot.Weapons & Snapshot.Weapons) != Snapshot.Weapons
+                        && snapshot.GrenadeGeneration <= Snapshot.GrenadeGeneration)) return false; // D-067: preparar granada desmonta
                 var previous = Snapshot.Parts; var next = snapshot.Parts;
                 for (int i = 0; i < next.Length; ++i) if (next[i].Generation < previous[i].Generation) return false;
             }
