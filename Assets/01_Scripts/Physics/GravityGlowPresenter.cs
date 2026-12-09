@@ -11,6 +11,8 @@ namespace Fracture.Physics
         [SerializeField] private MonoBehaviour _clockSource;
         [SerializeField] private Renderer[] _renderers;
         [SerializeField, ColorUsage(false, true)] private Color _emission = new Color(1.5f, 0f, 3f, 1f);
+        // Mallas de presentación montadas en tiempo de ejecución (copia de variante en Fusion): misma regla y emisión.
+        private Renderer[] _extraRenderers = System.Array.Empty<Renderer>();
         private ISimulationClock _clock;
         private IGravityStateSource _source;
         private GravityEffectState _state;
@@ -36,6 +38,14 @@ namespace Fracture.Physics
             OnState(_source != null ? _source.GravityState : _body.GravityState);
         }
 
+        /// <summary>Sustituye los renderers añadidos en tiempo de ejecución; los anteriores quedan sin emisión.</summary>
+        public void SetExtraRenderers(Renderer[] renderers)
+        {
+            WriteEmission(_extraRenderers, 0f);
+            _extraRenderers = renderers != null ? (Renderer[])renderers.Clone() : System.Array.Empty<Renderer>();
+            Render();
+        }
+
         private void OnState(GravityEffectState state)
         {
             _state = state;
@@ -49,8 +59,14 @@ namespace Fracture.Physics
 
         private void ApplyEmission(float intensity)
         {
-            if (_properties == null || _renderers == null) return;
-            foreach (Renderer renderer in _renderers)
+            WriteEmission(_renderers, intensity);
+            WriteEmission(_extraRenderers, intensity);
+        }
+
+        private void WriteEmission(Renderer[] renderers, float intensity)
+        {
+            if (_properties == null || renderers == null) return;
+            foreach (Renderer renderer in renderers)
             {
                 if (!renderer) continue;
                 Material[] materials = renderer.sharedMaterials;

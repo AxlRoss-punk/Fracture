@@ -98,7 +98,7 @@ namespace Fracture.Networking.FusionAdapter
             // CatalogId selecciona la misma presentación en host, cliente y entrada tardía; no hay RPC histórico.
             if (world && world.Layout && world.Layout.TryGetSentinel(CatalogId - 1, out var entry) && entry.Visual)
             {
-                _variantVisual = SentinelVisualPresentation.Create(entry.Visual, transform);
+                _variantVisual = SentinelVisualPresentation.Mount(entry.Visual, transform);
                 if (_variantHiddenRenderers != null) foreach (var renderer in _variantHiddenRenderers)
                     if (renderer && !_variantRendererStates.ContainsKey(renderer))
                     { _variantRendererStates.Add(renderer, renderer.enabled); renderer.enabled = false; }
@@ -224,7 +224,7 @@ namespace Fracture.Networking.FusionAdapter
         {
             ReleaseAlerts();
             // También si un proveedor reutiliza el prefab: no arrastrar la malla ni sus ocultaciones al actor siguiente.
-            if (_variantVisual) { _variantVisual.SetActive(false); Destroy(_variantVisual); _variantVisual = null; }
+            if (_variantVisual) { SentinelVisualPresentation.Unmount(_variantVisual, transform); _variantVisual = null; }
             foreach (var pair in _variantRendererStates) if (pair.Key) pair.Key.enabled = pair.Value;
             _variantRendererStates.Clear();
             if (_magnetism) _magnetism.UnregisterSentinel(_magneticId);
