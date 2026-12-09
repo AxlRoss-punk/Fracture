@@ -115,9 +115,11 @@ namespace Fracture.Tests.EditMode
             Assert.That(replica.TryApply(1, 1, mounted), Is.True);
             Prepare();
             Assert.That(replica.TryApply(1, 1, _equipment.Snapshot), Is.True, "desmontar para granada es legítimo");
-            var forged = new WeaponInventorySnapshot(_equipment.Snapshot.EquipmentRevision + 1, InstalledWeapons.None,
-                WeaponInventoryRules.CreateInitial(catalog).Parts);
-            Assert.That(replica.TryApply(1, 1, forged), Is.False, "perder un arma sin granada nueva se rechaza");
+            var other = new WeaponInventoryReplica(catalog, 1);
+            Assert.That(other.TryApply(1, 1, mounted), Is.True);
+            var forged = new WeaponInventorySnapshot(mounted.EquipmentRevision + 1, InstalledWeapons.None,
+                WeaponInventoryRules.CreateInitial(catalog).Parts, grenadeGeneration: mounted.GrenadeGeneration);
+            Assert.That(other.TryApply(1, 1, forged), Is.False, "perder un arma sin granada nueva se rechaza");
         }
         [Test] public void DoubleCraftingIsImpossibleSecondFDismantlesInstead()
         {
@@ -264,7 +266,7 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void RestoreDuringLiveFlightKeepsInventoryAndNeverExplodesLater()
         {
-            Collect(1001); Collect(1002); Assert.That(Prepare(), Is.True);
+            CollectAll(); Assert.That(Prepare(), Is.True);
             var saved = _runtime.CapturePartRecoveries(); var before = _equipment.Snapshot;
             Assert.That(Launch(), Is.True); Assert.That(_runtime.GrenadeInFlight, Is.True);
             _runtime.RestorePartRecoveries(saved);

@@ -405,7 +405,7 @@ namespace Fracture.Tests.EditMode
                     double time = 0;
                     ulong[] ids = c.Equipment.Catalog.Find((WeaponKind)level).Parts.Take(2).ToArray();
                     AbilityKind ability = level == 2 ? AbilityKind.Magnetism : AbilityKind.Wind;
-                    foreach (ulong id in ids) Assert.That(Collect(id, 1), Is.EqualTo(WeaponPickupResult.Accepted));
+                    foreach (ulong id in c.Equipment.Catalog.Find((WeaponKind)level).Parts) /* D-067: arma montada */ Assert.That(Collect(id, 1), Is.EqualTo(WeaponPickupResult.Accepted));
                     for (int cycle = 1; cycle <= 3; ++cycle)
                     {
                         WeaponPartSnapshot[] before = equipment.Snapshot.Parts.Where(p => ids.Contains(p.Id)).ToArray();
