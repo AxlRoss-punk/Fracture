@@ -119,6 +119,7 @@ Aprobada el 2026-12-03 (DECISIONES D-058; especificación `docs/LevelDesign/D-05
 | F5-12.u | D-065 pulido: casillas con «BLOQUEADO» corto (motivo en el bloque de estado), ámbar heredado → texto del tema (aviso de jefes en rojo), ayudas Q/R y controles en gris | Claude; respaldo D-061 | F5-12.t | Completada (falta vistazo del usuario) | 2026-12-07: main 6d22fa9. Respaldo CAMBIOS → APROBADO. EditMode 3892/3892; capturas `QA_Salida/D-065/pulido_N1-1/N2/N3.png`. |
 | F5-12.v | D-066 decoración Tripo (solo presentación): 4 modelos low poly desaturados, una prefab por nivel `D066_Decor_N1..N3` (10/9/10 piezas) en las escenas D058 | Claude; respaldo D-061 | — | Completada (falta vistazo del usuario) | 2026-12-08: respaldo APROBADO (+3 opcionales aplicados). EditMode 3895/3895 + DecorD066Tests 3/3; Player `Builds/D066-a` humo 6/6 PASA; FPS 1P N1–N3 sin caída (`QA_Salida/D-066/fps-b`). |
 | F5-12.w | Brillo de gravedad en la copia de red de la variante (microrrobot de emboscada, Rival_M3/M4) en 2P | Claude; respaldo D-061 | F5-12.s | Completada (falta prueba manual) | 2026-12-07: EditMode 3878/3878; humo 2P host Editor + cliente Player en N2 D058 con gravedad sobre microrrobot y M3; capturas en `QA_Salida/GlowVar/`. |
+$ROW
 
 ## Controles, recorte y evidencia de cierre
 
