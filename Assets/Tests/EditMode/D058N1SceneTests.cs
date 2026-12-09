@@ -322,14 +322,15 @@ namespace Fracture.Tests.EditMode
                     c.Grenade.Settings, c.Grenade.Recovery.Capture(), physics, _ => segment, c.Grenade.GateOpen);
                 ulong sequence = 0, tick = 0;
                 double time = 0;
-                ulong[] ids = { (ulong)first, (ulong)second };
-                foreach (ulong id in ids) Assert.That(Collect(id, 1), Is.EqualTo(WeaponPickupResult.Accepted));
+                ulong[] ids = null; // D-067: se montan las 3 partes; preparar reserva dos (first/second ya no eligen).
+                foreach (ulong id in new ulong[] { 1001, 1002, 1003 }) Assert.That(Collect(id, 1), Is.EqualTo(WeaponPickupResult.Accepted));
                 for (int cycle = 1; cycle <= 3; ++cycle)
                 {
-                    WeaponPartSnapshot[] before = equipment.Snapshot.Parts.Where(p => ids.Contains(p.Id)).ToArray();
                     Assert.That(Act(true, false), Is.True);
                     Assert.That(equipment.Snapshot.GrenadeAbility, Is.EqualTo(ability));
-                    Assert.That(equipment.Snapshot.Parts.Where(p => p.State == WeaponPartState.ReservedForGrenade).Select(p => p.Id), Is.EquivalentTo(ids));
+                    ids = equipment.Snapshot.Parts.Where(p => p.State == WeaponPartState.ReservedForGrenade).Select(p => p.Id).ToArray();
+                    Assert.That(ids.Length, Is.EqualTo(2));
+                    WeaponPartSnapshot[] before = equipment.Snapshot.Parts.Where(p => ids.Contains(p.Id)).ToArray();
                     // Ocultar las reservas como hacen los adaptadores; la física de vuelo es el único doble.
                     c.Grenade.PresentParts(equipment.Snapshot, c.Parts, true, ushort.MaxValue);
                     Assert.That(Act(false, true), Is.True);

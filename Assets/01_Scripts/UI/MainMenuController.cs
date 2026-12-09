@@ -52,10 +52,15 @@ namespace Fracture.UI
         public bool TryHostCampaign(string room, bool resume) => _campaignMenu != null && _campaignMenu.TryHost(room, resume);
         public bool TryJoinCampaign(string room) => _campaignMenu != null && _campaignMenu.TryJoin(room);
 
-        private static readonly Color Background = new Color(0.04f, 0.05f, 0.1f, 1f);
-        private static readonly Color Panel = new Color(0.08f, 0.1f, 0.2f, 0.95f);
-        private static readonly Color Accent = new Color(0.2f, 0.55f, 1f, 1f);
-        private static readonly Color Violet = new Color(0.55f, 0.3f, 0.9f, 1f);
+        // D-067 A2: paleta del HUD D-065 (fondo oscuro, líneas finas teal, acento rojo; sin azul ni violeta).
+        private static readonly Color Background = new Color32(0x0B, 0x0D, 0x10, 0xFF);
+        private static readonly Color Line = new Color32(0x2E, 0xC4, 0xB6, 0xFF);
+        private static readonly Color TextColor = new Color32(0xE6, 0xE4, 0xDE, 0xFF);
+        private static readonly Color Dim = new Color32(0x8A, 0x90, 0x96, 0xFF);
+        private static readonly Color Warn = new Color32(0xE6, 0xB4, 0x5A, 0xFF);
+        private static readonly Color Panel = new Color32(0x14, 0x17, 0x1B, 0xEE);
+        private static readonly Color Accent = new Color32(0xE6, 0x39, 0x46, 0xFF);
+        private static readonly Color ButtonFill = new Color32(0x1A, 0x1D, 0x22, 0xFF);
 
         private void Awake()
         {
@@ -131,8 +136,10 @@ namespace Fracture.UI
 
             bool campaign = _campaignMenu != null;
             _mainPanel = NewPanel(canvasGo.transform, "PanelPrincipal", new Vector2(campaign ? 560 : 520, campaign ? 650 : 520));
-            NewText(_mainPanel.transform, "Titulo", "FRACTURE", 64, FontStyles.Bold, Accent, new Vector2(0, campaign ? 260 : 190), new Vector2(480, 90));
-            NewText(_mainPanel.transform, "Subtitulo", "Reality Warfare", 28, FontStyles.Normal, Violet, new Vector2(0, campaign ? 205 : 135), new Vector2(480, 40));
+            NewText(_mainPanel.transform, "Titulo", "FRACTURE", 64, FontStyles.Bold, TextColor, new Vector2(0, campaign ? 260 : 190), new Vector2(480, 90));
+            var rule = NewImage(_mainPanel.transform, "LineaTitulo", Line); rule.raycastTarget = false;
+            rule.rectTransform.sizeDelta = new Vector2(360, 2); rule.rectTransform.anchoredPosition = new Vector2(0, campaign ? 228 : 158);
+            NewText(_mainPanel.transform, "Subtitulo", "REALITY WARFARE", 24, FontStyles.Normal, Accent, new Vector2(0, campaign ? 205 : 135), new Vector2(480, 40));
             _individualButton = NewButton(_mainPanel.transform, "Individual", campaign ? (_campaignMenu.ManualSaves ? "Nueva partida" : "Nueva campaña") : "Individual", new Vector2(0, campaign ? 120 : 40), OnIndividual);
             if (campaign)
             {
@@ -143,11 +150,11 @@ namespace Fracture.UI
             _cooperativeButton = NewButton(_mainPanel.transform, "Cooperativo", "Cooperativo (2 jugadores)", new Vector2(0, campaign ? -30 : -40), OnCooperative);
             NewButton(_mainPanel.transform, "Salir", "Salir", new Vector2(0, campaign ? -105 : -120), OnExit);
             if (campaign)
-                _campaignMessage = NewText(_mainPanel.transform, "Progreso", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, -190), new Vector2(520, 90));
-            NewText(_mainPanel.transform, "Pie", "Dispara al mundo, no al enemigo", 20, FontStyles.Italic, new Color(0.7f, 0.75f, 0.9f), new Vector2(0, campaign ? -275 : -205), new Vector2(480, 30));
+                _campaignMessage = NewText(_mainPanel.transform, "Progreso", string.Empty, 20, FontStyles.Normal, Warn, new Vector2(0, -190), new Vector2(520, 90));
+            NewText(_mainPanel.transform, "Pie", "Dispara al mundo, no al enemigo", 20, FontStyles.Italic, Dim, new Vector2(0, campaign ? -275 : -205), new Vector2(480, 30));
 
             _coopPanel = NewPanel(canvasGo.transform, "PanelCooperativo", new Vector2(620, campaign ? 650 : 520));
-            NewText(_coopPanel.transform, "TituloCoop", "Cooperativo", 48, FontStyles.Bold, Accent, new Vector2(0, 205), new Vector2(560, 70));
+            NewText(_coopPanel.transform, "TituloCoop", "Cooperativo", 48, FontStyles.Bold, TextColor, new Vector2(0, 205), new Vector2(560, 70));
             NewText(_coopPanel.transform, "EtiquetaSala", "Nombre de la sala (los dos jugadores usan el mismo)", 22, FontStyles.Normal, Color.white, new Vector2(0, 125), new Vector2(560, 30));
             _roomField = NewInput(_coopPanel.transform, "NombreSala", _defaultRoom, new Vector2(0, 75));
             _roomField.onValueChanged.AddListener(_ => RefreshCoop());
@@ -157,14 +164,14 @@ namespace Fracture.UI
                     new Vector2(0, -80), () => OnLaunch(SessionRole.Host, true));
             _joinButton = NewButton(_coopPanel.transform, "Unirse", "Unirse a la sala", new Vector2(0, campaign ? -155 : -85), () => OnLaunch(SessionRole.Client));
             NewButton(_coopPanel.transform, "Volver", "Volver", new Vector2(0, campaign ? -230 : -165), OnBack);
-            _coopMessage = NewText(_coopPanel.transform, "Mensaje", string.Empty, 20, FontStyles.Normal, new Color(1f, 0.7f, 0.3f), new Vector2(0, campaign ? -285 : -225), new Vector2(560, 50));
+            _coopMessage = NewText(_coopPanel.transform, "Mensaje", string.Empty, 20, FontStyles.Normal, Warn, new Vector2(0, campaign ? -285 : -225), new Vector2(560, 50));
 
             _coopPanel.SetActive(false);
             string notice = SessionLaunch.ConsumeNotice();
             if (!string.IsNullOrEmpty(notice) && campaign)
                 _sessionNotice = notice;
             else if (!string.IsNullOrEmpty(notice))
-                NewText(_mainPanel.transform, "Aviso", notice, 22, FontStyles.Bold, new Color(1f, 0.7f, 0.3f), new Vector2(0, -250), new Vector2(500, 60));
+                NewText(_mainPanel.transform, "Aviso", notice, 22, FontStyles.Bold, Warn, new Vector2(0, -250), new Vector2(500, 60));
             RefreshCoop();
             RefreshCampaign();
         }
@@ -290,6 +297,13 @@ namespace Fracture.UI
             return image;
         }
 
+        /// <summary>D-067 A2: borde fino teal como las líneas del HUD.</summary>
+        private static void Frame(Image image)
+        {
+            var outline = image.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(Line.r, Line.g, Line.b, .85f); outline.effectDistance = new Vector2(1.5f, -1.5f);
+        }
+
         private static void Stretch(RectTransform rect)
         {
             rect.anchorMin = Vector2.zero;
@@ -300,6 +314,7 @@ namespace Fracture.UI
         private static GameObject NewPanel(Transform parent, string name, Vector2 size)
         {
             Image image = NewImage(parent, name, Panel);
+            Frame(image);
             image.rectTransform.sizeDelta = size;
             return image.gameObject;
         }
@@ -323,16 +338,17 @@ namespace Fracture.UI
 
         private static Button NewButton(Transform parent, string name, string label, Vector2 position, UnityEngine.Events.UnityAction onClick)
         {
-            Image image = NewImage(parent, name, new Color(0.12f, 0.2f, 0.45f, 1f));
+            Image image = NewImage(parent, name, Color.white);
+            Frame(image);
             image.rectTransform.anchoredPosition = position;
             image.rectTransform.sizeDelta = new Vector2(420, 62);
             var button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             ColorBlock colors = button.colors;
-            colors.normalColor = new Color(0.12f, 0.2f, 0.45f, 1f);
-            colors.highlightedColor = new Color(0.2f, 0.4f, 0.8f, 1f);
-            colors.pressedColor = new Color(0.1f, 0.3f, 0.6f, 1f);
-            colors.disabledColor = new Color(0.12f, 0.15f, 0.25f, 0.6f);
+            colors.normalColor = ButtonFill;
+            colors.highlightedColor = new Color32(0x1F, 0x4A, 0x46, 0xFF);
+            colors.pressedColor = new Color32(0x5A, 0x1C, 0x21, 0xFF);
+            colors.disabledColor = new Color32(0x14, 0x16, 0x19, 0x99);
             button.colors = colors;
             button.onClick.AddListener(onClick);
             NewText(image.transform, "Texto", label, label.Length > 28 ? 22 : 28, FontStyles.Bold, Color.white, Vector2.zero, new Vector2(400, 50));
@@ -341,7 +357,7 @@ namespace Fracture.UI
 
         private static TMP_InputField NewInput(Transform parent, string name, string initial, Vector2 position)
         {
-            Image image = NewImage(parent, name, new Color(0.02f, 0.03f, 0.08f, 1f));
+            Image image = NewImage(parent, name, new Color32(0x0B, 0x0D, 0x10, 0xFF));
             image.rectTransform.anchoredPosition = position;
             image.rectTransform.sizeDelta = new Vector2(420, 52);
             var viewport = new GameObject("Area", typeof(RectTransform), typeof(RectMask2D));

@@ -30,7 +30,7 @@ namespace Fracture.UI
         private void Update() { if (_snapshot.Phase == CampaignRecoveryPhase.GameOver) Refresh(); }
         private void Refresh()
         {
-            Changed?.Invoke();
+            Changed?.Invoke(); PresentGameOver();
             if (!_text || !_snapshot.Personal.Player.IsValid) return;
             string own = _snapshot.Downed ? " — DERRIBADO" : "";
             string mate = !_snapshot.Companion.Player.IsValid ? "" : "\nCompañero: " + _snapshot.Companion.Health.ToString("0")
@@ -61,6 +61,16 @@ namespace Fracture.UI
         private static string Cause(PlayerDamageCause cause) => cause == PlayerDamageCause.Sentinel ? "captura de Centinela"
             : cause == PlayerDamageCause.Beam ? "rayo de Centinela"
             : cause == PlayerDamageCause.Contact ? "peligro de contacto" : "vacío / fuera del volumen jugable";
-        public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; Changed?.Invoke(); }
+        private GameOverOverlay _gameOver;
+        public GameOverOverlay GameOver => _gameOver;
+        /// <summary>D-067 A1: velo con «GAME OVER» grande y centrado mientras dura la fase.</summary>
+        private void PresentGameOver()
+        {
+            if (_snapshot.Phase != CampaignRecoveryPhase.GameOver) { if (_gameOver) _gameOver.Hide(); return; }
+            if (!_gameOver) _gameOver = GameOverOverlay.Create(transform);
+            _gameOver.Show(_snapshot.Until > 0 ? "Nueva N1 con 3 vidas en "
+                + Math.Max(0, Math.Ceiling(_snapshot.Until - (_now?.Invoke() ?? 0))).ToString("0") + " s" : "Preparando guardado de nueva N1…");
+        }
+        public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; if (_gameOver) _gameOver.Hide(); Changed?.Invoke(); }
     }
 }

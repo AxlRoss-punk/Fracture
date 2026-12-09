@@ -25,9 +25,9 @@ namespace Fracture.Gameplay
         private int _launchSegment;
         public GrenadeFlight Flight { get; private set; }
         public bool GrenadeInFlight => Flight.Active;
-        private const string Hint = "2 partes → F preparar granada; 1/2 elige carga en N1; G lanzar";
+        private const string Hint = "Arma montada → F preparar granada; 1/2 elige carga en N1; G lanzar";
         private bool _awaitingRecollect;
-        public string Message { get; private set; } = Hint;
+        public string Message { get; private set; }
         public event Action Changed;
         public GrenadeRuntime(CampaignRuntimePorts scope, EquipmentRules equipment, WeaponRecipeCatalog recipes,
             LevelId level, GrenadeSettings settings, PartRecoveryBank[] banks, IGrenadePhysics physics,
@@ -36,6 +36,7 @@ namespace Fracture.Gameplay
             _scope = scope; _equipment = equipment; _recipes = recipes; _level = level; _settings = settings;
             _banks = banks; _physics = physics; _segment = segment; _gateOpen = gateOpen; _epoch = scope.WorldEpoch;
             RestorePartRecoveries(inherited ?? InitialRecoveries(recipes));
+            Message = IdleHint();
         }
         public static CampaignPartRecovery[] InitialRecoveries(WeaponRecipeCatalog catalog)
         {
@@ -57,7 +58,7 @@ namespace Fracture.Gameplay
             if (prepare)
             {
                 var next = GrenadeRecipeRules.Toggle(_recipes, _level, state, _scope.Permissions, choice, expectedRevision);
-                if (ReferenceEquals(next, state)) { Message = "Granada: hacen falta exactamente 2 partes libres y permiso"; Changed?.Invoke(); return false; }
+                if (ReferenceEquals(next, state)) { int missing = GrenadeRecipeRules.MissingParts(_recipes, _level, state); Message = missing > 0 ? LockedText(missing) : "Granada: sin permiso para esa carga"; Changed?.Invoke(); return false; }
                 _equipment.ApplyGrenade(next); Message = next.GrenadePrepared ? "Granada común: " + next.GrenadeAbility + " · F desmontar · G lanzar" : "Granada desmontada";
                 Changed?.Invoke(); return true;
             }
@@ -74,12 +75,12 @@ namespace Fracture.Gameplay
         {
             if (_scope.WorldEpoch != _epoch || !_scope.AdmissionOpen || (_hasTick && step.Tick <= _lastTick)) return;
             _hasTick = true; _lastTick = step.Tick;
-            if (!Flight.Active) { RefreshRecollectHint(); return; }
+            if (!Flight.Active) { RefreshRecollectHint(); RefreshLockHint(); return; }
             Flight = _physics.Advance(Flight, step, out bool lost);
             if (lost || step.Time >= Flight.ExpiresAt)
             {
                 string result = lost ? "Proyectil perdido" : _physics.Explode(Flight, step);
-                Recover(Flight.Generation); Message = result + ". Recupera las dos partes"; _awaitingRecollect = true;
+                Recover(Flight.Generation); Message = result + ". Recupera las dos partes para remontar el arma"; _awaitingRecollect = true;
             }
             Changed?.Invoke();
         }
@@ -109,14 +110,27 @@ namespace Fracture.Gameplay
             if (!ReferenceEquals(state, next)) _equipment.ApplyGrenade(next);
             _awaitingRecollect = false; Message = "Granada cerrada al salir del nivel"; Changed?.Invoke();
         }
-        /// <summary>Tras recoger de nuevo dos partes libres, el HUD vuelve a la ayuda de preparación.</summary>
+        /// <summary>Tras recoger de nuevo las partes y remontar el arma, el HUD vuelve a la ayuda de preparación.</summary>
         private void RefreshRecollectHint()
         {
             if (!_awaitingRecollect) return;
-            var state = _equipment.Snapshot; int free = 0;
-            foreach (var part in state.Parts) if (part.State == WeaponPartState.Collected) ++free;
-            if (state.GrenadePrepared || free < 2) return;
+            var state = _equipment.Snapshot;
+            if (state.GrenadePrepared || GrenadeRecipeRules.MissingParts(_recipes, _level, state) > 0) return;
             _awaitingRecollect = false; Message = Hint; Changed?.Invoke();
+        }
+        public static string LockedText(int missing) => "Granada: faltan " + missing + (missing == 1 ? " pieza" : " piezas");
+        private string IdleHint()
+        {
+            int missing = GrenadeRecipeRules.MissingParts(_recipes, _level, _equipment.Snapshot);
+            return missing > 0 ? LockedText(missing) : Hint;
+        }
+        /// <summary>D-067: mientras falten piezas, el HUD dice cuántas; al montarse el arma vuelve la ayuda.</summary>
+        private void RefreshLockHint()
+        {
+            if (_awaitingRecollect || _equipment.Snapshot.GrenadePrepared) return;
+            if (Message != Hint && !Message.StartsWith("Granada: faltan", StringComparison.Ordinal)) return;
+            string next = IdleHint(); if (next == Message) return;
+            Message = next; Changed?.Invoke();
         }
         private int AlternativeIndex(ulong part, int global)
         { int result = 0; for (int i = 0; i < global; ++i) if (_banks[i].Part == part) ++result; return result; }

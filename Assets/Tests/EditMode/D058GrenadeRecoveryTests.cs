@@ -15,6 +15,8 @@ namespace Fracture.Tests.EditMode
         [TestCase("FGP", true)] [TestCase("GPF", true)] [TestCase("GFP", true)]
         public void PickupCraftAndThrowInTheSameStepNeverDuplicateParts(string order, bool prepared)
         {
+            // D-067: la granada exige el arma montada (3 partes). Sin preparar: con dos partes F nunca prepara y P monta el arma.
+            // Preparada (arma montada y desmontada en reserva): P de la tercera ya recogida se rechaza; F y G usan la misma revisión.
             foreach (var level in new[] { LevelId.N1, LevelId.N2, LevelId.N3 })
             using (var world = new D058TransversalTestData.GrenadeWorld(level))
             {
@@ -22,27 +24,32 @@ namespace Fracture.Tests.EditMode
                 Assert.That(world.Collect(first, 1), Is.EqualTo(WeaponPickupResult.Accepted));
                 Assert.That(world.Collect(first + 1, 2), Is.EqualTo(WeaponPickupResult.Accepted));
                 var step = new SimulationStep(10, .02f, 1);
-                if (prepared) Assert.That(world.Act(world.Context(2, 1), world.Equipment.Snapshot.EquipmentRevision,
-                    true, false, step), Is.True);
+                if (prepared)
+                {
+                    Assert.That(world.Collect(first + 2, 3), Is.EqualTo(WeaponPickupResult.Accepted));
+                    Assert.That(world.Act(world.Context(2, 1), world.Equipment.Snapshot.EquipmentRevision, true, false, step), Is.True);
+                }
                 ulong revision = world.Equipment.Snapshot.EquipmentRevision;
                 bool crafted = false, launched = false;
                 foreach (char action in order)
                 {
-                    if (action == 'P') Assert.That(world.Collect(first + 2, 3), Is.EqualTo(WeaponPickupResult.Accepted));
+                    if (action == 'P')
+                    {
+                        var pick = world.Collect(first + 2, 3);
+                        Assert.That(pick == WeaponPickupResult.Accepted, Is.EqualTo(!prepared), level + ": P");
+                    }
                     if (action == 'F') crafted = world.Act(world.Context(2, 10), revision, true, false, step);
                     if (action == 'G') launched = world.Act(world.Context(1, 10), revision, false, true, step);
                 }
-                bool expectedCraft = order.IndexOf('F') < order.IndexOf('P')
-                    && (!prepared || order.IndexOf('F') < order.IndexOf('G'));
-                bool expectedLaunch = prepared && order[0] == 'G';
-                bool stillPrepared = prepared ? !crafted : crafted;
+                bool expectedCraft = prepared && order.IndexOf('F') < order.IndexOf('G');
+                bool expectedLaunch = prepared && order.IndexOf('G') < order.IndexOf('F');
                 Assert.That(crafted, Is.EqualTo(expectedCraft), level + ": F");
                 Assert.That(launched, Is.EqualTo(expectedLaunch), level + ": G");
+                bool stillPrepared = prepared && !crafted;
                 var state = world.Equipment.Snapshot;
                 Assert.That(state.Parts.Length, Is.EqualTo(9));
                 Assert.That(state.Parts.Select(p => p.Id).Distinct().Count(), Is.EqualTo(9));
-                Assert.That(state.Parts.Count(p => p.State == WeaponPartState.ReservedForGrenade),
-                    Is.EqualTo(stillPrepared ? 2 : 0));
+                Assert.That(state.Parts.Count(p => p.State == WeaponPartState.ReservedForGrenade), Is.EqualTo(stillPrepared ? 2 : 0));
                 var expectedWeapon = stillPrepared ? InstalledWeapons.None : WeaponRecipeDefinition.Flag((WeaponKind)(int)level);
                 Assert.That(state.Weapons, Is.EqualTo(expectedWeapon));
                 Assert.That(WeaponInventoryValidation.IsValid(world.Catalog, state), Is.True);
@@ -72,6 +79,7 @@ namespace Fracture.Tests.EditMode
             {
                 Assert.That(world.Collect(world.FirstPart, 1), Is.EqualTo(WeaponPickupResult.Accepted));
                 Assert.That(world.Collect(world.FirstPart + 1, 2), Is.EqualTo(WeaponPickupResult.Accepted));
+                Assert.That(world.Collect(world.FirstPart + 2, 3), Is.EqualTo(WeaponPickupResult.Accepted)); // D-067: arma montada
                 Assert.That(world.Act(world.Context(1, 1), world.Equipment.Snapshot.EquipmentRevision, true, false,
                     new SimulationStep(1, .02f, 0)), Is.True);
                 Assert.That(world.Act(world.Context(1, 2), world.Equipment.Snapshot.EquipmentRevision, false, true,
@@ -122,6 +130,7 @@ namespace Fracture.Tests.EditMode
                 {
                     Assert.That(world.Collect(world.FirstPart, 1), Is.EqualTo(WeaponPickupResult.Accepted));
                     Assert.That(world.Collect(world.FirstPart + 1, 2), Is.EqualTo(WeaponPickupResult.Accepted));
+                    Assert.That(world.Collect(world.FirstPart + 2, 3), Is.EqualTo(WeaponPickupResult.Accepted)); // D-067: arma montada
                 }
                 var mapper = D058TransversalTestData.Mapper();
                 // N2/N3 pueden lanzar la carga propia aun con otra física seleccionada.
