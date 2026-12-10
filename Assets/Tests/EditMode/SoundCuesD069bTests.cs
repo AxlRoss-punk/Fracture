@@ -24,6 +24,28 @@ namespace Fracture.Tests.EditMode
             Assert.That(PlayerHealthView.IsDamage(Hud(1, 50), Hud(1, 80)), Is.False, "curación");
             Assert.That(PlayerHealthView.IsDamage(Hud(1, 10), Hud(1, 0, downed: true)), Is.False, "el derribo tiene su sonido");
             Assert.That(PlayerHealthView.IsDamage(Hud(1, 100), Hud(1, 60, phase: CampaignRecoveryPhase.GameOver)), Is.False);
+            Assert.That(PlayerHealthView.IsDamage(Hud(1, 100, phase: CampaignRecoveryPhase.Restoring), Hud(1, 60)), Is.False,
+                "restaurar con menos salud no es daño");
+        }
+
+        [Test]
+        public void ClearingTheGrenadePresentationDoesNotDetonate()
+        {
+            var go = new GameObject("granada");
+            int ended = 0; System.Action<Vector3> count = _ => ended++;
+            GrenadeSceneConfig.FlightEnded += count;
+            try
+            {
+                var config = go.AddComponent<GrenadeSceneConfig>();
+                var visual = new GameObject("visual"); visual.transform.SetParent(go.transform);
+                typeof(GrenadeSceneConfig).GetField("_visual", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(config, visual);
+                var flight = new GrenadeFlight(3, new PlayerId(1), AbilityKind.Push, default, Vector3.one, Vector3.zero, Vector3.forward, 1d);
+                config.PresentFlight(flight); config.ClearFlight();
+                Assert.That(ended, Is.Zero, "reinicio o cierre con granada en vuelo: sin detonación");
+                config.PresentFlight(flight); config.PresentFlight(default);
+                Assert.That(ended, Is.EqualTo(1), "fin real del vuelo: una detonación");
+            }
+            finally { GrenadeSceneConfig.FlightEnded -= count; Object.DestroyImmediate(go); }
         }
 
         [Test]

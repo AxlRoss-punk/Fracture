@@ -10,6 +10,8 @@ namespace Fracture.AI
         [SerializeField] private Material _material;
         private Material _ownedMaterial;
         private LineRenderer _line;
+        /// <summary>D-069b: un pulso de rayo mostrado (una vez por pulso; proxies y autoridad igual). Solo presentación.</summary>
+        public static event System.Action<Vector3> Pulsed;
         private ulong _shownPulse;
         private float _flashUntil;
         private GuardianBeamSnapshot _snapshot;
@@ -27,8 +29,8 @@ namespace Fracture.AI
                     && (tick - snapshot.PulseTick) * (double)delta <= .2)
                 {
                     _flashUntil = Time.unscaledTime + .12f;
-                    // D-069b: disparo del rayo, en el origen (proxies y autoridad reciben el mismo pulso).
-                    Fracture.UI.ProvisionalSounds.PlayAt(Fracture.UI.SoundCue.Beam, snapshot.Origin);
+                    // D-069b: disparo del rayo en su origen; el sonido lo pone la composición (1P/2P) que escucha el evento.
+                    Pulsed?.Invoke(snapshot.Origin);
                 }
             }
             Refresh();

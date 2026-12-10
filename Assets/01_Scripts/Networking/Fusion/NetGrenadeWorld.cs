@@ -118,7 +118,7 @@ namespace Fracture.Networking.FusionAdapter
         internal void Shutdown()
         {
             if (Runtime != null) { Runtime.Changed -= Publish; _config.Bind(null); }
-            if (_config) _config.PresentFlight(default); Runtime = null; _owner = null;
+            if (_config) _config.ClearFlight(); Runtime = null; _owner = null;
         }
         public override void Despawned(NetworkRunner runner, bool hasState) => Shutdown();
     }

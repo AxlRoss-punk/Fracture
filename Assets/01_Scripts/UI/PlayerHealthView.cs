@@ -31,7 +31,8 @@ namespace Fracture.UI
         /// y el primer snapshot o un cambio de jugador no suenan. Vista compartida: igual en 1P y en 2P.</summary>
         public static bool IsDamage(in PlayerHealthHudSnapshot previous, in PlayerHealthHudSnapshot next)
             => previous.Personal.Player.IsValid && previous.Personal.Player == next.Personal.Player
-               && next.Phase == CampaignRecoveryPhase.Playing && !next.Downed && !previous.Downed
+               && previous.Phase == CampaignRecoveryPhase.Playing && next.Phase == CampaignRecoveryPhase.Playing
+               && !next.Downed && !previous.Downed
                && next.Personal.Health < previous.Personal.Health - 0.01f;
         private static void CueDamage(in PlayerHealthHudSnapshot previous, in PlayerHealthHudSnapshot next)
         { if (IsDamage(previous, next)) ProvisionalSounds.Play(SoundCue.Damage); }

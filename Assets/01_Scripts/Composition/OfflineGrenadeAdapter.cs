@@ -49,7 +49,7 @@ namespace Fracture.Offline
             _hud.Present(Runtime.Message + (_config.RecoveryWaiting ? " · Aparición esperando espacio libre" : ""));
         }
         public void Shutdown()
-        { if (_input) _input.ConfigureGrenades(false); if (Runtime != null) Runtime.Changed -= Present; if (_config) { _config.Bind(null); _config.PresentFlight(default); } Runtime = null; }
+        { if (_input) _input.ConfigureGrenades(false); if (Runtime != null) Runtime.Changed -= Present; if (_config) { _config.Bind(null); _config.ClearFlight(); } Runtime = null; }
         private void OnDestroy() => Shutdown();
     }
 }

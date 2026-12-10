@@ -26,6 +26,16 @@ namespace Fracture.Networking.FusionAdapter
                 if (argument == "-fracture-report") _report = true;
         }
 
+        // D-069b: rayo y granada son presentación del mundo (AI/Gameplay no pueden usar UI): el sonido se pone aquí,
+        // igual que en OfflineFeedbackAudio. Cada máquina oye lo que muestra.
+        private void OnEnable()
+        {
+            Fracture.AI.GuardianBeamPresenter.Pulsed += OnBeam;
+            GrenadeSceneConfig.FlightEnded += OnGrenade;
+        }
+        private static void OnBeam(Vector3 origin) => ProvisionalSounds.PlayAt(SoundCue.Beam, origin);
+        private static void OnGrenade(Vector3 point) => ProvisionalSounds.PlayAt(SoundCue.Grenade, point);
+
         private void Update()
         {
             // El dispositivo es del equipo: su audio no depende del avatar ni de la vida local.
@@ -72,7 +82,12 @@ namespace Fracture.Networking.FusionAdapter
             if (_device) _device.SnapshotChanged -= OnDevice;
             _device = null; _deviceAudio.Clear();
         }
-        private void OnDisable() { UnbindDevice(); BindAbilities(null); _mission = null; _local = null; _history.Reset(); }
+        private void OnDisable()
+        {
+            Fracture.AI.GuardianBeamPresenter.Pulsed -= OnBeam;
+            GrenadeSceneConfig.FlightEnded -= OnGrenade;
+            UnbindDevice(); BindAbilities(null); _mission = null; _local = null; _history.Reset();
+        }
 
         // D-069b: Magnetismo y Viento llegan por sus resultados replicados del jugador local (NetAbilities solo los
         // emite con autoridad de entrada y nunca reproduce resultados antiguos al entrar).

@@ -1,3 +1,4 @@
+using Fracture.AI;
 using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fracture.Missions;
@@ -86,6 +87,15 @@ namespace Fracture.Offline
             _abilities = null; _life = null; _mission = null;
         }
 
-        private void OnDisable() => Unsubscribe();
+        // D-069b: rayo y granada son presentación del mundo (AI/Gameplay no pueden usar UI): el sonido se pone aquí.
+        private void OnEnable() { GuardianBeamPresenter.Pulsed += OnBeam; GrenadeSceneConfig.FlightEnded += OnGrenade; }
+        private static void OnBeam(Vector3 origin) => ProvisionalSounds.PlayAt(SoundCue.Beam, origin);
+        private static void OnGrenade(Vector3 point) => ProvisionalSounds.PlayAt(SoundCue.Grenade, point);
+
+        private void OnDisable()
+        {
+            GuardianBeamPresenter.Pulsed -= OnBeam; GrenadeSceneConfig.FlightEnded -= OnGrenade;
+            Unsubscribe();
+        }
     }
 }

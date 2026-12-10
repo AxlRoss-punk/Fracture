@@ -3,7 +3,6 @@
     "rootNamespace": "Fracture.Gameplay",
     "references": [
         "Fracture.Contracts",
-        "Fracture.UI",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],
