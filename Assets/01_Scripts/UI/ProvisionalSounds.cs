@@ -39,7 +39,7 @@ namespace Fracture.UI
             _lastThrottledCue = cue;
             _lastCue = cue;
             ++PlayedCount;
-            if (Application.isBatchMode) return;
+            if (Application.isBatchMode || !Application.isPlaying) return; // D-069c: sin emisores en EditMode.
             AudioSource source = EnsureSource();
             if (source == null) return;
             source.PlayOneShot(GetClip(cue), Volume);
@@ -82,7 +82,7 @@ namespace Fracture.UI
             }
             _lastCue = cue;
             ++PlayedCount;
-            if (Application.isBatchMode) return;
+            if (Application.isBatchMode || !Application.isPlaying) return; // D-069c: sin emisores en EditMode.
             AudioSource source = EnsureSource();
             if (source != null) source.PlayOneShot(clip, Volume);
         }
