@@ -56,6 +56,7 @@ namespace Fracture.Networking.FusionAdapter
             NetAbilities abilities = _local.GetComponent<NetAbilities>();
             if (_mission == null || life == null || abilities == null
                 || life.Object == null || !life.Object.IsValid || abilities.Object == null || !abilities.Object.IsValid) return;
+            BindAbilities(abilities);
             _history.Observe(_mission.RestartCount, _mission.FirstActivated, _mission.SecondActivated,
                 _mission.Completed, life.IsDowned, life.LifeGeneration, abilities.PushReadyTick, abilities.GravityReadyTick, Cue);
         }
@@ -71,12 +72,25 @@ namespace Fracture.Networking.FusionAdapter
             if (_device) _device.SnapshotChanged -= OnDevice;
             _device = null; _deviceAudio.Clear();
         }
-        private void OnDisable() { UnbindDevice(); _mission = null; _local = null; _history.Reset(); }
+        private void OnDisable() { UnbindDevice(); BindAbilities(null); _mission = null; _local = null; _history.Reset(); }
+
+        // D-069b: Magnetismo y Viento llegan por sus resultados replicados del jugador local (NetAbilities solo los
+        // emite con autoridad de entrada y nunca reproduce resultados antiguos al entrar).
+        private NetAbilities _boundAbilities;
+        private void BindAbilities(NetAbilities abilities)
+        {
+            if (_boundAbilities == abilities) return;
+            if (_boundAbilities) { _boundAbilities.MagnetismResolved -= OnMagnetism; _boundAbilities.WindResolved -= OnWind; }
+            _boundAbilities = abilities;
+            if (_boundAbilities) { _boundAbilities.MagnetismResolved += OnMagnetism; _boundAbilities.WindResolved += OnWind; }
+        }
+        private void OnMagnetism(MagneticReason reason) { if (reason == MagneticReason.Accepted) Cue(SoundCue.Magnetism); }
+        private void OnWind(WindReason reason) { if (reason == WindReason.Accepted) Cue(SoundCue.Wind); }
 
         private void Cue(SoundCue cue)
         {
             ProvisionalSounds.Play(cue);
-            if (_report) Debug.Log("[Sonido] " + cue + " (jugador local " + _local.Object.InputAuthority.PlayerId + ")");
+            if (_report && _local != null && _local.Object != null) Debug.Log("[Sonido] " + cue + " (jugador local " + _local.Object.InputAuthority.PlayerId + ")");
         }
     }
 }

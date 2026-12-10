@@ -5,7 +5,9 @@ using UnityEngine;
 namespace Fracture.UI
 {
     public enum SoundCue { Click, Invalid, Push, Gravity, Activate, Down, Respawn, Victory,
-        DevicePieceCollected, DeviceAssembled, DeviceAbilityInstalled }
+        DevicePieceCollected, DeviceAssembled, DeviceAbilityInstalled,
+        // D-069b: añadidos al final para no mover los índices existentes.
+        Magnetism, Wind, Grenade, Beam, Damage }
 
     /// <summary>
     /// Sonidos provisionales del MVP (F4-03): un clip corto por evento, sintetizado por código con
@@ -39,6 +41,19 @@ namespace Fracture.UI
             AudioSource source = EnsureSource();
             if (source == null) return;
             source.PlayOneShot(GetClip(cue), Volume);
+        }
+
+        /// <summary>D-069b: sonido 3D en un punto del mundo (rayo de Centinela, detonación de granada). Misma ventana
+        /// anti-duplicado que <see cref="Play"/> y mismo respaldo sintetizado si falta el clip generado.</summary>
+        public static void PlayAt(SoundCue cue, Vector3 position)
+        {
+            if (_lastPlayTime >= 0f && cue == _lastThrottledCue && Time.unscaledTime - _lastPlayTime < 0.05f) return;
+            _lastPlayTime = Time.unscaledTime;
+            _lastThrottledCue = cue;
+            _lastCue = cue;
+            ++PlayedCount;
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            AudioSource.PlayClipAtPoint(GetClip(cue), position, Mathf.Clamp01(Volume * 1.6f));
         }
 
         /// <summary>
@@ -99,6 +114,11 @@ namespace Fracture.UI
                 case SoundCue.Activate: return MakeSamples(0.32f, (t, d) => Tone(t, t < 0.14f ? 523f : 784f) * Env(t, d, 0.01f, 0.26f));
                 case SoundCue.Down: return MakeSamples(0.4f, (t, d) => (Tone(t, 110f - 50f * t / d) + Noise(t) * 0.25f) * Env(t, d, 0.004f, 0.36f));
                 case SoundCue.Respawn: return MakeSamples(0.3f, (t, d) => Tone(t, 330f + 220f * t / d) * Env(t, d, 0.04f, 0.22f) * 0.7f);
+                case SoundCue.Magnetism: return MakeSamples(0.4f, (t, d) => (Tone(t, 90f) * 0.7f + Tone(t, 180f + 40f * Mathf.Sin(40f * t)) * 0.4f) * Env(t, d, 0.03f, 0.3f));
+                case SoundCue.Wind: return MakeSamples(0.5f, (t, d) => Noise(t) * 0.7f * Env(t, d, 0.12f, 0.3f));
+                case SoundCue.Grenade: return MakeSamples(0.6f, (t, d) => (Noise(t) * 0.8f + Tone(t, 60f - 30f * t / d) * 0.6f) * Env(t, d, 0.002f, 0.55f));
+                case SoundCue.Beam: return MakeSamples(0.25f, (t, d) => Tone(t, 1400f - 900f * t / d) * 0.6f * Env(t, d, 0.002f, 0.2f));
+                case SoundCue.Damage: return MakeSamples(0.2f, (t, d) => (Tone(t, 140f - 60f * t / d) + Noise(t) * 0.4f) * Env(t, d, 0.002f, 0.18f));
                 default: return MakeSamples(0.9f, (t, d) =>
                     (Tone(t, 523f) + Tone(t, 659f) + Tone(t, 784f)) / 3f * Env(t, d, 0.02f, 0.8f));
             }

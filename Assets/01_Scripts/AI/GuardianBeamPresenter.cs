@@ -25,7 +25,11 @@ namespace Fracture.AI
                 // La entrada tardía no reproduce pulsos antiguos.
                 if (snapshot.PulseId != 0 && snapshot.Direction.sqrMagnitude > .001f && tick >= snapshot.PulseTick
                     && (tick - snapshot.PulseTick) * (double)delta <= .2)
+                {
                     _flashUntil = Time.unscaledTime + .12f;
+                    // D-069b: disparo del rayo, en el origen (proxies y autoridad reciben el mismo pulso).
+                    Fracture.UI.ProvisionalSounds.PlayAt(Fracture.UI.SoundCue.Beam, snapshot.Origin);
+                }
             }
             Refresh();
         }

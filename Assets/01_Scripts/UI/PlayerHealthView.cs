@@ -26,7 +26,15 @@ namespace Fracture.UI
         public void SetHintColor(Color color) { _hintColor = "#" + ColorUtility.ToHtmlStringRGBA(color); Refresh(); }
         public bool IsConfigured => _text && _text.isActiveAndEnabled && _text.gameObject.scene == gameObject.scene;
         public void Bind(Func<double> now) { _now = now; }
-        public void Present(PlayerHealthHudSnapshot snapshot) { _snapshot = snapshot; Refresh(); }
+        public void Present(PlayerHealthHudSnapshot snapshot) { CueDamage(_snapshot, snapshot); _snapshot = snapshot; Refresh(); }
+        /// <summary>D-069b: sonido de daño cuando baja la salud del mismo jugador en juego. El derribo tiene el suyo
+        /// y el primer snapshot o un cambio de jugador no suenan. Vista compartida: igual en 1P y en 2P.</summary>
+        public static bool IsDamage(in PlayerHealthHudSnapshot previous, in PlayerHealthHudSnapshot next)
+            => previous.Personal.Player.IsValid && previous.Personal.Player == next.Personal.Player
+               && next.Phase == CampaignRecoveryPhase.Playing && !next.Downed && !previous.Downed
+               && next.Personal.Health < previous.Personal.Health - 0.01f;
+        private static void CueDamage(in PlayerHealthHudSnapshot previous, in PlayerHealthHudSnapshot next)
+        { if (IsDamage(previous, next)) ProvisionalSounds.Play(SoundCue.Damage); }
         private void Update() { if (_snapshot.Phase == CampaignRecoveryPhase.GameOver) Refresh(); }
         private void Refresh()
         {

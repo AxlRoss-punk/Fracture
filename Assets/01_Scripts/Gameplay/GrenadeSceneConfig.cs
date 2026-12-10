@@ -104,8 +104,15 @@ namespace Fracture.Gameplay
             return mask;
         }
         public bool RecoveryWaiting => _waiting.Count > 0;
+        private ulong _shownFlight;
+        private Vector3 _shownFlightPosition;
+        /// <summary>D-069b: cuando acaba un vuelo que se estaba mostrando, suena la detonación en su último punto.
+        /// Lo llaman igual el adaptador individual y el de Fusion, así que suena igual en 1P y en 2P.</summary>
+        public static bool EndsFlight(ulong shown, in GrenadeFlight next) => shown != 0 && next.Generation != shown;
         public void PresentFlight(GrenadeFlight flight)
         {
+            if (EndsFlight(_shownFlight, flight)) Fracture.UI.ProvisionalSounds.PlayAt(Fracture.UI.SoundCue.Grenade, _shownFlightPosition);
+            _shownFlight = flight.Generation; if (flight.Active) _shownFlightPosition = flight.Position;
             if (!_visual && flight.Active) _visual = Instantiate(_visualPrefab);
             if (!_visual) return;
             _visual.SetActive(flight.Active); if (flight.Active) _visual.transform.position = flight.Position;

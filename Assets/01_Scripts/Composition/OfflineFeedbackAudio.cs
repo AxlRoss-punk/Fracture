@@ -1,6 +1,7 @@
 using Fracture.Contracts;
 using Fracture.Gameplay;
 using Fracture.Missions;
+using Fracture.Physics;
 using Fracture.UI;
 using UnityEngine;
 
@@ -22,6 +23,8 @@ namespace Fracture.Offline
         private OfflineSimulationDriver _deviceDriver;
         private DeviceAssemblySceneConfig _device;
         private readonly DeviceAudioCursor _deviceAudio = new DeviceAudioCursor();
+        private OfflineMagnetismComposition _magnetism;
+        private OfflineWindComposition _wind;
 
         private void Update()
         {
@@ -32,6 +35,11 @@ namespace Fracture.Offline
             _device = DeviceAssemblySceneConfig.FindFor(_driver.gameObject.scene);
             _deviceAudio.Observe(_driver.DeviceSnapshot, OnDeviceCue);
             _deviceDriver.DeviceChanged += OnDevice;
+            // D-069b: Magnetismo y Viento tienen su propia resolución (no pasan por AbilityResolved).
+            _magnetism = _driver.GetComponent<OfflineMagnetismComposition>();
+            _wind = _driver.GetComponent<OfflineWindComposition>();
+            if (_magnetism) _magnetism.Resolved += OnMagnetism;
+            if (_wind) _wind.Resolved += OnWind;
             _abilities = _driver.Abilities;
             _life = _driver.Life;
             _mission = _driver.Mission;
@@ -56,6 +64,8 @@ namespace Fracture.Offline
             if (!change.Previous.IsActivated && change.Current.IsActivated) ProvisionalSounds.Play(SoundCue.Activate);
         }
 
+        private void OnMagnetism(MagneticResolution result) { if (result.Reason == MagneticReason.Accepted) ProvisionalSounds.Play(SoundCue.Magnetism); }
+        private void OnWind(WindResolution result) { if (result.Reason == WindReason.Accepted) ProvisionalSounds.Play(SoundCue.Wind); }
         private void OnDowned(PlayerDowned _) => ProvisionalSounds.Play(SoundCue.Down);
         private void OnRespawned(PlayerRespawned _) => ProvisionalSounds.Play(SoundCue.Respawn);
         private void OnCompleted(MissionCompleted _) => ProvisionalSounds.Play(SoundCue.Victory);
@@ -66,6 +76,9 @@ namespace Fracture.Offline
         private void Unsubscribe()
         {
             if (_deviceDriver != null) _deviceDriver.DeviceChanged -= OnDevice;
+            if (_magnetism) _magnetism.Resolved -= OnMagnetism;
+            if (_wind) _wind.Resolved -= OnWind;
+            _magnetism = null; _wind = null;
             _deviceDriver = null; _device = null; _deviceAudio.Clear();
             if (_abilities != null) _abilities.AbilityResolved -= OnAbility;
             if (_life != null) { _life.PlayerDowned -= OnDowned; _life.PlayerRespawned -= OnRespawned; }
