@@ -78,6 +78,9 @@ namespace Fracture.UI
         {
             int index = (int)cue;
             if (Clips[index] != null) return Clips[index];
+            // D-069: clip generado (fal.ai) en Resources/Audio/SFX/SFX_<Cue>; si falta, se sintetiza como antes.
+            AudioClip generated = Resources.Load<AudioClip>("Audio/SFX/SFX_" + cue);
+            if (generated != null) return Clips[index] = generated;
             // Relevo 2, pruebas F4-03: aislar las muestras permite verificarlas sin crear audio ni emisores.
             float[] data = CreateSamples(cue);
             AudioClip clip = AudioClip.Create("Provisional_" + cue, data.Length, 1, SampleRate, false);
