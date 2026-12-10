@@ -126,6 +126,7 @@ Aprobada el 2026-12-03 (DECISIONES D-058; especificación `docs/LevelDesign/D-05
 | F5-13.b | D-067f: historia a pantalla completa con franja de diálogo; efectos sin corte y bucles sin salto | Claude; revisión Claude D-068 | F5-13.a | Completada (falta prueba manual) | 2026-12-09: revisión APROBADO; EditMode 3912/3912; build D069-c, humo N3 PASA; ZIP Fracture_D069c_4ba930b |
 | F5-13.c | D-069b: sonidos de Magnetismo, Viento, granada, rayo y daño en 1P y 2P | Claude; revisión Claude D-068 | F5-13.b | Completada (falta prueba manual) | 2026-12-09: revisión CAMBIOS → APROBADO; EditMode 3921/3921; build D069-e, humo N3 PASA; ZIP Fracture_D069e_f39a7f4 |
 | F5-13.d | D-069c: pasos, salto, aterrizaje, recogidas, disparo base y empuje nuevo; rayo audible a distancia | Claude; revisión Claude D-068 | F5-13.c | Completada (falta prueba manual) | 2026-12-10: APROBADO; EditMode 3933/3933; build D069-f, humo N3 PASA; ZIP Fracture_D069f_60b329b |
+| F5-13.e | D-069d: portada de arranque 5 s con barra y héroe | Claude; revisión Claude D-068 | F5-13.d | Completada (falta vistazo del usuario) | 2026-12-10: APROBADO; EditMode 3937/3937 + 5/5; build D069-g, ZIP Fracture_D069g_99cf236 |
 
 ## Controles, recorte y evidencia de cierre
 
