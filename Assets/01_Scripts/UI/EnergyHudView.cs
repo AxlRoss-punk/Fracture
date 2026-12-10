@@ -37,7 +37,16 @@ namespace Fracture.UI
         }
         private void OnPermissions(AbilityPermissionSnapshot state) => Render();
         private void OnActivity(bool active) { _active = active; Render(); }
-        private void OnResources(PlayerResourceSnapshot state) { _state = state; Render(); }
+        private void OnResources(PlayerResourceSnapshot state)
+        {
+            if (IsPickup(_state, state, _settings)) ProvisionalSounds.Play(SoundCue.Pickup); // D-069c
+            _state = state; Render();
+        }
+        /// <summary>D-069c: subida brusca de energía del mismo jugador vivo (cápsula o neutralización), no regeneración.</summary>
+        public static bool IsPickup(in PlayerResourceSnapshot previous, in PlayerResourceSnapshot next, in EnergySettings settings)
+            => previous.Player.IsValid && next.Player == previous.Player && next.Generation == previous.Generation
+               && previous.Health > 0 && next.Health > 0
+               && next.Energy - previous.Energy >= System.Math.Max(5.0, settings.Rate * .5);
         private float Cost(AbilityKind ability) => _cost?.Invoke(ability) ?? (_settings.TryCost(ability, out var cost) ? cost : 0);
         private void Update() => Render();
         private void Render()
@@ -61,7 +70,7 @@ namespace Fracture.UI
             if (_source != null) _source.ResourcesChanged -= OnResources;
             if (_permissions != null) _permissions.PermissionsChanged -= OnPermissions;
             if (_activity != null) _activity.EnergyActivityChanged -= OnActivity;
-            _activity = null; _active = false;
+            _activity = null; _active = false; _state = default; // D-069c: al reenlazar, la primera foto es la base (sin sonido).
             _source = null; _permissions = null; _clock = null; _cost = null;
             foreach (var slot in _slots) if (slot != null && slot.View) slot.View.ClearEnergy();
             if (_magnetism) _magnetism.ClearEnergy();

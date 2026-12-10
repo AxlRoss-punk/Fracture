@@ -54,7 +54,26 @@ namespace Fracture.UI
             _selectionSource.SelectionChanged -= SetSelection;
             _subscribed = false;
         }
-        private void SetInventory(WeaponInventorySnapshot inventory) { _inventory = inventory; Render(); }
+        private void SetInventory(WeaponInventorySnapshot inventory)
+        {
+            if (CollectedPart(_inventory, inventory)) ProvisionalSounds.Play(SoundCue.Pickup); // D-069c
+            _inventory = inventory; Render();
+        }
+        /// <summary>D-069c: una parte de arma pasa de Disponible a Recogida (la primera foto es la base, sin sonido).</summary>
+        public static bool CollectedPart(WeaponInventorySnapshot previous, WeaponInventorySnapshot next)
+        {
+            if (previous == null || next == null) return false;
+            var before = previous.Parts;
+            foreach (var part in next.Parts)
+                if (part.State == WeaponPartState.Collected && !Held(before, part)) return true;
+            return false;
+        }
+        private static bool Held(WeaponPartSnapshot[] parts, WeaponPartSnapshot part)
+        {
+            foreach (var old in parts)
+                if (old.Id == part.Id && old.State != WeaponPartState.Available) return true;
+            return false;
+        }
         private void SetSelection(WeaponSelectionSnapshot selection) { _selection = selection; Render(); }
         private void Render()
         {

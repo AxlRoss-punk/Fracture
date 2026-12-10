@@ -7,7 +7,9 @@ namespace Fracture.UI
     public enum SoundCue { Click, Invalid, Push, Gravity, Activate, Down, Respawn, Victory,
         DevicePieceCollected, DeviceAssembled, DeviceAbilityInstalled,
         // D-069b: añadidos al final para no mover los índices existentes.
-        Magnetism, Wind, Grenade, Beam, Damage }
+        Magnetism, Wind, Grenade, Beam, Damage,
+        // D-069c: pasos, salto, aterrizaje, recogida y disparo del arma base (también al final).
+        Shot, Footstep, Jump, Land, Pickup }
 
     /// <summary>
     /// Sonidos provisionales del MVP (F4-03): un clip corto por evento, sintetizado por código con
@@ -53,7 +55,14 @@ namespace Fracture.UI
             _lastCue = cue;
             ++PlayedCount;
             if (Application.isBatchMode || !Application.isPlaying) return;
-            AudioSource.PlayClipAtPoint(GetClip(cue), position, Mathf.Clamp01(Volume * 1.6f));
+            // D-069c: PlayClipAtPoint usa caída logarítmica 3D pura (a 15 m ya casi no se oye). Mezcla 2D/3D con caída
+            // lineal larga: se ubica en el mundo y se oye en toda la sala.
+            var go = new GameObject("Sonido_" + cue); go.transform.position = position;
+            var source = go.AddComponent<AudioSource>();
+            source.clip = GetClip(cue); source.volume = Mathf.Clamp01(Volume * 1.6f);
+            source.spatialBlend = .55f; source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 8f; source.maxDistance = 70f; source.dopplerLevel = 0f;
+            source.Play(); UnityEngine.Object.Destroy(go, source.clip.length + .1f);
         }
 
         /// <summary>
@@ -76,6 +85,26 @@ namespace Fracture.UI
             if (Application.isBatchMode) return;
             AudioSource source = EnsureSource();
             if (source != null) source.PlayOneShot(clip, Volume);
+        }
+
+        private static AudioSource _stepSource;
+
+        /// <summary>D-069c: pasos/salto/aterrizaje, sin ventana anti-duplicado y con tono y volumen variables
+        /// (un emisor 2D propio para no cambiar el tono de los demás sonidos).</summary>
+        public static void PlayStep(SoundCue cue, float volumeScale, float pitch)
+        {
+            _lastCue = cue;
+            ++PlayedCount;
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            if (_stepSource == null)
+            {
+                var go = new GameObject("Sonidos_Pasos");
+                UnityEngine.Object.DontDestroyOnLoad(go);
+                _stepSource = go.AddComponent<AudioSource>();
+                _stepSource.spatialBlend = 0f; _stepSource.playOnAwake = false;
+            }
+            _stepSource.pitch = Mathf.Clamp(pitch, .5f, 2f);
+            _stepSource.PlayOneShot(GetClip(cue), Mathf.Clamp01(Volume * volumeScale));
         }
 
         private static AudioSource EnsureSource()
@@ -119,6 +148,11 @@ namespace Fracture.UI
                 case SoundCue.Grenade: return MakeSamples(0.6f, (t, d) => (Noise(t) * 0.8f + Tone(t, 60f - 30f * t / d) * 0.6f) * Env(t, d, 0.002f, 0.55f));
                 case SoundCue.Beam: return MakeSamples(0.25f, (t, d) => Tone(t, 1400f - 900f * t / d) * 0.6f * Env(t, d, 0.002f, 0.2f));
                 case SoundCue.Damage: return MakeSamples(0.2f, (t, d) => (Tone(t, 140f - 60f * t / d) + Noise(t) * 0.4f) * Env(t, d, 0.002f, 0.18f));
+                case SoundCue.Shot: return MakeSamples(0.18f, (t, d) => (Tone(t, 900f - 600f * t / d) * 0.6f + Noise(t) * 0.3f) * Env(t, d, 0.001f, 0.16f));
+                case SoundCue.Footstep: return MakeSamples(0.12f, (t, d) => (Noise(t) * 0.6f + Tone(t, 90f) * 0.5f) * Env(t, d, 0.002f, 0.1f));
+                case SoundCue.Jump: return MakeSamples(0.18f, (t, d) => (Noise(t) * 0.4f + Tone(t, 160f + 120f * t / d) * 0.4f) * Env(t, d, 0.004f, 0.15f));
+                case SoundCue.Land: return MakeSamples(0.2f, (t, d) => (Noise(t) * 0.6f + Tone(t, 70f) * 0.7f) * Env(t, d, 0.002f, 0.18f));
+                case SoundCue.Pickup: return MakeSamples(0.3f, (t, d) => Tone(t, t < 0.1f ? 880f : 1320f) * 0.6f * Env(t, d, 0.005f, 0.25f));
                 default: return MakeSamples(0.9f, (t, d) =>
                     (Tone(t, 523f) + Tone(t, 659f) + Tone(t, 784f)) / 3f * Env(t, d, 0.02f, 0.8f));
             }

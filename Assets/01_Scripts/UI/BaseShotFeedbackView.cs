@@ -21,6 +21,7 @@ namespace Fracture.UI
         private void OnShot(BaseShotResult result, Vector3 origin)
         {
             if (!result.Accepted) return;
+            ProvisionalSounds.Play(SoundCue.Shot); // D-069c: misma vista en 1P y 2P (solo el jugador local).
             if (_tracer)
             {
                 _tracer.useWorldSpace = true; _tracer.positionCount = 2;
