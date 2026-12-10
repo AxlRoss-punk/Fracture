@@ -370,6 +370,7 @@ namespace Fracture.Networking.FusionAdapter
                 Debug.Log("[Vida] " + (HasStateAuthority ? "host" : "cliente") + " jugador " + Object.InputAuthority + (Downed ? " DERRIBADO" : " activo") + " en " + transform.position.ToString("F1"));
             }
             // Derribado: avatar atenuado en todas las instancias.
+            if (_player != null && _player.TryGetComponent(out HeroAvatarVisual hero)) hero.SetDowned(Downed);
             Renderer body = _player != null ? _player.GetComponentInChildren<Renderer>() : null;
             if (body == null) return;
             Color baseColor = Object.StateAuthority == Object.InputAuthority ? NetPlayer.HostColor : NetPlayer.ClientColor;

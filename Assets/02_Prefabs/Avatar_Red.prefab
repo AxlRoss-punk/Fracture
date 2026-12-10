@@ -18,6 +18,7 @@ GameObject:
   - component: {fileID: 2132149762837153748}
   - component: {fileID: 5750394295154672454}
   - component: {fileID: 4714041565608507664}
+  - component: {fileID: 2743366858071038849}
   m_Layer: 9
   m_Name: Avatar_Red
   m_TagString: Untagged
@@ -198,12 +199,25 @@ MonoBehaviour:
   _push: {fileID: 11400000, guid: 32e5f6804e9a541418ec206fbc2a16dd, type: 2}
   _gravity: {fileID: 11400000, guid: 5ae19d2857ac7664bae6858b877de321, type: 2}
   _eyeHeight: 0.5
+  _BaseShotVersion: 0
+  _BaseShotEpoch: 0
+  _BaseShotOrigin: {x: 0, y: 0, z: 0}
+  _BaseShotPoint: {x: 0, y: 0, z: 0}
+  _BaseShotStunned:
+    RawValue: 0
   _PushReadyTick: 0
   _TargetReason: 0
   _TargetObject: {fileID: 0}
   _LastResultReason: 0
   _LastResultTick: 0
   _FocusObjective: 0
+  _FocusDevicePiece: 0
+  _FocusActionTarget: 0
+  _FocusActionGeneration: 0
+  _FocusTrapAction: 0
+  _FocusEnergyValue: 0
+  _FocusWeaponPart: 0
+  _FocusSaveStation: 0
   _FocusProgress: 0
   _FocusActivated:
     RawValue: 0
@@ -227,6 +241,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetLife
   _lifeData: {fileID: 11400000, guid: 19129384aea6b424198378928e96b972, type: 2}
+  _ShieldAvailable:
+    RawValue: 0
+  _ShieldActive:
+    RawValue: 0
+  _ShieldCharges: 0
+  _ShieldMaximum: 0
+  _ShieldRevision: 0
+  _HealthEnabled:
+    RawValue: 0
+  _Health: 0
+  _MaximumHealth: 0
+  _HealthRevision: 0
+  _DamageCause: 0
+  _InvulnerableUntil: 0
   _Downed:
     RawValue: 0
   _RespawnAt: 0
@@ -247,3 +275,26 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 993f1c42e4a95634ca854f88600655cb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fracture.Networking.Fusion::Fracture.Networking.FusionAdapter.NetPushAbilityVfx
+--- !u!114 &2743366858071038849
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7669853145851081191}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f2456d7428bc6c4c812549b5f87f087, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fracture.Gameplay::Fracture.Gameplay.HeroAvatarVisual
+  _heroPrefab: {fileID: 919132149155446097, guid: 74e821218a2dad94eb34275823b19317, type: 3}
+  _controller: {fileID: 9100000, guid: 1f1958f8845489144b9baa264ac15559, type: 2}
+  _placeholder: {fileID: 5386438991772022604}
+  _feetOffset: -1
+  _height: 1.8
+  _yawOffset: 90
+  _runReferenceSpeed: 4.5
+  _rootBoneName: mixamorig:Hips
+  _smoothing: 0.85
+  _maxLocomotionSpeed: 9
+  _teleportDistance: 2

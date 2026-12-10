@@ -68,6 +68,8 @@ namespace Fracture.Networking.FusionAdapter
             Renderer body = GetComponentInChildren<Renderer>();
             if (body != null)
                 body.material.color = Object.StateAuthority == Object.InputAuthority ? HostColor : ClientColor;
+            // D-070: héroe C2 animado en lugar de la cápsula; en la vista propia solo proyecta sombra.
+            if (TryGetComponent(out HeroAvatarVisual hero)) hero.Present(HasInputAuthority);
             if (HasInputAuthority)
             {
                 _camera = Camera.main;
