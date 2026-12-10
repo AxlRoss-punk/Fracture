@@ -123,6 +123,7 @@ Aprobada el 2026-12-03 (DECISIONES D-058; especificación `docs/LevelDesign/D-05
 | F5-12.y | D-067d: GAME OVER centrado (lienzo raíz) y estado de N3 arriba a la izquierda; lanzador Jugar-N3 | Claude; revisión Claude D-068 | F5-12.x | Completada (falta prueba manual) | 2026-12-09: EditMode 3903/3903; revisión APROBADO; build D067-d entra en N3 |
 | F5-12.z | D-067e: imágenes de historia (intro, n1, n2, n3, final) con Heroe_D renderizadas desde las escenas | Claude | F5-12.y | Completada (falta prueba manual) | 2026-12-09: PulidoD067Tests 5/5; build D067-e |
 | F5-13.a | D-069: sonidos fal.ai (11 efectos, música, ambiente N1–N3) con respaldo sintetizado | Claude; revisión Claude D-068 | F5-12.z | Completada (falta prueba manual) | 2026-12-09: revisión APROBADO; EditMode 3911/3911; build D069-b, humo N3 PASA; ZIP Fracture_D069b_058e51b |
+| F5-13.b | D-067f: historia a pantalla completa con franja de diálogo; efectos sin corte y bucles sin salto | Claude; revisión Claude D-068 | F5-13.a | Completada (falta prueba manual) | 2026-12-09: revisión APROBADO; EditMode 3912/3912; build D069-c, humo N3 PASA; ZIP Fracture_D069c_4ba930b |
 
 ## Controles, recorte y evidencia de cierre
 
