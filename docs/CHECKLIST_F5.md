@@ -122,6 +122,7 @@ Aprobada el 2026-12-03 (DECISIONES D-058; especificación `docs/LevelDesign/D-05
 | F5-12.x | D-067 pulido (presentación) y granada bloqueada hasta montar el arma de 3 piezas (1P/2P) | Claude; respaldo D-061 | — | Completada (falta prueba manual) | 2026-12-09: respaldo APROBADO (2 menores sin bloqueo). EditMode 3903/3903; Player `Builds/D067-a` humo 6/6 PASA; D-067-b quita los brazos FP (deformes): APROBADO, `Builds/D067-b` humo 6/6 PASA; D-067-c alinea el cañón con la mira: APROBADO, `Builds/D067-c` humo 6/6 PASA. Capturas en `QA_Salida/D-067/`. |
 | F5-12.y | D-067d: GAME OVER centrado (lienzo raíz) y estado de N3 arriba a la izquierda; lanzador Jugar-N3 | Claude; revisión Claude D-068 | F5-12.x | Completada (falta prueba manual) | 2026-12-09: EditMode 3903/3903; revisión APROBADO; build D067-d entra en N3 |
 | F5-12.z | D-067e: imágenes de historia (intro, n1, n2, n3, final) con Heroe_D renderizadas desde las escenas | Claude | F5-12.y | Completada (falta prueba manual) | 2026-12-09: PulidoD067Tests 5/5; build D067-e |
+| F5-13.a | D-069: sonidos fal.ai (11 efectos, música, ambiente N1–N3) con respaldo sintetizado | Claude; revisión Claude D-068 | F5-12.z | Completada (falta prueba manual) | 2026-12-09: revisión APROBADO; EditMode 3911/3911; build D069-b, humo N3 PASA; ZIP Fracture_D069b_058e51b |
 
 ## Controles, recorte y evidencia de cierre
 
