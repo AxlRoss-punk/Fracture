@@ -34,7 +34,7 @@ namespace Fracture.UI
         {
             _root = new GameObject("Lienzo", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             _root.transform.SetParent(transform, false);
-            var canvas = _root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 900;
+            var canvas = _root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 90; // D-067d: sobre el HUD (10), bajo el aviso de carga de Fusion (100).
             var scaler = _root.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = .5f;
             var shade = new GameObject("Velo", typeof(RectTransform), typeof(Image));
