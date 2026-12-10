@@ -108,7 +108,12 @@ namespace Fracture.UI
                 return;
             }
             if (SessionLaunch.QueueCommandLine(args))
+            {
                 SceneManager.LoadScene(_cooperativeScene);
+                return;
+            }
+            // D-069d: portada de 5 s solo en el arranque normal (ni QA ni salto directo), una vez por proceso.
+            if (sceneArg < 0) SplashScreen.ShowOnce(transform);
         }
         private void Update()
         { CampaignSaveQueue.PumpAll(); _campaignMenu?.RefreshManualSave(); }
