@@ -128,6 +128,7 @@ Aprobada el 2026-12-03 (DECISIONES D-058; especificación `docs/LevelDesign/D-05
 | F5-13.d | D-069c: pasos, salto, aterrizaje, recogidas, disparo base y empuje nuevo; rayo audible a distancia | Claude; revisión Claude D-068 | F5-13.c | Completada (falta prueba manual) | 2026-12-10: APROBADO; EditMode 3933/3933; build D069-f, humo N3 PASA; ZIP Fracture_D069f_60b329b |
 | F5-13.e | D-069d: portada de arranque 5 s con barra y héroe | Claude; revisión Claude D-068 | F5-13.d | Completada (falta vistazo del usuario) | 2026-12-10: APROBADO; EditMode 3937/3937 + 5/5; build D069-g, ZIP Fracture_D069g_99cf236 |
 | F5-13.f | Build final de entrega D069-h | Claude | F5-13.e | Completada | 2026-12-10: main e37489f; 0 errores; humo PASA; ZIP Fracture_D069h_FINAL_e37489f |
+| F5-13.g | D-070: héroe C2 animado (Tripo) en el avatar de red en lugar de la cápsula | Claude; revisión Claude D-068 | F5-13.f | Completada (falta prueba 2P del usuario) | 2026-12-10: APROBADO; EditMode 3945/3945 + 7/7; commit 32ca056; build D070-a 0 errores; humo y laboratorio 2P PASA |
 
 ## Controles, recorte y evidencia de cierre
 
