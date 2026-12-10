@@ -71,6 +71,12 @@ namespace Fracture.UI
             _gameOver.Show(_snapshot.Until > 0 ? "Nueva N1 con 3 vidas en "
                 + Math.Max(0, Math.Ceiling(_snapshot.Until - (_now?.Invoke() ?? 0))).ToString("0") + " s" : "Preparando guardado de nueva N1…");
         }
+        // D-067d: el velo es un lienzo raíz aparte; muere con esta vista.
+        private void OnDestroy()
+        {
+            if (!_gameOver) return;
+            if (Application.isPlaying) Destroy(_gameOver.gameObject); else DestroyImmediate(_gameOver.gameObject);
+        }
         public void Clear() { _snapshot = default; _shield = default; _now = null; if (_text) _text.text = ""; if (_gameOver) _gameOver.Hide(); Changed?.Invoke(); }
     }
 }

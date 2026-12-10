@@ -13,10 +13,19 @@ namespace Fracture.UI
         public bool Visible => _root && _root.activeSelf;
         public string Title => _title ? _title.text : "";
 
+        /// <summary>
+        /// D-067d: lienzo raíz propio. Anidado bajo el texto de vida heredaba su rect de la esquina inferior izquierda
+        /// (un Canvas anidado ignora su modo y su CanvasScaler) y el título salía descentrado. El dueño lo destruye.
+        /// </summary>
         public static GameOverOverlay Create(Transform owner)
         {
             var go = new GameObject("GameOverOverlay_D067");
-            go.transform.SetParent(owner, false);
+            if (owner)
+            {
+                var scene = owner.gameObject.scene;
+                if (scene.name == "DontDestroyOnLoad") DontDestroyOnLoad(go);
+                else if (scene.IsValid() && scene.isLoaded && scene != go.scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
+            }
             var overlay = go.AddComponent<GameOverOverlay>();
             overlay.Build();
             return overlay;
@@ -25,7 +34,7 @@ namespace Fracture.UI
         {
             _root = new GameObject("Lienzo", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             _root.transform.SetParent(transform, false);
-            var canvas = _root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 900;
+            var canvas = _root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 90; // D-067d: sobre el HUD (10), bajo el aviso de carga de Fusion (100).
             var scaler = _root.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = .5f;
             var shade = new GameObject("Velo", typeof(RectTransform), typeof(Image));
