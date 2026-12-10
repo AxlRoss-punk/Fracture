@@ -32,20 +32,37 @@ namespace Fracture.Tests.EditMode
         }
         [Test] public void GameOverOverlayShowsLargeCenteredTitle()
         {
-            var host = new GameObject("host");
+            // D-067d: el anfitrión imita al texto de vida, dentro de un Canvas y en la esquina inferior izquierda.
+            var host = new GameObject("host", typeof(Canvas));
+            var health = new GameObject("vida", typeof(RectTransform));
+            health.transform.SetParent(host.transform, false);
+            var rect = (RectTransform)health.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero; rect.sizeDelta = new Vector2(820f, 110f);
+            GameOverOverlay overlay = null;
             try
             {
-                var overlay = GameOverOverlay.Create(host.transform);
+                overlay = GameOverOverlay.Create(health.transform);
                 Assert.That(overlay.Visible, Is.False);
                 overlay.Show("Nueva N1 con 3 vidas en 5 s");
                 Assert.That(overlay.Visible, Is.True);
                 Assert.That(overlay.Title, Is.EqualTo("GAME OVER"));
+                var canvas = overlay.GetComponentInChildren<Canvas>(true);
+                Assert.That(canvas.isRootCanvas, Is.True, "El velo debe ser un lienzo raíz, no anidado en el HUD");
+                Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+                Assert.That(overlay.transform.parent, Is.Null);
                 var title = overlay.GetComponentsInChildren<TMPro.TMP_Text>(true).First(t => t.text == "GAME OVER");
                 Assert.That(title.fontSize, Is.GreaterThanOrEqualTo(100f));
                 Assert.That(title.alignment, Is.EqualTo(TMPro.TextAlignmentOptions.Center));
+                var anchor = title.rectTransform;
+                Assert.That(anchor.anchorMin, Is.EqualTo(new Vector2(.5f, .5f)));
+                Assert.That(anchor.anchorMax, Is.EqualTo(new Vector2(.5f, .5f)));
                 overlay.Hide(); Assert.That(overlay.Visible, Is.False);
             }
-            finally { Object.DestroyImmediate(host); }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                if (overlay) Object.DestroyImmediate(overlay.gameObject);
+            }
         }
         [Test] public void StoryBackdropKeysAndDarkFallback()
         {

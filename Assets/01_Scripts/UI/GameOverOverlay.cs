@@ -13,10 +13,19 @@ namespace Fracture.UI
         public bool Visible => _root && _root.activeSelf;
         public string Title => _title ? _title.text : "";
 
+        /// <summary>
+        /// D-067d: lienzo raíz propio. Anidado bajo el texto de vida heredaba su rect de la esquina inferior izquierda
+        /// (un Canvas anidado ignora su modo y su CanvasScaler) y el título salía descentrado. El dueño lo destruye.
+        /// </summary>
         public static GameOverOverlay Create(Transform owner)
         {
             var go = new GameObject("GameOverOverlay_D067");
-            go.transform.SetParent(owner, false);
+            if (owner)
+            {
+                var scene = owner.gameObject.scene;
+                if (scene.name == "DontDestroyOnLoad") DontDestroyOnLoad(go);
+                else if (scene.IsValid() && scene.isLoaded && scene != go.scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
+            }
             var overlay = go.AddComponent<GameOverOverlay>();
             overlay.Build();
             return overlay;
