@@ -41,12 +41,13 @@ namespace Fracture.UI
 
         private void Present()
         {
-            if (_text) _text.text = !_presentation.IsVisible ? string.Empty
+            string text = !_presentation.IsVisible ? string.Empty
                 : _storyLevel == LevelId.None ? _message : CampaignStory.Intro(_storyLevel) + "\n" + _message;
-            // D-067 A8: fondo de historia (imagen por datos o fondo oscuro) solo con texto de historia.
+            // D-067 A8 / D-067f: con texto de historia, escena a pantalla completa y el texto en su franja de diálogo.
             bool story = _presentation.IsVisible && _storyLevel != LevelId.None;
             if (story && !_backdrop) _backdrop = StoryBackdrop.Create(transform);
-            if (_backdrop) { if (story) _backdrop.Show(StoryBackdropTable.ForLevel(_storyLevel)); else _backdrop.Hide(); }
+            if (_backdrop) { if (story) _backdrop.Show(StoryBackdropTable.ForLevel(_storyLevel), text); else _backdrop.Hide(); }
+            if (_text) _text.text = text; // queda bajo el lienzo de historia (orden 80)
             // El grupo opcional oculta también el fondo, sin desactivar esta vista.
             if (_group) _group.alpha = _presentation.IsVisible ? 1f : 0f;
         }
@@ -59,5 +60,7 @@ namespace Fracture.UI
         }
 
         private void OnDisable() => Unbind();
+
+        private void OnDestroy() { if (!_backdrop) return; if (Application.isPlaying) Destroy(_backdrop.gameObject); else DestroyImmediate(_backdrop.gameObject); }
     }
 }

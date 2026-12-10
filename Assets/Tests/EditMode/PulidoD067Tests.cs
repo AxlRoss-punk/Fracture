@@ -70,16 +70,44 @@ namespace Fracture.Tests.EditMode
             Assert.That(StoryBackdropTable.ForLevel(LevelId.N2), Is.EqualTo("n2"));
             Assert.That(StoryBackdropTable.ForLevel(LevelId.None), Is.EqualTo("intro"));
             var host = new GameObject("host");
+            StoryBackdrop backdrop = null;
             try
             {
-                var backdrop = StoryBackdrop.Create(host.transform);
+                backdrop = StoryBackdrop.Create(host.transform);
                 backdrop.Show("clave_inexistente_d067");
                 Assert.That(backdrop.Visible, Is.True);
                 Assert.That(backdrop.HasImage, Is.False, "sin imagen: fondo oscuro");
                 var image = backdrop.GetComponentInChildren<UnityEngine.UI.RawImage>(true);
                 Assert.That(image.color, Is.EqualTo(StoryBackdrop.Fallback));
             }
-            finally { Object.DestroyImmediate(host); }
+            finally { Object.DestroyImmediate(host); if (backdrop) Object.DestroyImmediate(backdrop.gameObject); }
+        }
+        /// <summary>D-067f: la historia ocupa toda la pantalla (lienzo raíz, no anidado) con rótulo y texto en la franja.</summary>
+        [Test] public void StoryBackdropIsFullScreenRootCanvasWithDialogueStrip()
+        {
+            var canvasHost = new GameObject("hud", typeof(RectTransform), typeof(Canvas));
+            var owner = new GameObject("dueño", typeof(RectTransform)); owner.transform.SetParent(canvasHost.transform, false);
+            StoryBackdrop backdrop = null;
+            try
+            {
+                backdrop = StoryBackdrop.Create(owner.transform);
+                backdrop.Show(StoryBackdropTable.N2, "Texto de historia");
+                Assert.That(backdrop.transform.parent, Is.Null, "lienzo raíz: un Canvas anidado hereda el rect de su dueño");
+                var canvas = backdrop.GetComponentInChildren<Canvas>(true);
+                Assert.That(canvas.isRootCanvas, Is.True);
+                Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+                Assert.That(canvas.sortingOrder, Is.EqualTo(StoryBackdrop.SortingOrder).And.InRange(41, 89), "sobre HUD y carrera, bajo GAME OVER");
+                var image = backdrop.GetComponentInChildren<UnityEngine.UI.RawImage>(true).rectTransform;
+                Assert.That(image.anchorMin, Is.EqualTo(Vector2.zero)); Assert.That(image.anchorMax, Is.EqualTo(Vector2.one));
+                Assert.That(backdrop.Title, Is.EqualTo("NIVEL 2 · CAMPO MAGNÉTICO"));
+                Assert.That(backdrop.Body, Is.EqualTo("Texto de historia"));
+                if (backdrop.HasImage)
+                    Assert.That(image.GetComponent<UnityEngine.UI.AspectRatioFitter>().aspectMode,
+                        Is.EqualTo(UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent), "la imagen cubre toda la pantalla");
+                foreach (var key in StoryBackdropTable.Keys)
+                    Assert.That(StoryBackdropTable.Load(key), Is.Not.Null, "falta la imagen de historia " + key);
+            }
+            finally { Object.DestroyImmediate(canvasHost); if (backdrop) Object.DestroyImmediate(backdrop.gameObject); }
         }
         [Test] public void PortalGlowIsDiscreteAndPeriodic()
         {

@@ -29,12 +29,13 @@ namespace Fracture.UI
             if (_healthMode && !string.IsNullOrEmpty(campaign) && _campaign.CanRestart)
                 text += " — reiniciar consume una vida del equipo";
             if (!string.IsNullOrEmpty(_campaignMessage)) text += "\n" + _campaignMessage;
-            if (_text) _text.text = text;
-            // D-067 A8: fondo del final de campaña (imagen «final» por datos o fondo oscuro).
+            // D-067 A8 / D-067f: final de campaña a pantalla completa, con su texto en la franja de diálogo.
             bool final = _campaign.IsValid && _campaign.State == CampaignState.Final;
             if (final && !_backdrop) _backdrop = StoryBackdrop.Create(transform);
-            if (_backdrop) { if (final) _backdrop.Show(StoryBackdropTable.Final); else _backdrop.Hide(); }
+            if (_backdrop) { if (final) _backdrop.Show(StoryBackdropTable.Final, text); else _backdrop.Hide(); }
+            if (_text) _text.text = text; // queda bajo el lienzo de historia (orden 80)
         }
+        private void OnDestroy() { if (!_backdrop) return; if (Application.isPlaying) Destroy(_backdrop.gameObject); else DestroyImmediate(_backdrop.gameObject); }
         public void Clear()
         {
             _life = default; _mission = default; _retry = default; _bound = false;
